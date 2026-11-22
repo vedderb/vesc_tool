@@ -1419,6 +1419,16 @@ ApplicationWindow {
         return Qt.createQmlObject(source, parent, name)
     }
 
+    // The custom config page is loaded asynchronously at startup, queued
+    // behind the other pages, which takes some time. Finish loading it once a
+    // connected device has a custom config.
+    function finishConfCustomLoad() {
+        if (confCustomLoader.status === Loader.Loading &&
+                VescIf.isPortConnected() && VescIf.customConfig(0) !== null) {
+            confCustomLoader.asynchronous = false
+        }
+    }
+
     function updateHwAppUi () {
         if (hwUiObj != 0) {
             hwUiObj.destroy()
@@ -1429,6 +1439,8 @@ ApplicationWindow {
             appUiObj.destroy()
             appUiObj = 0
         }
+
+        finishConfCustomLoad()
 
         mainSwipeView.interactive = true
         headerBar.visible = true
@@ -1492,6 +1504,7 @@ ApplicationWindow {
         interval: 500
         repeat: true
         onTriggered: {
+            finishConfCustomLoad()
             if (confCustomLoader.status == Loader.Ready) {
                 stop()
 

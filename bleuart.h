@@ -44,6 +44,9 @@ public:
     Q_INVOKABLE void emitScanDone();
     Q_INVOKABLE int getRssi(QString addr);
 
+    void holdHighConnectionPriority();
+    void releaseHighConnectionPriority();
+
 signals:
     void dataRx(QByteArray data);
     void scanDone(QVariantMap devs, bool done);
@@ -88,8 +91,11 @@ private:
     bool mScanFinished;
     bool mInitDone;
     QTimer mConnectTimeoutTimer;
+    int mHighPriorityHolds;
+    bool mHighPriorityRequested;
 
     void init();
+    void updateConnectionPriority();
 
 };
 

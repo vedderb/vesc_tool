@@ -69,6 +69,8 @@ class VescInterface : public QObject
 public:
     explicit VescInterface(QObject *parent = nullptr);
     ~VescInterface();
+    void holdBleHighPriority();
+    void releaseBleHighPriority();
     Q_INVOKABLE Commands *commands() const;
     Q_INVOKABLE ConfigParams *mcConfig();
     Q_INVOKABLE ConfigParams *appConfig();

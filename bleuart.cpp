@@ -36,6 +36,8 @@ BleUart::BleUart(QObject *parent) : QObject(parent)
     mConnectDone = false;
     mScanFinished = true;
     mInitDone = false;
+    mHighPriorityHolds = 0;
+    mHighPriorityRequested = false;
 
     mServiceUuid = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
     mRxUuid = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
@@ -174,6 +176,53 @@ bool BleUart::isConnected()
 bool BleUart::isConnecting()
 {
     return mControl && !mConnectDone;
+}
+
+// While held, a short connection interval is requested, which speeds up long
+// series of request-response round trips, like reading configs and UIs, at the
+// cost of more power use. Holds are counted, each has to be released.
+void BleUart::holdHighConnectionPriority()
+{
+    mHighPriorityHolds++;
+    updateConnectionPriority();
+}
+
+void BleUart::releaseHighConnectionPriority()
+{
+    if (mHighPriorityHolds > 0) {
+        mHighPriorityHolds--;
+    }
+    updateConnectionPriority();
+}
+
+// Requests the connection priority needed now, when it changes. Balanced is
+// only requested after high was, so that a connection that never needed high
+// priority keeps the interval Android picked for it (the balanced request can
+// give a longer one).
+void BleUart::updateConnectionPriority()
+{
+#ifdef Q_OS_ANDROID
+    if (!isConnected()) {
+        return;
+    }
+
+    bool high = mHighPriorityHolds > 0;
+    if (high == mHighPriorityRequested) {
+        return;
+    }
+    mHighPriorityRequested = high;
+
+    // Android only takes a connection priority, Qt maps the minimum interval to
+    // it: below 30 ms is HIGH (11.25 - 15 ms interval), 30 - 100 ms is BALANCED
+    // (30 - 50 ms).
+    QLowEnergyConnectionParameters param;
+    if (high) {
+        param.setIntervalRange(7.5, 15);
+    } else {
+        param.setIntervalRange(30, 50);
+    }
+    mControl->requestConnectionUpdate(param);
+#endif
 }
 
 void BleUart::emitScanDone()
@@ -397,6 +446,11 @@ void BleUart::confirmedDescriptorWrite(const QLowEnergyDescriptor &d, const QByt
     } else {
         mConnectDone = true;
         mConnectTimeoutTimer.stop();
+
+        // A new connection starts with the interval Android picks
+        mHighPriorityRequested = false;
+        updateConnectionPriority();
+
         emit connected();
     }
 }

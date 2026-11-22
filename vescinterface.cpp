@@ -30,6 +30,7 @@
 #include <QCoreApplication>
 #include <QPermissions>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <cmath>
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
@@ -638,6 +639,22 @@ VescInterface::~VescInterface()
     }
 
     Utility::stopGnssForegroundService();
+}
+
+// Holds high BLE connection priority, for long series of request-response
+// round trips, see BleUart. Each hold has to be released.
+void VescInterface::holdBleHighPriority()
+{
+#ifdef HAS_BLUETOOTH
+    mBleUart->holdHighConnectionPriority();
+#endif
+}
+
+void VescInterface::releaseBleHighPriority()
+{
+#ifdef HAS_BLUETOOTH
+    mBleUart->releaseHighConnectionPriority();
+#endif
 }
 
 Commands *VescInterface::commands() const
@@ -4037,6 +4054,22 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         mCustomConfigs.removeLast();
     }
 
+    // Downloading configs and UIs is a long series of request-response round
+    // trips, hold high BLE connection priority from the first download until
+    // loading finishes.
+    bool bleHighPriorityHeld = false;
+    auto releaseBleGuard = qScopeGuard([this, &bleHighPriorityHeld] {
+        if (bleHighPriorityHeld) {
+            releaseBleHighPriority();
+        }
+    });
+    auto holdBleForDownload = [this, &bleHighPriorityHeld]() {
+        if (!bleHighPriorityHeld) {
+            bleHighPriorityHeld = true;
+            holdBleHighPriority();
+        }
+    };
+
     // Read custom configs
     if (!mIgnoreCustomConfigs && params.customConfigNum > 0) {
         bool readConfigsOk = true;
@@ -4069,6 +4102,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                     }
                 }
             }
+
+            holdBleForDownload();
 
             QByteArray configData;
             int confIndLast = 0;
@@ -4181,6 +4216,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
 
         if (!cacheLoadOk) {
+            holdBleForDownload();
+
             QByteArray qmlData;
             int lenQmlLast = -1;
             auto conn = connect(mCommands, &Commands::qmluiHwRx,
@@ -4263,6 +4300,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
 
         if (!cacheLoadOk) {
+            holdBleForDownload();
+
             QByteArray qmlData;
             int lenQmlLast = -1;
             auto conn = connect(mCommands, &Commands::qmluiAppRx,

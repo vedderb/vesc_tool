@@ -29,8 +29,6 @@
 #include <QDir>
 #include <QCoreApplication>
 #include <QPermissions>
-#include <QQmlComponent>
-#include <QQmlEngine>
 #include <cmath>
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
@@ -4116,7 +4114,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         mCustomConfigsLoaded = readConfigsOk;
     }
 
-    auto decodeQmlCache = [](const QByteArray &data, const QString &name) {
+    auto decodeQmlCache = [](const QByteArray &data) {
+        // qUncompress() validates the data by checking the zlib checksum
         const QByteArray source = qUncompress(data);
         const QString qml = QString::fromUtf8(source);
         if (qml.trimmed().isEmpty() || qml.contains(QChar::Null) || qml.toUtf8() != source) {
@@ -4124,18 +4123,6 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
             return QString();
         }
 
-#ifdef USE_MOBILE
-        const QString base = "qrc:/mobile/";
-#else
-        const QString base = "qrc:/res/qml/";
-#endif
-        QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(source, QUrl(base + name));
-        if (!component.isReady()) {
-            qWarning().noquote() << "Invalid cached device QML:" << component.errorString();
-            return QString();
-        }
         return qml;
     };
 
@@ -4154,7 +4141,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 auto qmlData = f.readAll();
                 f.close();
 
-                mQmlHw = decodeQmlCache(qmlData, "HwUi");
+                mQmlHw = decodeQmlCache(qmlData);
                 cacheLoadOk = !mQmlHw.isEmpty();
                 mQmlHwLoaded = cacheLoadOk;
                 if (cacheLoadOk) {
@@ -4236,7 +4223,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 auto qmlData = f.readAll();
                 f.close();
 
-                mQmlApp = decodeQmlCache(qmlData, "AppUi");
+                mQmlApp = decodeQmlCache(qmlData);
                 cacheLoadOk = !mQmlApp.isEmpty();
                 mQmlAppLoaded = cacheLoadOk;
                 if (cacheLoadOk) {

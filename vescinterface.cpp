@@ -1457,6 +1457,9 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
     mFwUploadProgress = 0.0;
     mCancelFwUpload = false;
 
+    holdBleHighPriority();
+    auto releaseBleGuard = qScopeGuard([this] { releaseBleHighPriority(); });
+
     if (fwdCan) {
         FW_RX_PARAMS fwParamsLocal;
         Utility::getFwVersionBlocking(this, &fwParamsLocal);

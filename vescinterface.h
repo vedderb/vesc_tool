@@ -157,6 +157,8 @@ public:
     Q_INVOKABLE void setKeepScreenOn(bool on);
     Q_INVOKABLE bool useWakeLock();
     Q_INVOKABLE void setUseWakeLock(bool on);
+    Q_INVOKABLE bool bleAlwaysHighPriority();
+    Q_INVOKABLE void setBleAlwaysHighPriority(bool on);
     Q_INVOKABLE bool setWakeLock(bool lock);
     Q_INVOKABLE bool getLoadQmlUiOnConnect() const;
     Q_INVOKABLE void setLoadQmlUiOnConnect(bool loadQmlUiOnConnect);
@@ -499,6 +501,7 @@ private:
     bool mUseImperialUnits;
     bool mKeepScreenOn;
     bool mUseWakeLock;
+    bool mBleAlwaysHighPriority;
     bool mLoadQmlUiOnConnect;
     bool mAllowScreenRotation;
     bool mSpeedGaugeUseNegativeValues;

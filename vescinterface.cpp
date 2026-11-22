@@ -376,6 +376,7 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mUseImperialUnits = mSettings.value("useImperialUnits", useImperialByDefault).toBool();
     mKeepScreenOn = mSettings.value("keepScreenOn", true).toBool();
     mUseWakeLock = mSettings.value("useWakeLock", false).toBool();
+    setBleAlwaysHighPriority(mSettings.value("bleAlwaysHighPriority", false).toBool());
     mLoadQmlUiOnConnect = mSettings.value("loadQmlUiOnConnect", true).toBool();
     mAllowScreenRotation = mSettings.value("allowScreenRotation", false).toBool();
     mSpeedGaugeUseNegativeValues =  mSettings.value("speedGaugeUseNegativeValues", true).toBool();
@@ -843,6 +844,7 @@ void VescInterface::storeSettings()
     mSettings.setValue("useImperialUnits", mUseImperialUnits);
     mSettings.setValue("keepScreenOn", mKeepScreenOn);
     mSettings.setValue("useWakeLock", mUseWakeLock);
+    mSettings.setValue("bleAlwaysHighPriority", mBleAlwaysHighPriority);
     mSettings.setValue("loadQmlUiOnConnect", mLoadQmlUiOnConnect);
     mSettings.setValue("darkMode", Utility::isDarkMode());
     mSettings.setValue("allowScreenRotation", mAllowScreenRotation);
@@ -2196,6 +2198,23 @@ bool VescInterface::useWakeLock()
 void VescInterface::setUseWakeLock(bool on)
 {
     mUseWakeLock = on;
+}
+
+bool VescInterface::bleAlwaysHighPriority()
+{
+    return mBleAlwaysHighPriority;
+}
+
+// Keeps BLE connections at high priority all the time, which makes all
+// request-response traffic faster at the cost of more power use. Without it,
+// high priority is only held during long transfers. Only has an effect on
+// Android.
+void VescInterface::setBleAlwaysHighPriority(bool on)
+{
+    mBleAlwaysHighPriority = on;
+#ifdef HAS_BLUETOOTH
+    mBleUart->setAlwaysHighConnectionPriority(on);
+#endif
 }
 
 bool VescInterface::setWakeLock(bool lock)

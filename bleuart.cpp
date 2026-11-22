@@ -37,6 +37,7 @@ BleUart::BleUart(QObject *parent) : QObject(parent)
     mScanFinished = true;
     mInitDone = false;
     mHighPriorityHolds = 0;
+    mHighPriorityAlways = false;
     mHighPriorityRequested = false;
 
     mServiceUuid = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
@@ -195,6 +196,13 @@ void BleUart::releaseHighConnectionPriority()
     updateConnectionPriority();
 }
 
+// Keeps high priority on all the time, regardless of holds.
+void BleUart::setAlwaysHighConnectionPriority(bool always)
+{
+    mHighPriorityAlways = always;
+    updateConnectionPriority();
+}
+
 // Requests the connection priority needed now, when it changes. Balanced is
 // only requested after high was, so that a connection that never needed high
 // priority keeps the interval Android picked for it (the balanced request can
@@ -206,7 +214,7 @@ void BleUart::updateConnectionPriority()
         return;
     }
 
-    bool high = mHighPriorityHolds > 0;
+    bool high = mHighPriorityAlways || mHighPriorityHolds > 0;
     if (high == mHighPriorityRequested) {
         return;
     }

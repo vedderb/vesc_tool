@@ -46,6 +46,7 @@ public:
 
     void holdHighConnectionPriority();
     void releaseHighConnectionPriority();
+    void setAlwaysHighConnectionPriority(bool always);
 
 signals:
     void dataRx(QByteArray data);
@@ -92,6 +93,7 @@ private:
     bool mInitDone;
     QTimer mConnectTimeoutTimer;
     int mHighPriorityHolds;
+    bool mHighPriorityAlways;
     bool mHighPriorityRequested;
 
     void init();

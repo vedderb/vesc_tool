@@ -31,6 +31,7 @@
 #include <QQmlEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
+#include <QScopeGuard>
 
 CodeLoader::CodeLoader(QObject *parent) : QObject(parent)
 {
@@ -428,6 +429,9 @@ bool CodeLoader::lispUpload(VByteArray vb)
         return res;
     };
 
+    mVesc->holdBleHighPriority();
+    auto releaseBleGuard = qScopeGuard([this] { mVesc->releaseBleHighPriority(); });
+
     auto sizeTotal = data.size();
     quint32 offset = 0;
     bool ok = true;
@@ -514,6 +518,9 @@ bool CodeLoader::lispStream(VByteArray vb, qint8 mode)
         disconnect(conn);
         return res;
     };
+
+    mVesc->holdBleHighPriority();
+    auto releaseBleGuard = qScopeGuard([this] { mVesc->releaseBleHighPriority(); });
 
     qint32 offset = 0;
     qint32 size_tot = vb.size();
@@ -797,6 +804,9 @@ bool CodeLoader::qmlUpload(QByteArray script, bool isFullscreen)
         return false;
     }
 
+    mVesc->holdBleHighPriority();
+    auto releaseBleGuard = qScopeGuard([this] { mVesc->releaseBleHighPriority(); });
+
     quint32 offset = 0;
     bool ok = true;
     auto sizeTotal = data.size();
@@ -1012,6 +1022,9 @@ bool CodeLoader::installVescPackage(VescPackage pkg)
         mVesc->emitMessageDialog(tr("Write Package"), tr("Package is not valid."), false);
         return false;
     }
+
+    mVesc->holdBleHighPriority();
+    auto releaseBleGuard = qScopeGuard([this] { mVesc->releaseBleHighPriority(); });
 
     bool res = true;
     QByteArray qmlData;

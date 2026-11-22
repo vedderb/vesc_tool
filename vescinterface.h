@@ -252,6 +252,8 @@ public:
     Q_INVOKABLE bool qmlAppLoaded();
     Q_INVOKABLE QString qmlHw();
     Q_INVOKABLE QString qmlApp();
+    Q_INVOKABLE QString qmlHwUrl();
+    Q_INVOKABLE QString qmlAppUrl();
 
     Q_INVOKABLE QString getLastTcpHubVescID() const;
     Q_INVOKABLE QString getLastTcpHubVescPass() const;
@@ -382,8 +384,10 @@ private:
 
     bool mQmlHwLoaded;
     QString mQmlHw;
+    QString mQmlHwFile;
     bool mQmlAppLoaded;
     QString mQmlApp;
+    QString mQmlAppFile;
 
     QTimer *mTimer;
     Packet *mPacket;

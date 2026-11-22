@@ -1400,6 +1400,25 @@ ApplicationWindow {
     property var hwUiObj: 0
     property var appUiObj: 0
 
+    // Prefer loading the device UI from its file, the QML engine keeps the
+    // compiled form of local files in its disk cache. Compiling a large UI from
+    // source can take seconds on a phone.
+    function createDeviceUi(url, source, parent, name) {
+        if (url !== "") {
+            var comp = Qt.createComponent(url)
+            if (comp.status === Component.Ready) {
+                var obj = comp.createObject(parent)
+                if (obj === null) {
+                    throw new Error(name + ": " + comp.errorString())
+                }
+                return obj
+            }
+            console.log(name + ": Loading " + url + " failed, compiling from source: " + comp.errorString())
+        }
+
+        return Qt.createQmlObject(source, parent, name)
+    }
+
     function updateHwAppUi () {
         if (hwUiObj != 0) {
             hwUiObj.destroy()
@@ -1422,7 +1441,7 @@ ApplicationWindow {
                 tabBar.enabled = false
             }
 
-            hwUiObj = Qt.createQmlObject(VescIf.qmlHw(), uiHw, "HwUi")
+            hwUiObj = createDeviceUi(VescIf.qmlHwUrl(), VescIf.qmlHw(), uiHw, "HwUi")
             setPageShown(uiHwPage, uiHwButton, true, 1)
             uiHwPage.visible = true
 
@@ -1447,7 +1466,7 @@ ApplicationWindow {
                 tabBar.enabled = false
             }
 
-            appUiObj = Qt.createQmlObject(VescIf.qmlApp(), uiApp, "AppUi")
+            appUiObj = createDeviceUi(VescIf.qmlAppUrl(), VescIf.qmlApp(), uiApp, "AppUi")
             setPageShown(uiAppPage, uiAppButton, true, 1)
             uiAppPage.visible = true
 

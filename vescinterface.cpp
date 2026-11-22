@@ -395,6 +395,8 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     connect(mCommands, SIGNAL(fwVersionReceived(FW_RX_PARAMS)),
             this, SLOT(fwVersionReceived(FW_RX_PARAMS)));
     connect(mCommands, SIGNAL(ackReceived(QString)), this, SLOT(ackReceived(QString)));
+    connect(mCommands, &Commands::longTransferStarted, this, &VescInterface::holdBleHighPriority);
+    connect(mCommands, &Commands::longTransferFinished, this, &VescInterface::releaseBleHighPriority);
     connect(mMcConfig, SIGNAL(updated()), this, SLOT(mcconfUpdated()));
     connect(mAppConfig, SIGNAL(updated()), this, SLOT(appconfUpdated()));
 

@@ -21,6 +21,81 @@ LLVM_BIN="/usr/lib/llvm-21/bin"
 CLANG_INC="$("$LLVM_BIN/clang++" -print-resource-dir)/include"
 MKSPEC_DIR="$QT_HOST/mkspecs/linux-win32-clang-msvc"
 
+# Code Signing (Certum SimplySign EV)
+SIMPLYSIGN_DIR="/opt/proCertumSmartSign"
+SIMPLYSIGN_PKCS11="$SIMPLYSIGN_DIR/libSimplySignPKCS11.so"
+SIMPLYSIGN_INTERMEDIATE_CA="$SIMPLYSIGN_DIR/certum_ev_cs_2021_ca.pem"
+OSSL_PKCS11_PROVIDER="/usr/lib/x86_64-linux-gnu/ossl-modules/pkcs11.so"
+PKCS11_CERT_URI="pkcs11:token=Code%20Signing;id=%fc%6a%2c%a1%50%07%e6%a7%cf%35%00%0b%8f%fa%6c%76%14%6c%03%16;type=cert"
+PKCS11_KEY_URI="pkcs11:token=Code%20Signing;id=%fc%6a%2c%a1%50%07%e6%a7%cf%35%00%0b%8f%fa%6c%76%14%6c%03%16;type=private"
+
+sign_exe() {
+  local target="$1"
+  local target_name
+  target_name="$(basename "$target")"
+
+  if ! command -v osslsigncode >/dev/null 2>&1; then
+    echo "Warning: osslsigncode not installed; skipping signing for $target_name."
+    return 0
+  fi
+
+  if [ ! -f "$SIMPLYSIGN_PKCS11" ]; then
+    echo "Warning: SimplySign PKCS#11 library not found at $SIMPLYSIGN_PKCS11; skipping signing."
+    return 0
+  fi
+
+  local ossl_cnf
+  ossl_cnf="$(mktemp /tmp/simplysign_openssl.XXXXXX.cnf)"
+  trap 'rm -f "$ossl_cnf" "${target}.signed"' RETURN
+
+  cat << EOF > "$ossl_cnf"
+openssl_conf = openssl_init
+
+[openssl_init]
+providers = provider_sect
+
+[provider_sect]
+default = default_sect
+pkcs11 = pkcs11_sect
+
+[default_sect]
+activate = 1
+
+[pkcs11_sect]
+module = $OSSL_PKCS11_PROVIDER
+pkcs11-module-path = $SIMPLYSIGN_PKCS11
+pkcs11-module-quirks = no-deinit
+activate = 1
+EOF
+
+  local extra_args=()
+  if [ -f "$SIMPLYSIGN_INTERMEDIATE_CA" ]; then
+    extra_args+=(-ac "$SIMPLYSIGN_INTERMEDIATE_CA")
+  else
+    echo "Warning: Intermediate CA not found at $SIMPLYSIGN_INTERMEDIATE_CA; chain may be incomplete."
+  fi
+
+  echo "Signing $target_name with Certum SimplySign EV..."
+  if OPENSSL_CONF="$ossl_cnf" \
+     LD_LIBRARY_PATH="$SIMPLYSIGN_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+     osslsigncode sign \
+       -provider "$OSSL_PKCS11_PROVIDER" \
+       -certs "$PKCS11_CERT_URI" \
+       "${extra_args[@]}" \
+       -key "$PKCS11_KEY_URI" \
+       -n "VESC Tool" \
+       -i "https://vesc-project.com" \
+       -h sha256 \
+       -ts "http://time.certum.pl/" \
+       -in "$target" \
+       -out "${target}.signed"; then
+    mv -f "${target}.signed" "$target"
+    echo "Successfully signed $target_name."
+  else
+    echo "Warning: Signing failed for $target_name (is SimplySign Desktop logged in?). Continuing unsigned."
+  fi
+}
+
 echo "=== 1. Verifying Toolchain & Directories ==="
 for dir in "$QT_HOST" "$QT_WIN" "$XWIN_DIR" "$LLVM_BIN" "$CLANG_INC"; do
   if [ ! -d "$dir" ]; then
@@ -52,13 +127,13 @@ XWIN_DIR                = $XWIN_DIR
 LLVM_BIN                = $LLVM_BIN
 CLANG_INC               = $CLANG_INC
 
-TARGET_FLAGS            = --target=x86_64-pc-windows-msvc -msse2 -fms-runtime-lib=dll \\
-                          -isystem \$\$CLANG_INC \\
-                          -isystem \$\$XWIN_DIR/crt/include \\
-                          -isystem \$\$XWIN_DIR/sdk/include/ucrt \\
-                          -isystem \$\$XWIN_DIR/sdk/include/um \\
-                          -isystem \$\$XWIN_DIR/sdk/include/shared \\
-                          -DWIN32 -D_WIN32 -DWIN64 -D_WIN64 -DUNICODE -D_UNICODE \\
+TARGET_FLAGS            = --target=x86_64-pc-windows-msvc -msse2 -fms-runtime-lib=dll \
+                          -isystem \$\$CLANG_INC \
+                          -isystem \$\$XWIN_DIR/crt/include \
+                          -isystem \$\$XWIN_DIR/sdk/include/ucrt \
+                          -isystem \$\$XWIN_DIR/sdk/include/um \
+                          -isystem \$\$XWIN_DIR/sdk/include/shared \
+                          -DWIN32 -D_WIN32 -DWIN64 -D_WIN64 -DUNICODE -D_UNICODE \
                           -DQT_DLL -D_CRT_SECURE_NO_WARNINGS
 
 QMAKE_CC                = \$\$LLVM_BIN/clang
@@ -96,10 +171,10 @@ QMAKE_LINK_SHLIB        = \$\$LLVM_BIN/clang++
 QMAKE_LINK_C            = \$\$LLVM_BIN/clang
 QMAKE_LINK_C_SHLIB      = \$\$LLVM_BIN/clang
 
-QMAKE_LFLAGS            = --target=x86_64-pc-windows-msvc -fuse-ld=lld -fms-runtime-lib=dll \\
-                          -Wl,/nodefaultlib:libcmt,/nodefaultlib:libucrt,/nodefaultlib:libvcruntime \\
-                          -L\$\$XWIN_DIR/crt/lib/x86_64 \\
-                          -L\$\$XWIN_DIR/sdk/lib/um/x86_64 \\
+QMAKE_LFLAGS            = --target=x86_64-pc-windows-msvc -fuse-ld=lld -fms-runtime-lib=dll \
+                          -Wl,/nodefaultlib:libcmt,/nodefaultlib:libucrt,/nodefaultlib:libvcruntime \
+                          -L\$\$XWIN_DIR/crt/lib/x86_64 \
+                          -L\$\$XWIN_DIR/sdk/lib/um/x86_64 \
                           -L\$\$XWIN_DIR/sdk/lib/ucrt/x86_64
 QMAKE_LFLAGS_DEBUG      = -g
 QMAKE_LFLAGS_RELEASE    =
@@ -213,7 +288,7 @@ done
 # Copy runtime shader compiler if available
 [ -f "$QT_WIN/bin/d3dcompiler_47.dll" ] && cp -f "$QT_WIN/bin/d3dcompiler_47.dll" "$DIST_DIR/"
 
-# Software OpenGL if needed
+# Software OpenGL fallback (needed for Vesc3DView on basic/VM GPUs)
 # [ -f "$QT_WIN/bin/opengl32sw.dll" ] && cp -f "$QT_WIN/bin/opengl32sw.dll" "$DIST_DIR/"
 
 # Write qt.conf for relative plugin/QML resolution on Windows
@@ -232,6 +307,9 @@ fi
 
 # Copy MSVC runtime DLLs from xwin
 find "$XWIN_DIR" -type f \( -iname "vcruntime140*.dll" -o -iname "msvcp140*.dll" -o -iname "concrt140.dll" \) -exec cp -fv {} "$DIST_DIR/" \;
+
+echo "=== 6b. Signing Inner Application Executable ==="
+sign_exe "$DIST_DIR/$EXE_BASENAME"
 
 echo "=== 7. Creating Zip Archive ==="
 cd "$REPO_DIR"
@@ -296,11 +374,13 @@ EOF
 
 makensis -V2 "$PORTABLE_NSI"
 
+echo "=== 8b. Signing Single-File Portable Executable ==="
+sign_exe "$SINGLE_EXE"
+
 echo "=== 9. Cleaning Build Artifacts ==="
 rm -rf "$BUILD_DIR" "$DIST_DIR"
 
 echo "=== Done! ==="
 echo "Single-File EXE : $SINGLE_EXE"
 echo "Portable Zip    : $ZIP_FILE"
-echo "Folder          : $DIST_DIR"
 

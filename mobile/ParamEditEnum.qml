@@ -26,7 +26,6 @@ ParamEditFrame {
     property real maxVal: 1.0
     property bool createReady: false
     property int currentIndex: -1
-    useSheet: true
 
     Component.onCompleted: {
         if (params != null) {

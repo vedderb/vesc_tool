@@ -188,7 +188,7 @@ Item {
                         Layout.fillWidth: true
                         label: qsTr("Time constant")
                         decimals: 1
-                        realValue: 1000.0
+                        realValue: 500.0
                         realFrom: 0.0
                         realTo: 1000000.0
                         realStepSize: 100.0

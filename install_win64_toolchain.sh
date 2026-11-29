@@ -121,6 +121,7 @@ mkdir -p "$QT_WIN_DIR"
 
 echo "=== 7. Fixing Permissions for Non-Root Builds ==="
 chmod -R a+rX "$XWIN_DIR" "$QT_HOST_DIR" "$QT_WIN_DIR" "$TOOLS_VENV"
+chown -R $USER "$QT_HOST_DIR"
 
 echo "=============================================================================="
 echo "Toolchain installation complete!"

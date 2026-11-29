@@ -168,6 +168,10 @@ signals:
     void fileRemoveRx(bool ok);
     void fileProgress(int32_t prog, int32_t tot, double percentage, double bytesPerSec);
 
+    // Around long series of request-response round trips, like file transfers
+    void longTransferStarted();
+    void longTransferFinished();
+
     void logStart(int fieldNum, double rateHz, bool appendTime, bool appendGnss, bool appendGnssTime);
     void logStop();
     void logConfigField(int fieldInd, LOG_HEADER header);

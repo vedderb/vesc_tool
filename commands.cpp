@@ -22,6 +22,7 @@
 #include "utility.h"
 #include <QDebug>
 #include <QEventLoop>
+#include <QScopeGuard>
 
 Commands::Commands(QObject *parent) : QObject(parent)
 {
@@ -2561,6 +2562,9 @@ QByteArray Commands::fileBlockRead(QString path)
 {
     mFileShouldCancel = false;
 
+    emit longTransferStarted();
+    auto finishedGuard = qScopeGuard([this] { emit longTransferFinished(); });
+
     auto waitRes = [this](QByteArray &dataNow, qint32 offsetNow) {
         qint32 sizeRet = -1.0;
 
@@ -2628,6 +2632,9 @@ QByteArray Commands::fileBlockRead(QString path)
 bool Commands::fileBlockWrite(QString path, QByteArray data)
 {
     mFileShouldCancel = false;
+
+    emit longTransferStarted();
+    auto finishedGuard = qScopeGuard([this] { emit longTransferFinished(); });
 
     auto waitRes = [this]() {
         bool res = false;

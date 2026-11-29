@@ -30,6 +30,7 @@
 #include <QCoreApplication>
 #include <QPermissions>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <cmath>
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
@@ -375,6 +376,7 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mUseImperialUnits = mSettings.value("useImperialUnits", useImperialByDefault).toBool();
     mKeepScreenOn = mSettings.value("keepScreenOn", true).toBool();
     mUseWakeLock = mSettings.value("useWakeLock", false).toBool();
+    setBleAlwaysHighPriority(mSettings.value("bleAlwaysHighPriority", false).toBool());
     mLoadQmlUiOnConnect = mSettings.value("loadQmlUiOnConnect", true).toBool();
     mAllowScreenRotation = mSettings.value("allowScreenRotation", false).toBool();
     mSpeedGaugeUseNegativeValues =  mSettings.value("speedGaugeUseNegativeValues", true).toBool();
@@ -394,6 +396,8 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     connect(mCommands, SIGNAL(fwVersionReceived(FW_RX_PARAMS)),
             this, SLOT(fwVersionReceived(FW_RX_PARAMS)));
     connect(mCommands, SIGNAL(ackReceived(QString)), this, SLOT(ackReceived(QString)));
+    connect(mCommands, &Commands::longTransferStarted, this, &VescInterface::holdBleHighPriority);
+    connect(mCommands, &Commands::longTransferFinished, this, &VescInterface::releaseBleHighPriority);
     connect(mMcConfig, SIGNAL(updated()), this, SLOT(mcconfUpdated()));
     connect(mAppConfig, SIGNAL(updated()), this, SLOT(appconfUpdated()));
 
@@ -640,6 +644,22 @@ VescInterface::~VescInterface()
     Utility::stopGnssForegroundService();
 }
 
+// Holds high BLE connection priority, for long series of request-response
+// round trips, see BleUart. Each hold has to be released.
+void VescInterface::holdBleHighPriority()
+{
+#ifdef HAS_BLUETOOTH
+    mBleUart->holdHighConnectionPriority();
+#endif
+}
+
+void VescInterface::releaseBleHighPriority()
+{
+#ifdef HAS_BLUETOOTH
+    mBleUart->releaseHighConnectionPriority();
+#endif
+}
+
 Commands *VescInterface::commands() const
 {
     return mCommands;
@@ -824,6 +844,7 @@ void VescInterface::storeSettings()
     mSettings.setValue("useImperialUnits", mUseImperialUnits);
     mSettings.setValue("keepScreenOn", mKeepScreenOn);
     mSettings.setValue("useWakeLock", mUseWakeLock);
+    mSettings.setValue("bleAlwaysHighPriority", mBleAlwaysHighPriority);
     mSettings.setValue("loadQmlUiOnConnect", mLoadQmlUiOnConnect);
     mSettings.setValue("darkMode", Utility::isDarkMode());
     mSettings.setValue("allowScreenRotation", mAllowScreenRotation);
@@ -1439,6 +1460,9 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
     mIsLastFwBootloader = isBootloader;
     mFwUploadProgress = 0.0;
     mCancelFwUpload = false;
+
+    holdBleHighPriority();
+    auto releaseBleGuard = qScopeGuard([this] { releaseBleHighPriority(); });
 
     if (fwdCan) {
         FW_RX_PARAMS fwParamsLocal;
@@ -2174,6 +2198,23 @@ bool VescInterface::useWakeLock()
 void VescInterface::setUseWakeLock(bool on)
 {
     mUseWakeLock = on;
+}
+
+bool VescInterface::bleAlwaysHighPriority()
+{
+    return mBleAlwaysHighPriority;
+}
+
+// Keeps BLE connections at high priority all the time, which makes all
+// request-response traffic faster at the cost of more power use. Without it,
+// high priority is only held during long transfers. Only has an effect on
+// Android.
+void VescInterface::setBleAlwaysHighPriority(bool on)
+{
+    mBleAlwaysHighPriority = on;
+#ifdef HAS_BLUETOOTH
+    mBleUart->setAlwaysHighConnectionPriority(on);
+#endif
 }
 
 bool VescInterface::setWakeLock(bool lock)
@@ -4037,6 +4078,22 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         mCustomConfigs.removeLast();
     }
 
+    // Downloading configs and UIs is a long series of request-response round
+    // trips, hold high BLE connection priority from the first download until
+    // loading finishes.
+    bool bleHighPriorityHeld = false;
+    auto releaseBleGuard = qScopeGuard([this, &bleHighPriorityHeld] {
+        if (bleHighPriorityHeld) {
+            releaseBleHighPriority();
+        }
+    });
+    auto holdBleForDownload = [this, &bleHighPriorityHeld]() {
+        if (!bleHighPriorityHeld) {
+            bleHighPriorityHeld = true;
+            holdBleHighPriority();
+        }
+    };
+
     // Read custom configs
     if (!mIgnoreCustomConfigs && params.customConfigNum > 0) {
         bool readConfigsOk = true;
@@ -4069,6 +4126,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                     }
                 }
             }
+
+            holdBleForDownload();
 
             QByteArray configData;
             int confIndLast = 0;
@@ -4181,6 +4240,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
 
         if (!cacheLoadOk) {
+            holdBleForDownload();
+
             QByteArray qmlData;
             int lenQmlLast = -1;
             auto conn = connect(mCommands, &Commands::qmluiHwRx,
@@ -4263,6 +4324,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
 
         if (!cacheLoadOk) {
+            holdBleForDownload();
+
             QByteArray qmlData;
             int lenQmlLast = -1;
             auto conn = connect(mCommands, &Commands::qmluiAppRx,

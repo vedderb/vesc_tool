@@ -29,8 +29,7 @@
 #include <QDir>
 #include <QCoreApplication>
 #include <QPermissions>
-#include <QQmlComponent>
-#include <QQmlEngine>
+#include <QSaveFile>
 #include <cmath>
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
@@ -54,6 +53,35 @@
 #ifndef VT_INTRO_VERSION
 #define VT_INTRO_VERSION 1
 #endif
+
+// Writes the QML to <dir>/<name>.qml, unless the file is up to date. The
+// directory is the hardware cache directory, named after a CRC the firmware
+// calculates over the QML UIs and custom configs.
+// Returns the file path, or an empty string if there's no QML or on failure.
+static QString writeQmlFile(const QString &dir, const QString &name, const QString &qml)
+{
+    // Empty after a failed download, the engine would cache the error for the URL
+    if (qml.trimmed().isEmpty()) {
+        return QString();
+    }
+
+    const QByteArray data = qml.toUtf8();
+
+    const QString path = dir + "/" + name + ".qml";
+    QFile existing(path);
+    if (existing.open(QIODevice::ReadOnly) && existing.readAll() == data) {
+        return path;
+    }
+    existing.close();
+
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly) || f.write(data) != data.size() || !f.commit()) {
+        qWarning() << "Could not write" << path;
+        return QString();
+    }
+
+    return path;
+}
 
 VescInterface::VescInterface(QObject *parent) : QObject(parent)
 {
@@ -4116,7 +4144,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         mCustomConfigsLoaded = readConfigsOk;
     }
 
-    auto decodeQmlCache = [](const QByteArray &data, const QString &name) {
+    auto decodeQmlCache = [](const QByteArray &data) {
+        // qUncompress() validates the data by checking the zlib checksum
         const QByteArray source = qUncompress(data);
         const QString qml = QString::fromUtf8(source);
         if (qml.trimmed().isEmpty() || qml.contains(QChar::Null) || qml.toUtf8() != source) {
@@ -4124,18 +4153,6 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
             return QString();
         }
 
-#ifdef USE_MOBILE
-        const QString base = "qrc:/mobile/";
-#else
-        const QString base = "qrc:/res/qml/";
-#endif
-        QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(source, QUrl(base + name));
-        if (!component.isReady()) {
-            qWarning().noquote() << "Invalid cached device QML:" << component.errorString();
-            return QString();
-        }
         return qml;
     };
 
@@ -4154,7 +4171,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 auto qmlData = f.readAll();
                 f.close();
 
-                mQmlHw = decodeQmlCache(qmlData, "HwUi");
+                mQmlHw = decodeQmlCache(qmlData);
                 cacheLoadOk = !mQmlHw.isEmpty();
                 mQmlHwLoaded = cacheLoadOk;
                 if (cacheLoadOk) {
@@ -4236,7 +4253,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 auto qmlData = f.readAll();
                 f.close();
 
-                mQmlApp = decodeQmlCache(qmlData, "AppUi");
+                mQmlApp = decodeQmlCache(qmlData);
                 cacheLoadOk = !mQmlApp.isEmpty();
                 mQmlAppLoaded = cacheLoadOk;
                 if (cacheLoadOk) {
@@ -4300,6 +4317,20 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
             }
 
             disconnect(conn);
+        }
+    }
+
+    // Store the QML as files, so that the UI can be loaded from a file URL. The
+    // QML engine keeps the compiled form of local files in its disk cache, which
+    // saves compiling the whole UI from source on every connection.
+    mQmlHwFile.clear();
+    mQmlAppFile.clear();
+    if (!confCacheDir.isEmpty()) {
+        if (mQmlHwLoaded) {
+            mQmlHwFile = writeQmlFile(confCacheDir, "qml_hw", mQmlHw);
+        }
+        if (mQmlAppLoaded) {
+            mQmlAppFile = writeQmlFile(confCacheDir, "qml_app", mQmlApp);
         }
     }
 
@@ -5126,6 +5157,16 @@ QString VescInterface::qmlHw()
 QString VescInterface::qmlApp()
 {
     return mQmlAppLoaded ? mQmlApp : "";
+}
+
+QString VescInterface::qmlHwUrl()
+{
+    return (mQmlHwLoaded && !mQmlHwFile.isEmpty()) ? QUrl::fromLocalFile(mQmlHwFile).toString() : "";
+}
+
+QString VescInterface::qmlAppUrl()
+{
+    return (mQmlAppLoaded && !mQmlAppFile.isEmpty()) ? QUrl::fromLocalFile(mQmlAppFile).toString() : "";
 }
 
 void VescInterface::updateFwRx(bool fwRx)

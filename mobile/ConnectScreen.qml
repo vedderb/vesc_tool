@@ -592,15 +592,20 @@ Item {
 
     UdpServerSimple {
         id: udpDiscovery
+
         Component.onCompleted: {
             startServerBroadcast(65109)
         }
+    }
 
-        onDataRx: {
+    Connections {
+        target: udpDiscovery
+
+        function onDataRx(data) {
             var tokens = Utility.arr2str(data).split("::")
             if (tokens.length === 3) {
                 var found = false
-                
+
                 for (var i = 0; i < vescsUdp.length;i++) {
                     if (vescsUdp[i].ip === tokens[1]) {
                         vescsUdp[i].updateTime = new Date().getTime()
@@ -626,7 +631,7 @@ Item {
         target: Qt.application
 
         function onStateChanged() {
-            if (Qt.platform.os == "ios") {
+            if (Qt.platform.os === "ios") {
                 if (Qt.application.state == Qt.ApplicationActive) {
                     udpDiscovery.startServerBroadcast(65109)
                 } else {

@@ -29,6 +29,7 @@ import Vedder.vesc.utility 1.0
 Item {
     property real res: 0.0
     property real ind: 0.0
+    property real ind_diff: 0.0
     property real lambda: 0.0
     property real kp: 0.0
     property real ki: 0.0
@@ -114,6 +115,7 @@ Item {
 
             mMcConf.updateParamDouble("foc_motor_r", res)
             mMcConf.updateParamDouble("foc_motor_l", ind)
+            mMcConf.updateParamDouble("foc_motor_ld_lq_diff", ind_diff)
             mMcConf.updateParamDouble("foc_motor_flux_linkage", lambda)
             mMcConf.updateParamDouble("foc_current_kp", kp)
             mMcConf.updateParamDouble("foc_current_ki", ki)
@@ -269,6 +271,13 @@ Item {
 
                     ValueTile {
                         Layout.fillWidth: true
+                        title: qsTr("Lq - Ld")
+                        value: Math.abs(ind_diff) > 1e-20 ? (ind_diff * 1e6).toFixed(2) : "\u2013"
+                        unit: "µH"
+                    }
+
+                    ValueTile {
+                        Layout.fillWidth: true
                         title: qsTr("Flux linkage")
                         value: lambda > 0 ? (lambda * 1e3).toFixed(3) : "\u2013"
                         unit: "mWb"
@@ -374,6 +383,7 @@ Item {
                 VescIf.emitStatusMessage("FOC Detection Result Received", true)
                 res = r
                 ind = l * 1e-6
+                ind_diff = ld_lq_diff * 1e-6
                 calcKpKi()
             }
         }

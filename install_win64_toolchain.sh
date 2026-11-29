@@ -12,6 +12,7 @@ LLVM_VER="21"
 QT_HOST_DIR="/opt/qt-host"
 QT_WIN_DIR="/opt/qt-win"
 XWIN_DIR="/opt/xwin"
+XWIN_CACHE_DIR="/opt/xwin-cache"
 
 # Qt 6 addon modules required by VESC Tool
 QT_MODULES=(
@@ -33,6 +34,7 @@ apt-get update
 apt-get install -y --no-install-recommends \
   ca-certificates \
   curl \
+  git \
   gnupg \
   lsb-release \
   software-properties-common \
@@ -50,28 +52,38 @@ apt-get install -y --no-install-recommends \
   libxkbcommon-x11-0 \
   libdbus-1-3 \
   libfontconfig1 \
-  nsis
+  nsis \
+  osslsigncode \
+  opensc \
+  pkcs11-provider \
+  openssl
+
+curl -fsSL "http://repository.certum.pl/cevcsca2021.cer" | openssl x509 -inform DER -out /tmp/certum_ev_cs_2021_ca.pem
+mv /tmp/certum_ev_cs_2021_ca.pem /opt/proCertumSmartSign/certum_ev_cs_2021_ca.pem
+
+# For simplysign to work
+#ln -s /usr/lib/x86_64-linux-gnu/libxml2.so.16 /opt/SimplySignDesktop/libxml2.so.2
 
 echo "=== 2. Installing LLVM / Clang $LLVM_VER & LLD ==="
 if ! command -v "clang++-$LLVM_VER" >/dev/null 2>&1; then
-  curl -fsSL https://llvm.org -o /tmp/llvm.sh
+  curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
   chmod +x /tmp/llvm.sh
   /tmp/llvm.sh "$LLVM_VER"
   rm -f /tmp/llvm.sh
 fi
 apt-get install -y "clang-$LLVM_VER" "lld-$LLVM_VER" "llvm-$LLVM_VER"
 
-echo "=== 3. Installing aqtinstall & xwin in Isolated Tools Env ==="
+echo "=== 3. Installing aqtinstall (main) & xwin in Isolated Tools Env ==="
 TOOLS_VENV="/opt/win64-build-tools"
 python3 -m venv "$TOOLS_VENV"
 "$TOOLS_VENV/bin/pip" install --upgrade pip
-"$TOOLS_VENV/bin/pip" install aqtinstall
+"$TOOLS_VENV/bin/pip" install "git+https://github.com/miurahr/aqtinstall.git"
 
 # Download prebuilt xwin binary (avoids long Rust/cargo compile times)
 XWIN_VER="0.6.7"
 XWIN_ARCH="x86_64-unknown-linux-musl"
 if [ ! -x "$TOOLS_VENV/bin/xwin" ]; then
-  curl -fsSL "https://github.com{XWIN_VER}/xwin-${XWIN_VER}-${XWIN_ARCH}.tar.gz" \
+  curl -fsSL "https://github.com/Jake-Shadle/xwin/releases/download/${XWIN_VER}/xwin-${XWIN_VER}-${XWIN_ARCH}.tar.gz" \
     -o /tmp/xwin.tar.gz
   tar -xzf /tmp/xwin.tar.gz -C /tmp
   mv "/tmp/xwin-${XWIN_VER}-${XWIN_ARCH}/xwin" "$TOOLS_VENV/bin/xwin"
@@ -80,10 +92,12 @@ if [ ! -x "$TOOLS_VENV/bin/xwin" ]; then
 fi
 
 echo "=== 4. Downloading & Extracting MSVC CRT + Windows SDK to $XWIN_DIR ==="
-if [ ! -d "$XWIN_DIR/crt" ] || [ ! -d "$XWIN_DIR/sdk" ]; then
-  mkdir -p "$XWIN_DIR"
-  "$TOOLS_VENV/bin/xwin" --accept-license --cache-dir /tmp/xwin-cache splat --output "$XWIN_DIR"
-  rm -rf /tmp/xwin-cache
+# Keep cache on the same filesystem as $XWIN_DIR to avoid EXDEV (Cross-device link) when /tmp is tmpfs
+if [ ! -f "$XWIN_DIR/crt/include/type_traits" ] || [ ! -d "$XWIN_DIR/sdk" ]; then
+  rm -rf "$XWIN_DIR" "$XWIN_CACHE_DIR"
+  mkdir -p "$XWIN_DIR" "$XWIN_CACHE_DIR"
+  "$TOOLS_VENV/bin/xwin" --accept-license --cache-dir "$XWIN_CACHE_DIR" splat --output "$XWIN_DIR"
+  rm -rf "$XWIN_CACHE_DIR"
 else
   echo "Skipping xwin splat ($XWIN_DIR already exists)."
 fi

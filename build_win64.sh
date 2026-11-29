@@ -128,16 +128,17 @@ LLVM_BIN                = $LLVM_BIN
 CLANG_INC               = $CLANG_INC
 
 TARGET_FLAGS            = --target=x86_64-pc-windows-msvc -msse2 -fms-runtime-lib=dll \
-                          -isystem \$\$CLANG_INC \
-                          -isystem \$\$XWIN_DIR/crt/include \
-                          -isystem \$\$XWIN_DIR/sdk/include/ucrt \
-                          -isystem \$\$XWIN_DIR/sdk/include/um \
-                          -isystem \$\$XWIN_DIR/sdk/include/shared \
+                          -nostdinc++ \
+                          -isystem $CLANG_INC \
+                          -isystem $XWIN_DIR/crt/include \
+                          -isystem $XWIN_DIR/sdk/include/ucrt \
+                          -isystem $XWIN_DIR/sdk/include/um \
+                          -isystem $XWIN_DIR/sdk/include/shared \
                           -DWIN32 -D_WIN32 -DWIN64 -D_WIN64 -DUNICODE -D_UNICODE \
                           -DQT_DLL -D_CRT_SECURE_NO_WARNINGS
 
-QMAKE_CC                = \$\$LLVM_BIN/clang
-QMAKE_CXX               = \$\$LLVM_BIN/clang++
+QMAKE_CC                = $LLVM_BIN/clang
+QMAKE_CXX               = $LLVM_BIN/clang++
 
 QMAKE_CFLAGS            = \$\$TARGET_FLAGS -fms-extensions -fms-compatibility -fdelayed-template-parsing
 QMAKE_CFLAGS_DEBUG      = -g -O0
@@ -166,16 +167,16 @@ QMAKE_LFLAGS_CXX14      =
 QMAKE_LFLAGS_CXX17      =
 QMAKE_LFLAGS_CXX2A      =
 
-QMAKE_LINK              = \$\$LLVM_BIN/clang++
-QMAKE_LINK_SHLIB        = \$\$LLVM_BIN/clang++
-QMAKE_LINK_C            = \$\$LLVM_BIN/clang
-QMAKE_LINK_C_SHLIB      = \$\$LLVM_BIN/clang
+QMAKE_LINK              = $LLVM_BIN/clang++
+QMAKE_LINK_SHLIB        = $LLVM_BIN/clang++
+QMAKE_LINK_C            = $LLVM_BIN/clang
+QMAKE_LINK_C_SHLIB      = $LLVM_BIN/clang
 
 QMAKE_LFLAGS            = --target=x86_64-pc-windows-msvc -fuse-ld=lld -fms-runtime-lib=dll \
                           -Wl,/nodefaultlib:libcmt,/nodefaultlib:libucrt,/nodefaultlib:libvcruntime \
-                          -L\$\$XWIN_DIR/crt/lib/x86_64 \
-                          -L\$\$XWIN_DIR/sdk/lib/um/x86_64 \
-                          -L\$\$XWIN_DIR/sdk/lib/ucrt/x86_64
+                          -L$XWIN_DIR/crt/lib/x86_64 \
+                          -L$XWIN_DIR/sdk/lib/um/x86_64 \
+                          -L$XWIN_DIR/sdk/lib/ucrt/x86_64
 QMAKE_LFLAGS_DEBUG      = -g
 QMAKE_LFLAGS_RELEASE    =
 QMAKE_LFLAGS_APP        =
@@ -185,8 +186,8 @@ QMAKE_LFLAGS_WINDOWS    = -Wl,/subsystem:windows
 QMAKE_LFLAGS_CONSOLE    = -Wl,/subsystem:console
 QMAKE_LFLAGS_GCSECTIONS = -Wl,/opt:ref
 
-QMAKE_LIB               = \$\$LLVM_BIN/llvm-ar cqs
-QMAKE_RC                = \$\$LLVM_BIN/llvm-rc
+QMAKE_LIB               = $LLVM_BIN/llvm-ar cqs
+QMAKE_RC                = $LLVM_BIN/llvm-rc
 QMAKE_LIBS              = -lucrt -lvcruntime -lmsvcrt -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
 QMAKE_LIBS_QT_ENTRY     = -lQt6EntryPoint
 
@@ -204,6 +205,10 @@ QMAKE_DEL_DIR           = rmdir
 QMAKE_MKDIR             = mkdir -p
 QMAKE_CHK_DIR_EXISTS    = test -d
 QMAKE_NULL_DEVICE       = /dev/null
+
+QT_HOST_PREFIX          = $QT_HOST
+QT_HOST_BINS            = $QT_HOST/bin
+QT_HOST_LIBEXECS        = $QT_HOST/libexec
 
 QMAKE_MOC               = $QT_HOST/libexec/moc
 QMAKE_UIC               = $QT_HOST/libexec/uic
@@ -239,8 +244,14 @@ EOF
   -qtconf "$BUILD_DIR/qt-win6.conf" \
   CONFIG+=release
 
-echo "=== 5. Patching ELF-only Linker Flags & Compiling ==="
-sed -i 's/-Wl,-z,max-page-size=16384//g; s/-Wl,-z,common-page-size=16384//g; s/-z max-page-size=16384//g; s/-z common-page-size=16384//g' Makefile
+echo "=== 5. Patching Linker & Host Tool Paths & Compiling ==="
+sed -i \
+  -e 's/-Wl,-z,max-page-size=16384//g; s/-Wl,-z,common-page-size=16384//g; s/-z max-page-size=16384//g; s/-z common-page-size=16384//g' \
+  -e "s|$QT_WIN/bin/uic|$QT_HOST/libexec/uic|g" \
+  -e "s|$QT_WIN/bin/moc|$QT_HOST/libexec/moc|g" \
+  -e "s|$QT_WIN/bin/rcc|$QT_HOST/libexec/rcc|g" \
+  -e "s|$QT_WIN/bin/qsb|$QT_HOST/bin/qsb|g" \
+  Makefile
 make -j"$(nproc)"
 
 BUILT_EXE="$(find "$BUILD_DIR" -maxdepth 1 -type f \( -name "vesc_tool*.exe" -o -name "vesc_tool_*" \) ! -name "*.o" ! -name "*.cpp" ! -name "*.h" | head -n 1)"
@@ -269,7 +280,7 @@ for qml_mod in QtQuick QtQml Qt5Compat QtCore Qt Qt3D QtLocation QtPositioning; 
   fi
 done
 
-# Remove debug symbols (.pdb) and debug DLLs (*d.dll), preserving *backend.dll (TLS plugins)
+# Remove debug symbols (.pdb) and debug DLLs (*d.dll), preserving *backend.dll and Qt6Quick3D*
 find "$DIST_DIR/plugins" "$DIST_DIR/qml" -name "*.pdb" -delete
 find "$DIST_DIR/plugins" "$DIST_DIR/qml" -name "*d.dll" ! -name "*backend.dll" ! -name "Qt6Quick3D*.dll" ! -name "qtquick3d*.dll" \
   -delete
@@ -317,7 +328,7 @@ zip -qr "$ZIP_FILE" "$DIST_NAME/"
 
 echo "=== 8. Building Single-File Portable Executable ($SINGLE_EXE) ==="
 BUILD_ID="$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo "nogit")-$(date +%s)"
-echo "$BUILD_ID" > "$BUILD_DIR/build_id.txt"
+echo "$BUILD_ID" > "$BUILD_DIR/ready.marker"
 
 PORTABLE_NSI="$BUILD_DIR/portable.nsi"
 ICON_OPT=""
@@ -343,27 +354,25 @@ Function .onInit
 FunctionEnd
 
 Section "Run"
-  StrCpy \$INSTDIR "\$LOCALAPPDATA\\VESC_Tool_Portable"
+  StrCpy \$INSTDIR "\$LOCALAPPDATA\\VESC_Tool_Portable_${BUILD_ID}"
 
-  File "/oname=\$PLUGINSDIR\\build_id.txt" "$BUILD_DIR/build_id.txt"
-  ClearErrors
-  FileOpen \$0 "\$INSTDIR\\build_id.txt" r
-  IfErrors wipe_cache
-  FileRead \$0 \$1
-  FileClose \$0
+  IfFileExists "\$INSTDIR\\.ready" launch_app
 
-  FileOpen \$0 "\$PLUGINSDIR\\build_id.txt" r
-  FileRead \$0 \$2
-  FileClose \$0
+  ; Clean up incomplete extraction of this build or any older cached builds
+  RMDir /r "\$INSTDIR"
+  FindFirst \$0 \$1 "\$LOCALAPPDATA\\VESC_Tool_Portable*"
+  loop_cleanup:
+    StrCmp \$1 "" done_cleanup
+    RMDir /r "\$LOCALAPPDATA\\\$1"
+    FindNext \$0 \$1
+    Goto loop_cleanup
+  done_cleanup:
+  FindClose \$0
 
-  StrCmp \$1 \$2 launch_app
-
-  wipe_cache:
-    RMDir /r "\$INSTDIR"
-    CreateDirectory "\$INSTDIR"
-    SetOutPath "\$INSTDIR"
-    File /r "$DIST_DIR\\*.*"
-    File "$BUILD_DIR/build_id.txt"
+  CreateDirectory "\$INSTDIR"
+  SetOutPath "\$INSTDIR"
+  File /r "$DIST_DIR\\*.*"
+  File "/oname=\$INSTDIR\\.ready" "$BUILD_DIR/ready.marker"
 
   launch_app:
     SetOutPath "\$INSTDIR"

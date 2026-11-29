@@ -68,7 +68,7 @@ if [[ "$1" == "windows" || -z "$1" ]]; then
 #  cd "$PROJECT_DIR/"
 #  mv build/win/release/vesc_tool*.exe build/test_all/vesc_tool_test_windows.exe
 #  rm -rf build/win/*
-  mv vesc_tool_8.00_win64.exe build/test_all/vesc_tool_test_windows.exe
+  cp vesc_tool_8.00_win64.exe build/test_all/vesc_tool_test_windows.exe
 fi
 
 # Android

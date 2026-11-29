@@ -1154,25 +1154,6 @@ ApplicationWindow {
                         canDrawerLoader.item.open()
                     }
                 }
-
-                Rectangle {
-                    x: parent.width / 2 + 6
-                    y: 9
-                    width: Math.max(height, canCountText.implicitWidth + 8)
-                    height: 16
-                    radius: 8
-                    visible: connected && canCount > 0
-                    color: Material.accent
-
-                    Text {
-                        id: canCountText
-                        anchors.centerIn: parent
-                        text: canCount
-                        font.pointSize: 9
-                        font.weight: Font.Bold
-                        color: Utility.getAppHexColor("white")
-                    }
-                }
             }
         }
     }

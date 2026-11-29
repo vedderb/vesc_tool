@@ -19,6 +19,7 @@
 
 #include "commands.h"
 #include "qelapsedtimer.h"
+#include "utility.h"
 #include <QDebug>
 #include <QEventLoop>
 
@@ -1444,7 +1445,30 @@ void Commands::setMcconf(bool check)
         mMcConfig->serialize(vb);
 
         emitData(vb);
-        emitData(vb);
+
+        if (check) {
+            checkMcConfig();
+        }
+
+        emit mcConfigWriteSent(check);
+    }
+}
+
+void Commands::setMcconfAck(bool check)
+{
+    if (mMcConfig) {
+        mMcConfigLast = *mMcConfig;
+        mMcConfig->recordWrite();
+        VByteArray vb;
+        vb.vbAppendInt8(COMM_SET_MCCONF);
+        mMcConfig->serialize(vb);
+
+        for (int i = 0; i < 3;i++) {
+            emitData(vb);
+            if (Utility::waitSignal(this, SIGNAL(ackReceived(QString)), 2000)) {
+                break;
+            }
+        }
 
         if (check) {
             checkMcConfig();
@@ -1489,7 +1513,26 @@ void Commands::setAppConf()
         mAppConfig->recordWrite();
         mAppConfig->serialize(vb);
         emitData(vb);
-        emitData(vb);
+
+        emit appConfigWriteSent();
+    }
+}
+
+void Commands::setAppConfAck()
+{
+    if (mAppConfig) {
+        VByteArray vb;
+        vb.vbAppendInt8(COMM_SET_APPCONF);
+
+        mAppConfig->recordWrite();
+        mAppConfig->serialize(vb);
+
+        for (int i = 0; i < 3;i++) {
+            emitData(vb);
+            if (Utility::waitSignal(this, SIGNAL(ackReceived(QString)), 2000)) {
+                break;
+            }
+        }
 
         emit appConfigWriteSent();
     }

@@ -1207,7 +1207,7 @@ void MainWindow::on_actionReadMcconfDefault_triggered()
 
 void MainWindow::on_actionWriteMcconf_triggered()
 {
-    mVesc->commands()->setMcconf();
+    mVesc->commands()->setMcconfAck();
 }
 
 void MainWindow::on_actionReadAppconf_triggered()
@@ -1222,7 +1222,7 @@ void MainWindow::on_actionReadAppconfDefault_triggered()
 
 void MainWindow::on_actionWriteAppconf_triggered()
 {
-    mVesc->commands()->setAppConf();
+    mVesc->commands()->setAppConfAck();
 }
 
 void MainWindow::on_actionSaveMotorConfXml_triggered()

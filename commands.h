@@ -198,9 +198,11 @@ public slots:
     void getMcconf();
     void getMcconfDefault();
     void setMcconf(bool check = true);
+    void setMcconfAck(bool check = true);
     void getAppConf();
     void getAppConfDefault();
     void setAppConf();
+    void setAppConfAck();
     void setAppConfNoStore();
     void detectMotorParam(double current, double min_rpm, double low_duty);
     void reboot();

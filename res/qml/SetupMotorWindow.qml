@@ -17,8 +17,8 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-import QtQuick 2.7
-import QtQuick.Controls 2.0
+import QtQuick 2.15
+import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.3
 import QtQuick.Controls.Material 2.2
 import QtQuick.Window 2.2
@@ -39,6 +39,17 @@ ApplicationWindow {
     property int notchRight: 0
     property int notchBot: 0
     property int notchTop: 0
+
+    // Globals that the mobile components expect from mobile/main.qml
+    property bool mainIsHorizontal: container.width > container.height
+    property bool mainIsTablet: container.width >= 700 && Math.min(Screen.width, Screen.height) >= 600
+    readonly property bool phoneLandscape: mainIsHorizontal && !mainIsTablet
+    readonly property var rideSession: null
+    property real rtVin: 0
+    property string lastDeviceAddr: ""
+    property string lastDeviceName: ""
+    property string lastDeviceIcon: "icons/Connected-96.png"
+    property real lastDeviceTime: 0
 
     Component.onCompleted: {
         x = Screen.width / 2 - width / 2

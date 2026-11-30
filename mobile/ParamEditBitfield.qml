@@ -25,7 +25,6 @@ ParamEditFrame {
     id: editor
     property real maxVal: 1.0
     property bool createReady: false
-    useSheet: true
 
     Component.onCompleted: {
         if (params != null) {

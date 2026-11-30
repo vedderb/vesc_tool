@@ -88,26 +88,6 @@ Item {
         onTriggered: frame.holdY = -1
     }
 
-    // One row open at a time
-    onExpandedChanged: {
-        if (expanded && parent) {
-            for (var p = parent;p && !flick;p = p.parent) {
-                if (p instanceof Flickable) {
-                    flick = p
-                }
-            }
-            holdY = y
-            holdTimer.restart()
-
-            for (var i = 0;i < parent.children.length;i++) {
-                var e = parent.children[i]
-                if (e !== frame && e instanceof ParamEditFrame) {
-                    e.expanded = false
-                }
-            }
-        }
-    }
-
     Component.onCompleted: {
         if (useSheet) {
             sheet = sheetComponent.createObject(frame)
@@ -215,7 +195,7 @@ Item {
                         text: frame.changed && frame.showReference ? qsTr("was %1").arg(frame.referenceText) :
                                               frame.expanded ? ParamFormat.rangeString(params, paramName) : ""
                         elide: Text.ElideRight
-                        font.pointSize: 9
+                        font.pointSize: 10
                         color: Utility.getAppHexColor("disabledText")
                     }
                 }

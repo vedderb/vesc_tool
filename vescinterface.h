@@ -69,6 +69,8 @@ class VescInterface : public QObject
 public:
     explicit VescInterface(QObject *parent = nullptr);
     ~VescInterface();
+    void holdBleHighPriority();
+    void releaseBleHighPriority();
     Q_INVOKABLE Commands *commands() const;
     Q_INVOKABLE ConfigParams *mcConfig();
     Q_INVOKABLE ConfigParams *appConfig();
@@ -155,6 +157,8 @@ public:
     Q_INVOKABLE void setKeepScreenOn(bool on);
     Q_INVOKABLE bool useWakeLock();
     Q_INVOKABLE void setUseWakeLock(bool on);
+    Q_INVOKABLE bool bleAlwaysHighPriority();
+    Q_INVOKABLE void setBleAlwaysHighPriority(bool on);
     Q_INVOKABLE bool setWakeLock(bool lock);
     Q_INVOKABLE bool getLoadQmlUiOnConnect() const;
     Q_INVOKABLE void setLoadQmlUiOnConnect(bool loadQmlUiOnConnect);
@@ -252,6 +256,8 @@ public:
     Q_INVOKABLE bool qmlAppLoaded();
     Q_INVOKABLE QString qmlHw();
     Q_INVOKABLE QString qmlApp();
+    Q_INVOKABLE QString qmlHwUrl();
+    Q_INVOKABLE QString qmlAppUrl();
 
     Q_INVOKABLE QString getLastTcpHubVescID() const;
     Q_INVOKABLE QString getLastTcpHubVescPass() const;
@@ -382,8 +388,10 @@ private:
 
     bool mQmlHwLoaded;
     QString mQmlHw;
+    QString mQmlHwFile;
     bool mQmlAppLoaded;
     QString mQmlApp;
+    QString mQmlAppFile;
 
     QTimer *mTimer;
     Packet *mPacket;
@@ -493,6 +501,7 @@ private:
     bool mUseImperialUnits;
     bool mKeepScreenOn;
     bool mUseWakeLock;
+    bool mBleAlwaysHighPriority;
     bool mLoadQmlUiOnConnect;
     bool mAllowScreenRotation;
     bool mSpeedGaugeUseNegativeValues;

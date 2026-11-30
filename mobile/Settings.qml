@@ -202,6 +202,15 @@ Item {
                     }
 
                     SettingSwitch {
+                        id: bleHighPriorityBox
+                        text: "Faster Bluetooth connection"
+                        hint: qsTr("Uses more battery")
+                        checked: VescIf.bleAlwaysHighPriority()
+                        visible: Qt.platform.os === "android"
+                        enabled: Qt.platform.os === "android"
+                    }
+
+                    SettingSwitch {
                         visible: rideSession !== null && rideSession.supported
                         text: qsTr("Ride display on connect")
                         hint: Qt.platform.os === "android" ? qsTr("Notification with speed, battery and trip") :
@@ -247,6 +256,7 @@ Item {
             qmlUiAskBox.checked = VescIf.askQmlLoad()
             reconnectLastCanBox.checked = VescIf.reconnectLastCan()
             scanCanConnectBox.checked = VescIf.scanCanOnConnect()
+            bleHighPriorityBox.checked = VescIf.bleAlwaysHighPriority()
             fwUpdateAvailableBox.checked = VescIf.showFwUpdateAvailable()
         }
 
@@ -259,6 +269,7 @@ Item {
             VescIf.setAskQmlLoad(qmlUiAskBox.checked)
             VescIf.setReconnectLastCan(reconnectLastCanBox.checked)
             VescIf.setScanCanOnConnect(scanCanConnectBox.checked)
+            VescIf.setBleAlwaysHighPriority(bleHighPriorityBox.checked)
             VescIf.setShowFwUpdateAvailable(fwUpdateAvailableBox.checked)
             VescIf.storeSettings()
 

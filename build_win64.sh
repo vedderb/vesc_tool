@@ -21,6 +21,81 @@ LLVM_BIN="/usr/lib/llvm-21/bin"
 CLANG_INC="$("$LLVM_BIN/clang++" -print-resource-dir)/include"
 MKSPEC_DIR="$QT_HOST/mkspecs/linux-win32-clang-msvc"
 
+# Code Signing (Certum SimplySign EV)
+SIMPLYSIGN_DIR="/opt/proCertumSmartSign"
+SIMPLYSIGN_PKCS11="$SIMPLYSIGN_DIR/libSimplySignPKCS11.so"
+SIMPLYSIGN_INTERMEDIATE_CA="$SIMPLYSIGN_DIR/certum_ev_cs_2021_ca.pem"
+OSSL_PKCS11_PROVIDER="/usr/lib/x86_64-linux-gnu/ossl-modules/pkcs11.so"
+PKCS11_CERT_URI="pkcs11:token=Code%20Signing;id=%fc%6a%2c%a1%50%07%e6%a7%cf%35%00%0b%8f%fa%6c%76%14%6c%03%16;type=cert"
+PKCS11_KEY_URI="pkcs11:token=Code%20Signing;id=%fc%6a%2c%a1%50%07%e6%a7%cf%35%00%0b%8f%fa%6c%76%14%6c%03%16;type=private"
+
+sign_exe() {
+  local target="$1"
+  local target_name
+  target_name="$(basename "$target")"
+
+  if ! command -v osslsigncode >/dev/null 2>&1; then
+    echo "Warning: osslsigncode not installed; skipping signing for $target_name."
+    return 0
+  fi
+
+  if [ ! -f "$SIMPLYSIGN_PKCS11" ]; then
+    echo "Warning: SimplySign PKCS#11 library not found at $SIMPLYSIGN_PKCS11; skipping signing."
+    return 0
+  fi
+
+  local ossl_cnf
+  ossl_cnf="$(mktemp /tmp/simplysign_openssl.XXXXXX.cnf)"
+  trap 'rm -f "$ossl_cnf" "${target}.signed"' RETURN
+
+  cat << EOF > "$ossl_cnf"
+openssl_conf = openssl_init
+
+[openssl_init]
+providers = provider_sect
+
+[provider_sect]
+default = default_sect
+pkcs11 = pkcs11_sect
+
+[default_sect]
+activate = 1
+
+[pkcs11_sect]
+module = $OSSL_PKCS11_PROVIDER
+pkcs11-module-path = $SIMPLYSIGN_PKCS11
+pkcs11-module-quirks = no-deinit
+activate = 1
+EOF
+
+  local extra_args=()
+  if [ -f "$SIMPLYSIGN_INTERMEDIATE_CA" ]; then
+    extra_args+=(-ac "$SIMPLYSIGN_INTERMEDIATE_CA")
+  else
+    echo "Warning: Intermediate CA not found at $SIMPLYSIGN_INTERMEDIATE_CA; chain may be incomplete."
+  fi
+
+  echo "Signing $target_name with Certum SimplySign EV..."
+  if OPENSSL_CONF="$ossl_cnf" \
+     LD_LIBRARY_PATH="$SIMPLYSIGN_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+     osslsigncode sign \
+       -provider "$OSSL_PKCS11_PROVIDER" \
+       -certs "$PKCS11_CERT_URI" \
+       "${extra_args[@]}" \
+       -key "$PKCS11_KEY_URI" \
+       -n "VESC Tool" \
+       -i "https://vesc-project.com" \
+       -h sha256 \
+       -ts "http://time.certum.pl/" \
+       -in "$target" \
+       -out "${target}.signed"; then
+    mv -f "${target}.signed" "$target"
+    echo "Successfully signed $target_name."
+  else
+    echo "Warning: Signing failed for $target_name (is SimplySign Desktop logged in?). Continuing unsigned."
+  fi
+}
+
 echo "=== 1. Verifying Toolchain & Directories ==="
 for dir in "$QT_HOST" "$QT_WIN" "$XWIN_DIR" "$LLVM_BIN" "$CLANG_INC"; do
   if [ ! -d "$dir" ]; then
@@ -52,17 +127,18 @@ XWIN_DIR                = $XWIN_DIR
 LLVM_BIN                = $LLVM_BIN
 CLANG_INC               = $CLANG_INC
 
-TARGET_FLAGS            = --target=x86_64-pc-windows-msvc -msse2 -fms-runtime-lib=dll \\
-                          -isystem \$\$CLANG_INC \\
-                          -isystem \$\$XWIN_DIR/crt/include \\
-                          -isystem \$\$XWIN_DIR/sdk/include/ucrt \\
-                          -isystem \$\$XWIN_DIR/sdk/include/um \\
-                          -isystem \$\$XWIN_DIR/sdk/include/shared \\
-                          -DWIN32 -D_WIN32 -DWIN64 -D_WIN64 -DUNICODE -D_UNICODE \\
+TARGET_FLAGS            = --target=x86_64-pc-windows-msvc -msse2 -fms-runtime-lib=dll \
+                          -nostdinc++ \
+                          -isystem $CLANG_INC \
+                          -isystem $XWIN_DIR/crt/include \
+                          -isystem $XWIN_DIR/sdk/include/ucrt \
+                          -isystem $XWIN_DIR/sdk/include/um \
+                          -isystem $XWIN_DIR/sdk/include/shared \
+                          -DWIN32 -D_WIN32 -DWIN64 -D_WIN64 -DUNICODE -D_UNICODE \
                           -DQT_DLL -D_CRT_SECURE_NO_WARNINGS
 
-QMAKE_CC                = \$\$LLVM_BIN/clang
-QMAKE_CXX               = \$\$LLVM_BIN/clang++
+QMAKE_CC                = $LLVM_BIN/clang
+QMAKE_CXX               = $LLVM_BIN/clang++
 
 QMAKE_CFLAGS            = \$\$TARGET_FLAGS -fms-extensions -fms-compatibility -fdelayed-template-parsing
 QMAKE_CFLAGS_DEBUG      = -g -O0
@@ -91,16 +167,16 @@ QMAKE_LFLAGS_CXX14      =
 QMAKE_LFLAGS_CXX17      =
 QMAKE_LFLAGS_CXX2A      =
 
-QMAKE_LINK              = \$\$LLVM_BIN/clang++
-QMAKE_LINK_SHLIB        = \$\$LLVM_BIN/clang++
-QMAKE_LINK_C            = \$\$LLVM_BIN/clang
-QMAKE_LINK_C_SHLIB      = \$\$LLVM_BIN/clang
+QMAKE_LINK              = $LLVM_BIN/clang++
+QMAKE_LINK_SHLIB        = $LLVM_BIN/clang++
+QMAKE_LINK_C            = $LLVM_BIN/clang
+QMAKE_LINK_C_SHLIB      = $LLVM_BIN/clang
 
-QMAKE_LFLAGS            = --target=x86_64-pc-windows-msvc -fuse-ld=lld -fms-runtime-lib=dll \\
-                          -Wl,/nodefaultlib:libcmt,/nodefaultlib:libucrt,/nodefaultlib:libvcruntime \\
-                          -L\$\$XWIN_DIR/crt/lib/x86_64 \\
-                          -L\$\$XWIN_DIR/sdk/lib/um/x86_64 \\
-                          -L\$\$XWIN_DIR/sdk/lib/ucrt/x86_64
+QMAKE_LFLAGS            = --target=x86_64-pc-windows-msvc -fuse-ld=lld -fms-runtime-lib=dll \
+                          -Wl,/nodefaultlib:libcmt,/nodefaultlib:libucrt,/nodefaultlib:libvcruntime \
+                          -L$XWIN_DIR/crt/lib/x86_64 \
+                          -L$XWIN_DIR/sdk/lib/um/x86_64 \
+                          -L$XWIN_DIR/sdk/lib/ucrt/x86_64
 QMAKE_LFLAGS_DEBUG      = -g
 QMAKE_LFLAGS_RELEASE    =
 QMAKE_LFLAGS_APP        =
@@ -110,8 +186,8 @@ QMAKE_LFLAGS_WINDOWS    = -Wl,/subsystem:windows
 QMAKE_LFLAGS_CONSOLE    = -Wl,/subsystem:console
 QMAKE_LFLAGS_GCSECTIONS = -Wl,/opt:ref
 
-QMAKE_LIB               = \$\$LLVM_BIN/llvm-ar cqs
-QMAKE_RC                = \$\$LLVM_BIN/llvm-rc
+QMAKE_LIB               = $LLVM_BIN/llvm-ar cqs
+QMAKE_RC                = $LLVM_BIN/llvm-rc
 QMAKE_LIBS              = -lucrt -lvcruntime -lmsvcrt -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
 QMAKE_LIBS_QT_ENTRY     = -lQt6EntryPoint
 
@@ -129,6 +205,10 @@ QMAKE_DEL_DIR           = rmdir
 QMAKE_MKDIR             = mkdir -p
 QMAKE_CHK_DIR_EXISTS    = test -d
 QMAKE_NULL_DEVICE       = /dev/null
+
+QT_HOST_PREFIX          = $QT_HOST
+QT_HOST_BINS            = $QT_HOST/bin
+QT_HOST_LIBEXECS        = $QT_HOST/libexec
 
 QMAKE_MOC               = $QT_HOST/libexec/moc
 QMAKE_UIC               = $QT_HOST/libexec/uic
@@ -164,8 +244,14 @@ EOF
   -qtconf "$BUILD_DIR/qt-win6.conf" \
   CONFIG+=release
 
-echo "=== 5. Patching ELF-only Linker Flags & Compiling ==="
-sed -i 's/-Wl,-z,max-page-size=16384//g; s/-Wl,-z,common-page-size=16384//g; s/-z max-page-size=16384//g; s/-z common-page-size=16384//g' Makefile
+echo "=== 5. Patching Linker & Host Tool Paths & Compiling ==="
+sed -i \
+  -e 's/-Wl,-z,max-page-size=16384//g; s/-Wl,-z,common-page-size=16384//g; s/-z max-page-size=16384//g; s/-z common-page-size=16384//g' \
+  -e "s|$QT_WIN/bin/uic|$QT_HOST/libexec/uic|g" \
+  -e "s|$QT_WIN/bin/moc|$QT_HOST/libexec/moc|g" \
+  -e "s|$QT_WIN/bin/rcc|$QT_HOST/libexec/rcc|g" \
+  -e "s|$QT_WIN/bin/qsb|$QT_HOST/bin/qsb|g" \
+  Makefile
 make -j"$(nproc)"
 
 BUILT_EXE="$(find "$BUILD_DIR" -maxdepth 1 -type f \( -name "vesc_tool*.exe" -o -name "vesc_tool_*" \) ! -name "*.o" ! -name "*.cpp" ! -name "*.h" | head -n 1)"
@@ -194,7 +280,7 @@ for qml_mod in QtQuick QtQml Qt5Compat QtCore Qt Qt3D QtLocation QtPositioning; 
   fi
 done
 
-# Remove debug symbols (.pdb) and debug DLLs (*d.dll), preserving *backend.dll (TLS plugins)
+# Remove debug symbols (.pdb) and debug DLLs (*d.dll), preserving *backend.dll and Qt6Quick3D*
 find "$DIST_DIR/plugins" "$DIST_DIR/qml" -name "*.pdb" -delete
 find "$DIST_DIR/plugins" "$DIST_DIR/qml" -name "*d.dll" ! -name "*backend.dll" ! -name "Qt6Quick3D*.dll" ! -name "qtquick3d*.dll" \
   -delete
@@ -213,7 +299,7 @@ done
 # Copy runtime shader compiler if available
 [ -f "$QT_WIN/bin/d3dcompiler_47.dll" ] && cp -f "$QT_WIN/bin/d3dcompiler_47.dll" "$DIST_DIR/"
 
-# Software OpenGL if needed
+# Software OpenGL fallback (needed for Vesc3DView on basic/VM GPUs)
 # [ -f "$QT_WIN/bin/opengl32sw.dll" ] && cp -f "$QT_WIN/bin/opengl32sw.dll" "$DIST_DIR/"
 
 # Write qt.conf for relative plugin/QML resolution on Windows
@@ -233,13 +319,16 @@ fi
 # Copy MSVC runtime DLLs from xwin
 find "$XWIN_DIR" -type f \( -iname "vcruntime140*.dll" -o -iname "msvcp140*.dll" -o -iname "concrt140.dll" \) -exec cp -fv {} "$DIST_DIR/" \;
 
+echo "=== 6b. Signing Inner Application Executable ==="
+sign_exe "$DIST_DIR/$EXE_BASENAME"
+
 echo "=== 7. Creating Zip Archive ==="
 cd "$REPO_DIR"
 zip -qr "$ZIP_FILE" "$DIST_NAME/"
 
 echo "=== 8. Building Single-File Portable Executable ($SINGLE_EXE) ==="
 BUILD_ID="$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo "nogit")-$(date +%s)"
-echo "$BUILD_ID" > "$BUILD_DIR/build_id.txt"
+echo "$BUILD_ID" > "$BUILD_DIR/ready.marker"
 
 PORTABLE_NSI="$BUILD_DIR/portable.nsi"
 ICON_OPT=""
@@ -265,27 +354,25 @@ Function .onInit
 FunctionEnd
 
 Section "Run"
-  StrCpy \$INSTDIR "\$LOCALAPPDATA\\VESC_Tool_Portable"
+  StrCpy \$INSTDIR "\$LOCALAPPDATA\\VESC_Tool_Portable_${BUILD_ID}"
 
-  File "/oname=\$PLUGINSDIR\\build_id.txt" "$BUILD_DIR/build_id.txt"
-  ClearErrors
-  FileOpen \$0 "\$INSTDIR\\build_id.txt" r
-  IfErrors wipe_cache
-  FileRead \$0 \$1
-  FileClose \$0
+  IfFileExists "\$INSTDIR\\.ready" launch_app
 
-  FileOpen \$0 "\$PLUGINSDIR\\build_id.txt" r
-  FileRead \$0 \$2
-  FileClose \$0
+  ; Clean up incomplete extraction of this build or any older cached builds
+  RMDir /r "\$INSTDIR"
+  FindFirst \$0 \$1 "\$LOCALAPPDATA\\VESC_Tool_Portable*"
+  loop_cleanup:
+    StrCmp \$1 "" done_cleanup
+    RMDir /r "\$LOCALAPPDATA\\\$1"
+    FindNext \$0 \$1
+    Goto loop_cleanup
+  done_cleanup:
+  FindClose \$0
 
-  StrCmp \$1 \$2 launch_app
-
-  wipe_cache:
-    RMDir /r "\$INSTDIR"
-    CreateDirectory "\$INSTDIR"
-    SetOutPath "\$INSTDIR"
-    File /r "$DIST_DIR\\*.*"
-    File "$BUILD_DIR/build_id.txt"
+  CreateDirectory "\$INSTDIR"
+  SetOutPath "\$INSTDIR"
+  File /r "$DIST_DIR\\*.*"
+  File "/oname=\$INSTDIR\\.ready" "$BUILD_DIR/ready.marker"
 
   launch_app:
     SetOutPath "\$INSTDIR"
@@ -296,11 +383,13 @@ EOF
 
 makensis -V2 "$PORTABLE_NSI"
 
+echo "=== 8b. Signing Single-File Portable Executable ==="
+sign_exe "$SINGLE_EXE"
+
 echo "=== 9. Cleaning Build Artifacts ==="
 rm -rf "$BUILD_DIR" "$DIST_DIR"
 
 echo "=== Done! ==="
 echo "Single-File EXE : $SINGLE_EXE"
 echo "Portable Zip    : $ZIP_FILE"
-echo "Folder          : $DIST_DIR"
 

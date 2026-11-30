@@ -29,10 +29,16 @@ import Vedder.vesc.utility 1.0
 Item {
     property real res: 0.0
     property real ind: 0.0
+    property real ind_diff: 0.0
     property real lambda: 0.0
     property real kp: 0.0
     property real ki: 0.0
     property real gain: 0.0
+    property real encOffset: -1.0
+    property real encRatio: -1.0
+    property bool encInverted: false
+    // The firmware sends -1 when no valid encoder was found and 1001 when it is not enabled
+    property bool encOk: encOffset >= 0 && encOffset < 1000 && encRatio >= 0
 
     property Commands mCommands: VescIf.commands()
     property ConfigParams mMcConf: VescIf.mcConfig()
@@ -109,10 +115,17 @@ Item {
 
             mMcConf.updateParamDouble("foc_motor_r", res)
             mMcConf.updateParamDouble("foc_motor_l", ind)
+            mMcConf.updateParamDouble("foc_motor_ld_lq_diff", ind_diff)
             mMcConf.updateParamDouble("foc_motor_flux_linkage", lambda)
             mMcConf.updateParamDouble("foc_current_kp", kp)
             mMcConf.updateParamDouble("foc_current_ki", ki)
             mMcConf.updateParamDouble("foc_observer_gain", gain * 1e6)
+
+            if (encOk) {
+                mMcConf.updateParamDouble("foc_encoder_offset", encOffset)
+                mMcConf.updateParamDouble("foc_encoder_ratio", encRatio)
+                mMcConf.updateParamBool("foc_encoder_inverted", encInverted)
+            }
         }
 
         ScrollView {
@@ -175,7 +188,7 @@ Item {
                         Layout.fillWidth: true
                         label: qsTr("Time constant")
                         decimals: 1
-                        realValue: 1000.0
+                        realValue: 500.0
                         realFrom: 0.0
                         realTo: 1000000.0
                         realStepSize: 100.0
@@ -258,6 +271,13 @@ Item {
 
                     ValueTile {
                         Layout.fillWidth: true
+                        title: qsTr("Lq - Ld")
+                        value: Math.abs(ind_diff) > 1e-20 ? (ind_diff * 1e6).toFixed(2) : "\u2013"
+                        unit: "µH"
+                    }
+
+                    ValueTile {
+                        Layout.fillWidth: true
                         title: qsTr("Flux linkage")
                         value: lambda > 0 ? (lambda * 1e3).toFixed(3) : "\u2013"
                         unit: "mWb"
@@ -279,6 +299,28 @@ Item {
                         Layout.fillWidth: true
                         title: qsTr("Observer gain")
                         value: gain > 0 ? gain.toFixed(2) : "\u2013"
+                    }
+
+                    ValueTile {
+                        Layout.fillWidth: true
+                        visible: encOk
+                        title: qsTr("Enc. offset")
+                        value: encOffset.toFixed(1)
+                        unit: "°"
+                    }
+
+                    ValueTile {
+                        Layout.fillWidth: true
+                        visible: encOk
+                        title: qsTr("Enc. ratio")
+                        value: encRatio.toFixed(1)
+                    }
+
+                    ValueTile {
+                        Layout.fillWidth: true
+                        visible: encOk
+                        title: qsTr("Enc. inverted")
+                        value: encInverted ? qsTr("Yes") : qsTr("No")
                     }
                 }
 
@@ -341,6 +383,7 @@ Item {
                 VescIf.emitStatusMessage("FOC Detection Result Received", true)
                 res = r
                 ind = l * 1e-6
+                ind_diff = ld_lq_diff * 1e-6
                 calcKpKi()
             }
         }
@@ -357,6 +400,12 @@ Item {
                 lambda = flux_linkage
                 calcGain()
             }
+        }
+
+        function onEncoderParamReceived(res) {
+            encOffset = res.offset
+            encRatio = res.ratio
+            encInverted = res.inverted
         }
     }
 

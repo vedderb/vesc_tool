@@ -29,8 +29,8 @@
 #include <QDir>
 #include <QCoreApplication>
 #include <QPermissions>
-#include <QQmlComponent>
-#include <QQmlEngine>
+#include <QSaveFile>
+#include <QScopeGuard>
 #include <cmath>
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
@@ -54,6 +54,35 @@
 #ifndef VT_INTRO_VERSION
 #define VT_INTRO_VERSION 1
 #endif
+
+// Writes the QML to <dir>/<name>.qml, unless the file is up to date. The
+// directory is the hardware cache directory, named after a CRC the firmware
+// calculates over the QML UIs and custom configs.
+// Returns the file path, or an empty string if there's no QML or on failure.
+static QString writeQmlFile(const QString &dir, const QString &name, const QString &qml)
+{
+    // Empty after a failed download, the engine would cache the error for the URL
+    if (qml.trimmed().isEmpty()) {
+        return QString();
+    }
+
+    const QByteArray data = qml.toUtf8();
+
+    const QString path = dir + "/" + name + ".qml";
+    QFile existing(path);
+    if (existing.open(QIODevice::ReadOnly) && existing.readAll() == data) {
+        return path;
+    }
+    existing.close();
+
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly) || f.write(data) != data.size() || !f.commit()) {
+        qWarning() << "Could not write" << path;
+        return QString();
+    }
+
+    return path;
+}
 
 VescInterface::VescInterface(QObject *parent) : QObject(parent)
 {
@@ -347,6 +376,7 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mUseImperialUnits = mSettings.value("useImperialUnits", useImperialByDefault).toBool();
     mKeepScreenOn = mSettings.value("keepScreenOn", true).toBool();
     mUseWakeLock = mSettings.value("useWakeLock", false).toBool();
+    setBleAlwaysHighPriority(mSettings.value("bleAlwaysHighPriority", false).toBool());
     mLoadQmlUiOnConnect = mSettings.value("loadQmlUiOnConnect", true).toBool();
     mAllowScreenRotation = mSettings.value("allowScreenRotation", false).toBool();
     mSpeedGaugeUseNegativeValues =  mSettings.value("speedGaugeUseNegativeValues", true).toBool();
@@ -366,6 +396,8 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     connect(mCommands, SIGNAL(fwVersionReceived(FW_RX_PARAMS)),
             this, SLOT(fwVersionReceived(FW_RX_PARAMS)));
     connect(mCommands, SIGNAL(ackReceived(QString)), this, SLOT(ackReceived(QString)));
+    connect(mCommands, &Commands::longTransferStarted, this, &VescInterface::holdBleHighPriority);
+    connect(mCommands, &Commands::longTransferFinished, this, &VescInterface::releaseBleHighPriority);
     connect(mMcConfig, SIGNAL(updated()), this, SLOT(mcconfUpdated()));
     connect(mAppConfig, SIGNAL(updated()), this, SLOT(appconfUpdated()));
 
@@ -612,6 +644,22 @@ VescInterface::~VescInterface()
     Utility::stopGnssForegroundService();
 }
 
+// Holds high BLE connection priority, for long series of request-response
+// round trips, see BleUart. Each hold has to be released.
+void VescInterface::holdBleHighPriority()
+{
+#ifdef HAS_BLUETOOTH
+    mBleUart->holdHighConnectionPriority();
+#endif
+}
+
+void VescInterface::releaseBleHighPriority()
+{
+#ifdef HAS_BLUETOOTH
+    mBleUart->releaseHighConnectionPriority();
+#endif
+}
+
 Commands *VescInterface::commands() const
 {
     return mCommands;
@@ -796,6 +844,7 @@ void VescInterface::storeSettings()
     mSettings.setValue("useImperialUnits", mUseImperialUnits);
     mSettings.setValue("keepScreenOn", mKeepScreenOn);
     mSettings.setValue("useWakeLock", mUseWakeLock);
+    mSettings.setValue("bleAlwaysHighPriority", mBleAlwaysHighPriority);
     mSettings.setValue("loadQmlUiOnConnect", mLoadQmlUiOnConnect);
     mSettings.setValue("darkMode", Utility::isDarkMode());
     mSettings.setValue("allowScreenRotation", mAllowScreenRotation);
@@ -1411,6 +1460,9 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
     mIsLastFwBootloader = isBootloader;
     mFwUploadProgress = 0.0;
     mCancelFwUpload = false;
+
+    holdBleHighPriority();
+    auto releaseBleGuard = qScopeGuard([this] { releaseBleHighPriority(); });
 
     if (fwdCan) {
         FW_RX_PARAMS fwParamsLocal;
@@ -2146,6 +2198,23 @@ bool VescInterface::useWakeLock()
 void VescInterface::setUseWakeLock(bool on)
 {
     mUseWakeLock = on;
+}
+
+bool VescInterface::bleAlwaysHighPriority()
+{
+    return mBleAlwaysHighPriority;
+}
+
+// Keeps BLE connections at high priority all the time, which makes all
+// request-response traffic faster at the cost of more power use. Without it,
+// high priority is only held during long transfers. Only has an effect on
+// Android.
+void VescInterface::setBleAlwaysHighPriority(bool on)
+{
+    mBleAlwaysHighPriority = on;
+#ifdef HAS_BLUETOOTH
+    mBleUart->setAlwaysHighConnectionPriority(on);
+#endif
 }
 
 bool VescInterface::setWakeLock(bool lock)
@@ -4009,6 +4078,22 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         mCustomConfigs.removeLast();
     }
 
+    // Downloading configs and UIs is a long series of request-response round
+    // trips, hold high BLE connection priority from the first download until
+    // loading finishes.
+    bool bleHighPriorityHeld = false;
+    auto releaseBleGuard = qScopeGuard([this, &bleHighPriorityHeld] {
+        if (bleHighPriorityHeld) {
+            releaseBleHighPriority();
+        }
+    });
+    auto holdBleForDownload = [this, &bleHighPriorityHeld]() {
+        if (!bleHighPriorityHeld) {
+            bleHighPriorityHeld = true;
+            holdBleHighPriority();
+        }
+    };
+
     // Read custom configs
     if (!mIgnoreCustomConfigs && params.customConfigNum > 0) {
         bool readConfigsOk = true;
@@ -4041,6 +4126,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                     }
                 }
             }
+
+            holdBleForDownload();
 
             QByteArray configData;
             int confIndLast = 0;
@@ -4116,7 +4203,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         mCustomConfigsLoaded = readConfigsOk;
     }
 
-    auto decodeQmlCache = [](const QByteArray &data, const QString &name) {
+    auto decodeQmlCache = [](const QByteArray &data) {
+        // qUncompress() validates the data by checking the zlib checksum
         const QByteArray source = qUncompress(data);
         const QString qml = QString::fromUtf8(source);
         if (qml.trimmed().isEmpty() || qml.contains(QChar::Null) || qml.toUtf8() != source) {
@@ -4124,18 +4212,6 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
             return QString();
         }
 
-#ifdef USE_MOBILE
-        const QString base = "qrc:/mobile/";
-#else
-        const QString base = "qrc:/res/qml/";
-#endif
-        QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(source, QUrl(base + name));
-        if (!component.isReady()) {
-            qWarning().noquote() << "Invalid cached device QML:" << component.errorString();
-            return QString();
-        }
         return qml;
     };
 
@@ -4154,7 +4230,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 auto qmlData = f.readAll();
                 f.close();
 
-                mQmlHw = decodeQmlCache(qmlData, "HwUi");
+                mQmlHw = decodeQmlCache(qmlData);
                 cacheLoadOk = !mQmlHw.isEmpty();
                 mQmlHwLoaded = cacheLoadOk;
                 if (cacheLoadOk) {
@@ -4164,6 +4240,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
 
         if (!cacheLoadOk) {
+            holdBleForDownload();
+
             QByteArray qmlData;
             int lenQmlLast = -1;
             auto conn = connect(mCommands, &Commands::qmluiHwRx,
@@ -4236,7 +4314,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 auto qmlData = f.readAll();
                 f.close();
 
-                mQmlApp = decodeQmlCache(qmlData, "AppUi");
+                mQmlApp = decodeQmlCache(qmlData);
                 cacheLoadOk = !mQmlApp.isEmpty();
                 mQmlAppLoaded = cacheLoadOk;
                 if (cacheLoadOk) {
@@ -4246,6 +4324,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
 
         if (!cacheLoadOk) {
+            holdBleForDownload();
+
             QByteArray qmlData;
             int lenQmlLast = -1;
             auto conn = connect(mCommands, &Commands::qmluiAppRx,
@@ -4300,6 +4380,20 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
             }
 
             disconnect(conn);
+        }
+    }
+
+    // Store the QML as files, so that the UI can be loaded from a file URL. The
+    // QML engine keeps the compiled form of local files in its disk cache, which
+    // saves compiling the whole UI from source on every connection.
+    mQmlHwFile.clear();
+    mQmlAppFile.clear();
+    if (!confCacheDir.isEmpty()) {
+        if (mQmlHwLoaded) {
+            mQmlHwFile = writeQmlFile(confCacheDir, "qml_hw", mQmlHw);
+        }
+        if (mQmlAppLoaded) {
+            mQmlAppFile = writeQmlFile(confCacheDir, "qml_app", mQmlApp);
         }
     }
 
@@ -5126,6 +5220,16 @@ QString VescInterface::qmlHw()
 QString VescInterface::qmlApp()
 {
     return mQmlAppLoaded ? mQmlApp : "";
+}
+
+QString VescInterface::qmlHwUrl()
+{
+    return (mQmlHwLoaded && !mQmlHwFile.isEmpty()) ? QUrl::fromLocalFile(mQmlHwFile).toString() : "";
+}
+
+QString VescInterface::qmlAppUrl()
+{
+    return (mQmlAppLoaded && !mQmlAppFile.isEmpty()) ? QUrl::fromLocalFile(mQmlAppFile).toString() : "";
 }
 
 void VescInterface::updateFwRx(bool fwRx)

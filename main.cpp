@@ -82,8 +82,9 @@ public:
             font.setCapitalization(QFont::AllUppercase);
             font.setLetterSpacing(QFont::AbsoluteSpacing, 0.8);
             widget->setFont(font);
-        } else if (widget->inherits("QComboBoxPrivateContainer")) {
-            // The list of a combo box has round corners, so its window has no frame, shadow or fill of its own
+        } else if (widget->inherits("QComboBoxPrivateContainer") || widget->inherits("QMenu")) {
+            // The list of a combo box and a menu have round corners, so their window has no frame, shadow or fill
+            // of its own
             widget->setWindowFlags(widget->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
             widget->setAttribute(Qt::WA_TranslucentBackground);
         }

@@ -143,6 +143,7 @@ public:
     Q_INVOKABLE static QString getThemePath();
 
     static void setPlotColors(QCustomPlot* plot);
+    static QString plotCsv(QCustomPlot *plot);
     static void setPlotLegendRow(QCustomPlot *plot);
     static void fitPlotLegend(QCustomPlot *plot, int reserved);
     static QString plotLegendName(QString name, double value, int decimals, QString unit = "");

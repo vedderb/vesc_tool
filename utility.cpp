@@ -48,6 +48,9 @@
 #include <QTabWidget>
 #include <QWizard>
 #include <QPushButton>
+#include <QMenu>
+#include <QClipboard>
+#include <QApplication>
 
 #include "maddy/parser.h"
 #include "heatshrink/heatshrinkif.h"
@@ -2487,7 +2490,60 @@ void Utility::setPlotColors(QCustomPlot* plot)
                 plot->replot(QCustomPlot::rpQueuedReplot);
             }
         });
+
+        // A right click offers to copy or save what the plot shows, and to fit it to its data
+        plot->setContextMenuPolicy(Qt::CustomContextMenu);
+        QObject::connect(plot, &QWidget::customContextMenuRequested, plot, [plot](const QPoint &pos) {
+            QMenu menu(plot);
+            menu.addAction(tr("Copy Image"), plot, [plot]() {
+                QApplication::clipboard()->setPixmap(plot->toPixmap());
+            });
+            menu.addAction(tr("Copy Data"), plot, [plot]() {
+                QApplication::clipboard()->setText(plotCsv(plot));
+            })->setEnabled(plot->graphCount() > 0);
+            menu.addAction(tr("Save Image..."), plot, [plot]() {
+                QString fileName = QFileDialog::getSaveFileName(plot, tr("Save Image"), "", tr("PNG Files (*.png);;PDF Files (*.pdf)"));
+                if (fileName.endsWith(".pdf", Qt::CaseInsensitive)) {
+                    plot->savePdf(fileName);
+                } else if (!fileName.isEmpty()) {
+                    plot->savePng(fileName.endsWith(".png", Qt::CaseInsensitive) ? fileName : fileName + ".png", 0, 0, 2.0);
+                }
+            });
+            menu.addSeparator();
+            menu.addAction(tr("Fit to Data"), plot, [plot]() {
+                plot->rescaleAxes(true);
+                plot->replot();
+            });
+            menu.exec(plot->mapToGlobal(pos));
+        });
     }
+}
+
+// The traces a plot shows, in the range it shows, as lines of comma separated values under a line of names
+QString Utility::plotCsv(QCustomPlot *plot)
+{
+    QList<QCPGraph*> graphs;
+    QStringList names = {plot->xAxis->label().isEmpty() ? "x" : plot->xAxis->label()};
+    for (int i = 0;i < plot->graphCount();i++) {
+        if (plot->graph(i)->visible() && !plot->graph(i)->data()->isEmpty()) {
+            graphs.append(plot->graph(i));
+            names.append(plot->graph(i)->name().split("   ").first());
+        }
+    }
+
+    QString csv = names.join(",") + "\n";
+    if (!graphs.isEmpty()) {
+        QCPRange range = plot->xAxis->range();
+        for (auto it = graphs.first()->data()->findBegin(range.lower, false);it != graphs.first()->data()->constEnd() && it->key <= range.upper;it++) {
+            csv += QString::number(it->key, 'g', 10);
+            for (QCPGraph *graph: graphs) {
+                auto point = graph->data()->findBegin(it->key, false);
+                csv += "," + (point != graph->data()->constEnd() && point->key == it->key ? QString::number(point->value, 'g', 10) : QString());
+            }
+            csv += "\n";
+        }
+    }
+    return csv;
 }
 
 // Puts the legend of a plot in a row above it, packed to the left

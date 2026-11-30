@@ -179,7 +179,9 @@ void CANListItem::resizeEvent(QResizeEvent *event)
     QWidget::resizeEvent(event);
     layout()->activate();
     mNameLabel->setText(mName);
-    int over = mNameLabel->sizeHint().width() - (mIdLabel->x() - layout()->spacing() - mNameLabel->x());
+    // Up to where the ID starts at its full width, so that the name gives way and not the ID
+    int idX = width() - 4 - mIdLabel->sizeHint().width();
+    int over = mNameLabel->sizeHint().width() - (idX - layout()->spacing() - mNameLabel->x());
     if (over > 0) {
         QString text = mName.section("/> ", -1);
         QFontMetrics fm(mNameLabel->font());

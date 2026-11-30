@@ -28,17 +28,7 @@
         <widget class="ParamTable" name="generalTab"/>
        </item>
        <item>
-        <widget class="DisplayPercentage" name="display" native="true">
-         <property name="tape" stdset="0">
-          <bool>true</bool>
-         </property>
-         <property name="minimumSize">
-          <size>
-           <width>0</width>
-           <height>34</height>
-          </size>
-         </property>
-        </widget>
+        <widget class="MapPlot" name="display" native="true"/>
        </item>
        <item>
         <spacer name="generalSpacer">
@@ -122,10 +112,9 @@
    <container>1</container>
   </customwidget>
   <customwidget>
-   <class>DisplayPercentage</class>
+   <class>MapPlot</class>
    <extends>QWidget</extends>
-   <header>widgets/displaypercentage.h</header>
-   <container>1</container>
+   <header>widgets/mapplot.h</header>
   </customwidget>
   <customwidget>
    <class>NrfPair</class>

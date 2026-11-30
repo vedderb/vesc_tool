@@ -30,7 +30,7 @@
 #include "vescinterface.h"
 #include "widgets/paramtable.h"
 #include "widgets/nrfpair.h"
-#include "widgets/displaypercentage.h"
+#include "widgets/mapplot.h"
 #include "pages/pageconnection.h"
 #include "widgets/ppmmap.h"
 #include "widgets/adcmap.h"
@@ -181,7 +181,7 @@ private:
     VescInterface *mVesc;
     ParamTable *mParamTab;
     NrfPair *mNrfPair;
-    DisplayPercentage *mDisplay;
+    MapPlot *mDisplay;
     QTimer *mTimer;
     QPushButton *mWriteButton;
 

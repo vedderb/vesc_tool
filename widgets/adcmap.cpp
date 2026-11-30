@@ -37,7 +37,10 @@ AdcMap::AdcMap(QWidget *parent) :
     mVesc = 0;
     mResetDone = true;
 
+    ui->plotCh1->setChannel(tr("ADC 1"), "V", 2, 0.0, 3.3);
+    ui->plotCh2->setChannel(tr("ADC 2"), "V", 2, 0.0, 3.3);
     on_dualBox_toggled(ui->dualBox->isChecked());
+    updateStatus();
 }
 
 AdcMap::~AdcMap()
@@ -62,38 +65,6 @@ void AdcMap::setVesc(VescInterface *vesc)
 
 void AdcMap::decodedAdcReceived(double value, double voltage, double value2, double voltage2)
 {
-    if (ui->displayCh1->isDual()) {
-        double p = (value - 0.5) * 200.0;
-
-        ui->displayCh1->setValue(p);
-        ui->displayCh1->setText(tr("%1 V (%2 %)").
-                                arg(voltage, 0, 'f', 2).
-                                arg(p, 0, 'f', 1));
-    } else {
-        double p = value * 100.0;
-
-        ui->displayCh1->setValue(p);
-        ui->displayCh1->setText(tr("%1 V (%2 %)").
-                                arg(voltage, 0, 'f', 4).
-                                arg(p, 0, 'f', 1));
-    }
-
-    if (ui->displayCh2->isDual()) {
-        double p = (value2 - 0.5) * 200.0;
-
-        ui->displayCh2->setValue(p);
-        ui->displayCh2->setText(tr("%1 V (%2 %)").
-                                arg(voltage2, 0, 'f', 4).
-                                arg(p, 0, 'f', 1));
-    } else {
-        double p = value2 * 100.0;
-
-        ui->displayCh2->setValue(p);
-        ui->displayCh2->setText(tr("%1 V (%2 %)").
-                                arg(voltage2, 0, 'f', 4).
-                                arg(p, 0, 'f', 1));
-    }
-
     if (mResetDone) {
         mResetDone = false;
         ui->minCh1Box->setValue(voltage);
@@ -126,6 +97,12 @@ void AdcMap::decodedAdcReceived(double value, double voltage, double value2, dou
     } else {
         ui->centerCh1Box->setValue(range / 2.0 + ui->minCh1Box->value());
     }
+
+    ui->plotCh1->setValues(voltage, ui->dualBox->isChecked() ? (value - 0.5) * 200.0 : value * 100.0);
+    ui->plotCh1->setRange(ui->minCh1Box->value(), ui->maxCh1Box->value(), ui->centerCh1Box->value());
+    ui->plotCh2->setValues(voltage2, value2 * 100.0);
+    ui->plotCh2->setRange(ui->minCh2Box->value(), ui->maxCh2Box->value());
+    updateStatus();
 }
 
 void AdcMap::on_helpButton_clicked()
@@ -142,6 +119,9 @@ void AdcMap::on_resetButton_clicked()
     ui->maxCh1Box->setValue(0.0);
     ui->minCh2Box->setValue(0.0);
     ui->maxCh2Box->setValue(0.0);
+    ui->plotCh1->setRange(0.0, 0.0);
+    ui->plotCh2->setRange(0.0, 0.0);
+    updateStatus();
 }
 
 void AdcMap::on_applyButton_clicked()
@@ -165,5 +145,14 @@ void AdcMap::on_applyButton_clicked()
 
 void AdcMap::on_dualBox_toggled(bool checked)
 {
-    ui->displayCh1->setDual(checked);
+    ui->plotCh1->setCentered(checked);
+}
+
+void AdcMap::updateStatus()
+{
+    bool valid = (ui->maxCh1Box->value() - ui->minCh1Box->value()) > 0.3;
+    ui->hintLabel->setText(QString("<span style=\"color:%1\">\u25CF</span>&nbsp; %2").
+                           arg(Utility::getAppHexColor(valid ? "green" : "lightAccent"),
+                               valid ? tr("Release the throttle, then apply") :
+                                       tr("Move the throttle and brake through their full travel")));
 }

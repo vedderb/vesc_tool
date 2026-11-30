@@ -21,7 +21,7 @@
      </property>
      <layout class="QVBoxLayout" name="verticalLayout">
       <item>
-       <layout class="QHBoxLayout" name="horizontalLayout">
+       <layout class="QHBoxLayout" name="horizontalLayout" stretch="0,1,0,0,0">
         <item>
          <widget class="QCheckBox" name="dualBox">
           <property name="toolTip">
@@ -35,7 +35,7 @@
         <item>
          <widget class="QLabel" name="hintLabel">
           <property name="alignment">
-           <set>Qt::AlignRight|Qt::AlignVCenter</set>
+           <set>Qt::AlignLeft|Qt::AlignVCenter</set>
           </property>
           <property name="hint" stdset="0">
            <bool>true</bool>
@@ -100,6 +100,13 @@
          </widget>
         </item>
        </layout>
+      </item>
+      <item>
+       <widget class="MapPlot" name="plot" native="true">
+        <property name="toolTip">
+         <string>Current ESC output. Will be updated after writing the app configuration. VESC Tool is the preview with the current settings.</string>
+        </property>
+       </widget>
       </item>
       <item>
        <layout class="QHBoxLayout" name="horizontalLayout_2">
@@ -249,74 +256,6 @@
         </item>
        </layout>
       </item>
-      <item>
-       <layout class="QGridLayout" name="gridLayout" columnstretch="0,1">
-        <property name="horizontalSpacing">
-         <number>12</number>
-        </property>
-        <property name="verticalSpacing">
-         <number>4</number>
-        </property>
-        <item row="0" column="0">
-         <widget class="QLabel" name="label">
-          <property name="caption" stdset="0">
-           <bool>true</bool>
-          </property>
-          <property name="toolTip">
-           <string>VESC Tool preview with the current settings.</string>
-          </property>
-          <property name="text">
-           <string>VESC TOOL</string>
-          </property>
-         </widget>
-        </item>
-        <item row="0" column="1">
-         <widget class="DisplayPercentage" name="display" native="true">
-          <property name="tape" stdset="0">
-           <bool>true</bool>
-          </property>
-          <property name="minimumSize">
-           <size>
-            <width>0</width>
-            <height>34</height>
-           </size>
-          </property>
-          <property name="toolTip">
-           <string>VESC Tool preview with the current settings.</string>
-          </property>
-         </widget>
-        </item>
-        <item row="1" column="0">
-         <widget class="QLabel" name="label_2">
-          <property name="caption" stdset="0">
-           <bool>true</bool>
-          </property>
-          <property name="toolTip">
-           <string>Current ESC output. Will be updated after writing the app configuration.</string>
-          </property>
-          <property name="text">
-           <string>VESC FIRMWARE</string>
-          </property>
-         </widget>
-        </item>
-        <item row="1" column="1">
-         <widget class="DisplayPercentage" name="displayVesc" native="true">
-          <property name="tape" stdset="0">
-           <bool>true</bool>
-          </property>
-          <property name="minimumSize">
-           <size>
-            <width>0</width>
-            <height>34</height>
-           </size>
-          </property>
-          <property name="toolTip">
-           <string>Current ESC output. Will be updated after writing the app configuration.</string>
-          </property>
-         </widget>
-        </item>
-       </layout>
-      </item>
      </layout>
     </widget>
    </item>
@@ -324,10 +263,9 @@
  </widget>
  <customwidgets>
   <customwidget>
-   <class>DisplayPercentage</class>
+   <class>MapPlot</class>
    <extends>QWidget</extends>
-   <header>widgets/displaypercentage.h</header>
-   <container>1</container>
+   <header>widgets/mapplot.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

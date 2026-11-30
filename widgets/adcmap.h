@@ -51,6 +51,8 @@ private:
     VescInterface *mVesc;
     bool mResetDone;
 
+    void updateStatus();
+
 };
 
 #endif // ADCMAP_H

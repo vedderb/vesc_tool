@@ -391,10 +391,9 @@ AppNunchukPage::AppNunchukPage(VescInterface *vesc, QWidget *parent)
 
     mNrfPair->setVesc(mVesc);
 
-    mDisplay = new DisplayPercentage;
-    mDisplay->setProperty("tape", true);
-    mDisplay->setMinimumHeight(34);
-    mDisplay->setDual(true);
+    mDisplay = new MapPlot;
+    mDisplay->setChannel(tr("Joystick"), "", 2, -1.0, 1.0);
+    mDisplay->setCentered(true);
 
     QVBoxLayout *layout = new QVBoxLayout;
     layout->addWidget(mParamTab);
@@ -481,10 +480,7 @@ void AppNunchukPage::initializePage()
 
 void AppNunchukPage::decodedChukReceived(double value)
 {
-    double p = value * 100.0;
-    mDisplay->setValue(p);
-    mDisplay->setText(tr("%1 %").
-                      arg(p, 0, 'f', 1));
+    mDisplay->setValues(value, value * 100.0);
 }
 
 void AppNunchukPage::timerSlot()

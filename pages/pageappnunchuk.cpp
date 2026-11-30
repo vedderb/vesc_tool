@@ -28,7 +28,8 @@ PageAppNunchuk::PageAppNunchuk(QWidget *parent) :
     ui->setupUi(this);
     layout()->setContentsMargins(0, 0, 0, 0);
     mVesc = nullptr;
-    ui->display->setDual(true);
+    ui->display->setChannel(tr("Joystick"), "", 2, -1.0, 1.0);
+    ui->display->setCentered(true);
 
     Utility::setupThrottlePlot(ui->throttlePlot);
 }
@@ -76,10 +77,7 @@ void PageAppNunchuk::reloadParams()
 
 void PageAppNunchuk::decodedChukReceived(double value)
 {
-    double p = value * 100.0;
-    ui->display->setValue(p);
-    ui->display->setText(tr("%1 %").
-                         arg(p, 0, 'f', 1));
+    ui->display->setValues(value, value * 100.0);
 }
 
 void PageAppNunchuk::paramChangedDouble(QObject *src, QString name, double newParam)

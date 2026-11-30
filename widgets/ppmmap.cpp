@@ -37,7 +37,9 @@ PpmMap::PpmMap(QWidget *parent) :
     mVesc = 0;
     mResetDone = true;
 
+    ui->plot->setChannel(tr("Pulse width"), "ms", 2, 0.5, 2.5);
     on_dualBox_toggled(ui->dualBox->isChecked());
+    updateStatus();
 }
 
 PpmMap::~PpmMap()
@@ -66,39 +68,24 @@ void PpmMap::decodedPpmReceived(double value, double last_len)
     double max_now = mVesc->appConfig()->getParamDouble("app_ppm_conf.pulse_end");
     double center_now = mVesc->appConfig()->getParamDouble("app_ppm_conf.pulse_center");
 
-    if (ui->display->isDual()) {
-        double p = 0.0;
+    double p = 0.0;
+    double p2 = 0.0;
 
+    if (ui->dualBox->isChecked()) {
         if (last_len < center_now) {
             p = Utility::map(last_len, min_now, center_now, -100.0, 0.0);
         } else {
             p = Utility::map(last_len, center_now, max_now, 0.0, 100.0);
         }
 
-        ui->display->setValue(p);
-        ui->display->setText(tr("%1 ms (%2 %)").
-                             arg(last_len, 0, 'f', 4).
-                             arg(p, 0, 'f', 1));
-
-        double p2 = value * 100.0;
-        ui->displayVesc->setValue(p2);
-        ui->displayVesc->setText(tr("%1 ms (%2 %)").
-                                 arg(last_len, 0, 'f', 4).
-                                 arg(p2, 0, 'f', 1));
+        p2 = value * 100.0;
     } else {
-        double p = Utility::map(last_len, min_now, max_now, 0.0, 100.0);
-
-        ui->display->setValue(p);
-        ui->display->setText(tr("%1 ms (%2 %)").
-                             arg(last_len, 0, 'f', 4).
-                             arg(p, 0, 'f', 1));
-
-        double p2 = (value + 1.0) * 50.0;
-        ui->displayVesc->setValue(p2);
-        ui->displayVesc->setText(tr("%1 ms (%2 %)").
-                             arg(last_len, 0, 'f', 4).
-                             arg(p2, 0, 'f', 1));
+        p = Utility::map(last_len, min_now, max_now, 0.0, 100.0);
+        p2 = (value + 1.0) * 50.0;
     }
+
+    ui->plot->setNote(tr("VESC Tool %1 %").arg(p, 0, 'f', 1));
+    ui->plot->setValues(last_len, p2);
 
     // The firmware reports 0 until it has received a pulse
     if (last_len < 1e-3) {
@@ -127,6 +114,9 @@ void PpmMap::decodedPpmReceived(double value, double last_len)
     } else {
         ui->centerBox->setValue(range / 2.0 + ui->minBox->value());
     }
+
+    ui->plot->setRange(ui->minBox->value(), ui->maxBox->value(), ui->centerBox->value());
+    updateStatus();
 }
 
 void PpmMap::on_helpButton_clicked()
@@ -141,6 +131,8 @@ void PpmMap::on_resetButton_clicked()
     mResetDone = true;
     ui->minBox->setValue(0.0);
     ui->maxBox->setValue(0.0);
+    ui->plot->setRange(0.0, 0.0);
+    updateStatus();
 }
 
 void PpmMap::on_applyButton_clicked()
@@ -162,6 +154,14 @@ void PpmMap::on_applyButton_clicked()
 
 void PpmMap::on_dualBox_toggled(bool checked)
 {
-    ui->display->setDual(checked);
-    ui->displayVesc->setDual(checked);
+    ui->plot->setCentered(checked);
+}
+
+void PpmMap::updateStatus()
+{
+    bool valid = (ui->maxBox->value() - ui->minBox->value()) > 0.4;
+    ui->hintLabel->setText(QString("<span style=\"color:%1\">\u25CF</span>&nbsp; %2").
+                           arg(Utility::getAppHexColor(valid ? "green" : "lightAccent"),
+                               valid ? tr("Let it return to the center, then apply") :
+                                       tr("Move the throttle to both ends of its travel")));
 }

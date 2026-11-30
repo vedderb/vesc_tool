@@ -56,7 +56,8 @@ HEADERS += \
     $$PWD/superslider.h \
     $$PWD/searchbox.h \
     $$PWD/sparkline.h \
-    $$PWD/hallplot.h
+    $$PWD/hallplot.h \
+    $$PWD/mapplot.h
 
 SOURCES += \
     $$PWD/canlistitem.cpp \
@@ -93,5 +94,6 @@ SOURCES += \
     $$PWD/superslider.cpp \
     $$PWD/searchbox.cpp \
     $$PWD/sparkline.cpp \
-    $$PWD/hallplot.cpp
+    $$PWD/hallplot.cpp \
+    $$PWD/mapplot.cpp
 

@@ -51,14 +51,12 @@ DetectFoc::~DetectFoc()
     delete ui;
 }
 
-// A compact window has the results in two rows, with "Calc Apply Old" at the end of the second one, and less room
-// between the rows
+// A compact window has the results in two rows, with "Calc Apply Old" at the end of the second one
 void DetectFoc::changeEvent(QEvent *event)
 {
     QWidget::changeEvent(event);
     if (event->type() == QEvent::StyleChange) {
         bool compact = window()->property("compact").toBool();
-        ui->groupLayout->setSpacing(compact ? 6 : 10);
         QWidget *tiles[] = {ui->kpTile, ui->kiTile, ui->obsGainTile};
         for (int i = 0;i < 3;i++) {
             ui->resultLayout->addWidget(tiles[i], compact, compact ? i : i + 4);
@@ -68,6 +66,10 @@ void DetectFoc::changeEvent(QEvent *event)
             ui->resultLayout->addWidget(ui->calcApplyLocalButton, 1, 3);
         } else {
             ui->inputLayout->insertWidget(4, ui->calcApplyLocalButton);
+        }
+        // The step buttons get the room of the step names, which are hidden in a compact window
+        for (QHBoxLayout *step: {ui->rlStepLayout, ui->lambdaStepLayout, ui->calcStepLayout}) {
+            step->setStretch(1, compact ? 0 : 3);
         }
     }
 }

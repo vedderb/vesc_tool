@@ -34,7 +34,7 @@ void HallPlot::setTable(const QVector<int> &table)
 
 QSize HallPlot::sizeHint() const
 {
-    return QSize(128, 96);
+    return QSize(96, 96);
 }
 
 void HallPlot::paintEvent(QPaintEvent *event)
@@ -45,7 +45,7 @@ void HallPlot::paintEvent(QPaintEvent *event)
 
     double side = qMin(width(), height());
     QPointF c = QRectF(rect()).center();
-    double r = side / 2.0 - 16.0;
+    double r = side / 2.0 - 12.0;
     painter.setPen(QPen(Utility::getAppQColor("raisedBackground"), 2));
     painter.drawEllipse(c, r, r);
 
@@ -74,9 +74,9 @@ void HallPlot::paintEvent(QPaintEvent *event)
     for (int i = 0;i < mTable.size();i++) {
         if (mTable.at(i) != 255) {
             painter.setPen(QPen(Utility::getAppQColor("lightAccent"), 2));
-            painter.drawEllipse(pos.at(i), 13.0, 13.0);
+            painter.drawEllipse(pos.at(i), 10.0, 10.0);
             painter.setPen(Utility::getAppQColor("lightText"));
-            painter.drawText(QRectF(pos.at(i) - QPointF(14, 14), QSizeF(28, 28)), Qt::AlignCenter, QString::number(i));
+            painter.drawText(QRectF(pos.at(i) - QPointF(10, 10), QSizeF(20, 20)), Qt::AlignCenter, QString::number(i));
         }
     }
 }

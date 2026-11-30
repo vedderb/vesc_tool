@@ -21,7 +21,13 @@
      </property>
      <layout class="QVBoxLayout" name="groupLayout">
       <property name="spacing">
-       <number>10</number>
+       <number>4</number>
+      </property>
+      <property name="topMargin">
+       <number>4</number>
+      </property>
+      <property name="bottomMargin">
+       <number>4</number>
       </property>
       <item>
        <layout class="QHBoxLayout" name="stepLayout" stretch="5,5,7,0">
@@ -33,9 +39,21 @@
           <property name="step" stdset="0">
            <bool>true</bool>
           </property>
-          <layout class="QHBoxLayout" name="rlStepLayout" stretch="0,1,0">
+          <layout class="QHBoxLayout" name="rlStepLayout" stretch="0,3,1">
            <property name="spacing">
-            <number>11</number>
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>8</number>
+           </property>
+           <property name="topMargin">
+            <number>1</number>
+           </property>
+           <property name="rightMargin">
+            <number>3</number>
+           </property>
+           <property name="bottomMargin">
+            <number>1</number>
            </property>
            <item>
             <widget class="QLabel" name="rlMark">
@@ -110,9 +128,21 @@
           <property name="step" stdset="0">
            <bool>true</bool>
           </property>
-          <layout class="QHBoxLayout" name="lambdaStepLayout" stretch="0,1,0">
+          <layout class="QHBoxLayout" name="lambdaStepLayout" stretch="0,3,1">
            <property name="spacing">
-            <number>11</number>
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>8</number>
+           </property>
+           <property name="topMargin">
+            <number>1</number>
+           </property>
+           <property name="rightMargin">
+            <number>3</number>
+           </property>
+           <property name="bottomMargin">
+            <number>1</number>
            </property>
            <item>
             <widget class="QLabel" name="lambdaMark">
@@ -187,9 +217,21 @@
           <property name="step" stdset="0">
            <bool>true</bool>
           </property>
-          <layout class="QHBoxLayout" name="calcStepLayout" stretch="0,1,0,0">
+          <layout class="QHBoxLayout" name="calcStepLayout" stretch="0,3,1,1">
            <property name="spacing">
-            <number>11</number>
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>8</number>
+           </property>
+           <property name="topMargin">
+            <number>1</number>
+           </property>
+           <property name="rightMargin">
+            <number>3</number>
+           </property>
+           <property name="bottomMargin">
+            <number>1</number>
            </property>
            <item>
             <widget class="QLabel" name="calcMark">
@@ -563,44 +605,37 @@
       <item>
        <layout class="QGridLayout" name="resultLayout" columnstretch="1,1,1,1,1,1,1">
         <property name="spacing">
-         <number>8</number>
+         <number>6</number>
         </property>
         <item row="0" column="0">
          <widget class="QFrame" name="resistanceTile">
           <property name="result" stdset="0">
            <bool>true</bool>
           </property>
-          <layout class="QGridLayout" name="resistanceTileLayout">
+          <layout class="QHBoxLayout" name="resistanceTileLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>2</number>
+            <number>4</number>
            </property>
            <property name="leftMargin">
-            <number>10</number>
+            <number>6</number>
            </property>
            <property name="topMargin">
-            <number>7</number>
+            <number>2</number>
            </property>
            <property name="rightMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
            <property name="bottomMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
-           <item row="0" column="0">
+           <item>
             <widget class="QLabel" name="resistanceLabel">
              <property name="text">
               <string notr="true">R</string>
              </property>
             </widget>
            </item>
-           <item row="0" column="1">
-            <widget class="QLabel" name="resistanceMark">
-             <property name="mark" stdset="0">
-              <bool>true</bool>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="0" colspan="2">
+           <item>
             <widget class="QDoubleSpinBox" name="resistanceBox">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Ignored" vsizetype="Fixed">
@@ -631,6 +666,13 @@
              </property>
             </widget>
            </item>
+           <item>
+            <widget class="QLabel" name="resistanceMark">
+             <property name="mark" stdset="0">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
           </layout>
          </widget>
         </item>
@@ -639,37 +681,30 @@
           <property name="result" stdset="0">
            <bool>true</bool>
           </property>
-          <layout class="QGridLayout" name="inductanceTileLayout">
+          <layout class="QHBoxLayout" name="inductanceTileLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>2</number>
+            <number>4</number>
            </property>
            <property name="leftMargin">
-            <number>10</number>
+            <number>6</number>
            </property>
            <property name="topMargin">
-            <number>7</number>
+            <number>2</number>
            </property>
            <property name="rightMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
            <property name="bottomMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
-           <item row="0" column="0">
+           <item>
             <widget class="QLabel" name="inductanceLabel">
              <property name="text">
               <string notr="true">L</string>
              </property>
             </widget>
            </item>
-           <item row="0" column="1">
-            <widget class="QLabel" name="inductanceMark">
-             <property name="mark" stdset="0">
-              <bool>true</bool>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="0" colspan="2">
+           <item>
             <widget class="QDoubleSpinBox" name="inductanceBox">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Ignored" vsizetype="Fixed">
@@ -697,6 +732,13 @@
              </property>
             </widget>
            </item>
+           <item>
+            <widget class="QLabel" name="inductanceMark">
+             <property name="mark" stdset="0">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
           </layout>
          </widget>
         </item>
@@ -705,37 +747,30 @@
           <property name="result" stdset="0">
            <bool>true</bool>
           </property>
-          <layout class="QGridLayout" name="inductanceDiffTileLayout">
+          <layout class="QHBoxLayout" name="inductanceDiffTileLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>2</number>
+            <number>4</number>
            </property>
            <property name="leftMargin">
-            <number>10</number>
+            <number>6</number>
            </property>
            <property name="topMargin">
-            <number>7</number>
+            <number>2</number>
            </property>
            <property name="rightMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
            <property name="bottomMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
-           <item row="0" column="0">
+           <item>
             <widget class="QLabel" name="inductanceDiffLabel">
              <property name="text">
               <string notr="true">Lq-Ld</string>
              </property>
             </widget>
            </item>
-           <item row="0" column="1">
-            <widget class="QLabel" name="inductanceDiffMark">
-             <property name="mark" stdset="0">
-              <bool>true</bool>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="0" colspan="2">
+           <item>
             <widget class="QDoubleSpinBox" name="inductanceDiffBox">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Ignored" vsizetype="Fixed">
@@ -757,6 +792,13 @@
              </property>
             </widget>
            </item>
+           <item>
+            <widget class="QLabel" name="inductanceDiffMark">
+             <property name="mark" stdset="0">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
           </layout>
          </widget>
         </item>
@@ -765,37 +807,30 @@
           <property name="result" stdset="0">
            <bool>true</bool>
           </property>
-          <layout class="QGridLayout" name="lambdaTileLayout">
+          <layout class="QHBoxLayout" name="lambdaTileLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>2</number>
+            <number>4</number>
            </property>
            <property name="leftMargin">
-            <number>10</number>
+            <number>6</number>
            </property>
            <property name="topMargin">
-            <number>7</number>
+            <number>2</number>
            </property>
            <property name="rightMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
            <property name="bottomMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
-           <item row="0" column="0">
+           <item>
             <widget class="QLabel" name="lambdaLabel">
              <property name="text">
               <string notr="true">λ</string>
              </property>
             </widget>
            </item>
-           <item row="0" column="1">
-            <widget class="QLabel" name="lambdaResultMark">
-             <property name="mark" stdset="0">
-              <bool>true</bool>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="0" colspan="2">
+           <item>
             <widget class="QDoubleSpinBox" name="lambdaBox">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Ignored" vsizetype="Fixed">
@@ -826,6 +861,13 @@
              </property>
             </widget>
            </item>
+           <item>
+            <widget class="QLabel" name="lambdaResultMark">
+             <property name="mark" stdset="0">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
           </layout>
          </widget>
         </item>
@@ -834,37 +876,30 @@
           <property name="result" stdset="0">
            <bool>true</bool>
           </property>
-          <layout class="QGridLayout" name="kpTileLayout">
+          <layout class="QHBoxLayout" name="kpTileLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>2</number>
+            <number>4</number>
            </property>
            <property name="leftMargin">
-            <number>10</number>
+            <number>6</number>
            </property>
            <property name="topMargin">
-            <number>7</number>
+            <number>2</number>
            </property>
            <property name="rightMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
            <property name="bottomMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
-           <item row="0" column="0">
+           <item>
             <widget class="QLabel" name="kpLabel">
              <property name="text">
               <string notr="true">KP</string>
              </property>
             </widget>
            </item>
-           <item row="0" column="1">
-            <widget class="QLabel" name="kpMark">
-             <property name="mark" stdset="0">
-              <bool>true</bool>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="0" colspan="2">
+           <item>
             <widget class="QDoubleSpinBox" name="kpBox">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Ignored" vsizetype="Fixed">
@@ -898,6 +933,13 @@
              </property>
             </widget>
            </item>
+           <item>
+            <widget class="QLabel" name="kpMark">
+             <property name="mark" stdset="0">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
           </layout>
          </widget>
         </item>
@@ -906,37 +948,30 @@
           <property name="result" stdset="0">
            <bool>true</bool>
           </property>
-          <layout class="QGridLayout" name="kiTileLayout">
+          <layout class="QHBoxLayout" name="kiTileLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>2</number>
+            <number>4</number>
            </property>
            <property name="leftMargin">
-            <number>10</number>
+            <number>6</number>
            </property>
            <property name="topMargin">
-            <number>7</number>
+            <number>2</number>
            </property>
            <property name="rightMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
            <property name="bottomMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
-           <item row="0" column="0">
+           <item>
             <widget class="QLabel" name="kiLabel">
              <property name="text">
               <string notr="true">KI</string>
              </property>
             </widget>
            </item>
-           <item row="0" column="1">
-            <widget class="QLabel" name="kiMark">
-             <property name="mark" stdset="0">
-              <bool>true</bool>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="0" colspan="2">
+           <item>
             <widget class="QDoubleSpinBox" name="kiBox">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Ignored" vsizetype="Fixed">
@@ -970,6 +1005,13 @@
              </property>
             </widget>
            </item>
+           <item>
+            <widget class="QLabel" name="kiMark">
+             <property name="mark" stdset="0">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
           </layout>
          </widget>
         </item>
@@ -978,30 +1020,24 @@
           <property name="result" stdset="0">
            <bool>true</bool>
           </property>
-          <layout class="QGridLayout" name="obsGainTileLayout">
+          <layout class="QHBoxLayout" name="obsGainTileLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>2</number>
+            <number>4</number>
            </property>
            <property name="leftMargin">
-            <number>10</number>
+            <number>6</number>
            </property>
            <property name="topMargin">
-            <number>7</number>
+            <number>2</number>
            </property>
            <property name="rightMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
            <property name="bottomMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
-           <item row="0" column="0">
+           <item>
             <widget class="QLabel" name="obsGainLabel">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Ignored" vsizetype="Preferred">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
              <property name="toolTip">
               <string>Observer Gain (x1M)</string>
              </property>
@@ -1010,14 +1046,7 @@
              </property>
             </widget>
            </item>
-           <item row="0" column="1">
-            <widget class="QLabel" name="obsGainMark">
-             <property name="mark" stdset="0">
-              <bool>true</bool>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="0" colspan="2">
+           <item>
             <widget class="QDoubleSpinBox" name="obsGainBox">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Ignored" vsizetype="Fixed">
@@ -1042,23 +1071,20 @@
              </property>
             </widget>
            </item>
+           <item>
+            <widget class="QLabel" name="obsGainMark">
+             <property name="mark" stdset="0">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
           </layout>
          </widget>
         </item>
        </layout>
       </item>
       <item>
-       <widget class="Line" name="encoderLine">
-        <property name="orientation">
-         <enum>Qt::Horizontal</enum>
-        </property>
-        <property name="bonus" stdset="0">
-         <bool>true</bool>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <layout class="QHBoxLayout" name="encoderLayout" stretch="0,1,1,1,1,0">
+       <layout class="QHBoxLayout" name="encoderLayout" stretch="0,1,1,1,0,0">
         <property name="spacing">
          <number>8</number>
         </property>
@@ -1079,19 +1105,19 @@
           </property>
           <layout class="QHBoxLayout" name="encOffsetTileLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>8</number>
+            <number>4</number>
            </property>
            <property name="leftMargin">
-            <number>10</number>
-           </property>
-           <property name="topMargin">
-            <number>3</number>
-           </property>
-           <property name="rightMargin">
             <number>6</number>
            </property>
+           <property name="topMargin">
+            <number>2</number>
+           </property>
+           <property name="rightMargin">
+            <number>2</number>
+           </property>
            <property name="bottomMargin">
-            <number>3</number>
+            <number>2</number>
            </property>
            <item>
             <widget class="QLabel" name="encOffsetLabel">
@@ -1145,19 +1171,19 @@
           </property>
           <layout class="QHBoxLayout" name="encRatioTileLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>8</number>
+            <number>4</number>
            </property>
            <property name="leftMargin">
-            <number>10</number>
-           </property>
-           <property name="topMargin">
-            <number>3</number>
-           </property>
-           <property name="rightMargin">
             <number>6</number>
            </property>
+           <property name="topMargin">
+            <number>2</number>
+           </property>
+           <property name="rightMargin">
+            <number>2</number>
+           </property>
            <property name="bottomMargin">
-            <number>3</number>
+            <number>2</number>
            </property>
            <item>
             <widget class="QLabel" name="encRatioLabel">

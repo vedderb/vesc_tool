@@ -21,13 +21,76 @@
      </property>
      <layout class="QVBoxLayout" name="groupLayout">
       <property name="spacing">
-       <number>10</number>
+       <number>4</number>
+      </property>
+      <property name="topMargin">
+       <number>4</number>
+      </property>
+      <property name="bottomMargin">
+       <number>4</number>
       </property>
       <item>
-       <layout class="QHBoxLayout" name="stepLayout" stretch="1,1">
+       <layout class="QHBoxLayout" name="stepLayout" stretch="0,0,1,1">
         <property name="spacing">
          <number>8</number>
         </property>
+        <item>
+         <widget class="QFrame" name="currentFrame">
+          <property name="field" stdset="0">
+           <bool>true</bool>
+          </property>
+          <layout class="QHBoxLayout" name="currentFrameLayout">
+           <property name="spacing">
+            <number>2</number>
+           </property>
+           <property name="leftMargin">
+            <number>10</number>
+           </property>
+           <property name="topMargin">
+            <number>0</number>
+           </property>
+           <property name="rightMargin">
+            <number>0</number>
+           </property>
+           <property name="bottomMargin">
+            <number>0</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="currentCaption">
+             <property name="text">
+              <string>I</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QDoubleSpinBox" name="currentBox">
+             <property name="toolTip">
+              <string>Open loop current to turn the motor with</string>
+             </property>
+             <property name="suffix">
+              <string> A</string>
+             </property>
+             <property name="maximum">
+              <double>9999.000000000000000</double>
+             </property>
+             <property name="value">
+              <double>10.000000000000000</double>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="helpButton">
+          <property name="toolTip">
+           <string>Show help</string>
+          </property>
+          <property name="text">
+           <string/>
+          </property>
+         </widget>
+        </item>
         <item>
          <widget class="QFrame" name="detectStep">
           <property name="step" stdset="0">
@@ -35,7 +98,19 @@
           </property>
           <layout class="QHBoxLayout" name="detectStepLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>11</number>
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>8</number>
+           </property>
+           <property name="topMargin">
+            <number>1</number>
+           </property>
+           <property name="rightMargin">
+            <number>3</number>
+           </property>
+           <property name="bottomMargin">
+            <number>1</number>
            </property>
            <item>
             <widget class="QLabel" name="detectMark">
@@ -109,7 +184,19 @@
           </property>
           <layout class="QHBoxLayout" name="applyStepLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>11</number>
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>8</number>
+           </property>
+           <property name="topMargin">
+            <number>1</number>
+           </property>
+           <property name="rightMargin">
+            <number>3</number>
+           </property>
+           <property name="bottomMargin">
+            <number>1</number>
            </property>
            <item>
             <widget class="QLabel" name="applyMark">
@@ -179,138 +266,39 @@
        </layout>
       </item>
       <item>
-       <layout class="QHBoxLayout" name="inputLayout">
+       <layout class="QHBoxLayout" name="resultLayout" stretch="1,1,0,1,1">
         <property name="spacing">
-         <number>8</number>
-        </property>
-        <item>
-         <widget class="QFrame" name="currentFrame">
-          <property name="field" stdset="0">
-           <bool>true</bool>
-          </property>
-          <layout class="QHBoxLayout" name="currentFrameLayout">
-           <property name="spacing">
-            <number>2</number>
-           </property>
-           <property name="leftMargin">
-            <number>10</number>
-           </property>
-           <property name="topMargin">
-            <number>0</number>
-           </property>
-           <property name="rightMargin">
-            <number>0</number>
-           </property>
-           <property name="bottomMargin">
-            <number>0</number>
-           </property>
-           <item>
-            <widget class="QLabel" name="currentCaption">
-             <property name="text">
-              <string>I</string>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <widget class="QDoubleSpinBox" name="currentBox">
-             <property name="toolTip">
-              <string>Open loop current to turn the motor with</string>
-             </property>
-             <property name="suffix">
-              <string> A</string>
-             </property>
-             <property name="maximum">
-              <double>9999.000000000000000</double>
-             </property>
-             <property name="value">
-              <double>10.000000000000000</double>
-             </property>
-            </widget>
-           </item>
-          </layout>
-         </widget>
-        </item>
-        <item>
-         <widget class="QPushButton" name="helpButton">
-          <property name="toolTip">
-           <string>Show help</string>
-          </property>
-          <property name="text">
-           <string/>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QLabel" name="inputHint">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="text">
-           <string>The motor turns during detection. Make sure that nothing is in the way.</string>
-          </property>
-          <property name="alignment">
-           <set>Qt::AlignRight|Qt::AlignVCenter</set>
-          </property>
-          <property name="wordWrap">
-           <bool>true</bool>
-          </property>
-          <property name="hint" stdset="0">
-           <bool>true</bool>
-          </property>
-         </widget>
-        </item>
-       </layout>
-      </item>
-      <item>
-       <layout class="QHBoxLayout" name="resultLayout" stretch="1,1,1,4">
-        <property name="spacing">
-         <number>8</number>
+         <number>6</number>
         </property>
         <item>
          <widget class="QFrame" name="offsetTile">
           <property name="result" stdset="0">
            <bool>true</bool>
           </property>
-          <layout class="QGridLayout" name="offsetTileLayout">
+          <layout class="QHBoxLayout" name="offsetTileLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>2</number>
+            <number>4</number>
            </property>
            <property name="leftMargin">
-            <number>10</number>
+            <number>6</number>
            </property>
            <property name="topMargin">
-            <number>7</number>
+            <number>2</number>
            </property>
            <property name="rightMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
            <property name="bottomMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
-           <item row="0" column="0">
+           <item>
             <widget class="QLabel" name="offsetLabel">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Ignored" vsizetype="Preferred">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
              <property name="text">
               <string>Offset</string>
              </property>
             </widget>
            </item>
-           <item row="0" column="1">
-            <widget class="QLabel" name="offsetMark">
-             <property name="mark" stdset="0">
-              <bool>true</bool>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="0" colspan="2">
+           <item>
             <widget class="QDoubleSpinBox" name="offsetBox">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Ignored" vsizetype="Fixed">
@@ -338,6 +326,13 @@
              </property>
             </widget>
            </item>
+           <item>
+            <widget class="QLabel" name="offsetMark">
+             <property name="mark" stdset="0">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
           </layout>
          </widget>
         </item>
@@ -346,43 +341,30 @@
           <property name="result" stdset="0">
            <bool>true</bool>
           </property>
-          <layout class="QGridLayout" name="ratioTileLayout">
+          <layout class="QHBoxLayout" name="ratioTileLayout" stretch="0,1,0">
            <property name="spacing">
-            <number>2</number>
+            <number>4</number>
            </property>
            <property name="leftMargin">
-            <number>10</number>
+            <number>6</number>
            </property>
            <property name="topMargin">
-            <number>7</number>
+            <number>2</number>
            </property>
            <property name="rightMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
            <property name="bottomMargin">
-            <number>8</number>
+            <number>2</number>
            </property>
-           <item row="0" column="0">
+           <item>
             <widget class="QLabel" name="ratioLabel">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Ignored" vsizetype="Preferred">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
              <property name="text">
               <string>Ratio</string>
              </property>
             </widget>
            </item>
-           <item row="0" column="1">
-            <widget class="QLabel" name="ratioMark">
-             <property name="mark" stdset="0">
-              <bool>true</bool>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="0" colspan="2">
+           <item>
             <widget class="QDoubleSpinBox" name="ratioBox">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Ignored" vsizetype="Fixed">
@@ -407,6 +389,13 @@
              </property>
              <property name="value">
               <double>0.000000000000000</double>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="ratioMark">
+             <property name="mark" stdset="0">
+              <bool>true</bool>
              </property>
             </widget>
            </item>
@@ -448,6 +437,28 @@
            <bool>true</bool>
           </property>
           <property name="bonus" stdset="0">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="inputHint">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="text">
+           <string>The motor turns during detection. Make sure that nothing is in the way.</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignRight|Qt::AlignVCenter</set>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+          <property name="hint" stdset="0">
            <bool>true</bool>
           </property>
          </widget>

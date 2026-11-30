@@ -1104,7 +1104,6 @@ QFrame[result="true"] QAbstractSpinBox {
     background: transparent;
     border: none;
     padding: 0px;
-    font-size: 14pt;
     font-weight: 500;
     qproperty-alignment: AlignLeft;
 }
@@ -1148,6 +1147,27 @@ QFrame[ok="true"] QLabel[mark="true"] {
 QFrame[failed="true"] QLabel[mark="true"] {
     background: @danger;
     image: url("@icons/cross.png");
+}
+
+/* The detection blocks are low: hints in small type, low step buttons, a smaller mark in a result tile */
+QFrame[step="true"] QLabel[muted="true"], DetectFoc QLabel[hint="true"], DetectFocHall QLabel[hint="true"],
+DetectFocEncoder QLabel[hint="true"] {
+    font-size: 9pt;
+}
+
+QFrame[step="true"] QPushButton {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    min-height: 16px;
+}
+
+QFrame[result="true"] QLabel[mark="true"] {
+    min-width: 14px;
+    max-width: 14px;
+    min-height: 14px;
+    max-height: 14px;
+    border-radius: 9px;
+    padding: 2px;
 }
 
 /* motor: a value watched live, large in its well */

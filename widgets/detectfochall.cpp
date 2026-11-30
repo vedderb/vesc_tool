@@ -64,7 +64,7 @@ void DetectFocHall::updateNames()
     QMargins m = ui->groupLayout->contentsMargins();
     int room = ui->groupBox->contentsRect().width() - m.left() - m.right() - ui->hallPlot->sizeHint().width() -
             8 * ui->hall0Tile->sizeHint().width() - 7 * ui->resultLayout->spacing();
-    bool plot = 8 * fm.horizontalAdvance("[0]") <= room;
+    bool plot = 8 * (ui->hall0Box->fontMetrics().horizontalAdvance("255") + 4) <= room;
     QString name = compact || (plot && 8 * fm.horizontalAdvance("Table [0]") > room) ? "[%1]" : "Table [%1]";
     ui->hallPlot->setVisible(plot);
 

@@ -535,7 +535,7 @@ ScrollView {
                 spacing: 12
 
                 Btn {
-                    Layout.fillWidth: card.compact
+                    Layout.fillWidth: true
                     text: qsTr("Run wizard")
                     iconPath: "desktop/icons/Wizard-96.png"
                     enabled: card.ready

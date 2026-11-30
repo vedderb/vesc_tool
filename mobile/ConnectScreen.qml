@@ -39,7 +39,7 @@ Item {
     property var dialogParent: rootItem.parent
     property int filterType: -1
     property var typeCounts: [0, 0, 0, 0]
-    property var foundAddrs: []
+    property var lastFound: null
     property var firstRssi: ({})
     readonly property int deviceCount: typeCounts.reduce((a, b) => a + b)
 
@@ -330,7 +330,7 @@ Item {
             header: ColumnLayout {
                 width: bleList.width
                 // Only when the last device is in range
-                visible: lastDeviceAddr !== "" && foundAddrs.indexOf(lastDeviceAddr) >= 0
+                visible: lastFound !== null
                 height: visible ? implicitHeight + 4 : 0
 
                 SectionHeader {
@@ -382,6 +382,19 @@ Item {
                                 text: timeAgo(lastDeviceTime)
                                 font.pointSize: 9
                                 color: Utility.getAppHexColor("normalText")
+                            }
+                        }
+
+                        ToolButton {
+                            icon.source: "qrc" + Utility.getThemePath() + (lastFound && lastFound.preferred ?
+                                                                               "icons/Star-96.png" : "icons/Star Outline-96.png")
+                            icon.color: "transparent"
+                            Accessible.name: qsTr("Preferred")
+                            onClicked: {
+                                VescIf.storeBlePreferred(lastDeviceAddr, !lastFound.preferred)
+                                VescIf.storeSettings()
+                                bleModel.clear()
+                                mBle.emitScanDone()
                             }
                         }
 
@@ -818,10 +831,9 @@ Item {
                          })
             
             typeCounts = [0, 1, 2, 3].map(t => devices.filter(d => d.connectionType === t).length)
-            foundAddrs = devices.map(d => d.bleAddr)
             // The last device has its own row above the list
-            devices = devices.filter(d => (filterType < 0 || d.connectionType === filterType) &&
-                                          (lastDeviceAddr === "" || d.bleAddr !== lastDeviceAddr))
+            lastFound = devices.find(d => lastDeviceAddr !== "" && d.bleAddr === lastDeviceAddr) || null
+            devices = devices.filter(d => (filterType < 0 || d.connectionType === filterType) && d !== lastFound)
 
            if (isModelUpdated(devices, bleModel)){
                bleModel.clear()

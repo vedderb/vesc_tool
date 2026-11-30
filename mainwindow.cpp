@@ -1744,10 +1744,21 @@ void MainWindow::updateConfigChanges()
     int mcChanges = motorConfs ? mVesc->mcConfig()->getChangedParams().size() : 0;
     int appChanges = motorConfs ? mVesc->appConfig()->getChangedParams().size() : 0;
 
-    ui->actionWriteMcconf->setToolTip(mcChanges > 0 ? tr("Write motor configuration (%n unwritten change(s))", "", mcChanges) :
-                                                      tr("Write motor configuration"));
-    ui->actionWriteAppconf->setToolTip(appChanges > 0 ? tr("Write app configuration (%n unwritten change(s))", "", appChanges) :
-                                                        tr("Write app configuration"));
+    // The tool tip of a write key lists what it would write: the value on the VESC and the new one
+    auto changes = [](ConfigParams *conf, int count) {
+        QString list;
+        QStringList changed = conf->getChangedParams();
+        for (int i = 0;i < qMin(count, 12);i++) {
+            list += QString("\n%1: %2 \u2192 %3").arg(conf->getLongName(changed.at(i)),
+                                                      conf->getReference()->getParamValueString(changed.at(i)),
+                                                      conf->getParamValueString(changed.at(i)));
+        }
+        return count > 12 ? list + "\n" + tr("and %n more", "", count - 12) : list;
+    };
+    ui->actionWriteMcconf->setToolTip(mcChanges > 0 ? tr("Write motor configuration (%n unwritten change(s))", "", mcChanges) +
+                                                      changes(mVesc->mcConfig(), mcChanges) : tr("Write motor configuration"));
+    ui->actionWriteAppconf->setToolTip(appChanges > 0 ? tr("Write app configuration (%n unwritten change(s))", "", appChanges) +
+                                                        changes(mVesc->appConfig(), appChanges) : tr("Write app configuration"));
 
     // The write keys of the toolbar and the write buttons of the pages count the changes
     for (auto write: {qMakePair(ui->actionWriteMcconf, mcChanges), qMakePair(ui->actionWriteAppconf, appChanges)}) {

@@ -200,27 +200,6 @@ Item {
                             Button {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
-                                text: qsTr("Forward")
-
-                                onClicked: {
-                                    disableDialog()
-                                    workaroundTimerFWD.start()
-                                }
-                                Timer {
-                                    id: workaroundTimerFWD
-                                    interval: 0
-                                    repeat: false
-                                    running: false
-                                    onTriggered: {
-                                        Utility.testDirection(VescIf, isCan ? canId : -1, 0.1, 2000)
-                                        enableDialog()
-                                    }
-                                }
-                            }
-
-                            Button {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
                                 text: qsTr("Reverse")
 
                                 onClicked: {
@@ -234,6 +213,27 @@ Item {
                                     running: false
                                     onTriggered: {
                                         Utility.testDirection(VescIf, isCan ? canId : -1, -0.1, 2000)
+                                        enableDialog()
+                                    }
+                                }
+                            }
+
+                            Button {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                text: qsTr("Forward")
+
+                                onClicked: {
+                                    disableDialog()
+                                    workaroundTimerFWD.start()
+                                }
+                                Timer {
+                                    id: workaroundTimerFWD
+                                    interval: 0
+                                    repeat: false
+                                    running: false
+                                    onTriggered: {
+                                        Utility.testDirection(VescIf, isCan ? canId : -1, 0.1, 2000)
                                         enableDialog()
                                     }
                                 }

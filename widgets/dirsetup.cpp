@@ -91,12 +91,12 @@ void DirSetup::scanVescs(bool scanCan)
             l->addStretch();
             l->addWidget(invBox);
 
-            auto *fwdBt = new QPushButton;
-            fwdBt->setText(tr("Forward"));
-            l->addWidget(fwdBt);
             auto *revBt = new QPushButton;
             revBt->setText(tr("Reverse"));
             l->addWidget(revBt);
+            auto *fwdBt = new QPushButton;
+            fwdBt->setText(tr("Forward"));
+            l->addWidget(fwdBt);
 
             connect(fwdBt, &QPushButton::clicked, [this,dev]() {
                 setEnabled(false);

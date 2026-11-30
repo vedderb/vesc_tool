@@ -23,6 +23,7 @@
 #include "utility.h"
 #include "hexfile.h"
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QFileDialog>
 #include <QDirIterator>
 
@@ -662,20 +663,33 @@ void PageFirmware::uploadFw(bool allOverCan)
 
         QMessageBox::StandardButton reply;
 
+        // A firmware upload clears the settings, so the question also offers to back them up first, for this VESC
+        // and the ones on the CAN-bus. The upload does not start when the backup fails.
+        auto askUpload = [this](QString text) {
+            QMessageBox box(QMessageBox::Warning, tr("Warning"), text, QMessageBox::Yes | QMessageBox::No, this);
+            box.setDefaultButton(QMessageBox::No);
+            QAbstractButton *backup = nullptr;
+            if (mVesc->getLastFwRxParams().hwType == HW_TYPE_VESC) {
+                backup = box.addButton(tr("Back Up and Upload"), QMessageBox::YesRole);
+            }
+            box.exec();
+            if (backup && box.clickedButton() == backup) {
+                QProgressDialog dialog(tr("Backing up configurations..."), QString(), 0, 0, this);
+                dialog.setWindowModality(Qt::WindowModal);
+                dialog.show();
+                return mVesc->confStoreBackup(true) ? QMessageBox::Yes : QMessageBox::No;
+            }
+            return box.standardButton(box.clickedButton());
+        };
+
         if ((ui->fwTabWidget->currentIndex() == 0 && ui->hwList->count() == 1) || ui->fwTabWidget->currentIndex() == 3) {
-            reply = QMessageBox::warning(this,
-                                         tr("Warning"),
-                                         tr("Uploading new firmware will clear all settings in the VESC firmware "
-                                            "and you have to do the configuration again. Do you want to "
-                                            "continue?"),
-                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+            reply = askUpload(tr("Uploading new firmware will clear all settings in the VESC firmware "
+                                 "and you have to do the configuration again. Do you want to "
+                                 "continue?"));
         } else if ((ui->fwTabWidget->currentIndex() == 0 && ui->hwList->count() > 1) || ui->fwTabWidget->currentIndex() == 1) {
-            reply = QMessageBox::warning(this,
-                                         tr("Warning"),
-                                         tr("Uploading firmware for the wrong hardware version "
-                                            "WILL damage the hardware. Are you sure that you have "
-                                            "chosen the correct hardware version?"),
-                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+            reply = askUpload(tr("Uploading firmware for the wrong hardware version "
+                                 "WILL damage the hardware. Are you sure that you have "
+                                 "chosen the correct hardware version?"));
         } else if (ui->fwTabWidget->currentIndex() == 2) {
             if (mVesc->commands()->getLimitedSupportsEraseBootloader()) {
                 reply = QMessageBox::warning(this,

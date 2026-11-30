@@ -1553,7 +1553,6 @@ void Commands::setAppConfNoStore()
 
         mAppConfig->serialize(vb);
         emitData(vb);
-        emitData(vb);
     }
 }
 

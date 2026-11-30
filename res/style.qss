@@ -491,12 +491,18 @@ QTabBar QToolButton {
     border: none;
 }
 
-/* The close key of a file tab */
+/* The close key of a file tab, clear of the round end of the pill. The tab gives up its own room at that end. */
 QTabBar QPushButton, QTabBar QPushButton:flat {
     background: transparent;
     border: none;
     padding: 0px;
+    margin-right: 7px;
     min-height: 0px;
+    qproperty-iconSize: 12px 12px;
+}
+
+#fileTabs QTabBar::tab {
+    padding-right: 2px;
 }
 
 /* Lists, tables and trees */

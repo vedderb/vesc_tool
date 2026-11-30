@@ -250,7 +250,7 @@ Item {
                     }
 
                     MenuEntry {
-                        text: "Connect Virtual ESC"
+                        text: "Connect Virtual VESC"
                         iconFile: "Electronics-96.png"
                         onTriggered: {
                             VescIf.connectVirtual()

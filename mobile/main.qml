@@ -1662,7 +1662,7 @@ ApplicationWindow {
         }
 
         function onQmlLoadDone() {
-            // The QML on the Virtual ESC is from VESC Tool or uploaded by the user
+            // The QML on the Virtual VESC is from VESC Tool or uploaded by the user
             if (VescIf.askQmlLoad() && !VescIf.isVirtualConnected()) {
                 qmlLoadDialog.open()
             } else {

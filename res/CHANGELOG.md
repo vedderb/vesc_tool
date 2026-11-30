@@ -34,7 +34,7 @@
 * Mobile UI keeps the selected page when switching device.
 * Redesigned PPM and ADC mapping in the mobile UI with a live input bar, the captured range and the mapped output.
 * IMU view in VESC Tool and the mobile UI uses the VESC Maxim 3D model.
-* Virtual ESC simulates a full vehicle with CAN devices, BMS and LispBM, adjustable on a Sim page.
+* Virtual VESC simulates a full vehicle with CAN devices, BMS and LispBM, adjustable on a Sim page.
 * More reliable config reads and writes when switching CAN devices.
 * Markdown text supports tables and LispBM highlighting in code blocks.
 * Only scan CAN once per connection in the mobile UI.

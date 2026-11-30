@@ -2583,7 +2583,7 @@ QString VescInterface::getConnectedPortName()
     }
 
     if (mVirtualConnected) {
-        res = tr("Connected to Virtual ESC");
+        res = tr("Connected to Virtual VESC");
         connected = true;
     }
 
@@ -3675,7 +3675,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
 
         auto pair = mLastFwUuids[mUuidStrLocal];
 
-        // The Virtual ESC opens on the main VESC, which has the Sim page
+        // The Virtual VESC opens on the main VESC, which has the Sim page
         if (pair.second >= 0 && pair.first != mUuidStr && !mFwSwapDone && !mBlockFwSwap && !mVirtualConnected) {
             FW_RX_PARAMS pRx;
             bool ok = Utility::getFwVersionBlockingCan(this, &pRx, pair.second, 1500);

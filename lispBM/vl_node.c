@@ -18,7 +18,7 @@
     */
 
 /*
- * One LispBM runtime of the Virtual ESC, with the firmware extensions that
+ * One LispBM runtime of the Virtual VESC, with the firmware extensions that
  * matter for testing a vehicle. The rest are the nil-stubs and mock values
  * from the LispBM REPL.
  *
@@ -508,7 +508,7 @@ static lbm_value vx_i2c_tx_rx(lbm_value *args, lbm_uint argn) {
 
 static lbm_value vx_load_native_lib(lbm_value *args, lbm_uint argn) {
     (void)args; (void)argn;
-    print_cb("load-native-lib: native code does not run in the Virtual ESC");
+    print_cb("load-native-lib: native code does not run in the Virtual VESC");
     return ENC_SYM_NIL;
 }
 

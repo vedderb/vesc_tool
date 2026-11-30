@@ -25,7 +25,7 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 
-// The IMU of the phone for the Virtual ESC, see phoneimu.h. Read returns
+// The IMU of the phone for the Virtual VESC, see phoneimu.h. Read returns
 // gravity, acceleration (g), gyro (deg/s), magnetometer (uT) and yaw (rad).
 public class PhoneImu implements SensorEventListener {
     // Without a magnetometer the yaw is relative to the start, like on a VESC

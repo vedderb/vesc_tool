@@ -17,7 +17,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-// LispBM on the devices of the Virtual ESC. The extensions in lispBM/vl_node.c
+// LispBM on the devices of the Virtual VESC. The extensions in lispBM/vl_node.c
 // call the host functions here from the evaluator thread, so they lock the
 // plant and the configurations. The Qt thread does not hold the lock while
 // it waits for an evaluator, see processPacket.
@@ -229,7 +229,7 @@ bool VirtualVesc::processLisp(COMM_PACKET_ID id, VByteArray &vb)
             lispStart(false);
         }
         if (vb.startsWith(':')) {
-            print("The special commands are not available in the Virtual ESC", COMM_LISP_PRINT);
+            print("The special commands are not available in the Virtual VESC", COMM_LISP_PRINT);
         } else if (vb.size() <= 1) {
             print(">", COMM_LISP_PRINT);
         } else if (mLbm) {

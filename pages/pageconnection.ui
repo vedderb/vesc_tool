@@ -1388,7 +1388,7 @@
        </widget>
        <widget class="QWidget" name="tab_7">
         <attribute name="title">
-         <string>Virtual ESC</string>
+         <string>Virtual VESC</string>
         </attribute>
         <layout class="QVBoxLayout" name="verticalLayout_virtual">
          <property name="spacing">
@@ -1397,7 +1397,7 @@
          <item>
           <widget class="QGroupBox" name="virtualBox">
            <property name="title">
-            <string>Virtual ESC</string>
+            <string>Virtual VESC</string>
            </property>
            <layout class="QHBoxLayout" name="horizontalLayout_virtual">
             <item>
@@ -1419,7 +1419,7 @@
                </sizepolicy>
               </property>
               <property name="toolTip">
-               <string>Connect to Virtual ESC</string>
+               <string>Connect to Virtual VESC</string>
               </property>
               <property name="icon">
                <iconset resource="../res.qrc">

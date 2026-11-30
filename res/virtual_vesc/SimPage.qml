@@ -17,7 +17,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-// The Virtual ESC serves this page as the QML UI of its hardware. It uses the
+// The Virtual VESC serves this page as the QML UI of its hardware. It uses the
 // sim terminal command, so everything here can also be done from the terminal.
 
 import QtQuick

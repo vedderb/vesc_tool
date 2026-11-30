@@ -33,6 +33,7 @@ Item {
     property ConfigParams mMcConf: VescIf.mcConfig()
     property ConfigParams mInfoConf: VescIf.infoConfig()
     property var canDevs: []
+    property alias opened: dialog.opened
 
     function openDialog() {
         if (!VescIf.isPortConnected()) {

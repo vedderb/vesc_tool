@@ -50,6 +50,9 @@ public slots:
     void showDirSetup();
     void showNrfPair();
 
+signals:
+    void wizardOpenChanged(bool open);
+
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
     void changeEvent(QEvent *event) override;

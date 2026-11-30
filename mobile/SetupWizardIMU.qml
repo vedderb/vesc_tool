@@ -86,6 +86,8 @@ Item {
         {name: "Balance Skateboard", mode: 1, decay: 0.02, kp: 2.0, accZ: 1.0, fast: true}
     ]
 
+    property alias opened: dialog.opened
+
     function openDialog() {
         imuReplies = 0
         filteredIMUValues.gyroXNoise = 0

@@ -177,6 +177,7 @@ private:
     QTimer *mDebugTimer;
     QTimer *mTimer;
     QTimer *mPolishTimer;
+    QWidget *mScrim;
     QLabel *mStatusLabel;
     int mStatusInfoTime;
     bool mKeyLeft;

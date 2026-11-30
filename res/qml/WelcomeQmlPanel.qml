@@ -38,6 +38,9 @@ Item {
     property int notchTop: 0
     // Set by PageWelcome: the window is compact and the header is lower
     property bool compact: false
+    // The main window takes no input outside this panel while a wizard is open
+    readonly property bool wizardOpen: focWizard.opened || imuWizard.opened || multiSettings.opened || bleSetupDialog.opened
+    onWizardOpenChanged: QmlUi.wizardOpenChanged(wizardOpen)
 
     // Globals that the mobile components expect from mobile/main.qml
     property bool mainIsHorizontal: container.width > container.height

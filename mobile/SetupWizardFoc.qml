@@ -59,6 +59,8 @@ Item {
 
     signal dialogClosed()
 
+    property alias opened: dialog.opened
+
     function openDialog() {
         dialog.open()
         openTimer.start()

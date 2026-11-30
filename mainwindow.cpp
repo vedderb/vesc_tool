@@ -693,7 +693,11 @@ MainWindow::~MainWindow()
 
 bool MainWindow::eventFilter(QObject *object, QEvent *e)
 {
-    (void)object;
+    // The scrim leaves out the QML panel that shows the wizard
+    if (object == mScrim && (e->type() == QEvent::Resize || e->type() == QEvent::Show)) {
+        QWidget *panel = mPageWelcome->findChild<QQuickWidget*>();
+        mScrim->setMask(QRegion(mScrim->rect()) - QRect(panel->mapTo(ui->centralWidget, QPoint()), panel->size()));
+    }
 
     if (!mVesc->isPortConnected()) {
         return false;
@@ -1846,6 +1850,17 @@ void MainWindow::reloadPages()
             mPageWelcome, SLOT(startSetupWizardApp()));
     connect(ui->actionSetupMotorsFOCQuick, SIGNAL(triggered(bool)),
             mPageWelcome, SLOT(startSetupWizardFocSimple()));
+    // A wizard on the Welcome page is modal: the rest of the window is dimmed and takes no input
+    mScrim = new QWidget(ui->centralWidget);
+    mScrim->setAutoFillBackground(true);
+    mScrim->setPalette(Utility::getAppQColor("overlay"));
+    mScrim->hide();
+    mScrim->installEventFilter(this);
+    ui->gridLayout->addWidget(mScrim, 0, 0, ui->gridLayout->rowCount(), ui->gridLayout->columnCount());
+    connect(mPageWelcome, &PageWelcome::wizardOpenChanged, [this](bool open) {
+        menuBar()->setEnabled(!open);
+        mScrim->setVisible(open);
+    });
 
     mPageConnection = new PageConnection(this);
     mPageConnection->setVesc(mVesc);

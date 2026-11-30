@@ -257,6 +257,8 @@ ScrollView {
         id: btn
         property string iconPath: ""
         property bool primary: false
+        // With the accent on its edge and text, between a plain and a primary one
+        property bool tinted: false
         property bool big: false
 
         implicitHeight: big ? 36 : 28
@@ -287,7 +289,7 @@ ScrollView {
                     anchors.verticalCenter: parent.verticalCenter
                     text: btn.text
                     font: btn.font
-                    color: btn.primary ? "white" : Utility.getAppHexColor(btn.enabled ? "titleText" : "disabledText")
+                    color: btn.primary ? "white" : Utility.getAppHexColor(btn.tinted ? "accentText" : btn.enabled ? "titleText" : "disabledText")
                 }
             }
         }
@@ -295,9 +297,10 @@ ScrollView {
         background: Rectangle {
             radius: btn.big ? 8 : 7
             color: btn.primary ? Utility.getAppHexColor(btn.hovered ? "accent" : "accentFill") :
+                   btn.tinted ? Qt.alpha(Utility.getAppHexColor("accent"), btn.hovered ? 0.24 : 0.14) :
                    !btn.enabled ? "transparent" : Utility.getAppHexColor(btn.big ? "wellBackground" : "raisedBackground")
             border.width: btn.primary ? 0 : 1
-            border.color: Utility.getAppHexColor(btn.big && btn.enabled ? "lineStrong" : "line")
+            border.color: Utility.getAppHexColor(btn.tinted ? "accent" : btn.big && btn.enabled ? "lineStrong" : "line")
 
             Rectangle {
                 anchors.fill: parent
@@ -537,6 +540,8 @@ ScrollView {
                     text: qsTr("Run wizard")
                     iconPath: "desktop/icons/Wizard-96.png"
                     enabled: card.ready
+                    // The main thing to do on this page once a VESC is connected
+                    tinted: card.ready
                     ToolTip.text: card.tip
                     onClicked: card.run()
                 }

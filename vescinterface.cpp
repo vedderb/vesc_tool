@@ -396,6 +396,12 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     connect(mCommands, SIGNAL(fwVersionReceived(FW_RX_PARAMS)),
             this, SLOT(fwVersionReceived(FW_RX_PARAMS)));
     connect(mCommands, SIGNAL(ackReceived(QString)), this, SLOT(ackReceived(QString)));
+    // Remember the devices on the local CAN bus from every scan
+    connect(mCommands, &Commands::pingCanRx, [this](QVector<int> devs, bool isTimeout) {
+        if (!isTimeout && !mCommands->getPingCanForwarded()) {
+            mCanDevsLast = devs;
+        }
+    });
     connect(mCommands, &Commands::longTransferStarted, this, &VescInterface::holdBleHighPriority);
     connect(mCommands, &Commands::longTransferFinished, this, &VescInterface::releaseBleHighPriority);
     connect(mMcConfig, SIGNAL(updated()), this, SLOT(mcconfUpdated()));
@@ -2989,9 +2995,7 @@ QVector<int> VescInterface::scanCan()
 
     disconnect(conn);
 
-    if (!timeout) {
-        mCanDevsLast = canDevs;
-    } else {
+    if (timeout) {
         canDevs.clear();
     }
 
@@ -3492,6 +3496,7 @@ void VescInterface::timerSlot()
             mDeserialFailedMessageShown = false;
             mPacket->resetState();
             mFwSwapDone = false;
+            mCanDevsLast.clear();
         }
 
         emit portConnectedChanged();

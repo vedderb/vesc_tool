@@ -38,6 +38,7 @@ public:
     Q_INVOKABLE bool isLimitedMode();
     Q_INVOKABLE bool setSendCan(bool sendCan, int id = -1);
     Q_INVOKABLE bool getSendCan();
+    bool getPingCanForwarded() const;
     Q_INVOKABLE void setCanSendId(unsigned int id);
     Q_INVOKABLE int getCanSendId();
     void setMcConfig(ConfigParams *mcConfig);
@@ -340,6 +341,7 @@ private:
     int mTimeoutDecAdc;
     int mTimeoutDecChuk;
     int mTimeoutPingCan;
+    bool mPingCanForwarded;
     QVector<int> mTimeoutCustomConf;
     int mTimeoutBmsVal;
     int mTimeoutStats;

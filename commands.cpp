@@ -52,6 +52,7 @@ Commands::Commands(QObject *parent) : QObject(parent)
     mTimeoutDecAdc = 0;
     mTimeoutDecChuk = 0;
     mTimeoutPingCan = 0;
+    mPingCanForwarded = false;
     mTimeoutBmsVal = 0;
     mTimeoutStats = 0;
     mTimeoutLbmStats = 0;
@@ -90,6 +91,11 @@ bool Commands::setSendCan(bool sendCan, int id)
 bool Commands::getSendCan()
 {
     return mSendCan;
+}
+
+bool Commands::getPingCanForwarded() const
+{
+    return mPingCanForwarded;
 }
 
 void Commands::setCanSendId(unsigned int id)
@@ -1910,6 +1916,7 @@ void Commands::pingCan()
     }
 
     mTimeoutPingCan = 500;
+    mPingCanForwarded = mSendCan;
 
     VByteArray vb;
     vb.vbAppendInt8(COMM_PING_CAN);

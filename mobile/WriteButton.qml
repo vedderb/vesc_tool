@@ -25,15 +25,15 @@ import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.configparams 1.0
 import Vedder.vesc.utility 1.0
 
-// Write button with a count of unwritten changes. Tapping the count opens a
-// review of the changes, and a successful write can be undone.
+// Write button with a count of unwritten changes. With changes, tapping it opens
+// a review of them first, and a successful write can be undone.
 Button {
     id: writeButton
     property ConfigParams params: null
     property string ackText: ""
     readonly property var changedParams: params ? params.changedParams : []
     property var undoParams: []
-    signal writeRequested()
+    signal writeRequested(bool undo)
 
     text: qsTr("Write")
     highlighted: changedParams.length > 0
@@ -47,7 +47,7 @@ Button {
     function write() {
         if (!writeReady(params)) return
         undoParams = referenceValues()
-        writeRequested()
+        writeRequested(false)
     }
 
     function review() {
@@ -60,7 +60,7 @@ Button {
         }
     }
 
-    onClicked: write()
+    onClicked: changedParams.length > 0 ? review() : write()
 
     // Write acknowledgements, including the ones for custom configs, end up as status messages
     Connections {
@@ -83,8 +83,12 @@ Button {
                                                               qsTr("%1 parameters").arg(undo.length)),
                           "ok", qsTr("Undo"), function() {
                               if (target !== VescIf.getConnectedUuid() + fwCanId || !writeReady(params)) return
-                              revert(undo)
-                              writeRequested()
+                              // The device gets its previous values back, the edits (also any made since) stay unwritten
+                              var list = referenceValues().concat(undo)
+                              var edits = list.map(function(u) { return [u[0], params.getParamCopy(u[0])] })
+                              revert(list)
+                              writeRequested(true)
+                              revert(edits)
                           })
             }
         }
@@ -107,12 +111,6 @@ Button {
             text: writeButton.changedParams.length
             font.weight: Font.Bold
             color: Material.accent
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            anchors.margins: -10
-            onClicked: reviewSheet.open()
         }
     }
 

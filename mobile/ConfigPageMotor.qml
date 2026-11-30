@@ -230,8 +230,9 @@ Item {
                 params: VescIf.mcConfig()
                 ackText: "Motor config write OK"
 
-                onWriteRequested: {
-                    mCommands.setMcconf(true)
+                // An undo writes values read from the VESC, reading them back would drop the edits
+                onWriteRequested: function(undo) {
+                    mCommands.setMcconf(!undo)
                 }
             }
 

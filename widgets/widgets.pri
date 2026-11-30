@@ -55,7 +55,8 @@ HEADERS += \
     $$PWD/vesc3dview.h \
     $$PWD/superslider.h \
     $$PWD/searchbox.h \
-    $$PWD/sparkline.h
+    $$PWD/sparkline.h \
+    $$PWD/hallplot.h
 
 SOURCES += \
     $$PWD/canlistitem.cpp \
@@ -91,5 +92,6 @@ SOURCES += \
     $$PWD/vesc3dview.cpp \
     $$PWD/superslider.cpp \
     $$PWD/searchbox.cpp \
-    $$PWD/sparkline.cpp
+    $$PWD/sparkline.cpp \
+    $$PWD/hallplot.cpp
 

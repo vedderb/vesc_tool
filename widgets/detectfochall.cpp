@@ -42,16 +42,36 @@ DetectFocHall::~DetectFocHall()
     delete ui;
 }
 
-// A compact window has no room for "Table" in the names of the results
 void DetectFocHall::changeEvent(QEvent *event)
 {
     QWidget::changeEvent(event);
     if (event->type() == QEvent::StyleChange) {
-        int i = 0;
-        for (auto *l: {ui->hall0Label, ui->hall1Label, ui->hall2Label, ui->hall3Label,
-             ui->hall4Label, ui->hall5Label, ui->hall6Label, ui->hall7Label}) {
-            l->setText(QString(window()->property("compact").toBool() ? "[%1]" : "Table [%1]").arg(i++));
-        }
+        updateNames();
+    }
+}
+
+void DetectFocHall::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    updateNames();
+}
+
+// A compact window has no room for "Table" in the names of the results, nor has a narrow one that shows the plot
+void DetectFocHall::updateNames()
+{
+    bool compact = window()->property("compact").toBool();
+    QFontMetrics fm = ui->hall0Label->fontMetrics();
+    QMargins m = ui->groupLayout->contentsMargins();
+    int room = ui->groupBox->contentsRect().width() - m.left() - m.right() - ui->hallPlot->sizeHint().width() -
+            8 * ui->hall0Tile->sizeHint().width() - 7 * ui->resultLayout->spacing();
+    bool plot = 8 * fm.horizontalAdvance("[0]") <= room;
+    QString name = compact || (plot && 8 * fm.horizontalAdvance("Table [0]") > room) ? "[%1]" : "Table [%1]";
+    ui->hallPlot->setVisible(plot);
+
+    int i = 0;
+    for (auto *l: {ui->hall0Label, ui->hall1Label, ui->hall2Label, ui->hall3Label,
+         ui->hall4Label, ui->hall5Label, ui->hall6Label, ui->hall7Label}) {
+        l->setText(name.arg(i++));
     }
 }
 
@@ -137,5 +157,6 @@ void DetectFocHall::focHallTableReceived(QVector<int> hall_table, int res)
         ui->hall5Box->setValue(hall_table.at(5));
         ui->hall6Box->setValue(hall_table.at(6));
         ui->hall7Box->setValue(hall_table.at(7));
+        ui->hallPlot->setTable(hall_table);
     }
 }

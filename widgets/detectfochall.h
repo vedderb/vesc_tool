@@ -50,6 +50,8 @@ private:
     VescInterface *mVesc;
 
     void changeEvent(QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+    void updateNames();
 
 };
 

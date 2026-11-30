@@ -19,11 +19,14 @@
      <property name="title">
       <string>Detect Hall Sensors</string>
      </property>
-     <layout class="QVBoxLayout" name="groupLayout">
-      <property name="spacing">
+     <layout class="QGridLayout" name="groupLayout" columnstretch="1,0">
+      <property name="horizontalSpacing">
+       <number>0</number>
+      </property>
+      <property name="verticalSpacing">
        <number>10</number>
       </property>
-      <item>
+      <item row="0" column="0" colspan="2">
        <layout class="QHBoxLayout" name="stepLayout" stretch="1,1">
         <property name="spacing">
          <number>8</number>
@@ -178,7 +181,7 @@
         </item>
        </layout>
       </item>
-      <item>
+      <item row="1" column="0">
        <layout class="QHBoxLayout" name="inputLayout">
         <property name="spacing">
          <number>8</number>
@@ -264,7 +267,7 @@
         </item>
        </layout>
       </item>
-      <item>
+      <item row="2" column="0">
        <layout class="QHBoxLayout" name="resultLayout" stretch="1,1,1,1,1,1,1,1">
         <property name="spacing">
          <number>8</number>
@@ -775,7 +778,7 @@
         </item>
        </layout>
       </item>
-      <item>
+      <item row="3" column="0">
        <widget class="QLabel" name="resultHint">
         <property name="text">
          <string>0 to 200 is a rotor position. 255 means not used.</string>
@@ -791,11 +794,21 @@
         </property>
        </widget>
       </item>
+      <item row="1" column="1" rowspan="3">
+       <widget class="HallPlot" name="hallPlot" native="true"/>
+      </item>
      </layout>
     </widget>
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>HallPlot</class>
+   <extends>QWidget</extends>
+   <header>widgets/hallplot.h</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

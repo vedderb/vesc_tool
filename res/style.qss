@@ -426,7 +426,7 @@ QSlider::handle:vertical {
 
 QTabWidget::pane {
     border: none;
-    border-top: 1px solid @line;
+    border-top: 1px solid @lineStrong;
 }
 
 QTabBar {
@@ -467,9 +467,9 @@ QTabWidget QTabWidget QTabBar::tab, QDialog QTabBar::tab, QSplitter QTabBar::tab
     min-height: 20px;
 }
 
-/* Under another row of tabs the open one has the border only, the row above keeps the main mark */
-QTabWidget QTabWidget QTabBar::tab:selected {
-    background: @cardBackground;
+/* A row of tabs under another one has no line of its own: the one line between the rows parts them */
+QTabWidget QTabWidget::pane {
+    border-top: none;
 }
 
 MainWindow[compact="true"] QTabBar::tab {

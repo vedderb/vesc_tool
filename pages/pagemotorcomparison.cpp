@@ -282,6 +282,8 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
         }
     });
 
+    // The right button moves the marker of this plot, so it has no right-click menu
+    ui->plot->setContextMenuPolicy(Qt::PreventContextMenu);
     auto updateMouse = [this](QMouseEvent *event) {
         if (event->buttons() & Qt::RightButton) {
             double vx = ui->plot->xAxis->pixelToCoord(event->x());

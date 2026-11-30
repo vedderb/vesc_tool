@@ -2041,11 +2041,35 @@ ApplicationWindow {
 
         onRejected: VescIf.disconnectPort()
 
-        Text {
+        ColumnLayout {
             anchors.fill: parent
-            text: qsTr("The connected device has unwritten configuration changes.")
-            wrapMode: Text.WordWrap
-            color: Utility.getAppHexColor("lightText")
+            spacing: 8
+
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("The connected device has unwritten configuration changes.")
+                wrapMode: Text.WordWrap
+                color: Utility.getAppHexColor("lightText")
+            }
+
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(changeText.implicitHeight, 240)
+                contentWidth: availableWidth
+                clip: true
+
+                // Name, device value and new value of each change
+                Text {
+                    id: changeText
+                    width: parent.width
+                    text: disconnectSheet.visible ? dirtyConfigs().map(conf => conf.changedParams.map(p =>
+                        conf.getLongName(p) + ": " + conf.getReference().getParamValueString(p) + " → " +
+                        conf.getParamValueString(p)).join("\n")).join("\n") : ""
+                    wrapMode: Text.WordWrap
+                    lineHeight: 1.3
+                    color: Utility.getAppHexColor("lightText")
+                }
+            }
         }
     }
 

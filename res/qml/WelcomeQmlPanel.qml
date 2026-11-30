@@ -132,7 +132,7 @@ Item {
         height: parent.height
     }
 
-    // The motor wizard is wide and low, so that its lists keep the height
+    // The motor and IMU wizards are wide and low, so that their lists keep the height
     Item {
         id: wideDialogArea
         anchors.horizontalCenter: parent.horizontalCenter
@@ -148,7 +148,8 @@ Item {
 
     SetupWizardIMU {
         id: imuWizard
-        dialogParent: dialogArea
+        desktop: true
+        dialogParent: wideDialogArea
     }
 
     MultiSettings {

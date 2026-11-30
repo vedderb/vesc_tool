@@ -23,6 +23,13 @@ Item {
     property ConfigParams mAppConf: VescIf.appConfig()
     property Commands mCommands: VescIf.commands()
     property var dialogParent: Overlay.overlay
+    // Set by the desktop: a wide and low dialog in the look of the desktop pages
+    property bool desktop: false
+    // The layout for landscape phones, never on the desktop
+    readonly property bool landscapePhone: phoneLandscape && !desktop
+    // Live values beside the steps on tablets and the desktop, a narrow desktop dialog keeps them for the calibrations
+    readonly property bool livePanel: mainIsTablet || desktop && (dialog.width >= 700 ||
+                                      stackLayout.currentIndex !== pages.menu && stackLayout.currentIndex !== pages.configurator)
 
     property bool workingIMU: false
     // IMU replies since the dialog opened, workingIMU is only known after a few
@@ -256,6 +263,14 @@ Item {
         yawHold = {ref: 0, start: Date.now(), armed: false}
     }
 
+    function keepCurrent() {
+        if (calAxis === 0) {
+            captureLevel(orientationRestore.rot_roll, orientationRestore.rot_pitch, "Kept")
+        } else {
+            storeYaw(orientationRestore.rot_yaw, "Kept")
+        }
+    }
+
     function storeYaw(yaw, result) {
         applyYawOffset(yaw * pi/180)
         calResults = [calResults[0], result]
@@ -430,7 +445,7 @@ Item {
         visible: false
         property bool isHorizontal: width > height
         // Covers the app bars on landscape phones
-        readonly property bool fullWindow: phoneLandscape
+        readonly property bool fullWindow: landscapePhone
         width: parent.width - 10 - notchLeft - notchRight
         height: parent.height - 10 - (fullWindow ? notchTop + notchBot : 0)
         closePolicy: Popup.NoAutoClose
@@ -439,25 +454,40 @@ Item {
         parent: fullWindow ? Overlay.overlay : dialogParent
         bottomMargin: 0
         rightMargin: 0
-        padding: 16
+        padding: desktop ? 14 : 16
         Overlay.modal: Rectangle {
             color: Utility.getAppHexColor("overlay")
         }
 
         background: Rectangle {
             color: Utility.getAppHexColor("darkBackground")
-            radius: 20
+            radius: desktop ? 12 : 20
+            border.width: desktop ? 1 : 0
+            border.color: Utility.getAppHexColor("lineStrong")
         }
 
-        // The steps scroll when they do not fit
+        // Body size for the controls, Material gives them pixel sizes
+        Binding {
+            target: dialog
+            property: "font.pointSize"
+            when: desktop
+            value: 12
+        }
+
+        // The steps scroll when they do not fit. The desktop gives the live values at most 340
         Flickable {
             id: stepFlick
-            width: mainIsTablet && dialog.isHorizontal ? (parent.width - 12) / 2 : parent.width
-            height: mainIsTablet && !dialog.isHorizontal ? (parent.height - 12) / 2 : parent.height
-            contentWidth: width
+            width: livePanel && dialog.isHorizontal ? (desktop ? Math.max(parent.width - 352, (parent.width - 12) / 2) : (parent.width - 12) / 2) : parent.width
+            height: livePanel && !dialog.isHorizontal ? (parent.height - 12) / 2 : parent.height
+            contentWidth: width - (ScrollBar.vertical.visible ? 10 : 0)
             contentHeight: Math.max(height, stackLayout.children[stackLayout.currentIndex].children[0].implicitHeight)
             boundsBehavior: Flickable.StopAtBounds
             clip: true
+            // A thin bar on the desktop shows that more is below
+            ScrollBar.vertical: ScrollBar {
+                interactive: false
+                policy: desktop && stepFlick.contentHeight > stepFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
         }
 
         StackLayout {
@@ -476,34 +506,36 @@ Item {
                 GridLayout {
                     width: parent.width
                     height: parent.height
-                    columns: phoneLandscape ? 3 : 1
+                    columns: landscapePhone ? 3 : 1
                     rowSpacing: 10
                     columnSpacing: 10
                     uniformCellWidths: true
 
                     TaskIntro {
-                        Layout.columnSpan: phoneLandscape ? 3 : 1
+                        Layout.columnSpan: landscapePhone ? 3 : 1
                         title: "IMU Wizard"
                         instruction: "Set up the IMU, then calibrate it"
                         hint: "Calibrate all runs the three calibrations one after the other, each can also be run on its own. " +
                               "Run the accelerometer before the orientation, the level depends on it."
                     }
                     Text {
-                        Layout.columnSpan: phoneLandscape ? 3 : 1
+                        Layout.columnSpan: landscapePhone ? 3 : 1
                         visible: !imuChecked
                         text: "Checking IMU\u2026"
                         color: Utility.getAppHexColor("normalText")
                     }
                     WarningBanner {
-                        Layout.columnSpan: phoneLandscape ? 3 : 1
+                        Layout.columnSpan: landscapePhone ? 3 : 1
                         Layout.fillWidth: true
+                        radius: desktop ? 10 : 12
                         visible: imuChecked && !workingIMU
                         text: "We have detected that your IMU is not working. The IMU Configurator can help set it up."
                     }
                     ImageButton {
-                        Layout.columnSpan: phoneLandscape ? 3 : 1
+                        Layout.columnSpan: landscapePhone ? 3 : 1
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 62
+                        Layout.preferredHeight: topItem.desktop ? 56 : 62
+                        desktop: topItem.desktop
                         buttonText: "IMU Configurator"
                         hintText: (doneTasks[pages.configurator] ? "\u2713 Saved. " : "") + "Find the IMU and choose a profile"
                         imageSrc: "qrc" + Utility.getThemePath() + "icons/Search-96.png"
@@ -516,13 +548,15 @@ Item {
                     }
                     // Calibrate all runs the three tasks below it
                     SectionHeader {
-                        Layout.columnSpan: phoneLandscape ? 3 : 1
+                        Layout.columnSpan: landscapePhone ? 3 : 1
                         Layout.topMargin: 6
                         text: "Calibration"
                     }
+                    // The desktop has it at the bottom right, as its other keys
                     Button {
-                        Layout.columnSpan: phoneLandscape ? 3 : 1
+                        Layout.columnSpan: landscapePhone ? 3 : 1
                         Layout.fillWidth: true
+                        visible: !desktop
                         text: "Calibrate all"
                         highlighted: true
                         enabled: imuChecked && workingIMU
@@ -534,7 +568,8 @@ Item {
                     }
                     ImageButton {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 62
+                        Layout.preferredHeight: topItem.desktop ? 56 : 62
+                        desktop: topItem.desktop
                         buttonText: "Gyroscope Calibration"
                         hintText: (doneTasks[pages.gyro] ? "\u2713 Saved. " : "") + "Measure the gyro offsets at rest"
                         imageSrc: "qrc" + Utility.getThemePath() + "icons/Gyroscope-96.png"
@@ -548,7 +583,8 @@ Item {
                     }
                     ImageButton {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 62
+                        Layout.preferredHeight: topItem.desktop ? 56 : 62
+                        desktop: topItem.desktop
                         buttonText: "Accelerometer Calibration"
                         hintText: (doneTasks[pages.accelerometer] ? "\u2713 Saved. " : "") + "Hold each side up, usually not needed"
                         imageSrc: "qrc" + Utility.getThemePath() + "icons/Offset-96.png"
@@ -562,7 +598,8 @@ Item {
                     }
                     ImageButton {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 62
+                        Layout.preferredHeight: topItem.desktop ? 56 : 62
+                        desktop: topItem.desktop
                         buttonText: "Orientation Calibration"
                         hintText: doneTasks[pages.orientation] ? "\u2713 Saved. Level it, then lift the front" :
                                   doneTasks[pages.accelerometer] ? "Redo, the accelerometer offsets changed" : "Level it, then lift the front"
@@ -586,15 +623,16 @@ Item {
                 width: parent.width
                 height: parent.height
 
-                // The plot beside the offsets on landscape phones
+                // The plot beside the offsets on landscape phones, filling the height on the desktop
                 GridLayout {
                     width: parent.width
-                    columns: phoneLandscape ? 2 : 1
+                    height: desktop ? parent.height : implicitHeight
+                    columns: landscapePhone ? 2 : 1
                     rowSpacing: 10
                     columnSpacing: 8
                     uniformCellWidths: true
                     TaskIntro {
-                        Layout.columnSpan: phoneLandscape ? 2 : 1
+                        Layout.columnSpan: landscapePhone ? 2 : 1
                         title: "Gyroscope Calibration"
                         instruction: "Set it down and leave it still for 3 seconds"
                         hint: "Best in its riding position. The offsets are taken automatically."
@@ -609,7 +647,7 @@ Item {
                         Repeater {
                             model: ["X", "Y", "Z"]
 
-                            ValueTile {
+                            Tile {
                                 readonly property real offset: gyroOffset(index)
                                 Layout.fillWidth: true
                                 title: modelData + " offset"
@@ -625,6 +663,7 @@ Item {
 
                         GyroDriftPlot {
                             Layout.fillWidth: true
+                            Layout.fillHeight: desktop
                             Layout.preferredHeight: implicitHeight
                             running: dialog.visible && stackLayout.currentIndex === pages.gyro && workingIMU
                             motion: gyroMotion
@@ -633,7 +672,9 @@ Item {
                             captured: gyroCapture !== null
                         }
                         Text {
+                            Layout.fillWidth: desktop
                             visible: !workingIMU
+                            wrapMode: desktop ? Text.Wrap : Text.NoWrap
                             text: "No IMU data, check the IMU Configurator"
                             color: Utility.getAppHexColor("warningText")
                         }
@@ -645,15 +686,16 @@ Item {
                 width: parent.width
                 height: parent.height
 
-                // The level beside the axes on landscape phones
+                // The level beside the axes on landscape phones, filling the height on the desktop
                 GridLayout {
                     width: parent.width
-                    columns: phoneLandscape ? 2 : 1
+                    height: desktop ? parent.height : implicitHeight
+                    columns: landscapePhone ? 2 : 1
                     rowSpacing: 10
                     columnSpacing: 8
                     uniformCellWidths: true
                     TaskIntro {
-                        Layout.columnSpan: phoneLandscape ? 2 : 1
+                        Layout.columnSpan: landscapePhone ? 2 : 1
                         title: "Accelerometer Calibration"
                         step: accelResults().filter(r => r).length + " of 3 axes"
                         hint: "Turn the vehicle or controller onto each side in any order and hold it still. Each axis needs one side facing up or down, " +
@@ -672,6 +714,7 @@ Item {
                     AccelLevel {
                         id: accelLevel
                         Layout.fillWidth: true
+                        Layout.fillHeight: desktop
                         Layout.preferredHeight: implicitHeight
                         running: dialog.visible && stackLayout.currentIndex === pages.accelerometer && workingIMU
                         acc: [filteredIMUValues.accX, filteredIMUValues.accY, filteredIMUValues.accZ]
@@ -690,15 +733,16 @@ Item {
                 width: parent.width
                 height: parent.height
 
-                // Skip beside the axes on landscape phones
+                // Skip beside the axes on landscape phones, the trace fills the height on the desktop
                 GridLayout {
                     width: parent.width
-                    columns: phoneLandscape ? 2 : 1
+                    height: desktop ? parent.height : implicitHeight
+                    columns: landscapePhone ? 2 : 1
                     rowSpacing: 10
                     columnSpacing: 8
                     uniformCellWidths: true
                     TaskIntro {
-                        Layout.columnSpan: phoneLandscape ? 2 : 1
+                        Layout.columnSpan: landscapePhone ? 2 : 1
                         title: "Orientation Calibration"
                         step: "Step " + (calAxis + 1) + " of 2"
                         hint: calAxis === 0 ? "Level is the pose the IMU reports as 0\u00B0 roll and pitch, normally the riding pose, see the examples. " +
@@ -736,7 +780,8 @@ Item {
                         LevelTrace {
                             id: levelTrace
                             Layout.fillWidth: true
-                            Layout.preferredHeight: implicitHeight
+                            Layout.fillHeight: desktop
+                            Layout.preferredHeight: desktop ? 110 : implicitHeight
                             visible: calAxis === 0
                             running: dialog.visible && stackLayout.currentIndex === pages.orientation && calAxis === 0
                             roll: levelAngles()[0]
@@ -746,24 +791,20 @@ Item {
                         }
                         YawLiftView {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: implicitHeight
+                            Layout.fillHeight: desktop
+                            Layout.preferredHeight: desktop ? 110 : implicitHeight
                             visible: calAxis === 1
                             tilt: liftTilt()
                             yawOffset: isNaN(capturedYaw) ? liftYaw : capturedYaw
                             captured: !isNaN(capturedYaw)
                         }
+                        // The desktop has it at the bottom
                         Button {
                             Layout.fillWidth: true
+                            visible: !desktop
                             text: calAxis === 0 ? "Keep current level" : "Keep current yaw"
                             flat: true
-
-                            onClicked: {
-                                if (calAxis === 0) {
-                                    captureLevel(orientationRestore.rot_roll, orientationRestore.rot_pitch, "Kept")
-                                } else {
-                                    storeYaw(orientationRestore.rot_yaw, "Kept")
-                                }
-                            }
+                            onClicked: keepCurrent()
                         }// Button
                     }
                 }// Grid Layout
@@ -777,7 +818,7 @@ Item {
                 GridLayout {
                     width: parent.width
                     flow: GridLayout.TopToBottom
-                    rows: phoneLandscape ? 4 : -1
+                    rows: landscapePhone ? 4 : -1
                     rowSpacing: 10
                     columnSpacing: 16
                     uniformCellWidths: true
@@ -793,23 +834,24 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        font.pointSize: 13
+                        font.pointSize: desktop ? 12 : 13
                         color: Utility.getAppHexColor(searching ? "lightText" : workingIMU ? "positiveText" : "warningText")
                         text: searching ? "Searching, trying " + mAppConf.getParamEnumNames("imu_conf.type")[searchType] + "\u2026" :
                               !imuChecked ? "Checking IMU\u2026" : workingIMU ? "Found: " + imuString :
                               "No IMU found. Check the wiring, an app using the COMM port can block an external IMU."
                     }
-                    Button {
-                        Layout.fillWidth: true
+                    Key {
+                        Layout.fillWidth: !desktop
                         text: searching ? "Searching\u2026" : "Search for IMU"
                         enabled: !searching
                         flat: false
-                        highlighted: imuChecked && !workingIMU && !searching
+                        outline: imuChecked && !workingIMU && !searching
+                        highlighted: outline && !desktop
                         onClicked: startSearch()
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.rowSpan: phoneLandscape ? 4 : 1
+                        Layout.rowSpan: landscapePhone ? 4 : 1
                         Layout.alignment: Qt.AlignTop
                         spacing: 10
 
@@ -859,7 +901,7 @@ Item {
                                 id: profileTiles
                                 model: getModel()
 
-                                ValueTile {
+                                Tile {
                                     Layout.fillWidth: true
                                     title: modelData[0]
                                     value: modelData[1]
@@ -875,16 +917,18 @@ Item {
 
         // Live IMU values and 3D view beside the steps, below them in portrait
         Loader {
-            active: dialog.visible && mainIsTablet
+            active: dialog.visible && livePanel
             asynchronous: true
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            width: stepFlick.width
+            width: desktop && dialog.isHorizontal ? parent.width - stepFlick.width - 12 : stepFlick.width
             height: stepFlick.height
 
             sourceComponent: Rectangle {
-                radius: 12
+                radius: desktop ? 10 : 12
                 color: Utility.getAppHexColor("normalBackground")
+                border.width: desktop ? 1 : 0
+                border.color: Utility.getAppHexColor("line")
 
                 Connections {
                     target: mCommands
@@ -897,6 +941,7 @@ Item {
 
                 RtDataIMU {
                     id: imuTiles
+                    desktop: topItem.desktop
                     anchors.top: parent.top
                     width: parent.width
                 }
@@ -916,12 +961,28 @@ Item {
         footer: RowLayout {
             spacing: 0
 
-            Button {
+            Key {
+                Layout.margins: 10
+                Layout.rightMargin: 0
+                Layout.topMargin: 2
+                visible: desktop && stackLayout.currentIndex === pages.orientation
+                text: calAxis === 0 ? "Keep current level" : "Keep current yaw"
+                onClicked: keepCurrent()
+            }
+
+            // The desktop has the keys on the right, as the Welcome page keys
+            Item {
+                visible: desktop
+                Layout.fillWidth: true
+            }
+
+            Key {
                 id: prevButton
                 Layout.margins: 10
                 Layout.rightMargin: 5
-                Layout.fillWidth: true
-                Layout.preferredWidth: 500
+                Layout.topMargin: desktop ? 2 : 10
+                Layout.fillWidth: !desktop
+                Layout.preferredWidth: desktop ? 110 : 500
                 text: (stackLayout.currentIndex != 0) ? "Cancel" : "Close"
                 flat: true
 
@@ -962,31 +1023,37 @@ Item {
             }
 
             // Running all tasks, the accelerometer can be left out, it is usually not needed
-            Button {
+            Key {
                 Layout.margins: 10
                 Layout.leftMargin: 5
                 Layout.rightMargin: 5
-                Layout.fillWidth: true
-                Layout.preferredWidth: 500
+                Layout.topMargin: desktop ? 2 : 10
+                Layout.fillWidth: !desktop
+                Layout.preferredWidth: desktop ? 110 : 500
                 visible: flowMode && stackLayout.currentIndex === pages.accelerometer
                 text: "Skip"
                 flat: true
                 onClicked: finishTask(pages.accelerometer, false)
             }
 
-            Button {
+            // Calibrate all on the menu of the desktop
+            Key {
                 id: nextButton
                 Layout.margins: 10
                 Layout.leftMargin: 5
-                Layout.fillWidth: true
-                Layout.preferredWidth: 500
-                text: flowMode && (stackLayout.currentIndex === pages.gyro || stackLayout.currentIndex === pages.accelerometer) ?
+                Layout.topMargin: desktop ? 2 : 10
+                Layout.fillWidth: !desktop
+                Layout.preferredWidth: desktop ? 130 : 500
+                primary: true
+                text: desktop && stackLayout.currentIndex === pages.menu ? "Calibrate all" :
+                      flowMode && (stackLayout.currentIndex === pages.gyro || stackLayout.currentIndex === pages.accelerometer) ?
                           "Save && next" : "Save"
-                visible: stackLayout.currentIndex !== pages.menu
+                visible: stackLayout.currentIndex !== pages.menu || desktop
                 // Only once there is something good to save
                 readonly property bool ready: {
                     var page = stackLayout.currentIndex
-                    return page === pages.gyro ? gyroCapture !== null && workingIMU :
+                    return desktop && page === pages.menu ? imuChecked && workingIMU :
+                           page === pages.gyro ? gyroCapture !== null && workingIMU :
                            page === pages.accelerometer ? accelResults().every(r => r) :
                            page === pages.orientation ? (calAxis === 0 ? levelTrace.steady && levelOk() : !isNaN(capturedYaw)) :
                            !searching
@@ -995,7 +1062,10 @@ Item {
                 highlighted: ready
 
                 onClicked: {
-                    if(stackLayout.currentIndex === pages.gyro){
+                    if (stackLayout.currentIndex === pages.menu) {
+                        flowMode = true
+                        openTask(pages.gyro)
+                    } else if(stackLayout.currentIndex === pages.gyro){
                         for (var k = 0; k < 3; k++) {
                             mAppConf.updateParamDouble("imu_conf.gyro_offsets__" + k, gyroCapture[k], null)
                         }
@@ -1049,14 +1119,14 @@ Item {
                 text: intro.title
                 color: Utility.getAppHexColor("titleText")
                 font.weight: Font.Medium
-                font.pointSize: 15
+                font.pointSize: desktop ? 14 : 15
                 wrapMode: Text.Wrap
             }
             Text {
                 visible: text !== ""
                 text: intro.step
                 color: Utility.getAppHexColor("normalText")
-                font.pointSize: 10
+                font.pointSize: desktop ? 9 : 10
             }
         }
         Text {
@@ -1072,8 +1142,39 @@ Item {
             Layout.fillWidth: true
             text: intro.hint
             color: Utility.getAppHexColor("normalText")
-            font.pointSize: 11
+            font.pointSize: desktop ? 12 : 11
             wrapMode: Text.Wrap
+        }
+    }
+
+    // Values on the desktop in its type sizes and tile look
+    component Tile: ValueTile {
+        radius: desktop ? 10 : 12
+        border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
+        valueFont.pointSize: desktop ? 18 : 15
+    }
+
+    // Keys on the desktop: one solid primary key, the others quiet, with an accent outline for emphasis
+    component Key: Button {
+        id: key
+        property bool primary: false
+        property bool outline: false
+
+        Layout.preferredHeight: desktop ? 32 : -1
+        topInset: desktop ? 0 : 6
+        bottomInset: topInset
+
+        Binding {
+            target: key
+            property: "background"
+            when: desktop
+            value: Rectangle {
+                radius: 8
+                color: Utility.getAppHexColor(key.primary ? (key.hovered ? "accent" : "accentFill") : key.hovered ? "raisedBackground" : "wellBackground")
+                border.width: key.primary ? 0 : 1
+                border.color: Utility.getAppHexColor(key.outline ? "accent" : "lineStrong")
+                opacity: key.enabled ? 1 : 0.4
+            }
         }
     }
 
@@ -1104,11 +1205,11 @@ Item {
                 Layout.fillWidth: true
                 implicitHeight: axisCol.implicitHeight + 20
                 Behavior on implicitHeight { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
-                radius: 12
+                radius: desktop ? 10 : 12
                 clip: true
                 color: Utility.getAppHexColor("cardBackground")
                 border.width: active ? 2 : 1
-                border.color: Utility.getAppHexColor(locked ? "positiveText" : active ? "lightAccent" : "raisedBackground")
+                border.color: Utility.getAppHexColor(locked ? "positiveText" : active ? "lightAccent" : desktop ? "line" : "raisedBackground")
                 opacity: active || done ? 1.0 : 0.45
                 Behavior on opacity { NumberAnimation { duration: 250 } }
 
@@ -1136,7 +1237,7 @@ Item {
                                 text: axisRow.skipped ? "\u2013" : axisRow.done || axisRow.locked ? "\u2713" : index + 1
                                 color: Utility.getAppHexColor(axisRow.skipped ? "normalText" : axisRow.done || axisRow.active ? "darkBackground" : "normalText")
                                 font.weight: Font.Bold
-                                font.pointSize: 11
+                                font.pointSize: desktop ? 12 : 11
                             }
                         }
                         Text {
@@ -1150,7 +1251,7 @@ Item {
                         Text {
                             text: axisRow.done ? (axisSteps.results[index] || "") : axisRow.active ? axisSteps.values[index] : ""
                             color: Utility.getAppHexColor(axisRow.skipped ? "normalText" : axisRow.done || axisRow.locked ? "positiveText" : "titleText")
-                            font.pointSize: axisRow.active ? 15 : 12
+                            font.pointSize: axisRow.active ? (desktop ? 18 : 15) : 12
                         }
                     }
                     Text {
@@ -1159,7 +1260,7 @@ Item {
                         visible: axisRow.active
                         text: axisSteps.instructions[index]
                         color: Utility.getAppHexColor("lightText")
-                        font.pointSize: 11
+                        font.pointSize: desktop ? 12 : 11
                         wrapMode: Text.Wrap
                     }
                 }

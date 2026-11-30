@@ -52,6 +52,11 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
     ui->m2LoadConfButton->setIcon(Utility::getIcon("icons/motor_up.png"));
     ui->m2ConfChooseButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
 
+    // The settings of a motor are a column as wide as their widest field, which scrolls when the box is low
+    for (QScrollArea *scroll: {ui->m1SettingsScroll, ui->m2SettingsScroll}) {
+        scroll->widget()->installEventFilter(this);
+    }
+
     // The checked state shows as a raised button, so the icons stay the same
     ui->zoomHButton->setIcon(Utility::getIcon("icons/expand_off.png"));
     ui->zoomVButton->setIcon(Utility::getIcon("icons/expand_v_off.png"));
@@ -73,10 +78,9 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
     for (QTableWidget *table: {ui->m1PlotTable, ui->m2PlotTable}) {
         table->verticalHeader()->hide();
         table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-        // The name takes the room the value and plot scale columns leave, but is never squeezed away
-        table->horizontalHeader()->setStretchLastSection(false);
-        table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-        table->horizontalHeader()->setMinimumSectionSize(70);
+        // The names and values are never cut, the plot scale takes the room they leave
+        table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+        table->horizontalHeader()->setMinimumSectionSize(60);
     }
 
     Utility::setPlotLegendRow(ui->plot);
@@ -303,6 +307,8 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
             sb->setSingleStep(scaleStep);
             sb->setValue(scale);
             sb->setMaximum(9999);
+            // Not as wide as the column where the table has room to spare
+            sb->setMaximumWidth(sb->sizeHint().width());
             // Prevent mouse wheel focus to avoid changing the selection
             sb->setFocusPolicy(Qt::StrongFocus);
             table->setCellWidget(table->rowCount() - 1, 2, sb);
@@ -410,7 +416,6 @@ void PageMotorComparison::changeEvent(QEvent *event)
     }
 
     mCompact = !mCompact;
-    ui->splitter_3->setOrientation(mCompact ? Qt::Vertical : Qt::Horizontal);
 
     // The plot points go to the header, so that the name fields get the first row to themselves
     if (mCompact) {
@@ -421,6 +426,18 @@ void PageMotorComparison::changeEvent(QEvent *event)
     ui->horizontalLayout_4->addWidget(ui->scatterPlotBox, mCompact ? 1 : 0, mCompact ? 0 : 4);
     ui->horizontalLayout_4->addWidget(ui->buttonFrame, mCompact ? 1 : 0, mCompact ? 1 : 5, 1, mCompact ? 2 : 1,
                                       mCompact ? Qt::AlignRight : Qt::Alignment());
+}
+
+// The settings column follows the width of its fields, plus the room of the scroll bar
+bool PageMotorComparison::eventFilter(QObject *object, QEvent *event)
+{
+    for (QScrollArea *scroll: {ui->m1SettingsScroll, ui->m2SettingsScroll}) {
+        if (object == scroll->widget() && event->type() == QEvent::Resize) {
+            scroll->setFixedWidth(scroll->widget()->width() + scroll->verticalScrollBar()->sizeHint().width());
+        }
+    }
+
+    return QWidget::eventFilter(object, event);
 }
 
 void PageMotorComparison::saveStateToSettings()

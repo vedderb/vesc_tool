@@ -31,7 +31,9 @@ GridLayout {
     // Optional text per step, finished steps then show it and can be clicked
     property var summaries: []
     // Title, chips and step count share one row on landscape phones
-    readonly property bool compact: phoneLandscape
+    property bool compact: phoneLandscape
+    // Desktop look: no progress bar, neutral finished steps, summaries shortened to fit the row
+    property bool desktop: false
 
     signal stepClicked(int index)
 
@@ -46,7 +48,7 @@ GridLayout {
         Layout.topMargin: 14
         Layout.leftMargin: 14
         text: wizardHeader.title
-        font.pointSize: 15
+        font.pointSize: wizardHeader.desktop ? 14 : 15
         font.weight: Font.Medium
         color: Utility.getAppHexColor("titleText")
     }
@@ -57,11 +59,12 @@ GridLayout {
         Layout.topMargin: 14
         Layout.rightMargin: 14
         text: qsTr("Step %1 of %2").arg(wizardHeader.currentIndex + 1).arg(wizardHeader.steps.length)
-        font.pointSize: 10
+        font.pointSize: wizardHeader.desktop ? 9 : 10
         color: Utility.getAppHexColor("normalText")
     }
 
     ListView {
+        id: stepList
         Layout.row: wizardHeader.compact ? 0 : 1
         Layout.column: wizardHeader.compact ? 1 : 0
         Layout.columnSpan: wizardHeader.compact ? 1 : 2
@@ -76,24 +79,43 @@ GridLayout {
         model: wizardHeader.steps
         currentIndex: wizardHeader.summaries.length > 0 ? wizardHeader.currentIndex : -1
 
+        function label(i) {
+            return (i < wizardHeader.currentIndex ? "✓ " : "") + wizardHeader.steps[i] +
+                    (i < wizardHeader.currentIndex && wizardHeader.summaries[i] ? ": " + wizardHeader.summaries[i] : "")
+        }
+
+        // Share of its full width each finished step gets on the desktop, the steps to come keep theirs
+        readonly property real doneScale: wizardHeader.desktop && wizardHeader.currentIndex > 0 ?
+            Math.min(1, (width - spacing * (count - 1) - count * 24 -
+                         labelMetrics.advanceWidth(wizardHeader.steps.slice(wizardHeader.currentIndex).join(""))) /
+                     labelMetrics.advanceWidth(wizardHeader.steps.slice(0, wizardHeader.currentIndex).map((s, i) => label(i)).join(""))) : 1
+
+        FontMetrics {
+            id: labelMetrics
+            font.weight: Font.Medium
+        }
+
         delegate: Chip {
             property bool done: index < wizardHeader.currentIndex && wizardHeader.summaries.length > 0
 
             enabled: done
-            tinted: done
+            tinted: done && !wizardHeader.desktop
             topInset: 0
             checked: index === wizardHeader.currentIndex
             // Steps still to come cannot be opened yet
             opacity: index > wizardHeader.currentIndex ? 0.45 : 1.0
             Behavior on opacity { NumberAnimation { duration: 250 } }
-            text: (index < wizardHeader.currentIndex ? "✓ " : "") + modelData +
-                  (done && wizardHeader.summaries[index] ? ": " + wizardHeader.summaries[index] : "")
+            text: done && stepList.doneScale < 1 ?
+                      labelMetrics.elidedText(stepList.label(index), Text.ElideRight,
+                                              Math.floor(labelMetrics.advanceWidth(stepList.label(index)) * stepList.doneScale)) :
+                      stepList.label(index)
 
             onClicked: wizardHeader.stepClicked(index)
         }
     }
 
     ProgressBar {
+        visible: !wizardHeader.desktop
         Layout.row: wizardHeader.compact ? 1 : 2
         Layout.column: 0
         Layout.columnSpan: wizardHeader.columns

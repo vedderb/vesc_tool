@@ -25,6 +25,7 @@ import Vedder.vesc.utility 1.0
 ColumnLayout {
     property alias title: titleText.text
     property alias hint: hintText.text
+    property alias hintFont: hintText.font
 
     Layout.fillWidth: true
     spacing: 2

@@ -30,6 +30,7 @@ ColumnLayout {
     property alias realTo: box.realTo
     property alias realStepSize: box.realStepSize
     property alias suffix: box.suffix
+    property alias labelFont: caption.font
 
     spacing: 4
 

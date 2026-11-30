@@ -30,6 +30,8 @@ Item {
     property var dialogParent: Overlay.overlay
     // Wizard step title. When set, it and the hint go beside the list on landscape phones
     property string title: ""
+    // Size of the hint and the small labels
+    property real textPointSize: 11
 
     // TODO: This is not pretty...
     implicitHeight: text.implicitHeight +
@@ -96,7 +98,7 @@ Item {
                 Layout.fillWidth: true
                 color: Utility.getAppHexColor("normalText")
                 text: qsTr("Tap Forward to spin a motor briefly. If it turns the wrong way, flip the Inverted switch.")
-                font.pointSize: 11
+                font.pointSize: textPointSize
                 wrapMode: Text.WordWrap
             }
         }
@@ -160,13 +162,13 @@ Item {
                                     Layout.fillWidth: true
                                     text: qsTr("ID %1").arg(canId)
                                     color: Utility.getAppHexColor("normalText")
-                                    font.pointSize: 11
+                                    font.pointSize: textPointSize
                                 }
                             }
 
                             Text {
                                 color: Utility.getAppHexColor("normalText")
-                                font.pointSize: 11
+                                font.pointSize: textPointSize
                                 text: "Inverted"
                             }
 

@@ -39,6 +39,11 @@ Item {
     property int battCells: mMcConf.getParamInt("si_battery_cells")
     property string detectResult: ""
     property bool detecting: false
+    // Set by the desktop: a wide and low dialog in the look of the desktop pages
+    property bool desktop: false
+    // The layouts for landscape phones and for tablets, the desktop always has the tablet one
+    readonly property bool landscapePhone: phoneLandscape && !desktop
+    readonly property bool tablet: mainIsTablet || desktop
     // Title and hint per step, the direction step has its hint in DirectionSetup
     readonly property var stepHints: [
         [qsTr("What will the motor drive?"),
@@ -132,7 +137,7 @@ Item {
         focus: true
         property bool isHorizontal: topItem.isHorizontal
         // Covers the app bars on landscape phones
-        readonly property bool fullWindow: phoneLandscape
+        readonly property bool fullWindow: landscapePhone
         width: parent.width - 10 - notchLeft - notchRight
         height: parent.height - 10 - (fullWindow ? notchTop + notchBot : 0)
         closePolicy: Popup.NoAutoClose
@@ -148,7 +153,17 @@ Item {
 
         background: Rectangle {
             color: Utility.getAppHexColor("darkBackground")
-            radius: 20
+            radius: desktop ? 12 : 20
+            border.width: desktop ? 1 : 0
+            border.color: Utility.getAppHexColor("lineStrong")
+        }
+
+        // Body size for the controls, Material gives them pixel sizes
+        Binding {
+            target: dialog
+            property: "font.pointSize"
+            when: desktop
+            value: 12
         }
 
         StackLayout {
@@ -186,12 +201,14 @@ Item {
                         clip: true
                         Layout.row: 0
                         Layout.fillHeight: true
+                        Layout.preferredHeight: desktop ? cellWidth : -1
+                        Layout.maximumHeight: desktop ? cellWidth : Infinity
                         Layout.preferredWidth:  dialog.isHorizontal ? parent.width/2 : parent.width
                         Layout.column: dialog.isHorizontal ? 1 : 0
                         currentIndex: 0
-                        cellWidth: width / 2
-                        // All four fit beside the options on landscape phones
-                        cellHeight: phoneLandscape ? height / 2 : 170
+                        cellWidth: width / (desktop ? 4 : 2)
+                        // All four fit beside the options on landscape phones, in one row of square cards on the desktop
+                        cellHeight: landscapePhone ? height / 2 : desktop ? Math.min(height, cellWidth) : 170
 
                         Component {
                             id: usageDelegate
@@ -205,9 +222,9 @@ Item {
                                     id: card
                                     anchors.fill: parent
                                     anchors.margins: 5
-                                    radius: 12
+                                    radius: desktop ? 10 : 12
                                     color: Utility.getAppHexColor("cardBackground")
-                                    border.color: Utility.getAppHexColor("raisedBackground")
+                                    border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
 
                                     Rectangle {
                                         id: imgContent
@@ -218,7 +235,7 @@ Item {
 
                                         Image {
                                             anchors.fill: parent
-                                            anchors.margins: usageImg.endsWith(".jpg") ? 0 : phoneLandscape ? 10 : 26
+                                            anchors.margins: usageImg.endsWith(".jpg") ? 0 : landscapePhone || desktop ? 10 : 26
                                             fillMode: usageImg.endsWith(".jpg") ? Image.PreserveAspectCrop : Image.PreserveAspectFit
                                             source: usageImg
                                             smooth: true
@@ -295,7 +312,7 @@ Item {
 
                     ColumnLayout {
                         Layout.preferredHeight: overrideUsageBox.checked && !dialog.isHorizontal ? parent.height * 0.5 : implicitHeight
-                        Layout.fillHeight: phoneLandscape && overrideUsageBox.checked
+                        Layout.fillHeight: (landscapePhone || desktop) && overrideUsageBox.checked
                         Layout.fillWidth: true
                         Layout.column: 0
                         Layout.row: dialog.isHorizontal ? 0 : 1
@@ -303,7 +320,7 @@ Item {
 
                         StepHint {
                             Layout.fillWidth: true
-                            visible: phoneLandscape
+                            visible: landscapePhone
                             title: stepHints[0][0]
                             hint: stepHints[0][1]
                         }
@@ -311,6 +328,7 @@ Item {
                         CheckBox {
                             id: overrideUsageBox
                             Layout.fillWidth: true
+                            Layout.preferredHeight: desktop ? 32 : -1
                             checked: false
                             text: qsTr("Override (Advanced)")
 
@@ -326,7 +344,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             // Only the height left under the hint on landscape phones
-                            Layout.preferredHeight: phoneLandscape ? 0 : -1
+                            Layout.preferredHeight: landscapePhone ? 0 : -1
                             visible: overrideUsageBox.checked
                             clip: true
 
@@ -336,6 +354,13 @@ Item {
                                 anchors.fill: parent
                             }
                         }
+                    }
+
+                    // The space left on the desktop goes under the options, not between them and the list
+                    Item {
+                        Layout.row: 2
+                        Layout.fillHeight: true
+                        visible: desktop && !overrideUsageBox.checked
                     }
                 }
             }
@@ -378,13 +403,15 @@ Item {
 
                     GridView {
                         id: motorList
-                        property int cols: mainIsTablet && dialog.isHorizontal ? 2 : 1
+                        property int cols: desktop ? Math.max(1, Math.floor(width / 280)) : tablet && dialog.isHorizontal ? 2 : 1
                         focus: true
                         clip: true
                         cellWidth: width / cols
-                        cellHeight: phoneLandscape ? 70 : 95
+                        cellHeight: landscapePhone ? 70 : desktop ? 64 : 95
                         Layout.row: 0
                         Layout.fillHeight: true
+                        Layout.preferredHeight: desktop ? Math.ceil(count / cols) * cellHeight : -1
+                        Layout.maximumHeight: desktop ? Layout.preferredHeight : Infinity
                         Layout.preferredWidth:  dialog.isHorizontal ? parent.width/2 : parent.width
                         Layout.column: dialog.isHorizontal ? 1 : 0
 
@@ -396,12 +423,12 @@ Item {
                                 property variant modelData: model
                                 readonly property int imgSize: height - 10
 
-                                width: motorList.cellWidth - (motorList.cols > 1 ? 5 : 0)
-                                height: motorList.cellHeight - 5
+                                width: motorList.cellWidth - (desktop ? 8 : motorList.cols > 1 ? 5 : 0)
+                                height: motorList.cellHeight - (desktop ? 8 : 5)
                                 color: Utility.getAppHexColor("cardBackground")
                                 border.width: GridView.isCurrentItem ? 2 : 1
-                                border.color: GridView.isCurrentItem ? Material.accent : Utility.getAppHexColor("raisedBackground")
-                                radius: 12
+                                border.color: GridView.isCurrentItem ? Material.accent : Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
+                                radius: desktop ? 10 : 12
                                 RowLayout {
                                     anchors.fill: parent
                                     spacing: 10
@@ -470,11 +497,14 @@ Item {
                     SidePane {
                         Layout.column: 0
                         Layout.row: dialog.isHorizontal ? 0 : 1
+                        // In line with the motor cards, which leave a gap after the last column
+                        Layout.rightMargin: desktop ? 8 : 0
                         title: stepHints[1][0]
                         hint: stepHints[1][1]
 
                         CheckBox {
                             id: overrideBox
+                            Layout.preferredHeight: desktop ? 32 : -1
                             checked: false
                             text: qsTr("Override (Advanced)")
 
@@ -491,12 +521,12 @@ Item {
                         // Tiles show the values from the selected motor, the boxes replace them when overriding
                         GridLayout {
                             Layout.fillWidth: true
-                            columns: 2
+                            columns: desktop && dialog.width >= 560 ? 4 : 2
                             columnSpacing: 8
                             rowSpacing: 8
                             uniformCellWidths: true
 
-                            ValueTile {
+                            StepTile {
                                 Layout.fillWidth: true
                                 visible: !overrideBox.checked
                                 title: qsTr("Max power loss")
@@ -504,21 +534,21 @@ Item {
                                 unit: "W"
                             }
 
-                            ValueTile {
+                            StepTile {
                                 Layout.fillWidth: true
                                 visible: !overrideBox.checked
                                 title: qsTr("Openloop ERPM")
                                 value: openloopErpmBox.realValue.toFixed(0)
                             }
 
-                            ValueTile {
+                            StepTile {
                                 Layout.fillWidth: true
                                 visible: !overrideBox.checked
                                 title: qsTr("Sensorless ERPM")
                                 value: sensorlessBox.realValue.toFixed(0)
                             }
 
-                            ValueTile {
+                            StepTile {
                                 Layout.fillWidth: true
                                 visible: !overrideBox.checked
                                 title: qsTr("Motor poles")
@@ -530,6 +560,7 @@ Item {
                                 Layout.fillWidth: true
                                 visible: overrideBox.checked
                                 label: qsTr("Max power loss")
+                                labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 1
                                 realFrom: 0
                                 realTo: 5000
@@ -542,6 +573,7 @@ Item {
                                 Layout.fillWidth: true
                                 visible: overrideBox.checked
                                 label: qsTr("Openloop ERPM")
+                                labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 0
                                 realFrom: 0
                                 realTo: 50000
@@ -553,6 +585,7 @@ Item {
                                 Layout.fillWidth: true
                                 visible: overrideBox.checked
                                 label: qsTr("Sensorless ERPM")
+                                labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 0
                                 realFrom: 0
                                 realTo: 50000
@@ -564,6 +597,7 @@ Item {
                                 Layout.fillWidth: true
                                 visible: overrideBox.checked
                                 label: qsTr("Motor poles")
+                                labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 0
                                 realFrom: 2
                                 realTo: 512
@@ -575,6 +609,12 @@ Item {
                                 }
                             }
                         }
+                    }
+
+                    Item {
+                        Layout.row: 2
+                        Layout.fillHeight: true
+                        visible: desktop
                     }
                 }
             }
@@ -588,6 +628,8 @@ Item {
                     ScrollView {
                         Layout.row: 0
                         Layout.fillHeight: true
+                        Layout.preferredHeight: desktop ? contentHeight : -1
+                        Layout.maximumHeight: desktop ? contentHeight : Infinity
                         Layout.preferredWidth:  dialog.isHorizontal ? parent.width/2 : parent.width
                         Layout.column: dialog.isHorizontal ? 1 : 0
                         contentWidth: dialog.isHorizontal ? parent.width/2 : parent.width
@@ -605,7 +647,7 @@ Item {
                                 Layout.fillWidth: true
                                 visible: rtVin > 0 && battCells > 0
                                 color: Utility.getAppHexColor("normalText")
-                                font.pointSize: 11
+                                font.pointSize: desktop ? 12 : 11
                                 wrapMode: Text.WordWrap
                                 text: qsTr("Input %1 V = %2 V per cell at %3S").arg(rtVin.toFixed(1))
                                       .arg((rtVin / battCells).toFixed(2)).arg(battCells)
@@ -621,6 +663,7 @@ Item {
 
                         CheckBox {
                             id: overrideBattBox
+                            Layout.preferredHeight: desktop ? 32 : -1
                             checked: false
                             text: qsTr("Advanced (0 = defaults)")
 
@@ -644,6 +687,7 @@ Item {
                                 id: currentInMinBox
                                 Layout.fillWidth: true
                                 label: qsTr("Battery current regen")
+                                labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 1
                                 realStepSize: 5
                                 realFrom: 0
@@ -656,6 +700,7 @@ Item {
                                 id: currentInMaxBox
                                 Layout.fillWidth: true
                                 label: qsTr("Battery current max")
+                                labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 1
                                 realStepSize: 5
                                 realFrom: 0
@@ -664,6 +709,12 @@ Item {
                                 suffix: " A"
                             }
                         }
+                    }
+
+                    Item {
+                        Layout.row: 2
+                        Layout.fillHeight: true
+                        visible: desktop
                     }
                 }
             }
@@ -689,6 +740,7 @@ Item {
                             id: directDriveBox
                             text: "Direct Drive"
                             Layout.fillWidth: true
+                            Layout.preferredHeight: desktop ? 32 : -1
                         }
 
                         GridLayout {
@@ -706,7 +758,7 @@ Item {
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
                                     color: Utility.getAppHexColor("normalText")
-                                    font.pointSize: 11
+                                    font.pointSize: desktop ? 12 : 11
                                     text: qsTr("Motor pulley")
                                 }
 
@@ -734,7 +786,7 @@ Item {
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
                                     color: Utility.getAppHexColor("normalText")
-                                    font.pointSize: 11
+                                    font.pointSize: desktop ? 12 : 11
                                     text: qsTr("Wheel pulley")
                                 }
 
@@ -774,33 +826,37 @@ Item {
 
             Item {
                 GridLayout {
+                    // The result beside the list, also on a wide desktop dialog
+                    readonly property bool resultBeside: dialog.isHorizontal || desktop && dialog.width >= 860
                     anchors.fill: parent
-                    columns: mainIsTablet && dialog.isHorizontal ? 2 : 1
+                    columns: tablet && resultBeside ? 2 : 1
 
                     DirectionSetup {
                         id: dirSetup
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         dialogParent: topItem.dialogParent
-                        title: stepHints[4][0]
+                        // Only shown beside the list on landscape phones, the header has it on the desktop
+                        title: desktop ? "" : stepHints[4][0]
+                        textPointSize: desktop ? 12 : 11
                     }
 
                     // Detection result, stays visible while testing directions
                     ScrollView {
                         id: resultPane
-                        visible: mainIsTablet
-                        Layout.preferredWidth: dialog.isHorizontal ? 360 : -1
-                        Layout.preferredHeight: dialog.isHorizontal ? -1 : Math.min(implicitHeight, parent.height * 0.4)
-                        Layout.fillWidth: !dialog.isHorizontal
-                        Layout.fillHeight: dialog.isHorizontal
+                        visible: tablet
+                        Layout.preferredWidth: parent.resultBeside ? (desktop ? 480 : 360) : -1
+                        Layout.preferredHeight: parent.resultBeside ? -1 : Math.min(implicitHeight, parent.height * 0.4)
+                        Layout.fillWidth: !parent.resultBeside
+                        Layout.fillHeight: parent.resultBeside
                         contentWidth: availableWidth
                         clip: true
                         padding: 12
 
                         background: Rectangle {
-                            radius: 12
+                            radius: desktop ? 10 : 12
                             color: Utility.getAppHexColor("cardBackground")
-                            border.color: Utility.getAppHexColor("raisedBackground")
+                            border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
                         }
 
                         DetectResultView {
@@ -817,10 +873,13 @@ Item {
 
             WizardHeader {
                 Layout.fillWidth: true
+                // Title, steps and count in one row where the desktop dialog is wide enough
+                compact: landscapePhone || topItem.desktop && dialog.width >= 720
+                desktop: topItem.desktop
                 title: qsTr("Setup Motors")
                 steps: ["Usage", "Motor", "Battery", "Setup", "Direction"]
                 currentIndex: stackLayout.currentIndex
-                summaries: mainIsTablet && stackLayout.currentIndex > 0 ? stepSummaries() : []
+                summaries: tablet && stackLayout.currentIndex > 0 ? stepSummaries() : []
 
                 onStepClicked: (index) => {
                     stackLayout.currentIndex = index
@@ -833,7 +892,8 @@ Item {
                 Layout.fillWidth: true
                 Layout.margins: 14
                 Layout.bottomMargin: 0
-                visible: !phoneLandscape
+                visible: !landscapePhone
+                hintFont.pointSize: desktop ? 12 : 11
                 title: stepHints[stackLayout.currentIndex][0]
                 hint: stepHints[stackLayout.currentIndex][1]
             }
@@ -842,14 +902,36 @@ Item {
         footer: RowLayout {
             spacing: 0
 
+            // The desktop has the buttons on the right, as the Welcome page buttons
+            Item {
+                visible: desktop
+                Layout.fillWidth: true
+            }
+
             Button {
                 id: prevButton
                 Layout.margins: 10
                 Layout.rightMargin: 5
-                Layout.fillWidth: true
-                Layout.preferredWidth: 500
+                Layout.topMargin: desktop ? 2 : 10
+                Layout.fillWidth: !desktop
+                Layout.preferredWidth: desktop ? 110 : 500
+                Layout.preferredHeight: desktop ? 32 : -1
+                topInset: desktop ? 0 : 6
+                bottomInset: topInset
                 text: "Cancel"
                 flat: true
+
+                Binding {
+                    target: prevButton
+                    property: "background"
+                    when: desktop
+                    value: Rectangle {
+                        radius: 8
+                        color: Utility.getAppHexColor(prevButton.hovered ? "raisedBackground" : "wellBackground")
+                        border.color: Utility.getAppHexColor("lineStrong")
+                        opacity: prevButton.enabled ? 1 : 0.4
+                    }
+                }
 
                 onClicked: {
                     if (stackLayout.currentIndex == 0) {
@@ -867,10 +949,25 @@ Item {
                 id: nextButton
                 Layout.margins: 10
                 Layout.leftMargin: 5
-                Layout.fillWidth: true
-                Layout.preferredWidth: 500
+                Layout.topMargin: desktop ? 2 : 10
+                Layout.fillWidth: !desktop
+                Layout.preferredWidth: desktop ? 130 : 500
+                Layout.preferredHeight: desktop ? 32 : -1
+                topInset: desktop ? 0 : 6
+                bottomInset: topInset
                 text: "Next"
                 highlighted: true
+
+                Binding {
+                    target: nextButton
+                    property: "background"
+                    when: desktop
+                    value: Rectangle {
+                        radius: 8
+                        color: Utility.getAppHexColor(nextButton.hovered ? "accent" : "accentFill")
+                        opacity: nextButton.enabled ? 1 : 0.4
+                    }
+                }
 
                 onClicked: {
                     if (stackLayout.currentIndex == 0) {
@@ -914,6 +1011,7 @@ Item {
 
     SheetDialog {
         id: loadDefaultDialog
+        card: desktop
         acceptText: qsTr("Restore defaults")
         rejectText: qsTr("Keep current")
         title: "Load Default Parameters"
@@ -945,6 +1043,7 @@ Item {
 
     SheetDialog {
         id: startWarningDialog
+        card: desktop
         acceptText: qsTr("Continue")
         property int indexNow: 0
         title: "Motor Selection"
@@ -990,6 +1089,7 @@ Item {
 
     SheetDialog {
         id: batteryWarningDialog
+        card: desktop
         acceptText: qsTr("Continue")
         property int indexNow: 0
         title: "Battery Settings"
@@ -1011,6 +1111,7 @@ Item {
 
     SheetDialog {
         id: detectDialog
+        card: desktop
         acceptText: qsTr("Run detection")
         title: "Detect FOC Parameters"
         iconSource: "qrc" + Utility.getThemePath() + "icons/Detect FOC-96.png"
@@ -1117,7 +1218,7 @@ Item {
         property alias hint: paneHint.hint
 
         Layout.fillWidth: true
-        Layout.fillHeight: phoneLandscape
+        Layout.fillHeight: landscapePhone
         Layout.preferredHeight: contentHeight
         Layout.alignment: Qt.AlignTop
         contentHeight: paneColumn.implicitHeight
@@ -1134,9 +1235,16 @@ Item {
             StepHint {
                 id: paneHint
                 Layout.fillWidth: true
-                visible: phoneLandscape
+                visible: landscapePhone
             }
         }
+    }
+
+    // Values of the motor and of the detection result, on the desktop in its type sizes and tile look
+    component StepTile: ValueTile {
+        radius: desktop ? 10 : 12
+        border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
+        valueFont.pointSize: desktop ? 18 : 15
     }
 
     // Utility.detectAllFoc returns text: a status line, then one block of "name : value" lines per VESC
@@ -1223,9 +1331,9 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     implicitHeight: cardColumn.implicitHeight + 24
-                    radius: 12
+                    radius: desktop ? 10 : 12
                     color: Utility.getAppHexColor("cardBackground")
-                    border.color: Utility.getAppHexColor("raisedBackground")
+                    border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
 
                     ColumnLayout {
                         id: cardColumn
@@ -1243,14 +1351,14 @@ Item {
                                 text: qsTr("ESC %1").arg(modelData.id)
                                 color: Utility.getAppHexColor("titleText")
                                 font.weight: Font.Medium
-                                font.pointSize: 13
+                                font.pointSize: desktop ? 14 : 13
                             }
                             Text {
                                 Layout.fillWidth: true
                                 visible: modelData.can
                                 text: qsTr("on CAN")
                                 color: Utility.getAppHexColor("normalText")
-                                font.pointSize: 11
+                                font.pointSize: desktop ? 12 : 11
                             }
                             Item { Layout.fillWidth: !modelData.can }
                             Chip {
@@ -1278,7 +1386,7 @@ Item {
                                 Repeater {
                                     model: motorCard.values
 
-                                    ValueTile {
+                                    StepTile {
                                         // Number and unit, otherwise text such as On
                                         readonly property var number: modelData[1].match(/^(-?[\d.]+) (.+)$/)
                                         Layout.fillWidth: true
@@ -1308,8 +1416,11 @@ Item {
 
     SheetDialog {
         id: resultDialog
+        card: desktop
         acceptText: qsTr("OK")
         rejectText: ""
+        // Wide enough on the desktop for two cards with the hall plot beside the values
+        sheetWidth: desktop ? Math.min(parent.width - 10, 940) : Math.min(parent.width, 640)
         iconSource: "qrc" + Utility.getThemePath() + "icons/Detect FOC-96.png"
 
         ScrollView {
@@ -1332,7 +1443,7 @@ Item {
                     visible: detectResult.startsWith("Success!")
                     wrapMode: Text.WordWrap
                     color: Utility.getAppHexColor("normalText")
-                    font.pointSize: 11
+                    font.pointSize: desktop ? 12 : 11
                     text: qsTr("Next, check that each motor spins the right way.")
                 }
             }
@@ -1397,7 +1508,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             color: Utility.getAppHexColor("normalText")
-            font.pointSize: 11
+            font.pointSize: desktop ? 12 : 11
             text: qsTr("The motors make some noise and then spin. This can take a minute or two.")
         }
     }

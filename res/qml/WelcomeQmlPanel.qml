@@ -129,9 +129,18 @@ Item {
         height: parent.height
     }
 
+    // The motor wizard is wide and low, so that its lists keep the height
+    Item {
+        id: wideDialogArea
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(parent.width, 1000)
+        height: parent.height
+    }
+
     SetupWizardFoc {
         id: focWizard
-        dialogParent: dialogArea
+        desktop: true
+        dialogParent: wideDialogArea
     }
 
     SetupWizardIMU {
@@ -173,7 +182,7 @@ Item {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: headerTab.text
-                    font.pixelSize: 13
+                    font.pointSize: 12
                     font.weight: headerTab.checked ? Font.Medium : Font.Normal
                     color: Utility.getAppHexColor(headerTab.checked ? "accentText" : headerTab.hovered ? "titleText" : "lightText")
                 }
@@ -191,7 +200,7 @@ Item {
                         id: badgeText
                         anchors.centerIn: parent
                         text: headerTab.badge
-                        font.pixelSize: 9
+                        font.pointSize: 9
                         font.weight: Font.Medium
                         font.letterSpacing: 0.7
                         color: Utility.getAppHexColor("infoText")

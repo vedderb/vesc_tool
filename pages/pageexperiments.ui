@@ -1700,7 +1700,7 @@
             </sizepolicy>
            </property>
            <property name="text">
-            <string>While this meter is connected, a sweep records input voltage and input current from it in place of the values measured by the VESC.</string>
+            <string>While this meter is connected, a sweep records input voltage and input current from it in place of the values measured by the ESC.</string>
            </property>
            <property name="wordWrap">
             <bool>true</bool>

@@ -59,7 +59,7 @@ IntroPage::IntroPage(VescInterface *vesc, QWidget *parent)
                            "wizard, click on the questionmark next to them.<br><br>"
                            ""
                            "After finishing the motor setup, you can use the input setup wizard "
-                           "to configure the apps for input to the VESC."));
+                           "to configure the apps for input to the ESC."));
     mLabel->setWordWrap(true);
 
     QVBoxLayout *layout = new QVBoxLayout;
@@ -88,9 +88,9 @@ bool IntroPage::validatePage()
         QMessageBox::StandardButton reply;
         reply = QMessageBox::information(this,
                                          tr("Connection"),
-                                         tr("You are not connected to the VESC. Would you like to try to automatically connect?<br><br>"
+                                         tr("You are not connected to a device. Would you like to try to automatically connect?<br><br>"
                                             ""
-                                            "<i>Notice that the USB cable must be plugged in and that the VESC "
+                                            "<i>Notice that the USB cable must be plugged in and that the device "
                                             "must be powered for the connection to work.</i>"),
                                          QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
 
@@ -108,8 +108,8 @@ ConnectionPage::ConnectionPage(VescInterface *vesc, QWidget *parent)
 {
     mVesc = vesc;
 
-    setTitle(tr("Connect VESC"));
-    setSubTitle(tr("The VESC has to be connected in order to use this "
+    setTitle(tr("Connect Device"));
+    setSubTitle(tr("The device has to be connected in order to use this "
                    "wizard. Please connect using one of the available "
                    "interfaces."));
 
@@ -144,7 +144,7 @@ FirmwarePage::FirmwarePage(VescInterface *vesc, QWidget *parent)
     mVesc = vesc;
 
     setTitle(tr("Update Firmware"));
-    setSubTitle(tr("You need to update the firmware on the VESC in order "
+    setSubTitle(tr("You need to update the firmware on the device in order "
                    "to use it with this version of VESC Tool."));
 
     mPageFirmware = new PageFirmware;
@@ -219,7 +219,7 @@ void MotorTypePage::showEvent(QShowEvent *event)
         reply = QMessageBox::information(this,
                                          tr("Load Default Configuration"),
                                          tr("Would you like to load the default configuration from "
-                                            "the connected VESC before proceeding with the setup?"),
+                                            "the connected ESC before proceeding with the setup?"),
                                          QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
 
         if (reply == QMessageBox::Yes) {
@@ -250,7 +250,7 @@ CurrentsPage::CurrentsPage(VescInterface *vesc, QWidget *parent)
     mConfigureBatteryCutoff = true;
 
     mLabel = new QLabel(tr("WARNING: "
-                           "Using too high current settings can damage the motor, the VESC "
+                           "Using too high current settings can damage the motor, the ESC "
                            "and/or the battery. Make sure to read the specifications of your "
                            "system if you are not sure about how to configure the current limits."));
     mLabel->setWordWrap(true);
@@ -296,7 +296,7 @@ void CurrentsPage::showEvent(QShowEvent *event)
         QMessageBox::warning(this,
                              tr("Important Notice"),
                              tr("You are about to configure the current limits. Keep in mind that "
-                                "using too high current settings can damage the motor, the VESC "
+                                "using too high current settings can damage the motor, the ESC "
                                 "and/or the battery. Make sure to read the specifications of your "
                                 "system if you are not sure about how to configure the current limits."));
 
@@ -608,7 +608,7 @@ bool FocPage::validatePage()
                      "<br><br>"
                      "<font color=\"red\">WARNING: </font>"
                      "Using the wrong motor parameters will most likely damage your "
-                     "VESC and/or motor. Answering <b>No</b> and applying the dection result "
+                     "ESC and/or motor. Answering <b>No</b> and applying the dection result "
                      "is recommended.");
         } else {
             msg = tr("You have not finished the detection. Would you like to continue "
@@ -616,7 +616,7 @@ bool FocPage::validatePage()
                      "<br><br>"
                      "<font color=\"red\">WARNING: </font>"
                      "Using the wrong motor parameters will most likely damage your "
-                     "VESC and/or motor. Answering <b>No</b> and finishing the detection "
+                     "ESC and/or motor. Answering <b>No</b> and finishing the detection "
                      "is recommended.");
         }
 
@@ -717,7 +717,7 @@ ConclusionPage::ConclusionPage(VescInterface *vesc, QWidget *parent)
 
     mLabel = new QLabel(tr("You have finished the motor setup for the VESC®. The next step "
                            "is to run the app setup to configure what type of interface "
-                           "to use with your VESC."));
+                           "to use with your ESC."));
     mLabel->setWordWrap(true);
 
     QVBoxLayout *layout = new QVBoxLayout;

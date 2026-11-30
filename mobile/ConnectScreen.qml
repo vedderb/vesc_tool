@@ -622,7 +622,7 @@ Item {
                             wrapMode: Text.WordWrap
                             font.pointSize: 10
                             color: Utility.getAppHexColor("normalText")
-                            text: qsTr("Can't find your VESC? Check that Bluetooth and location access are enabled and that the VESC device is powered on.")
+                            text: qsTr("Can't find your device? Check that Bluetooth and location access are enabled and that the VESC device is powered on.")
                         }
 
                         Button {

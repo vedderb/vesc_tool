@@ -38,7 +38,7 @@
         <bool>true</bool>
        </property>
        <property name="toolTip">
-        <string>Erase LispBM application from VESC. This will also prevent it from starting on next boot (as expected).</string>
+        <string>Erase LispBM application from the device. This will also prevent it from starting on next boot (as expected).</string>
        </property>
        <property name="text">
         <string>Erase</string>
@@ -89,7 +89,7 @@
         <bool>true</bool>
        </property>
        <property name="toolTip">
-        <string>Read LispBM code from connected VESC</string>
+        <string>Read LispBM code from connected device</string>
        </property>
        <property name="text">
         <string>Read</string>

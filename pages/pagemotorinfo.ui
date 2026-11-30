@@ -96,7 +96,7 @@
             </sizepolicy>
            </property>
            <property name="text">
-            <string>This text is not written to the VESC. It is stored when the motor configuration is saved as an XML file.</string>
+            <string>This text is not written to the ESC. It is stored when the motor configuration is saved as an XML file.</string>
            </property>
            <property name="wordWrap">
             <bool>true</bool>

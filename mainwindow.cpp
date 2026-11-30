@@ -2168,8 +2168,8 @@ void MainWindow::checkUdev()
                                              tr("Modemmanager"),
                                              tr("It looks like modemmanager is installed on your system, and that "
                                                 "there are no VESC udev rules installed. This will cause a delay "
-                                                "from when you plug in the VESC until you can use it. Would you like "
-                                                "to add a udev rule to prevent modemmanager from grabbing the VESC?"),
+                                                "from when you plug in the device until you can use it. Would you like "
+                                                "to add a udev rule to prevent modemmanager from grabbing the device?"),
                                              QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
 
             if (reply == QMessageBox::Yes) {

@@ -269,7 +269,7 @@ void PageSwdProg::on_uploadButton_clicked()
         if (!mVesc->isPortConnected()) {
             QMessageBox::critical(this,
                                   tr("Connection Error"),
-                                  tr("The VESC is not connected."));
+                                  tr("The device is not connected."));
             return;
         }
 
@@ -632,7 +632,7 @@ void PageSwdProg::on_eraseFlashButton_clicked()
         if (!mVesc->isPortConnected()) {
             QMessageBox::critical(this,
                                   tr("Connection Error"),
-                                  tr("The VESC is not connected."));
+                                  tr("The device is not connected."));
             return;
         }
 

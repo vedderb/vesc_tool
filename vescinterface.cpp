@@ -1015,15 +1015,15 @@ bool VescInterface::addPairedUuid(QString uuid)
 
     QRegularExpressionMatch match = hexMatcher.match(uuid);
     if (!match.hasMatch()) {
-        emitMessageDialog("Add VESC",
+        emitMessageDialog("Add Device",
                           "The UUID must consist of 24 hexadecimal characters.",
                           false, false);
         return false;
     }
 
     if (hasPairedUuid(uuid)) {
-        emitMessageDialog("Add VESC",
-                          "This VESC already is in your paired UUID list.",
+        emitMessageDialog("Add Device",
+                          "This device already is in your paired UUID list.",
                           true, false);
     } else {
         mPairedUuids.append(uuid);
@@ -1479,7 +1479,7 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
             if (mCommands->getSendCan()) {
                 emitMessageDialog("Firmware Upload",
                                   "CAN forwarding must be disabled when uploading firmware to "
-                                  "all VESCs at the same time.", false, false);
+                                  "all devices at the same time.", false, false);
                 mFwUploadStatus = "CAN check failed";
                 mFwUploadProgress = -1.0;
                 emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, false);
@@ -1499,7 +1499,7 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
                 Utility::getFwVersionBlocking(this, &fwParamsCan);
                 if (fwParamsCan.hwType == HW_TYPE_VESC && fwParamsLocal.hw != fwParamsCan.hw) {
                     emitMessageDialog("Firmware Upload",
-                                      "All VESCs on the CAN-bus must have the same hardware version to upload "
+                                      "All devices on the CAN-bus must have the same hardware version to upload "
                                       "firmware to all of them at the same time. You must update them individually.",
                                       false, false);
                     mCommands->setSendCan(false);
@@ -3436,7 +3436,7 @@ void VescInterface::timerSlot()
                         emit statusMessage(tr("No firmware read response"), false);
                         emit messageDialog(tr("Read Firmware Version"),
                                            tr("Could not read firmware version. Make sure that "
-                                              "the selected port really belongs to the VESC. If "
+                                              "the selected port really belongs to the device. If "
                                               "you are using UART, make sure that the port is enabled, "
                                               "connected correctly (rx to tx and tx to rx) and uses "
                                               "the correct baudrate"),
@@ -3469,12 +3469,12 @@ void VescInterface::timerSlot()
                 if (mIsLastFwBootloader) {
                     emitMessageDialog("Bootloader Upload",
                                       "Bootloader upload finished! You can now upload new firmware "
-                                      "to the VESC.",
+                                      "to the device.",
                                       true, false);
                 } else {
                     disconnectPort();
                     emitMessageDialog("Firmware Upload",
-                                      "Firmware upload finished! Give the VESC around 10 "
+                                      "Firmware upload finished! Give the device around 10 "
                                       "seconds to apply the firmware and reboot, then reconnect.",
                                       true, false);
                 }
@@ -3704,7 +3704,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
             emitMessageDialog("Pairing",
                               "This device is not paired to your local version of VESC Tool. You can either "
                               "add the UUID to the pairing list manually, or connect over USB and set the app "
-                              "pairing flag to false for this VESC. Then you can pair to this version of VESC "
+                              "pairing flag to false for this device. Then you can pair to this version of VESC "
                               "tool, or leave the device unpaired.",
                               false, false);
             return;
@@ -4001,7 +4001,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 } else {
                     if (params.hwType == HW_TYPE_VESC) {
                         emit messageDialog(tr("Warning"), tr("The connected VESC-based ESC has too old firmware. Since the "
-                                                             "connected VESC has firmware with bootloader support, it can be "
+                                                             "connected ESC has firmware with bootloader support, it can be "
                                                              "updated from the Firmware page. "
                                                              "Until then, limited communication mode will be used."), false, false);
                     }
@@ -4806,7 +4806,7 @@ bool VescInterface::getFwSupportsConfiguration() const
 bool VescInterface::confStoreBackup(bool can, QString name)
 {
     if (!isPortConnected()) {
-        emitMessageDialog("Backup Configuration", "The VESC must be connected to perform this operation.", false, false);
+        emitMessageDialog("Backup Configuration", "The device must be connected to perform this operation.", false, false);
         return false;
     }
 
@@ -4919,7 +4919,7 @@ bool VescInterface::confStoreBackup(bool can, QString name)
         }
 
         emitMessageDialog("Backup Configuration",
-                          "Configuration backup successful for the following VESC UUIDs:\n" + uuidsStr,
+                          "Configuration backup successful for the following device UUIDs:\n" + uuidsStr,
                           true, false);
     }
 
@@ -4929,7 +4929,7 @@ bool VescInterface::confStoreBackup(bool can, QString name)
 bool VescInterface::confRestoreBackup(bool can)
 {
     if (!isPortConnected()) {
-        emitMessageDialog("Restore Configuration", "The VESC must be connected to perform this operation.", false, false);
+        emitMessageDialog("Restore Configuration", "The device must be connected to perform this operation.", false, false);
         return false;
     }
 
@@ -5077,7 +5077,7 @@ bool VescInterface::confRestoreBackup(bool can)
             }
 
             emitMessageDialog("Restore Configuration",
-                              "Configuration restoration successful for the following VESC UUIDs:\n" + uuidsStr,
+                              "Configuration restoration successful for the following device UUIDs:\n" + uuidsStr,
                               true, false);
         }
 

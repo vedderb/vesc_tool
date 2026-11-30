@@ -49,7 +49,7 @@ Item {
         } else if (!VescIf.isPortConnected()) {
             if (showDialogs) {
                 VescIf.emitMessageDialog("Log Data",
-                                         "You must be connected to the VESC in order to log data.",
+                                         "You must be connected to a device in order to log data.",
                                          false, false)
             }
         } else if (VescIf.openRtLogFile(rtLogFileText.text)) {

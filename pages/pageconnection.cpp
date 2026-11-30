@@ -389,7 +389,7 @@ void PageConnection::pingCanRx(QVector<int> devs, bool isTimeout)
 
     ui->canFwdBox->clear();
     for (int dev: devs) {
-        ui->canFwdBox->addItem(QString("VESC %1").arg(dev), dev);
+        ui->canFwdBox->addItem(QString("Device %1").arg(dev), dev);
     }
 }
 
@@ -609,7 +609,7 @@ void PageConnection::on_canDefaultButton_clicked()
 {
     ui->canFwdBox->clear();
     for (int dev = 0;dev < 255;dev++) {
-        ui->canFwdBox->addItem(QString("VESC %1").arg(dev), dev);
+        ui->canFwdBox->addItem(QString("Device %1").arg(dev), dev);
     }
 }
 
@@ -618,15 +618,15 @@ void PageConnection::on_pairConnectedButton_clicked()
     if (mVesc) {
         if (mVesc->isPortConnected()) {
             if (mVesc->commands()->isLimitedMode()) {
-                mVesc->emitMessageDialog("Pair VESC",
-                                         "The fiwmare must be updated to pair this VESC.",
+                mVesc->emitMessageDialog("Pair Device",
+                                         "The fiwmare must be updated to pair this device.",
                                          false, false);
             } else {
                 QMessageBox::StandardButton reply;
                 reply = QMessageBox::warning(this,
-                                             tr("Pair connected VESC"),
-                                             tr("This is going to pair the connected VESC with this instance of VESC Tool. VESC Tool instances "
-                                                "that are not paired with this VESC will not be able to connect over bluetooth any more. Continue?"),
+                                             tr("Pair connected device"),
+                                             tr("This is going to pair the connected device with this instance of VESC Tool. VESC Tool instances "
+                                                "that are not paired with this device will not be able to connect over bluetooth any more. Continue?"),
                                              QMessageBox::Ok | QMessageBox::Cancel);
                 if (reply == QMessageBox::Ok) {
                     mVesc->addPairedUuid(mVesc->getConnectedUuid());
@@ -642,8 +642,8 @@ void PageConnection::on_pairConnectedButton_clicked()
                 }
             }
         } else {
-            mVesc->emitMessageDialog("Pair VESC",
-                                     "You are not connected to the VESC. Connect in order to pair it.",
+            mVesc->emitMessageDialog("Pair Device",
+                                     "You are not connected to a device. Connect in order to pair it.",
                                      false, false);
         }
     }
@@ -657,7 +657,7 @@ void PageConnection::on_addConnectedButton_clicked()
             mVesc->storeSettings();
         } else {
             mVesc->emitMessageDialog("Add UUID",
-                                     "You are not connected to the VESC. Connect in order to add it.",
+                                     "You are not connected to a device. Connect in order to add it.",
                                      false, false);
         }
     }
@@ -671,8 +671,8 @@ void PageConnection::on_deletePairedButton_clicked()
         if (item) {
             QMessageBox::StandardButton reply;
             reply = QMessageBox::warning(this,
-                                         tr("Delete paired VESC"),
-                                         tr("This is going to delete this VESC from the paired list. If that VESC "
+                                         tr("Delete paired device"),
+                                         tr("This is going to delete this device from the paired list. If that device "
                                             "has the pairing flag set you won't be able to connect to it over BLE "
                                             "any more. Are you sure?"),
                                          QMessageBox::Ok | QMessageBox::Cancel);
@@ -692,7 +692,7 @@ void PageConnection::on_clearPairedButton_clicked()
         if (item) {
             QMessageBox::StandardButton reply;
             reply = QMessageBox::warning(this,
-                                         tr("Clear paired VESCs"),
+                                         tr("Clear paired devices"),
                                          tr("This is going to clear the pairing list of this instance of VESC Tool. Are you sure?"),
                                          QMessageBox::Ok | QMessageBox::Cancel);
             if (reply == QMessageBox::Ok) {
@@ -722,8 +722,8 @@ void PageConnection::on_unpairButton_clicked()
     if (mVesc) {
         if (mVesc->isPortConnected()) {
             if (mVesc->commands()->isLimitedMode()) {
-                mVesc->emitMessageDialog("Unpair VESC",
-                                         "The fiwmare must be updated on this VESC first.",
+                mVesc->emitMessageDialog("Unpair Device",
+                                         "The fiwmare must be updated on this device first.",
                                          false, false);
             } else {
                 QListWidgetItem *item = ui->pairedListWidget->currentItem();
@@ -731,8 +731,8 @@ void PageConnection::on_unpairButton_clicked()
                 if (item) {
                     QMessageBox::StandardButton reply;
                     reply = QMessageBox::warning(this,
-                                                 tr("Unpair connected VESC"),
-                                                 tr("This is going to unpair the connected VESC. Continue?"),
+                                                 tr("Unpair connected device"),
+                                                 tr("This is going to unpair the connected device. Continue?"),
                                                  QMessageBox::Ok | QMessageBox::Cancel);
                     if (reply == QMessageBox::Ok) {
                         ConfigParams *ap = mVesc->appConfig();
@@ -749,8 +749,8 @@ void PageConnection::on_unpairButton_clicked()
                 }
             }
         } else {
-            mVesc->emitMessageDialog("Unpair VESC",
-                                     "You are not connected to the VESC. Connect in order to unpair it.",
+            mVesc->emitMessageDialog("Unpair Device",
+                                     "You are not connected to a device. Connect in order to unpair it.",
                                      false, false);
         }
     }

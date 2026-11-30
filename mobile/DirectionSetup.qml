@@ -55,14 +55,14 @@ Item {
     function setCanDevs(canDevs) {
         canIdModel.clear()
         if (!mCommands.getSendCan() && Utility.isConnectedToHwVesc(VescIf)) {
-            canIdModel.append({"name": "This VESC",
+            canIdModel.append({"name": "This ESC",
                                   "canId": mAppConf.getParamInt("controller_id"),
                                   "isCan": false,
                                   "isInv": Utility.getInvertDirection(VescIf, -1)})
         }
 
         for (var i = 0;i < canDevs.length;i++) {
-            canIdModel.append({"name": "VESC on CAN-bus",
+            canIdModel.append({"name": "ESC on CAN-bus",
                                   "canId": canDevs[i],
                                   "isCan": true,
                                   "isInv": Utility.getInvertDirection(VescIf, canDevs[i])})

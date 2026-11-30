@@ -56,7 +56,7 @@ void DirSetup::scanVescs(bool scanCan)
     if (mVesc) {
         if (!mVesc->isPortConnected()) {
             mVesc->emitMessageDialog("Direction Setup",
-                                     "You are not connected to the VESC. Connect in order to run direction setup.",
+                                     "You are not connected to a device. Connect in order to run direction setup.",
                                      false, false);
             return;
         }
@@ -129,12 +129,12 @@ void DirSetup::scanVescs(bool scanCan)
         QVBoxLayout *l = new QVBoxLayout;
         l->setContentsMargins(0, 0, 0, 0);
         l->setSpacing(8);
-        l->addWidget(addViewer(tr("This VESC"), mVesc->appConfig()->getParamInt("controller_id"), -1));
+        l->addWidget(addViewer(tr("This ESC"), mVesc->appConfig()->getParamInt("controller_id"), -1));
 
         if (scanCan) {
             auto canDevs = Utility::scanCanVescOnly(mVesc);
             for (auto d: canDevs) {
-                l->addWidget(addViewer(tr("VESC on CAN-bus"), d, d));
+                l->addWidget(addViewer(tr("ESC on CAN-bus"), d, d));
             }
         }
 

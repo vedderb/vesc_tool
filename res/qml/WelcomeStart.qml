@@ -404,7 +404,7 @@ ScrollView {
     component AutoConnectBtn: Btn {
         text: qsTr("AutoConnect")
         iconPath: "desktop/icons/Connected-96.png"
-        ToolTip.text: qsTr("Automatically connect to the VESC using the USB connection.")
+        ToolTip.text: qsTr("Automatically connect to the device using the USB connection.")
         onClicked: QmlUi.autoConnect()
     }
 
@@ -826,7 +826,7 @@ ScrollView {
                             big: true
                             text: qsTr("Backup Configs")
                             iconPath: "desktop/icons/Save-96.png"
-                            ToolTip.text: qsTr("Back up the configuration of this VESC and of the VESCs on CAN")
+                            ToolTip.text: qsTr("Back up the configuration of this device and of the devices on CAN")
                             onClicked: QmlUi.triggerWindowAction("actionBackupConfigurationsCAN")
                         }
 
@@ -834,7 +834,7 @@ ScrollView {
                             big: true
                             text: qsTr("Restore Configs")
                             iconPath: "desktop/icons/Open Folder-96.png"
-                            ToolTip.text: qsTr("Write the backups back to this VESC and to the VESCs on CAN")
+                            ToolTip.text: qsTr("Write the backups back to this device and to the devices on CAN")
                             onClicked: QmlUi.triggerWindowAction("actionRestoreConfigurationsCAN")
                         }
                     }
@@ -985,7 +985,7 @@ ScrollView {
                 title: qsTr("Setup Motors FOC")
                 compact: start.narrow
                 subtitle: qsTr("Motor detection and limits")
-                tip: qsTr("Simple FOC setup for all VESCs on CAN-bus")
+                tip: qsTr("Simple FOC setup for all ESCs on CAN-bus")
                 ready: connected
                 facts: connected ? focFacts : []
                 onRun: panel.setupMotors()

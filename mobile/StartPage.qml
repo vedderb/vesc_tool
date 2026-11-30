@@ -528,7 +528,7 @@ Item {
             anchors.fill: parent
             wrapMode: Text.WordWrap
             text:
-                "The VESC will be put in pairing mode for 10 seconds. Switch " +
+                "The ESC will be put in pairing mode for 10 seconds. Switch " +
                 "on your remote during this time to complete the pairing process."
         }
 
@@ -544,7 +544,7 @@ Item {
 
         title: "Back up configurations"
         iconSource: "qrc" + Utility.getThemePath() + "icons/Save-96.png"
-        acceptText: canDevs.length > 0 ? qsTr("Back up %1 VESCs").arg(canDevs.length + 1) : qsTr("Back up")
+        acceptText: canDevs.length > 0 ? qsTr("Back up %1 devices").arg(canDevs.length + 1) : qsTr("Back up")
         onAboutToShow: canDevs = VescIf.getCanDevsLast()
 
         ColumnLayout {
@@ -552,7 +552,7 @@ Item {
             spacing: 6
 
             Repeater {
-                model: [localCanId >= 0 ? qsTr("This VESC · ID %1").arg(localCanId) : qsTr("This VESC")].concat(
+                model: [localCanId >= 0 ? qsTr("This device · ID %1").arg(localCanId) : qsTr("This device")].concat(
                            backupConfigDialog.canDevs.map(function(id) { return qsTr("CAN bus · ID %1").arg(id) }))
 
                 Text {
@@ -564,7 +564,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 Layout.topMargin: 6
-                text: "Stored per VESC UUID. Replaces the previous backup."
+                text: "Stored per device UUID. Replaces the previous backup."
                 wrapMode: Text.WordWrap
                 font.pointSize: 10
                 color: Utility.getAppHexColor("normalText")
@@ -599,9 +599,9 @@ Item {
             anchors.fill: parent
             wrapMode: Text.WordWrap
             text:
-                "This will restore the configuration of the connected VESC, as well as the VESCs connected over CAN bus " +
+                "This will restore the configuration of the connected device, as well as the devices connected over CAN bus " +
                 "if a backup exists for their UUID in this instance of VESC Tool. If no backup is found for the UUID of " +
-                "the VESCs nothing will be changed. Continue?"
+                "the devices nothing will be changed. Continue?"
         }
 
         onAccepted: {

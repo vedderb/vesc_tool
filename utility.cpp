@@ -265,7 +265,7 @@ bool Utility::autoconnectBlockingWithProgress(VescInterface *vesc, QWidget *pare
     if (!res) {
         vesc->emitMessageDialog(QObject::tr("Autoconnect"),
                                 QObject::tr("Could not autoconnect. Make sure that the USB cable is plugged in "
-                                            "and that the VESC is powered."),
+                                            "and that the device is powered."),
                                 false);
     }
 
@@ -649,7 +649,7 @@ QString Utility::detectAllFoc(VescInterface *vesc,
     auto conn2 = connect(&pollTimer, &QTimer::timeout,
                         [&pollRes, &loop, &vesc]() {
         if (!vesc->isPortConnected()) {
-            pollRes = "VESC disconnected during detection.";
+            pollRes = "Device disconnected during detection.";
             loop.quit();
         }
     });
@@ -727,7 +727,7 @@ QString Utility::detectAllFoc(VescInterface *vesc,
                 vesc->commands()->setSendCan(true, id);
                 if (!checkFwCompatibility(vesc)) {
                     vesc->emitMessageDialog("FW Versions",
-                                            "All VESCs must have the latest firmware to perform this operation.",
+                                            "All ESCs must have the latest firmware to perform this operation.",
                                             false, false);
                     break;
                 }
@@ -885,7 +885,7 @@ bool Utility::resetInputCan(VescInterface *vesc, QVector<int> canIds)
         if (isConnectedToHwVesc(vesc)) {
             if (!checkFwCompatibility(vesc)) {
                 vesc->emitMessageDialog("FW Versions",
-                                        "All VESCs must have the latest firmware to perform this operation.",
+                                        "All ESCs must have the latest firmware to perform this operation.",
                                         false, false);
                 res = false;
                 qWarning() << "Incompatible firmware";
@@ -1049,7 +1049,7 @@ bool Utility::setMcParamsFromCurrentConfigAllCan(VescInterface *vesc, QVector<in
     auto updateConf = [&vesc, &config, &paramVec]() {
         if (!checkFwCompatibility(vesc)) {
             vesc->emitMessageDialog("FW Versions",
-                                    "All VESCs must have the latest firmware to perform this operation.",
+                                    "All ESCs must have the latest firmware to perform this operation.",
                                     false, false);
             return false;
         }
@@ -1130,7 +1130,7 @@ bool Utility::setInvertDirection(VescInterface *vesc, int canId, bool inverted)
 
     if (!checkFwCompatibility(vesc)) {
         vesc->emitMessageDialog("FW Versions",
-                                "All VESCs must have the latest firmware to perform this operation.",
+                                "All ESCs must have the latest firmware to perform this operation.",
                                 false, false);
         res = false;
     }
@@ -1171,7 +1171,7 @@ bool Utility::getInvertDirection(VescInterface *vesc, int canId)
 
     if (!checkFwCompatibility(vesc)) {
         vesc->emitMessageDialog("FW Versions",
-                                "All VESCs must have the latest firmware to perform this operation.",
+                                "All ESCs must have the latest firmware to perform this operation.",
                                 false, false);
         vesc->commands()->setSendCan(canLastFwd, canLastId);
         vesc->ignoreCanChange(false);
@@ -1201,7 +1201,7 @@ QString Utility::testDirection(VescInterface *vesc, int canId, double duty, int 
 
     if (!checkFwCompatibility(vesc)) {
         vesc->emitMessageDialog("FW Versions",
-                                "All VESCs must have the latest firmware to perform this operation.",
+                                "All ESCs must have the latest firmware to perform this operation.",
                                 false, false);
         vesc->canTmpOverrideEnd();
         return "FW not up to date";
@@ -1218,7 +1218,7 @@ QString Utility::testDirection(VescInterface *vesc, int canId, double duty, int 
     auto conn = connect(&pollTimer, &QTimer::timeout,
                         [&pollRes, &loop, &vesc, &duty, &ms, &timeoutTimer]() {
         if (!vesc->isPortConnected()) {
-            pollRes = "VESC disconnected.";
+            pollRes = "Device disconnected.";
             loop.quit();
         } else {
             double d = 2.0 * duty * (double)(ms - timeoutTimer.remainingTime()) / (double)ms;
@@ -1276,7 +1276,7 @@ bool Utility::restoreConfAll(VescInterface *vesc, bool can, bool mc, bool app)
 
         if (!checkFwCompatibility(vesc)) {
             vesc->emitMessageDialog("FW Versions",
-                                    "All VESCs must have the latest firmware to perform this operation.",
+                                    "All devices must have the latest firmware to perform this operation.",
                                     false, false);
             return false;
         }

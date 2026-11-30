@@ -101,10 +101,10 @@ bool AppIntroPage::validatePage()
         QMessageBox::StandardButton reply;
         reply = QMessageBox::information(this,
                                          tr("Connection"),
-                                         tr("You are not connected to the VESC. Would you like to try to "
+                                         tr("You are not connected to a device. Would you like to try to "
                                             "automatically connect?<br><br>"
                                             ""
-                                            "<i>Notice that the USB cable must be plugged in and that the VESC "
+                                            "<i>Notice that the USB cable must be plugged in and that the device "
                                             "must be powered for the connection to work.</i>"),
                                          QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
 
@@ -135,8 +135,8 @@ AppConnectionPage::AppConnectionPage(VescInterface *vesc, QWidget *parent)
 {
     mVesc = vesc;
 
-    setTitle(tr("Connect VESC"));
-    setSubTitle(tr("The VESC has to be connected in order to use this "
+    setTitle(tr("Connect Device"));
+    setSubTitle(tr("The device has to be connected in order to use this "
                    "wizard. Please connect using one of the available "
                    "interfaces."));
 
@@ -172,10 +172,10 @@ AppFirmwarePage::AppFirmwarePage(VescInterface *vesc, QWidget *parent)
     mVesc = vesc;
 
     setTitle(tr("Update Firmware"));
-    setSubTitle(tr("You need to update the firmware on the VESC in order "
+    setSubTitle(tr("You need to update the firmware on the device in order "
                    "to use it with this version of VESC Tool."));
 
-    mLabel = new QLabel(tr("Your VESC (or one of the VESCs on the CAN-bus) has old firmware, "
+    mLabel = new QLabel(tr("Your device (or one of the devices on the CAN-bus) has old firmware, "
                            "and needs to be updated. After that, "
                            "the motor configuration has to be done again."));
 
@@ -196,8 +196,8 @@ AppMultiPage::AppMultiPage(VescInterface *vesc, QWidget *parent)
 {
     mVesc = vesc;
 
-    setTitle(tr("Multiple VESCs"));
-    setSubTitle(tr("Found multiple VESCs on the CAN-bus, choose "
+    setTitle(tr("Multiple ESCs"));
+    setSubTitle(tr("Found multiple ESCs on the CAN-bus, choose "
                    "which one the input is connected to."));
 
     mCanFwdList = new QListWidget;
@@ -224,7 +224,7 @@ void AppMultiPage::initializePage()
 
     if (params.hwType == HW_TYPE_VESC) {
         QListWidgetItem *item = new QListWidgetItem;
-        item->setText(tr("This VESC (ID: %1)").
+        item->setText(tr("This ESC (ID: %1)").
                       arg(mVesc->appConfig()->getParamInt("controller_id")));
         item->setIcon(Utility::getIcon("icons/Connected-96.png"));
         item->setData(Qt::UserRole, -1);
@@ -244,7 +244,7 @@ void AppMultiPage::initializePage()
         }
 
         QListWidgetItem *item = new QListWidgetItem;
-        item->setText(tr("VESC with ID: %1").arg(dev));
+        item->setText(tr("ESC with ID: %1").arg(dev));
         item->setIcon(Utility::getIcon("icons/can_off.png"));
         item->setData(Qt::UserRole, dev);
         mCanFwdList->addItem(item);
@@ -296,7 +296,7 @@ AppGeneralPage::AppGeneralPage(VescInterface *vesc, QWidget *parent)
     mVesc = vesc;
 
     setTitle(tr("Choose App"));
-    setSubTitle(tr("Choose what type of input you want to control this VESC with."));
+    setSubTitle(tr("Choose what type of input you want to control this ESC with."));
 
     mInputList = new QListWidget;
     QListWidgetItem *item = new QListWidgetItem;
@@ -385,7 +385,7 @@ AppNunchukPage::AppNunchukPage(VescInterface *vesc, QWidget *parent)
     mParamTab = new ParamTable;
     mNrfPair = new NrfPair;
     mTimer = new QTimer(this);
-    mWriteButton = new QPushButton(tr(" | Write Configuration To Vesc"));
+    mWriteButton = new QPushButton(tr(" | Write Configuration To ESC"));
     mWriteButton->setIcon(Utility::getIcon("icons/app_down.png"));
     mWriteButton->setIconSize(QSize(24, 24));
 
@@ -434,7 +434,7 @@ void AppNunchukPage::initializePage()
     mParamTab->addParamRow(mVesc->appConfig(), "app_chuk_conf.smart_rev_max_duty");
     mParamTab->addParamRow(mVesc->appConfig(), "app_chuk_conf.smart_rev_ramp_time");
 
-    mParamTab->addRowSeparator(tr("Multiple VESCs over CAN-bus"));
+    mParamTab->addRowSeparator(tr("Multiple ESCs over CAN-bus"));
     mParamTab->addParamRow(mVesc->appConfig(), "app_chuk_conf.tc");
     mParamTab->addParamRow(mVesc->appConfig(), "app_chuk_conf.tc_max_diff");
     mVesc->appConfig()->updateParamBool("app_chuk_conf.multi_esc", true);
@@ -573,7 +573,7 @@ AppPpmPage::AppPpmPage(VescInterface *vesc, QWidget *parent)
     setSubTitle(tr("Configure your PPM receiver."));
 
     mParamTab = new ParamTable;
-    mWriteButton = new QPushButton(tr(" | Write Configuration To Vesc"));
+    mWriteButton = new QPushButton(tr(" | Write Configuration To ESC"));
     mWriteButton->setIcon(Utility::getIcon("icons/app_down.png"));
     mWriteButton->setIconSize(QSize(24, 24));
 
@@ -612,7 +612,7 @@ void AppPpmPage::initializePage()
     mParamTab->addParamRow(mVesc->appConfig(), "app_ppm_conf.smart_rev_max_duty");
     mParamTab->addParamRow(mVesc->appConfig(), "app_ppm_conf.smart_rev_ramp_time");
 
-    mParamTab->addRowSeparator(tr("Multiple VESCs over CAN-bus"));
+    mParamTab->addRowSeparator(tr("Multiple ESCs over CAN-bus"));
     mParamTab->addParamRow(mVesc->appConfig(), "app_ppm_conf.tc");
     mParamTab->addParamRow(mVesc->appConfig(), "app_ppm_conf.tc_max_diff");
     mVesc->appConfig()->updateParamBool("app_ppm_conf.multi_esc", true);
@@ -721,7 +721,7 @@ AppAdcPage::AppAdcPage(VescInterface *vesc, QWidget *parent)
     setSubTitle(tr("Configure your analog throttle."));
 
     mParamTab = new ParamTable;
-    mWriteButton = new QPushButton(tr(" | Write Configuration To Vesc"));
+    mWriteButton = new QPushButton(tr(" | Write Configuration To ESC"));
     mWriteButton->setIcon(Utility::getIcon("icons/app_down.png"));
     mWriteButton->setIconSize(QSize(24, 24));
 
@@ -758,7 +758,7 @@ void AppAdcPage::initializePage()
     mParamTab->addParamRow(mVesc->appConfig(), "app_adc_conf.ramp_time_pos");
     mParamTab->addParamRow(mVesc->appConfig(), "app_adc_conf.ramp_time_neg");
 
-    mParamTab->addRowSeparator(tr("Multiple VESCs over CAN-bus"));
+    mParamTab->addRowSeparator(tr("Multiple ESCs over CAN-bus"));
     mParamTab->addParamRow(mVesc->appConfig(), "app_adc_conf.tc");
     mParamTab->addParamRow(mVesc->appConfig(), "app_adc_conf.tc_max_diff");
     mVesc->appConfig()->updateParamBool("app_adc_conf.multi_esc", true);

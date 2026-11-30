@@ -710,8 +710,8 @@ Item {
 
         Text {
             color: Utility.getAppHexColor("lightText")
-            text: qsTr("The firmware update cleared the settings of this VESC. Restore the backup you made before the update?") +
-                  (restoreDialog.can ? " " + qsTr("The VESCs on the CAN bus are restored as well.") : "")
+            text: qsTr("The firmware update cleared the settings of this device. Restore the backup you made before the update?") +
+                  (restoreDialog.can ? " " + qsTr("The devices on the CAN bus are restored as well.") : "")
             verticalAlignment: Text.AlignVCenter
             anchors.fill: parent
             wrapMode: Text.WordWrap

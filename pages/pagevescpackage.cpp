@@ -514,7 +514,7 @@ void PageVescPackage::packageSelected(VescPackage pkg)
 
     ui->installButton->setEnabled(!pkg.isLibrary);
     if (ui->installButton->isEnabled()) {
-        ui->installButton->setToolTip(tr("Uninstall current package and install the selected package to the connected VESC"));
+        ui->installButton->setToolTip(tr("Uninstall current package and install the selected package to the connected device"));
     } else {
         ui->installButton->setToolTip("This is a library, so it is not supposed to be installed. You can use "
                                       "it from your own LispBM scripts without installing it.");

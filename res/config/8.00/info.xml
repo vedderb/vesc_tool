@@ -286,10 +286,10 @@ p, li { white-space: pre-wrap; }
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Set the VESC in NRF pairing mode for the amount of time specified in the Time box (default 10 seconds). Afer that, you should put the device to pair in pairing mode before the time runs out. A popup should appear and show that pairing was successful, or that it timed out. After a sucessful pairing, the NRF settings will be updated according to the unique ID of the paired NRF device and stored to the VESC.&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Set the device in NRF pairing mode for the amount of time specified in the Time box (default 10 seconds). Afer that, you should put the device to pair in pairing mode before the time runs out. A popup should appear and show that pairing was successful, or that it timed out. After a sucessful pairing, the NRF settings will be updated according to the unique ID of the paired NRF device and stored to the device.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;NRF Nunchuk&lt;/span&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;For pairing the NRF nunchuk, set the VESC in pairing mode and switch on a nunchuk (that was switched off previously) before the pairing time runs out.&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;For pairing the NRF nunchuk, set the device in pairing mode and switch on a nunchuk (that was switched off previously) before the pairing time runs out.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Notice that the unique ID of the NRF nunchuk is based on a hashed version of its microcontroller UUID, so the pairing should still be valid even after updating firmware. The chance of collisions between NRF nunchuks is practically non-existent.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine></cDefine>
@@ -302,7 +302,7 @@ p, li { white-space: pre-wrap; }
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;When CAN forwarding is enabled, all communication will be forwarded over CAN bus to the VESC with the ID selected in the ID box in the connection page.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;When CAN forwarding is enabled, all communication will be forwarded over CAN bus to the device with the ID selected in the ID box in the connection page.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine></cDefine>
         </help_can_forward>
         <help_rt_logging>
@@ -376,7 +376,7 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:'Roboto';&quot;&gt;Current fault code.&lt;/span&gt;&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-family:'Roboto';&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:'Roboto'; font-weight:600;&quot;&gt;vesc_id&lt;/span&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:'Roboto';&quot;&gt;CAN ID of this VESC.&lt;/span&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:'Roboto';&quot;&gt;CAN ID of this device.&lt;/span&gt;&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-family:'Roboto';&quot;&gt;&lt;br /&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine></cDefine>
         </help_rt_logging>
@@ -384,19 +384,19 @@ p, li { white-space: pre-wrap; }
             <longName>Motor Setting Description</longName>
             <type>0</type>
             <transmittable>1</transmittable>
-            <description>&lt;p class=&quot;lead&quot;&gt;How the VESC drives the motor: motor type, limits, motor parameters and control loops.&lt;/p&gt;
+            <description>&lt;p class=&quot;lead&quot;&gt;How the ESC drives the motor: motor type, limits, motor parameters and control loops.&lt;/p&gt;
 &lt;table&gt;
-&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/warning.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;warn&quot;&gt;Wrong settings can damage the motor and the VESC. Run the setup again for a different motor.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/warning.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;warn&quot;&gt;Wrong settings can damage the motor and the ESC. Run the setup again for a different motor.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/warning.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;warn&quot;&gt;A firmware upload resets all settings. Use &lt;b&gt;Backup Configs&lt;/b&gt; first and &lt;b&gt;Restore Configs&lt;/b&gt; after (Welcome page).&lt;/td&gt;&lt;/tr&gt;
 &lt;/table&gt;
 &lt;p&gt;The &lt;b&gt;Motor Setup Wizard&lt;/b&gt; below (also &lt;b&gt;Wizards &amp;gt; Setup Motors FOC&lt;/b&gt;) detects the motor and sets the limits. Start there.&lt;/p&gt;
 
 &lt;h3&gt;Read and write&lt;/h3&gt;
-&lt;p&gt;You edit a copy of the configuration in VESC Tool. The VESC uses it only after you write it. The keys are in column &lt;b&gt;M&lt;/b&gt; under CONFIG in the toolbar. They act on the device selected under CAN DEVICES in the sidebar.&lt;/p&gt;
+&lt;p&gt;You edit a copy of the configuration in VESC Tool. The device uses it only after you write it. The keys are in column &lt;b&gt;M&lt;/b&gt; under CONFIG in the toolbar. They act on the device selected under CAN DEVICES in the sidebar.&lt;/p&gt;
 &lt;table&gt;
-&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/motor_up.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Read&lt;/td&gt;&lt;td&gt;Reads the motor configuration from the VESC.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/motor_up.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Read&lt;/td&gt;&lt;td&gt;Reads the motor configuration from the device.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/motor_default.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Read default&lt;/td&gt;&lt;td&gt;Reads the defaults built into the firmware.&lt;/td&gt;&lt;/tr&gt;
-&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/motor_down.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Write&lt;/td&gt;&lt;td&gt;Writes the configuration to the VESC. It applies at once and is kept after power off.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/motor_down.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Write&lt;/td&gt;&lt;td&gt;Writes the configuration to the device. It applies at once and is kept after power off.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/warning.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;warn&quot; colspan=&quot;2&quot;&gt;Read and Read default replace changes you have not written.&lt;/td&gt;&lt;/tr&gt;
 &lt;/table&gt;
 &lt;p&gt;Changed parameters get an orange dot and edge, and their tab and page get a dot. The Write key turns orange and shows the count, and so does the &lt;b&gt;Write&lt;/b&gt; button in the page header. Right-click a changed parameter to revert it.&lt;/p&gt;
@@ -404,7 +404,7 @@ p, li { white-space: pre-wrap; }
 &lt;h3&gt;Parameters&lt;/h3&gt;
 &lt;p&gt;Each parameter has three buttons after its value. They light up when you point at the row.&lt;/p&gt;
 &lt;table&gt;
-&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/Upload-96.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Read current&lt;/td&gt;&lt;td&gt;Reads the value of this parameter from the VESC.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/Upload-96.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Read current&lt;/td&gt;&lt;td&gt;Reads the value of this parameter from the device.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/Data Backup-96.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Read default&lt;/td&gt;&lt;td&gt;Reads the default value of this parameter.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/Help-96.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Help&lt;/td&gt;&lt;td&gt;Explains what the parameter does.&lt;/td&gt;&lt;/tr&gt;
 &lt;/table&gt;
@@ -416,21 +416,21 @@ p, li { white-space: pre-wrap; }
             <longName>App Setting Description</longName>
             <type>0</type>
             <transmittable>1</transmittable>
-            <description>&lt;p class=&quot;lead&quot;&gt;Which app controls the VESC, and the settings of each input: remote, throttle or pedal sensor.&lt;/p&gt;
+            <description>&lt;p class=&quot;lead&quot;&gt;Which app controls the ESC, and the settings of each input: remote, throttle or pedal sensor.&lt;/p&gt;
 &lt;table&gt;
 &lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/warning.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;warn&quot;&gt;A firmware upload resets all settings. Use &lt;b&gt;Backup Configs&lt;/b&gt; first and &lt;b&gt;Restore Configs&lt;/b&gt; after (Welcome page).&lt;/td&gt;&lt;/tr&gt;
 &lt;/table&gt;
 &lt;p&gt;The &lt;b&gt;Input Setup Wizard&lt;/b&gt; below (also &lt;b&gt;Wizards &amp;gt; Setup Input&lt;/b&gt;) sets up a remote or throttle step by step.&lt;/p&gt;
 
 &lt;h3&gt;Choose the app&lt;/h3&gt;
-&lt;p&gt;&lt;b&gt;APP to Use&lt;/b&gt; on the &lt;b&gt;General&lt;/b&gt; page selects the app. The page list then shows that app's pages, plus &lt;b&gt;Nrf&lt;/b&gt; and &lt;b&gt;IMU&lt;/b&gt;. With several VESCs on CAN, only the one the input is wired to needs an app.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;APP to Use&lt;/b&gt; on the &lt;b&gt;General&lt;/b&gt; page selects the app. The page list then shows that app's pages, plus &lt;b&gt;Nrf&lt;/b&gt; and &lt;b&gt;IMU&lt;/b&gt;. With several ESCs on CAN, only the one the input is wired to needs an app.&lt;/p&gt;
 
 &lt;h3&gt;Read and write&lt;/h3&gt;
 &lt;p&gt;Column &lt;b&gt;A&lt;/b&gt; under CONFIG in the toolbar works like column &lt;b&gt;M&lt;/b&gt; on Motor Settings.&lt;/p&gt;
 &lt;table&gt;
-&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/app_up.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Read&lt;/td&gt;&lt;td&gt;Reads the app configuration from the VESC.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/app_up.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Read&lt;/td&gt;&lt;td&gt;Reads the app configuration from the device.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/app_default.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Read default&lt;/td&gt;&lt;td&gt;Reads the firmware defaults.&lt;/td&gt;&lt;/tr&gt;
-&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/app_down.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Write&lt;/td&gt;&lt;td&gt;Writes it to the VESC, kept after power off.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/app_down.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;name&quot;&gt;Write&lt;/td&gt;&lt;td&gt;Writes it to the device, kept after power off.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;img src=&quot;theme:icons/warning.png&quot; width=&quot;16&quot; height=&quot;16&quot;&gt;&lt;/td&gt;&lt;td class=&quot;warn&quot; colspan=&quot;2&quot;&gt;Read and Read default replace changes you have not written.&lt;/td&gt;&lt;/tr&gt;
 &lt;/table&gt;
 
@@ -452,13 +452,13 @@ p, li { white-space: pre-wrap; }
 &lt;h3&gt;Scripting&lt;/h3&gt;
 &lt;p&gt;Both editors have &lt;b&gt;Examples&lt;/b&gt; and &lt;b&gt;Recent&lt;/b&gt; tabs to start from.&lt;/p&gt;
 &lt;table&gt;
-&lt;tr&gt;&lt;td class=&quot;name&quot;&gt;QML Scripting&lt;/td&gt;&lt;td&gt;User interface pages in QML. &lt;b&gt;Run&lt;/b&gt; shows the page in the panel, &lt;b&gt;Window&lt;/b&gt; in its own window. The &lt;b&gt;Tools&lt;/b&gt; tab uploads it to the VESC.&lt;/td&gt;&lt;/tr&gt;
-&lt;tr&gt;&lt;td class=&quot;name&quot;&gt;LispBM Scripting&lt;/td&gt;&lt;td&gt;Code that runs on the VESC or VESC Express itself. &lt;b&gt;Upload&lt;/b&gt; stores it in flash and runs it on every boot. &lt;b&gt;Stream&lt;/b&gt; is faster but is not kept.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td class=&quot;name&quot;&gt;QML Scripting&lt;/td&gt;&lt;td&gt;User interface pages in QML. &lt;b&gt;Run&lt;/b&gt; shows the page in the panel, &lt;b&gt;Window&lt;/b&gt; in its own window. The &lt;b&gt;Tools&lt;/b&gt; tab uploads it to the device.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td class=&quot;name&quot;&gt;LispBM Scripting&lt;/td&gt;&lt;td&gt;Code that runs on the ESC or VESC Express itself. &lt;b&gt;Upload&lt;/b&gt; stores it in flash and runs it on every boot. &lt;b&gt;Stream&lt;/b&gt; is faster but is not kept.&lt;/td&gt;&lt;/tr&gt;
 &lt;/table&gt;
 
 &lt;h3&gt;More tools&lt;/h3&gt;
 &lt;table&gt;
-&lt;tr&gt;&lt;td class=&quot;name&quot;&gt;Terminal&lt;/td&gt;&lt;td&gt;Sends text commands to the VESC. Type &lt;b&gt;help&lt;/b&gt; to list them.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td class=&quot;name&quot;&gt;Terminal&lt;/td&gt;&lt;td&gt;Sends text commands to the device. Type &lt;b&gt;help&lt;/b&gt; to list them.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td class=&quot;name&quot;&gt;CAN Tools&lt;/td&gt;&lt;td&gt;Shows received CAN frames and sends your own. &lt;b&gt;Update CAN Baudrate&lt;/b&gt; changes all connected devices at once.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td class=&quot;name&quot;&gt;Display Tool&lt;/td&gt;&lt;td&gt;Makes fonts and overlay images for the display driver of the VESC Express firmware.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td class=&quot;name&quot;&gt;Debug Console&lt;/td&gt;&lt;td&gt;Messages from VESC Tool itself.&lt;/td&gt;&lt;/tr&gt;
@@ -469,7 +469,7 @@ p, li { white-space: pre-wrap; }
             <longName>Data Analysis Description</longName>
             <type>0</type>
             <transmittable>1</transmittable>
-            <description>&lt;p class=&quot;lead&quot;&gt;Plots and logs of what the VESC measures: live, sampled at full rate, or recorded.&lt;/p&gt;
+            <description>&lt;p class=&quot;lead&quot;&gt;Plots and logs of what the device measures: live, sampled at full rate, or recorded.&lt;/p&gt;
 &lt;p&gt;&lt;b&gt;Realtime Data&lt;/b&gt;, &lt;b&gt;IMU Data&lt;/b&gt; and &lt;b&gt;BMS Data&lt;/b&gt; show data only while it streams: turn on &lt;b&gt;RT&lt;/b&gt;, &lt;b&gt;IMU&lt;/b&gt; or &lt;b&gt;BMS&lt;/b&gt; under LIVE in the toolbar. Set the rates in &lt;b&gt;Preferences &amp;gt; Data Polling&lt;/b&gt;.&lt;/p&gt;
 
 &lt;h3&gt;Pages&lt;/h3&gt;
@@ -479,7 +479,7 @@ p, li { white-space: pre-wrap; }
 &lt;tr&gt;&lt;td class=&quot;name&quot;&gt;Experiment Plot&lt;/td&gt;&lt;td&gt;Plots that the firmware and LispBM scripts send.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td class=&quot;name&quot;&gt;IMU Data&lt;/td&gt;&lt;td&gt;Roll, pitch and yaw, the raw sensors and a 3D view.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td class=&quot;name&quot;&gt;BMS Data&lt;/td&gt;&lt;td&gt;Cell voltages, balancing, temperatures and pack totals.&lt;/td&gt;&lt;/tr&gt;
-&lt;tr&gt;&lt;td class=&quot;name&quot;&gt;Log Analysis&lt;/td&gt;&lt;td&gt;Logs from the VESC, from files or from Realtime Data, with a map, plots and statistics.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td class=&quot;name&quot;&gt;Log Analysis&lt;/td&gt;&lt;td&gt;Logs from the device, from files or from Realtime Data, with a map, plots and statistics.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td class=&quot;name&quot;&gt;Motor Analysis&lt;/td&gt;&lt;td&gt;Compares two motor configurations in torque, RPM and power sweeps.&lt;/td&gt;&lt;/tr&gt;
 &lt;/table&gt;
 

@@ -197,7 +197,7 @@
          <item>
           <widget class="QPushButton" name="writeButton">
            <property name="toolTip">
-            <string>Uninstall current package and install the selected package to the connected VESC</string>
+            <string>Uninstall current package and install the selected package to the connected device</string>
            </property>
            <property name="text">
             <string>Install</string>
@@ -509,7 +509,7 @@
       <item>
        <widget class="QPushButton" name="installButton">
         <property name="toolTip">
-         <string>Uninstall current package and install the selected package to the connected VESC</string>
+         <string>Uninstall current package and install the selected package to the connected device</string>
         </property>
         <property name="text">
          <string>Install</string>

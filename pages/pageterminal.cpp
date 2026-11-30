@@ -86,7 +86,7 @@ void PageTerminal::on_sendButton_clicked()
         ui->terminalEdit->clear();
     }
     else {
-        ui->terminalBrowser->append("VESC not connected");
+        ui->terminalBrowser->append("Device not connected");
     }
 
     ui->terminalEdit->setFocus();

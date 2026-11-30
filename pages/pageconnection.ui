@@ -1110,7 +1110,7 @@
               <item>
                <widget class="QPushButton" name="pairConnectedButton">
                 <property name="toolTip">
-                 <string>Pair the connected VESC</string>
+                 <string>Pair the connected device</string>
                 </property>
                 <property name="text">
                  <string>Pair</string>
@@ -1124,7 +1124,7 @@
               <item>
                <widget class="QPushButton" name="addConnectedButton">
                 <property name="toolTip">
-                 <string>Add the connected VESC without pairing it.</string>
+                 <string>Add the connected device without pairing it.</string>
                 </property>
                 <property name="text">
                  <string>Add</string>
@@ -1168,7 +1168,7 @@
               <item>
                <widget class="QPushButton" name="unpairButton">
                 <property name="toolTip">
-                 <string>Unpair this VESC, and make it possible to connect to it from any VESC Tool instance.</string>
+                 <string>Unpair this device, and make it possible to connect to it from any VESC Tool instance.</string>
                 </property>
                 <property name="text">
                  <string>Unpair</string>
@@ -1403,7 +1403,7 @@
             <item>
              <widget class="QLabel" name="virtualInfoLabel">
               <property name="text">
-               <string>A simulated dual motor vehicle for trying VESC Tool without hardware: realtime data, detection, input setup, logs and Lisp. A second VESC, a BMS, an Express and a Dash are on the CAN-bus. Set the simulation on the Sim page or with the sim terminal command. Installed packages are kept, configurations reset when VESC Tool closes.</string>
+               <string>A simulated dual motor vehicle for trying VESC Tool without hardware: realtime data, detection, input setup, logs and Lisp. A second ESC, a BMS, an Express and a Dash are on the CAN-bus. Set the simulation on the Sim page or with the sim terminal command. Installed packages are kept, configurations reset when VESC Tool closes.</string>
               </property>
               <property name="wordWrap">
                <bool>true</bool>

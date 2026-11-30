@@ -40,7 +40,7 @@
         </sizepolicy>
        </property>
        <property name="toolTip">
-        <string>Send help command to VESC</string>
+        <string>Send help command to the device</string>
        </property>
        <property name="text">
         <string/>

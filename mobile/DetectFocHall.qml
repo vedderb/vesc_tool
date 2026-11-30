@@ -45,7 +45,7 @@ Item {
         } else {
             VescIf.emitMessageDialog(
                         "Connection Error",
-                        "The VESC is not connected. Please connect it to run detection.",
+                        "The ESC is not connected. Please connect it to run detection.",
                         false, false)
             return false
         }
@@ -161,7 +161,7 @@ Item {
                     wrapMode: Text.WordWrap
                     color: Utility.getAppHexColor("normalText")
                     font.pointSize: 11
-                    text: qsTr("Apply puts the table in the motor configuration. Write it to save it on the VESC.")
+                    text: qsTr("Apply puts the table in the motor configuration. Write it to save it on the ESC.")
                 }
             }
         }

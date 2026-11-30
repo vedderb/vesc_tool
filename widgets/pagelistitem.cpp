@@ -36,7 +36,7 @@ PageListItem::PageListItem(QString name,
 
     // Marks pages with parameters that are not written to the VESC
     mChangedDot->setPixmap(Utility::getChangedDot());
-    mChangedDot->setToolTip(tr("Changes not written to the VESC"));
+    mChangedDot->setToolTip(tr("Changes not written to the device"));
     mChangedDot->hide();
 
     mIconLabel->setScaledContents(true);

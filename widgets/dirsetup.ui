@@ -44,7 +44,7 @@
      <item>
       <widget class="QPushButton" name="refreshButton">
        <property name="toolTip">
-        <string>List the VESCs again</string>
+        <string>List the ESCs again</string>
        </property>
        <property name="text">
         <string>Refresh</string>
@@ -102,7 +102,7 @@
        <item>
         <widget class="QLabel" name="emptyLabel">
          <property name="text">
-          <string>Refresh lists this VESC and the VESCs on the CAN-bus.</string>
+          <string>Refresh lists this ESC and the ESCs on the CAN-bus.</string>
          </property>
          <property name="alignment">
           <set>Qt::AlignHCenter|Qt::AlignTop</set>

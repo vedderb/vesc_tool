@@ -74,13 +74,13 @@ Item {
             mCanIdAtStart = mCommands.getCanSendId()
 
             if (mCommands.getSendCan()) {
-                canIdModel.append({"name": "This VESC (CAN FWD)",
+                canIdModel.append({"name": "This ESC (CAN FWD)",
                                       "canId": mCanIdAtStart,
                                       "isCan": true})
                 dialog.open()
                 canScanBar.value = 100
             } else {
-                canIdModel.append({"name": "This VESC",
+                canIdModel.append({"name": "This ESC",
                                       "canId": mAppConf.getParamInt("controller_id"),
                                       "isCan": false})
                 dialog.open()
@@ -88,7 +88,7 @@ Item {
                 var canDevs = Utility.scanCanVescOnly(VescIf)
 
                 for (var i = 0;i < canDevs.length;i++) {
-                    canIdModel.append({"name": "VESC on CAN-bus",
+                    canIdModel.append({"name": "ESC on CAN-bus",
                                           "canId": canDevs[i],
                                           "isCan": true})
                 }
@@ -167,8 +167,8 @@ Item {
                         id: connTitle
                         Layout.rowSpan: connGrid.columns
                         Layout.alignment: Qt.AlignTop
-                        title: qsTr("Which VESC is the input connected to?")
-                        hint: qsTr("Pick the VESC the receiver or throttle is plugged into.")
+                        title: qsTr("Which ESC is the input connected to?")
+                        hint: qsTr("Pick the ESC the receiver or throttle is plugged into.")
                     }
 
                     ListModel {
@@ -261,7 +261,7 @@ Item {
                         parent: phoneLandscape ? connTitle : connGrid
                         Layout.fillWidth: true
                         Layout.topMargin: phoneLandscape ? 10 : 0
-                        text: qsTr("Next resets the app configuration of all VESCs on the CAN-bus to defaults, keeping their CAN IDs.")
+                        text: qsTr("Next resets the app configuration of all ESCs on the CAN-bus to defaults, keeping their CAN IDs.")
                     }
                 }
             }
@@ -273,7 +273,7 @@ Item {
 
                     StepHint {
                         title: qsTr("Select the Input Type")
-                        hint: qsTr("Pick how the remote or throttle connects to the VESC.")
+                        hint: qsTr("Pick how the remote or throttle connects to the ESC.")
                     }
 
                     ListModel {
@@ -701,7 +701,7 @@ Item {
                                     paramsConf.addEditorApp("app_ppm_conf.max_erpm_for_dir")
                                     paramsConf.addEditorApp("app_ppm_conf.smart_rev_max_duty")
                                     paramsConf.addEditorApp("app_ppm_conf.smart_rev_ramp_time")
-                                    paramsConf.addSeparator("Multiple VESCs over CAN-bus")
+                                    paramsConf.addSeparator("Multiple ESCs over CAN-bus")
                                     paramsConf.addEditorApp("app_ppm_conf.tc")
                                     paramsConf.addEditorApp("app_ppm_conf.tc_max_diff")
                                 } else if (apptype === 3 || apptype === 6) {
@@ -715,7 +715,7 @@ Item {
                                     paramsConf.addEditorApp("app_chuk_conf.use_smart_rev")
                                     paramsConf.addEditorApp("app_chuk_conf.smart_rev_max_duty")
                                     paramsConf.addEditorApp("app_chuk_conf.smart_rev_ramp_time")
-                                    paramsConf.addSeparator("Multiple VESCs over CAN-bus")
+                                    paramsConf.addSeparator("Multiple ESCs over CAN-bus")
                                     paramsConf.addEditorApp("app_chuk_conf.tc")
                                     paramsConf.addEditorApp("app_chuk_conf.tc_max_diff")
                                 } else if (apptype === 5) {
@@ -728,7 +728,7 @@ Item {
                                     paramsConf.addEditorApp("app_adc_conf.rev_button_inverted")
                                     paramsConf.addEditorApp("app_adc_conf.ramp_time_pos")
                                     paramsConf.addEditorApp("app_adc_conf.ramp_time_neg")
-                                    paramsConf.addSeparator("Multiple VESCs over CAN-bus")
+                                    paramsConf.addSeparator("Multiple ESCs over CAN-bus")
                                     paramsConf.addEditorApp("app_adc_conf.tc")
                                     paramsConf.addEditorApp("app_adc_conf.tc_max_diff")
                                 }
@@ -770,7 +770,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             anchors.fill: parent
             wrapMode: Text.WordWrap
-            text: qsTr("NRF remotes have to be paired with the VESC. Tap Start pairing, then switch on " +
+            text: qsTr("NRF remotes have to be paired with the ESC. Tap Start pairing, then switch on " +
                        "the remote within 10 seconds. You can pair again from the setup page.")
         }
 
@@ -799,7 +799,7 @@ Item {
             if (receiver.isCan !== mCommands.getSendCan() ||
                     (receiver.isCan && receiver.canId !== mCommands.getCanSendId())) {
                 VescIf.emitMessageDialog(qsTr("Write Input Configuration"),
-                                         qsTr("The selected VESC is no longer connected, so the input configuration was not written."),
+                                         qsTr("The selected ESC is no longer connected, so the input configuration was not written."),
                                          false, false)
             } else {
                 disableDialog()
@@ -807,7 +807,7 @@ Item {
                 enableDialog()
                 if (!saved) {
                     VescIf.emitMessageDialog(qsTr("Write Input Configuration"),
-                                             qsTr("The VESC did not confirm the write. Check the connection and try Finish again."),
+                                             qsTr("The ESC did not confirm the write. Check the connection and try Finish again."),
                                              false, false)
                     return
                 }

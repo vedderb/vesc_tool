@@ -79,7 +79,7 @@ Item {
     function nrfQuickPair() {
         if (!VescIf.isPortConnected()) {
             VescIf.emitMessageDialog("NRF Quick Pair",
-                                     "You are not connected to the VESC. Please connect in order " +
+                                     "You are not connected to a device. Please connect in order " +
                                      "to quick pair an NRF-based remote.", false, false)
         } else {
             QmlUi.showNrfPair()
@@ -89,7 +89,7 @@ Item {
     function dirSetup() {
         if (!VescIf.isPortConnected()) {
             VescIf.emitMessageDialog("Directions",
-                                     "You are not connected to the VESC. Please connect in order " +
+                                     "You are not connected to a device. Please connect in order " +
                                      "to map directions.", false, false)
         } else {
             QmlUi.showDirSetup()
@@ -107,7 +107,7 @@ Item {
     function openBleSetup() {
         if (!VescIf.isPortConnected()) {
             VescIf.emitMessageDialog("BLE Setup",
-                                     "You are not connected to the VESC.", false, false)
+                                     "You are not connected to a device.", false, false)
         } else {
             if (VescIf.getLastFwRxParams().nrfNameSupported &&
                     VescIf.getLastFwRxParams().nrfPinSupported) {

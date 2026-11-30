@@ -292,7 +292,7 @@
            <bool>true</bool>
           </property>
           <property name="toolTip">
-           <string>Current VESC output. Will be updated after writing the app configuration.</string>
+           <string>Current ESC output. Will be updated after writing the app configuration.</string>
           </property>
           <property name="text">
            <string>VESC FIRMWARE</string>
@@ -311,7 +311,7 @@
            </size>
           </property>
           <property name="toolTip">
-           <string>Current VESC output. Will be updated after writing the app configuration.</string>
+           <string>Current ESC output. Will be updated after writing the app configuration.</string>
           </property>
          </widget>
         </item>

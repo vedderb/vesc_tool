@@ -581,7 +581,7 @@
              <item>
               <widget class="QGroupBox" name="groupBox_2">
                <property name="title">
-                <string>Connected VESC</string>
+                <string>Connected Device</string>
                </property>
                <layout class="QVBoxLayout" name="verticalLayout_8" stretch="0,0,1">
                 <property name="spacing">

@@ -1028,7 +1028,7 @@
              <item row="0" column="1">
               <widget class="QRadioButton" name="m1ConfLocalButton">
                <property name="toolTip">
-                <string>Use mcconf from connected VESC</string>
+                <string>Use mcconf from connected ESC</string>
                </property>
                <property name="text">
                 <string>Local</string>
@@ -1340,7 +1340,7 @@
              <item row="0" column="1">
               <widget class="QRadioButton" name="m2ConfLocalButton">
                <property name="toolTip">
-                <string>Use mcconf from connected VESC</string>
+                <string>Use mcconf from connected ESC</string>
                </property>
                <property name="text">
                 <string>Local</string>

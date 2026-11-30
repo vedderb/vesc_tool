@@ -311,7 +311,7 @@ void ParamTable::updateChanged()
         }
 
         bool changed = rowChanged(i);
-        it->setToolTip(changed ? tr("Value on the VESC: %1").arg(referenceString(i)) : it->text());
+        it->setToolTip(changed ? tr("Value on the device: %1").arg(referenceString(i)) : it->text());
         Utility::setStyleProperty(cellWidget(mCells.at(i).y(), mCells.at(i).x() + 1), "changed", changed);
     }
     viewport()->update();

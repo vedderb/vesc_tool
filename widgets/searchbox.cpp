@@ -106,7 +106,7 @@ public:
     QFont smallFont(const QFont &font) const
     {
         QFont f = font;
-        f.setPointSizeF(font.pointSizeF() * 0.85);
+        f.setPointSize(9);
         return f;
     }
 
@@ -325,7 +325,7 @@ void SearchBox::paintEvent(QPaintEvent *event)
     painter.setPen(Utility::getAppQColor("line"));
     painter.drawLine(box.left() + 10, y, box.right() - 10, y);
     QFont font = this->font();
-    font.setPointSizeF(font.pointSizeF() * 0.85);
+    font.setPointSize(9);
     painter.setFont(font);
     static const char *hints[Kinds] = {
         QT_TR_NOOP("Go to parameter"), QT_TR_NOOP("Go to parameter"), QT_TR_NOOP("Open page"), QT_TR_NOOP("Open tab"),

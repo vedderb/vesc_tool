@@ -177,7 +177,7 @@ ScrollView {
     }
 
     component Caption: Text {
-        font.pixelSize: 10
+        font.pointSize: 9
         font.weight: Font.Medium
         font.letterSpacing: 1.1
         font.capitalization: Font.AllUppercase
@@ -210,7 +210,6 @@ ScrollView {
 
         Caption {
             id: eyebrowText
-            font.pixelSize: 11
             font.letterSpacing: 1.5
             color: Utility.getAppHexColor(live ? "positiveText" : "mutedText")
         }
@@ -236,7 +235,7 @@ ScrollView {
         Text {
             id: sectionLabel
             font.family: "Exan"
-            font.pixelSize: 11
+            font.pointSize: 12
             font.letterSpacing: 2.1
             font.capitalization: Font.AllUppercase
             color: Utility.getAppHexColor("lightAccent")
@@ -264,7 +263,7 @@ ScrollView {
         implicitHeight: big ? 36 : 28
         implicitWidth: btnRow.implicitWidth + (big ? 34 : 24)
         hoverEnabled: true
-        font.pixelSize: big ? 14 : 13
+        font.pointSize: 12
         font.weight: Font.Medium
         ToolTip.visible: hovered && ToolTip.text !== ""
         ToolTip.delay: 700
@@ -318,7 +317,7 @@ ScrollView {
         Layout.fillWidth: true
         implicitHeight: 40
         hoverEnabled: true
-        font.pixelSize: 13
+        font.pointSize: 12
         font.weight: Font.Medium
 
         contentItem: Item {
@@ -388,7 +387,7 @@ ScrollView {
 
         Text {
             id: valueText
-            font.pixelSize: 22
+            font.pointSize: 18
             font.weight: Font.Medium
             color: Utility.getAppHexColor("titleText")
         }
@@ -396,7 +395,7 @@ ScrollView {
         Text {
             id: unitText
             anchors.baseline: valueText.baseline
-            font.pixelSize: 12
+            font.pointSize: 9
             color: Utility.getAppHexColor("mutedText")
         }
     }
@@ -449,7 +448,7 @@ ScrollView {
                         Layout.fillWidth: true
                         text: card.title
                         elide: Text.ElideRight
-                        font.pixelSize: 14
+                        font.pointSize: 14
                         font.weight: Font.Medium
                         color: Utility.getAppHexColor("titleText")
                     }
@@ -459,7 +458,7 @@ ScrollView {
                         visible: !card.compact
                         text: card.subtitle
                         elide: Text.ElideRight
-                        font.pixelSize: 12
+                        font.pointSize: 12
                         color: Utility.getAppHexColor("mutedText")
                     }
                 }
@@ -476,7 +475,7 @@ ScrollView {
                         id: optionalText
                         anchors.centerIn: parent
                         text: qsTr("Optional")
-                        font.pixelSize: 11
+                        font.pointSize: 9
                         font.weight: Font.Medium
                         color: Utility.getAppHexColor("lightText")
                     }
@@ -506,7 +505,7 @@ ScrollView {
                         Text {
                             Layout.preferredWidth: 104
                             text: modelData[0]
-                            font.pixelSize: 12
+                            font.pointSize: 12
                             color: Utility.getAppHexColor("mutedText")
                         }
 
@@ -514,7 +513,7 @@ ScrollView {
                             Layout.fillWidth: true
                             text: modelData[1]
                             elide: Text.ElideRight
-                            font.pixelSize: 12
+                            font.pointSize: 12
                             color: Utility.getAppHexColor("titleText")
                         }
                     }
@@ -558,7 +557,7 @@ ScrollView {
                 Text {
                     visible: !card.ready && !card.compact
                     text: qsTr("Connect first")
-                    font.pixelSize: 12
+                    font.pointSize: 12
                     color: Utility.getAppHexColor("mutedText")
                 }
             }
@@ -684,7 +683,7 @@ ScrollView {
                         visible: !start.narrow
                         text: qsTr("Devices in range appear as they are found, over Bluetooth, USB, Wi-Fi or a TCP hub.")
                         wrapMode: Text.WordWrap
-                        font.pixelSize: 13
+                        font.pointSize: 12
                         color: Utility.getAppHexColor("mutedText")
                     }
 
@@ -724,7 +723,7 @@ ScrollView {
                                     Layout.fillWidth: true
                                     text: lastDevice.name
                                     elide: Text.ElideRight
-                                    font.pixelSize: 13
+                                    font.pointSize: 12
                                     font.weight: Font.Medium
                                     color: Utility.getAppHexColor("titleText")
                                 }
@@ -734,7 +733,7 @@ ScrollView {
                                     text: start.narrow ? qsTr("Last connected %1").arg(panel.timeAgo(lastDevice.time)) :
                                                          panel.timeAgo(lastDevice.time)
                                     elide: Text.ElideRight
-                                    font.pixelSize: 11
+                                    font.pointSize: 9
                                     color: Utility.getAppHexColor("mutedText")
                                 }
                             }
@@ -785,6 +784,7 @@ ScrollView {
                 ColumnLayout {
                     id: heroInfo
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
                     Layout.fillHeight: !start.narrow
                     Layout.leftMargin: 28
                     Layout.rightMargin: 16
@@ -807,7 +807,7 @@ ScrollView {
                                canId !== "" ? qsTr("CAN ID %1").arg(canId) : "",
                                uuid !== "" ? qsTr("UUID %1").arg(uuid) : ""].filter(Boolean).join("  ·  ")
                         elide: Text.ElideRight
-                        font.pixelSize: 13
+                        font.pointSize: 12
                         color: Utility.getAppHexColor("lightText")
                     }
 
@@ -845,7 +845,8 @@ ScrollView {
                 }
 
                 GridLayout {
-                    Layout.fillWidth: start.narrow
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: start.narrow ? Number.POSITIVE_INFINITY : 404
                     Layout.preferredWidth: 404
                     Layout.fillHeight: true
                     Layout.margins: 12
@@ -862,7 +863,7 @@ ScrollView {
                             anchors.fill: parent
                             anchors.leftMargin: 13
                             anchors.rightMargin: 13
-                            spacing: 14
+                            spacing: start.narrow ? 8 : 14
 
                             Caption {
                                 Layout.preferredWidth: 64
@@ -877,7 +878,7 @@ ScrollView {
                             Text {
                                 visible: battery >= 0
                                 text: Math.round(battery * 100) + " %"
-                                font.pixelSize: 12
+                                font.pointSize: 12
                                 font.weight: Font.Medium
                                 color: Utility.getAppHexColor("positiveText")
                             }
@@ -950,7 +951,7 @@ ScrollView {
 
                                     Text {
                                         text: qsTr("Print faults")
-                                        font.pixelSize: 12
+                                        font.pointSize: 12
                                         color: Utility.getAppHexColor(printFaults.hovered ? "titleText" : "mutedText")
                                     }
 

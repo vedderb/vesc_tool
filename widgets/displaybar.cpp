@@ -47,7 +47,7 @@ void DisplayBar::paintEvent(QPaintEvent *event)
     const int nameW = w < 230 ? 0 : 64, readW = 92;
 
     QFont font = this->font();
-    font.setPointSizeF(font.pointSizeF() * 0.78);
+    font.setPointSize(9);
     font.setWeight(QFont::Medium);
     font.setLetterSpacing(QFont::AbsoluteSpacing, 1.3);
     painter.setFont(font);
@@ -62,7 +62,7 @@ void DisplayBar::paintEvent(QPaintEvent *event)
     painter.setFont(font);
     painter.setPen(cMuted);
     painter.drawText(read.adjusted(0, 1, -7, 0), Qt::AlignRight | Qt::AlignVCenter, mUnit.trimmed());
-    font.setPointSizeF(this->font().pointSizeF() * 1.18);
+    font.setPointSize(14);
     painter.setFont(font);
     painter.setPen(cText);
     painter.drawText(read.adjusted(0, 0, -20, 0), Qt::AlignRight | Qt::AlignVCenter, QString::number(mVal, 'f', mDecimals));

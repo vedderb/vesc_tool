@@ -2427,11 +2427,7 @@ void MapWidget::paint(QPainter &painter, int width, int height, bool highQuality
     // Texts sit on a small panel in the window colour, so that they read on any tile: the stats at the
     // top right and the map attribution at the bottom left
     QFont statsFont = this->font();
-    if (statsFont.pointSizeF() > 0.0) {
-        statsFont.setPointSizeF(statsFont.pointSizeF() * 0.85);
-    } else {
-        statsFont.setPixelSize(qMax(1, int(statsFont.pixelSize() * 0.85)));
-    }
+    statsFont.setPointSize(9);
     painter.setFont(statsFont);
 
     auto drawPanel = [&](const QString &text, bool topRight) {

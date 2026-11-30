@@ -2727,7 +2727,7 @@ void Utility::setUpWizardFrame(QWizard *wizard)
         QPainter p(&pm);
         p.setRenderHint(QPainter::Antialiasing);
         QFont numberFont = steps->font();
-        numberFont.setPixelSize(10);
+        numberFont.setPointSize(9);
         numberFont.setWeight(QFont::Medium);
         for (int i = 0;i < ids.size();i++) {
             bool now = ids.at(i) == id;
@@ -2816,13 +2816,12 @@ void Utility::setToolDescription(VTextBrowser *edit, const QString &name)
             .replace("<td class=\"name\">", "<td class=\"name\" width=\"120\">");
     QTextDocument *doc = edit->document();
     edit->ensurePolished();
-    int px = QFontInfo(edit->font()).pixelSize();
     doc->setDocumentMargin(24);
     doc->setDefaultStyleSheet(QString(
                 "h3 { color: %1; font-family: Exan; font-size: medium; font-weight: normal; letter-spacing: 2px;"
                 " text-transform: uppercase; margin-top: 13px; margin-bottom: 8px; }"
                 "p { margin-top: 0px; margin-bottom: 8px; line-height: 135%; }"
-                "p.lead { color: %2; font-size: %5px; }"
+                "p.lead { color: %2; font-size: 14pt; }"
                 "a { color: %1; text-decoration: none; }"
                 ".warn { color: %3; }"
                 ".muted { color: %4; }"
@@ -2830,8 +2829,7 @@ void Utility::setToolDescription(VTextBrowser *edit, const QString &name)
                 "td { padding: 2px 14px 2px 0px; vertical-align: top; line-height: 125%; }"
                 "td.name { color: %2; font-weight: bold; }")
             .arg(getAppHexColor("lightAccent"), getAppHexColor("titleText"),
-                 getAppHexColor("warningText"), getAppHexColor("mutedText"))
-            .arg(qRound(px * 1.15)));
+                 getAppHexColor("warningText"), getAppHexColor("mutedText")));
     edit->setMaxTextWidth(680);
     edit->setHtml(html);
     // The view has no size yet and has scrolled to show the cursor
@@ -2854,7 +2852,7 @@ void Utility::setToolDescription(VTextBrowser *edit, const QString &name)
 void Utility::drawSectionHeader(QPainter *painter, const QRect &rect, const QString &text)
 {
     QFont font("Exan");
-    font.setPointSizeF(qApp->font().pointSizeF() * 0.9);
+    font.setPointSize(12);
     font.setLetterSpacing(QFont::AbsoluteSpacing, 2.0);
 
     // The capital K and X of the font read as H, and it has no hyphen

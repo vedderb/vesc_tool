@@ -561,11 +561,6 @@
                    <verstretch>0</verstretch>
                   </sizepolicy>
                  </property>
-                 <property name="font">
-                  <font>
-                   <pointsize>3</pointsize>
-                  </font>
-                 </property>
                  <property name="toolTip">
                   <string>Autoscale plots with incoming samples</string>
                  </property>
@@ -599,11 +594,6 @@
                    <verstretch>0</verstretch>
                   </sizepolicy>
                  </property>
-                 <property name="font">
-                  <font>
-                   <pointsize>3</pointsize>
-                  </font>
-                 </property>
                  <property name="toolTip">
                   <string>Enable horizontal zoom</string>
                  </property>
@@ -636,11 +626,6 @@
                    <horstretch>0</horstretch>
                    <verstretch>0</verstretch>
                   </sizepolicy>
-                 </property>
-                 <property name="font">
-                  <font>
-                   <pointsize>3</pointsize>
-                  </font>
                  </property>
                  <property name="toolTip">
                   <string>Enable vertical zoom</string>

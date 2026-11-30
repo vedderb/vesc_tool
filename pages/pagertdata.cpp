@@ -31,7 +31,7 @@ namespace {
 // A reading with its unit smaller and dimmed
 QString readingText(double value, int decimals, QString unit = "")
 {
-    return QString("%1 <small><font color=\"%2\">%3</font></small>").arg(value, 0, 'f', decimals).
+    return QString("%1 <span style=\"color:%2;font-size:9pt\">%3</span>").arg(value, 0, 'f', decimals).
             arg(Utility::getAppHexColor("mutedText"), unit);
 }
 

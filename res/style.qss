@@ -9,6 +9,14 @@
 
     Group boxes, progress bars and the splitter handles are drawn by the
     application style in main.cpp, so they have no rules here.
+
+    Type has four sizes, and weight and color for the rest:
+    caption  9pt  small capitals, units, badges, hints, legends and keys
+    body    12pt  the app font: lists, names, values, buttons, tabs and fields
+    title   14pt  page, dialog and card titles
+    display 18pt  large readouts
+    Smaller only where nothing else fits (7pt): the labels of the full brake and stop keys, and in a compact
+    window the captions of the bottom bar and of the Realtime Data readings.
 */
 
 QMainWindow, QStatusBar, QMenuBar {
@@ -725,10 +733,6 @@ MainWindow[compact="true"] #rail #liveKeys #actionCanFwdButton {
     qproperty-iconSize: 14px;
 }
 
-MainWindow[compact="true"] #rail QFrame[keys="true"] QLabel {
-    font-size: 8pt;
-}
-
 #rail QToolButton:hover {
     background: @lightestBackground;
 }
@@ -739,10 +743,10 @@ MainWindow[compact="true"] #rail QFrame[keys="true"] QLabel {
 
 #rail QLabel {
     color: @mutedText;
-    font-size: 7pt;
+    font-size: 9pt;
     font-weight: 500;
     letter-spacing: 1.2px;
-    margin-bottom: 9px;
+    margin-bottom: 7px;
 }
 
 #rail QFrame[keys="true"] QLabel {
@@ -772,8 +776,8 @@ QFrame[cell="true"] {
 }
 
 #brakeCurrentCell, #handbrakeCell {
-    min-width: 170px;
-    max-width: 170px;
+    min-width: 184px;
+    max-width: 184px;
 }
 
 QFrame[cell="true"][running="true"] {
@@ -782,9 +786,9 @@ QFrame[cell="true"][running="true"] {
 
 QFrame[cell="true"] QLabel {
     color: @mutedText;
-    font-size: 8pt;
+    font-size: 9pt;
     font-weight: 500;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
 }
 
 QFrame[cell="true"] QAbstractSpinBox {
@@ -829,9 +833,8 @@ QFrame[cell="true"][running="true"] > QLabel {
     border-radius: 9px;
     color: @lightText;
     padding: 7px 0px 5px 0px;
-    font-size: 6pt;
-    font-weight: 700;
-    letter-spacing: 0.8px;
+    font-size: 7pt;
+    font-weight: 500;
     min-width: 64px;
     max-width: 64px;
     min-height: 44px;
@@ -884,7 +887,6 @@ MainWindow[compact="true"] #brakeCurrentCell, MainWindow[compact="true"] #handbr
 
 MainWindow[compact="true"] QFrame[cell="true"] QLabel {
     font-size: 7pt;
-    letter-spacing: 0.5px;
 }
 
 MainWindow[compact="true"] QFrame[cell="true"] QPushButton {
@@ -903,7 +905,7 @@ MainWindow[compact="true"] #fullBrakeButton {
 }
 
 MainWindow[compact="true"] #deck #stopButton {
-    font-size: 10pt;
+    font-size: 9pt;
     letter-spacing: 1px;
     min-width: 64px;
     max-width: 64px;
@@ -918,7 +920,7 @@ MainWindow[compact="true"] #deck #stopButton {
     border: 1px solid #66FFFFFF;
     border-radius: 3px;
     padding: 0px 2px;
-    font-size: 6pt;
+    font-size: 7pt;
     font-weight: 500;
     letter-spacing: 0.3px;
 }
@@ -933,7 +935,7 @@ QLabel[badge="true"], #rail QLabel[badge="true"] {
     min-width: 6px;
     min-height: 14px;
     max-height: 14px;
-    font-size: 8pt;
+    font-size: 9pt;
     font-weight: 700;
     letter-spacing: 0px;
 }
@@ -950,9 +952,9 @@ QLabel[badge="true"], #rail QLabel[badge="true"] {
 
 #canListLabel {
     color: @mutedText;
-    font-size: 8pt;
+    font-size: 9pt;
     font-weight: 500;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
 }
 
 /* Small parts used on many pages. A chip is a label with the chip property: plain, or live for the larger one in
@@ -1029,15 +1031,15 @@ QLabel[muted="true"], QLabel[hint="true"] {
 
 QLabel[headline="true"] {
     color: @titleText;
-    font-size: 20pt;
+    font-size: 18pt;
     font-weight: 600;
 }
 
 #statusStateLabel {
     color: @mutedText;
-    font-size: 8pt;
+    font-size: 9pt;
     font-weight: 500;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
 }
 
 #statusStateLabel[connected="true"] {
@@ -1095,14 +1097,14 @@ QFrame[result="true"][failed="true"] {
 
 QFrame[result="true"] QLabel {
     color: @mutedText;
-    font-size: 10pt;
+    font-size: 9pt;
 }
 
 QFrame[result="true"] QAbstractSpinBox {
     background: transparent;
     border: none;
     padding: 0px;
-    font-size: 13pt;
+    font-size: 14pt;
     font-weight: 500;
     qproperty-alignment: AlignLeft;
 }
@@ -1194,9 +1196,14 @@ QToolBox::tab:selected {
 /* data: live readings, a small caption over the value, larger on a tile */
 QLabel[caption="true"], QFrame[field="true"] QLabel {
     color: @mutedText;
-    font-size: 8pt;
+    font-size: 9pt;
     font-weight: 500;
-    letter-spacing: 1px;
+    letter-spacing: 0.3px;
+}
+
+/* A caption sits close to the value or field under it */
+QLabel[caption="true"] {
+    margin-top: -1px;
 }
 
 QLabel[reading="true"] {
@@ -1206,21 +1213,17 @@ QLabel[reading="true"] {
 }
 
 QFrame[tile="true"] QLabel[reading="true"] {
-    font-size: 17pt;
+    font-size: 18pt;
 }
 
 MainWindow[compact="true"] QFrame[tile="true"] QLabel[reading="true"] {
-    font-size: 15pt;
+    font-size: 14pt;
 }
 
 /* The tiles and the strip of Realtime Data share one row in a compact window */
 MainWindow[compact="true"] PageRtData QLabel[caption="true"] {
     font-size: 7pt;
     letter-spacing: 0.4px;
-}
-
-MainWindow[compact="true"] #stripFrame QLabel[reading="true"] {
-    font-size: 11pt;
 }
 
 /* conn 2: key and value rows, a state line in small capitals, quiet buttons, a tinted warning, lists with row rules
@@ -1275,9 +1278,9 @@ QListView[grid="true"]::item {
 
 /* dev 2: small header buttons, an input line drawn on its well */
 QPushButton[small="true"] {
-    padding: 2px 9px;
+    padding: 2px 7px;
     border-radius: 6px;
-    font-size: 11pt;
+    font-size: 12pt;
 }
 
 QFrame[well="true"] QLineEdit[frame="false"] {
@@ -1401,7 +1404,7 @@ HelpDialog QPushButton {
 }
 
 Preferences QLabel[hint="true"] {
-    font-size: 11pt;
+    font-size: 9pt;
 }
 
 /* data 2: thin dividers between groups of readings, a reading that is fine shows in the positive colour */
@@ -1436,7 +1439,7 @@ SearchBox QListView {
     border: 1px solid @lineStrong;
     border-radius: 4px;
     padding: 0px 4px;
-    font-size: 8pt;
+    font-size: 9pt;
     font-weight: 500;
 }
 

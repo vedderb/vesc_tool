@@ -129,7 +129,6 @@ void CANListItem::setName(const QString &name)
     mName = name;
     mNameLabel->setText(name);
     QFont f = mNameLabel->font();
-    f.setPointSize(this->font().pointSize()*0.9);
     f.setStyleStrategy(QFont::PreferAntialias);
     mNameLabel->setAlignment(Qt::AlignCenter);
     mNameLabel->setFont(f);

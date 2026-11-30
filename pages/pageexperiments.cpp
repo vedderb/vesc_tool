@@ -36,7 +36,7 @@
 // A value watched on the EXT Monitor, with its unit dimmed
 static QString readoutText(double value, QString unit)
 {
-    return QString("%1 <span style=\"color:%2;font-size:11pt\">%3</span>")
+    return QString("%1 <span style=\"color:%2;font-size:9pt\">%3</span>")
             .arg(value).arg(Utility::getAppQColor("mutedText").name(), unit);
 }
 

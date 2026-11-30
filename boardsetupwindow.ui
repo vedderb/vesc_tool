@@ -27,11 +27,6 @@
        <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="1,1">
         <item>
          <widget class="QGroupBox" name="groupBox">
-          <property name="font">
-           <font>
-            <pointsize>9</pointsize>
-           </font>
-          </property>
           <property name="title">
            <string>Motor Target Settings</string>
           </property>
@@ -95,11 +90,6 @@
         </item>
         <item>
          <widget class="QGroupBox" name="groupBox2">
-          <property name="font">
-           <font>
-            <pointsize>9</pointsize>
-           </font>
-          </property>
           <property name="title">
            <string>App Target Settings</string>
           </property>

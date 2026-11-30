@@ -35,7 +35,7 @@
 #include <cmath>
 
 namespace {
-const char *VIRTUAL_HW_NAME = "60";
+const char *VIRTUAL_HW_NAME = "Classic";
 const char *VIRTUAL_FW_NAME = "VIRTUAL";
 const char VIRTUAL_UUID[12] = {'V', 'I', 'R', 'T', 'U', 'A', 'L', 'V', 'E', 'S', 'C', '1'};
 
@@ -276,7 +276,7 @@ void VirtualVesc::processPacket(QByteArray &data)
         reply.vbAppendUint8(0); // Test version
         reply.vbAppendUint8(mHwType);
         reply.vbAppendUint8((mLispRunning && !mCustomConfXml.isEmpty()) ? 1 : 0);
-        reply.vbAppendUint8(0); // Phase filters
+        reply.vbAppendUint8(mHwType == HW_TYPE_VESC ? 1 : 0); // Phase filters
         reply.vbAppendUint8(mMain ? 0 : 1); // QML HW, the Sim page on the main VESC
         reply.vbAppendUint8(qmlFlags); // QML APP
         reply.vbAppendUint8(0); // NRF flags
@@ -1257,6 +1257,15 @@ void VirtualVesc::loadMainConfigs()
                 mMcConfDefault.loadParamsXml(mcPath);
                 mAppConf.loadParamsXml(appPath);
                 mAppConfDefault.loadParamsXml(appPath);
+
+                // The defaults of the VESC Classic firmware
+                for (auto conf: {&mMcConf, &mMcConfDefault}) {
+                    conf->updateParamDouble("l_min_vin", 14.0);
+                    conf->updateParamDouble("l_max_vin", 94.0);
+                    conf->updateParamDouble("l_abs_current_max", 120.0);
+                    conf->updateParamDouble("l_in_current_max", 150.0);
+                    conf->updateParamDouble("l_in_current_min", -150.0);
+                }
 
                 // A set up 12S skateboard, the defaults stay as in the firmware
                 mMcConf.updateParamInt("si_battery_cells", 12);

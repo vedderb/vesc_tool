@@ -307,6 +307,8 @@ Item {
                         ["Hub", 3, iconDir + "Globe-96.png", typeCounts[3]]]
 
                 delegate: Chip {
+                    small: embedded
+                    topInset: embedded ? 10 : 6
                     text: modelData[0] + " " + modelData[3]
                     iconSource: modelData[2] !== "" ? "qrc" + Utility.getThemePath() + modelData[2] : ""
                     checked: filterType === modelData[1]

@@ -181,6 +181,8 @@ Item {
             Row {
                 id: tabRow
                 anchors.centerIn: parent
+                // The text of the font sits a pixel high in its line
+                anchors.verticalCenterOffset: 1
                 spacing: 6
 
                 Text {

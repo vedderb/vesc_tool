@@ -1499,3 +1499,26 @@ MainWindow[compact="true"] PageLisp #tabWidget QTabBar::tab {
     padding: 0px 5px;
     margin: 2px 1px;
 }
+
+/* VESC Packages: the package descriptions get less inner padding, least in a compact window */
+PageVescPackage VTextBrowser[doc="true"] {
+    padding: 4px 8px;
+}
+
+MainWindow[compact="true"] PageVescPackage VTextBrowser[doc="true"] {
+    padding: 2px 4px;
+}
+
+/* Its lists show more packages in a compact window */
+MainWindow[compact="true"] PageVescPackage QListWidget::item {
+    padding: 0px 4px;
+}
+
+/* The firmware lists show as many rows as the old tool: lower rows, in a compact window without padding */
+PageFirmware QListView[rows="true"]::item, PageFirmware QListView[grid="true"]::item {
+    min-height: 16px;
+}
+
+MainWindow[compact="true"] PageFirmware QListView[rows="true"]::item {
+    padding: 0px 6px;
+}

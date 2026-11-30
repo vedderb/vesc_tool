@@ -47,8 +47,6 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
     ui->dlArchiveButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->installButton->setIcon(Utility::getIcon("icons/Download-96.png"));
     ui->uninstallButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
-    ui->installIconLabel->setPixmap(QIcon(Utility::getIcon("icons/About-96.png")).pixmap(16, 16));
-    ui->installInfoLabel->setText(ui->installButton->toolTip() + ".");
     QFont mono = ui->descriptionEdit->font();
     mono.setFamily("Roboto Mono");
     ui->descriptionEdit->setFont(mono);
@@ -69,6 +67,10 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
     mDescriptionUpdated = true;
     connect(ui->descriptionEdit, &QMarkdownTextEdit::textChanged, [this]() {
         mDescriptionUpdated = true;
+    });
+
+    connect(ui->tabWidget, &QTabWidget::currentChanged, [this](int index) {
+        ui->installButton->setVisible(index == 0);
     });
 
     mPreviewTimer = new QTimer(this);
@@ -512,7 +514,7 @@ void PageVescPackage::packageSelected(VescPackage pkg)
 
     ui->installButton->setEnabled(!pkg.isLibrary);
     if (ui->installButton->isEnabled()) {
-        ui->installButton->setToolTip("");
+        ui->installButton->setToolTip(tr("Uninstall current package and install the selected package to the connected VESC"));
     } else {
         ui->installButton->setToolTip("This is a library, so it is not supposed to be installed. You can use "
                                       "it from your own LispBM scripts without installing it.");

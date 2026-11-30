@@ -144,7 +144,7 @@ void PageFirmware::reloadParams()
     }
 }
 
-// In a compact window the two check boxes under the lists are stacked and the tabs go without the page name
+// In a compact window the check boxes and the download keys are stacked and the tabs go without the page name
 void PageFirmware::changeEvent(QEvent *event)
 {
     if (event->type() == QEvent::StyleChange) {
@@ -216,6 +216,8 @@ void PageFirmware::fwRxChanged(bool rx, bool limited)
         rows.append({tr("UUID"), strUuid});
     }
 
+    // The rows above take the width of the card, the short ones below share a row in pairs
+    int wideRows = rows.size();
     rows.append({tr("Status"), params.isTestFw > 0 ? tr("Beta %1").arg(params.isTestFw) : tr("Stable")});
     rows.append({tr("Paired"), params.isPaired ? tr("Yes") : tr("No")});
     rows.append({tr("HW type"), params.hwTypeStr()});
@@ -225,14 +227,14 @@ void PageFirmware::fwRxChanged(bool rx, bool limited)
     rows.append({tr("NRF name"), params.nrfNameSupported ? tr("Yes") : tr("No")});
     rows.append({tr("NRF pin"), params.nrfPinSupported ? tr("Yes") : tr("No")});
 
-    setDeviceRows(rows);
+    setDeviceRows(rows, wideRows);
     updateHwList(params);
     updateBlList(params);
     updateArchFwList();
     update();
 }
 
-void PageFirmware::setDeviceRows(const QList<QPair<QString, QString>> &rows)
+void PageFirmware::setDeviceRows(const QList<QPair<QString, QString>> &rows, int wideRows)
 {
     QLayoutItem *item;
     while ((item = ui->currentLayout->takeAt(0))) {
@@ -241,16 +243,19 @@ void PageFirmware::setDeviceRows(const QList<QPair<QString, QString>> &rows)
     }
 
     for (int i = 0;i < rows.size();i++) {
+        bool wide = i < wideRows;
+        int row = wide ? i : (i + wideRows) / 2;
+        int col = wide ? 0 : (i - wideRows) % 2 * 2;
         auto key = new QLabel(rows.at(i).first);
         auto value = new QLabel(rows.at(i).second);
         key->setProperty("muted", true);
         value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         value->setWordWrap(true);
         for (auto l: {key, value}) {
-            l->setProperty("kv", i == 0 ? "first" : "row");
+            l->setProperty("kv", row == 0 ? "first" : "row");
         }
-        ui->currentLayout->addWidget(key, i, 0);
-        ui->currentLayout->addWidget(value, i, 1);
+        ui->currentLayout->addWidget(key, row, col);
+        ui->currentLayout->addWidget(value, row, col + 1, 1, wide ? 3 : 1);
     }
 }
 

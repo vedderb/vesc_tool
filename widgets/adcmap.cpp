@@ -105,6 +105,19 @@ void AdcMap::decodedAdcReceived(double value, double voltage, double value2, dou
     updateStatus();
 }
 
+// In a narrow place the status gets a line of its own and each plot goes under the fields of its input at the
+// full width
+void AdcMap::setNarrow()
+{
+    ui->verticalLayout->insertWidget(1, ui->hintLabel);
+    ui->horizontalLayout_2->insertStretch(1);
+    ui->gridLayout->addWidget(ui->plotCh1, 1, 0, 1, 4);
+    ui->gridLayout->addWidget(ui->minCh2BoxFrame, 2, 0);
+    ui->gridLayout->addWidget(ui->maxCh2BoxFrame, 2, 1);
+    ui->gridLayout->addWidget(ui->plotCh2, 3, 0, 1, 4);
+    ui->gridLayout->setColumnStretch(3, 0);
+}
+
 void AdcMap::on_helpButton_clicked()
 {
     if (mVesc) {

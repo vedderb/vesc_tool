@@ -37,6 +37,7 @@ public:
 
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
+    void setNarrow();
 
 private slots:
     void decodedPpmReceived(double value, double last_len);

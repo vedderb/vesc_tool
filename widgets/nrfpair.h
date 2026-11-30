@@ -42,6 +42,7 @@ public:
 
 protected:
     void changeEvent(QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private slots:
     void nrfPairingRes(int res);
@@ -51,6 +52,8 @@ private slots:
     void on_helpButton_clicked();
 
 private:
+    void fitHint();
+
     Ui::NrfPair *ui;
     VescInterface *mVesc;
     double mPairCnt;

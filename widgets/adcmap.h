@@ -37,6 +37,7 @@ public:
 
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
+    void setNarrow();
 
 private slots:
     void decodedAdcReceived(double value, double voltage, double value2, double voltage2);

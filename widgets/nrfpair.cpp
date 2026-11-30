@@ -79,7 +79,23 @@ void NrfPair::changeEvent(QEvent *event)
 
     if (event->type() == QEvent::StyleChange) {
         ui->groupBox->setTitle(window()->property("compact").toBool() ? "" : tr("NRF Pairing"));
+        fitHint();
     }
+}
+
+void NrfPair::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    fitHint();
+}
+
+// The hint is left out in a compact window and where it would wrap into a narrow column
+void NrfPair::fitHint()
+{
+    ui->hintLabel->hide();
+    int room = ui->groupBox->width() - ui->horizontalLayout->sizeHint().width();
+    ui->hintLabel->setVisible(!window()->property("compact").toBool() &&
+                              room > ui->hintLabel->fontMetrics().horizontalAdvance(ui->hintLabel->text()) / 2);
 }
 
 void NrfPair::nrfPairingRes(int res)

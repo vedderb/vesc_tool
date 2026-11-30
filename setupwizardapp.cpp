@@ -21,6 +21,7 @@
 #include <QVBoxLayout>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <QPainter>
 #include "utility.h"
 #include "setupwizardapp.h"
 
@@ -59,6 +60,7 @@ AppIntroPage::AppIntroPage(VescInterface *vesc, QWidget *parent)
     : QWizardPage(parent)
 {
     mVesc = vesc;
+    mResetInputOk = true;
     setTitle(tr("VESC® Input Setup Wizard"));
 
     mLabel = new QLabel(tr("This wizard will help you choose what type of input to use "
@@ -323,7 +325,22 @@ AppGeneralPage::AppGeneralPage(VescInterface *vesc, QWidget *parent)
     item->setData(Qt::UserRole, SetupWizardApp::Input_Nunchuk);
     mInputList->addItem(item);
 
-    mInputList->setIconSize(QSize(48, 48));
+    // The photos have white backgrounds: each sits on a white tile with rounded corners and a border, which reads
+    // the same on a dark and on a light card
+    for (int i = 0;i < mInputList->count();i++) {
+        QPixmap tile(112, 112);
+        tile.fill(Qt::transparent);
+        QPainter p(&tile);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(Utility::getAppQColor("lineStrong"), 2));
+        p.setBrush(Qt::white);
+        p.drawRoundedRect(QRectF(1, 1, 110, 110), 16, 16);
+        p.drawPixmap(8, 8, mInputList->item(i)->icon().pixmap(QSize(96, 96), 1.0));
+        mInputList->item(i)->setIcon(QIcon(tile));
+    }
+
+    mInputList->setIconSize(QSize(56, 56));
+    mInputList->setWordWrap(true);
     mInputList->setProperty("choices", true);
     mInputList->setCurrentItem(nullptr);
 
@@ -501,6 +518,7 @@ AppPpmMapPage::AppPpmMapPage(VescInterface *vesc, QWidget *parent)
     mTimer = new QTimer(this);
 
     mPpmMap->setVesc(mVesc);
+    mPpmMap->setNarrow();
 
     QVBoxLayout *layout = new QVBoxLayout;
     layout->addWidget(mParamTab);
@@ -630,6 +648,7 @@ AppAdcMapPage::AppAdcMapPage(VescInterface *vesc, QWidget *parent)
     mTimer = new QTimer(this);
 
     mAdcMap->setVesc(mVesc);
+    mAdcMap->setNarrow();
 
     QVBoxLayout *layout = new QVBoxLayout;
     layout->addWidget(mParamTab);

@@ -119,6 +119,13 @@ void PpmMap::decodedPpmReceived(double value, double last_len)
     updateStatus();
 }
 
+// In a narrow place the status gets a line of its own
+void PpmMap::setNarrow()
+{
+    ui->verticalLayout->insertWidget(1, ui->hintLabel);
+    ui->horizontalLayout->insertStretch(1);
+}
+
 void PpmMap::on_helpButton_clicked()
 {
     if (mVesc) {

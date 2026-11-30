@@ -197,13 +197,15 @@ void PageConnection::setVesc(VescInterface *vesc)
 }
 
 // In a compact window the status card goes beside CAN forward with only Autoconnect (the status bar has the port
-// name), so that the tabs can have the whole width
+// name), so that the tabs can have the whole width. The same in a wizard, which is narrow.
 void PageConnection::changeEvent(QEvent *event)
 {
-    bool compact = window()->property("compact").toBool();
-    if (event->type() == QEvent::StyleChange && compact != (ui->canRowLayout->indexOf(ui->statusBox) >= 0)) {
+    bool compact = window()->property("compact").toBool() || !window()->inherits("QMainWindow");
+    if ((event->type() == QEvent::StyleChange || event->type() == QEvent::ParentChange) &&
+            compact != (ui->canRowLayout->indexOf(ui->statusBox) >= 0)) {
         if (compact) {
             ui->canRowLayout->addWidget(ui->statusBox);
+            ui->canRowLayout->setAlignment(ui->groupBox, Qt::AlignTop);
         } else {
             ui->statusLayout->addWidget(ui->statusBox, 0, Qt::AlignTop);
         }

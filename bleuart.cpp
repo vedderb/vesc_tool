@@ -34,6 +34,7 @@ BleUart::BleUart(QObject *parent) : QObject(parent)
     mService = nullptr;
     mUartServiceFound = false;
     mConnectDone = false;
+    mConnectNoTimeout = false;
     mScanFinished = true;
     mInitDone = false;
     mHighPriorityHolds = 0;
@@ -100,14 +101,14 @@ void BleUart::startScan()
     mDeviceDiscoveryAgent->start(QBluetoothDeviceDiscoveryAgent::LowEnergyMethod);
 }
 
-void BleUart::startConnect(QString addr)
+void BleUart::startConnect(QString addr, int timeoutMs)
 {
 #if defined(Q_OS_MACOS) || defined(Q_OS_IOS)
     QBluetoothPermission bluetooth;
     if (qApp->checkPermission(bluetooth) != Qt::PermissionStatus::Granted) {
-        qApp->requestPermission(bluetooth, this, [this, addr](const QPermission &permission) {
+        qApp->requestPermission(bluetooth, this, [this, addr, timeoutMs](const QPermission &permission) {
             if (permission.status() == Qt::PermissionStatus::Granted) {
-                startConnect(addr);
+                startConnect(addr, timeoutMs);
             } else {
                 emit bleError(tr("Bluetooth permission is required. "
                                  "Allow Bluetooth in the application settings."));
@@ -122,6 +123,7 @@ void BleUart::startConnect(QString addr)
 
     mUartServiceFound = false;
     mConnectDone = false;
+    mConnectNoTimeout = timeoutMs <= 0;
 
 #if defined(Q_OS_MACOS) || defined(Q_OS_IOS)
     // Create BT Controller from unique device UUID stored as addr. Creating
@@ -151,7 +153,13 @@ void BleUart::startConnect(QString addr)
             this, SLOT(connectionUpdated(QLowEnergyConnectionParameters)));
 
     mControl->connectToDevice();
-    mConnectTimeoutTimer.start(10000);
+
+    // Without a timeout the connection stays pending until the device shows up
+    if (timeoutMs > 0) {
+        mConnectTimeoutTimer.start(timeoutMs);
+    } else {
+        mConnectTimeoutTimer.stop();
+    }
 }
 
 void BleUart::disconnectBle()
@@ -364,9 +372,30 @@ void BleUart::serviceScanDone()
 void BleUart::controllerError(QLowEnergyController::Error e)
 {
     qWarning() << "BLE error:" << e;
+
+    // Connections without timeout are retried by the caller
+    bool retried = mConnectNoTimeout && !mConnectDone;
+
+    QString str = "";
+    if (mControl) {
+        str = "\n" + mControl->errorString();
+    }
+
+    // On android we get ConnectionError when the device goes out of range
+    // and we don't want to display an error if we are going to try
+    // reconnecting.
+#ifdef Q_OS_ANDROID
+    if (mConnectDone && e == QLowEnergyController::ConnectionError) {
+        retried = true;
+    }
+#endif
+
     disconnectBle();
     mConnectTimeoutTimer.stop();
-    emit bleError(tr("BLE error: ") + Utility::QEnumToQString(e));
+
+    if (!retried) {
+        emit bleError(tr("BLE error: ") + Utility::QEnumToQString(e) + str);
+    }
 }
 
 void BleUart::deviceConnected()

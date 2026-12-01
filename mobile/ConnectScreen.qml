@@ -42,11 +42,12 @@ Item {
     property var dialogParent: rootItem.parent
     property int filterType: -1
     property var typeCounts: [0, 0, 0, 0]
-    property var foundAddrs: []
+    property var lastFound: null
+    property var firstRssi: ({})
     readonly property int deviceCount: typeCounts.reduce((a, b) => a + b)
 
     onOpenedChanged: {
-        if(opened){
+        if (opened) {
             animationDuration = 500
             y = 0
         } else {
@@ -76,6 +77,8 @@ Item {
         hoverEnabled: true
     }
 
+    onScanningChanged: if (scanning) firstRssi = {}
+
     function startBleScan() {
         if (Utility.hasLocationPermission()) {
             scanning = true
@@ -91,8 +94,10 @@ Item {
         if (y > 1) {
             enableDialog()
         }
-        if(!opened & y == height){
+
+        if (y == height) {
             animationDuration = 0
+            opened = false
         }
     }
 
@@ -378,7 +383,7 @@ Item {
             header: ColumnLayout {
                 width: bleList.width
                 // Only when the last device is in range
-                visible: !embedded && lastDeviceAddr !== "" && foundAddrs.indexOf(lastDeviceAddr) >= 0
+                visible: !embedded && lastFound !== null
                 height: visible ? implicitHeight + 4 : 0
 
                 SectionHeader {
@@ -430,6 +435,19 @@ Item {
                                 text: timeAgo(lastDeviceTime)
                                 font.pointSize: 9
                                 color: Utility.getAppHexColor("normalText")
+                            }
+                        }
+
+                        ToolButton {
+                            icon.source: "qrc" + Utility.getThemePath() + (lastFound && lastFound.preferred ?
+                                                                               "icons/Star-96.png" : "icons/Star Outline-96.png")
+                            icon.color: "transparent"
+                            Accessible.name: qsTr("Preferred")
+                            onClicked: {
+                                VescIf.storeBlePreferred(lastDeviceAddr, !lastFound.preferred)
+                                VescIf.storeSettings()
+                                bleModel.clear()
+                                mBle.emitScanDone()
                             }
                         }
 
@@ -683,7 +701,7 @@ Item {
 
         function onStateChanged() {
             if (Qt.platform.os === "ios") {
-                if (Qt.application.state == Qt.ApplicationActive) {
+                if (Qt.application.state === Qt.ApplicationActive) {
                     udpDiscovery.startServerBroadcast(65109)
                 } else {
                     udpDiscovery.stopServer()
@@ -729,11 +747,11 @@ Item {
             var shortAddr = addr
             if(Qt.platform.os == "ios" || Qt.platform.os == "mac") {
                 var ids = addr.split('-')
-                shortAddr = 
+                shortAddr =
                     ids[0].slice(1,3) + '-' +
                     ids[1].slice(0,2) + '-' +
                     ids[2].slice(0,2) + '-' +
-                    ids[3].slice(0,2) + '-' + 
+                    ids[3].slice(0,2) + '-' +
                     ids[4].slice(0,2)
             }
             
@@ -755,7 +773,7 @@ Item {
                 "hubUuid": "",
                 "connectionType": 0,
                 "group": 0
-            }        
+            }
         }
         
         function formatUDPDevice(device){
@@ -773,8 +791,8 @@ Item {
         
         function formatSerialPort(port){
             return {
-                "name": "Serial " + 
-                    (port.isVesc ? "STM32" : port.isEsp ? "ESP32" : "") + 
+                "name": "Serial " +
+                    (port.isVesc ? "STM32" : port.isEsp ? "ESP32" : "") +
                     "\n" + port.systemPath,
                 "setName": "",
                 "preferred": VescIf.getBlePreferred(port.systemPath),
@@ -787,7 +805,7 @@ Item {
         }
         
         function formatTcpHubDevice(tcpHubDevice){
-           return {                         
+           return {
                "name": tcpHubDevice.id + "\n" + tcpHubDevice.server,
                "setName": "",
                "preferred": VescIf.getBlePreferred(tcpHubDevice.uuid()),
@@ -814,6 +832,11 @@ Item {
             var devices = [];
             
             for (var addr in bleDevices){
+                // Signal strength when first found in this scan, so rows don't move as it changes
+                if (!(addr in firstRssi)) {
+                    var rssi = mBle.getRssi(addr)
+                    firstRssi[addr] = rssi < 0 ? rssi : -1000
+                }
                 devices.push(formatBleDevice(bleDevices[addr], addr))
             }
             
@@ -828,7 +851,7 @@ Item {
                     }
                 }
             }
-           
+
             if (pingTcpHub){
                 pingTcpHub = false
                 disableDialog()
@@ -848,7 +871,9 @@ Item {
 
                              if (a.preferred === b.preferred) {
                                  if (a.connectionType === b.connectionType) {
-                                     return a.name.localeCompare(b.name)
+                                     // Stronger signal first
+                                     return (a.connectionType === 0 ? firstRssi[b.bleAddr] - firstRssi[a.bleAddr] : 0) ||
+                                             a.name.localeCompare(b.name)
                                  }
 
                                  // Bluetooth devices after the others
@@ -857,17 +882,23 @@ Item {
                                 return a.preferred ? -1 : 1
                              }
                          })
-            
-            typeCounts = [0, 1, 2, 3].map(t => devices.filter(d => d.connectionType === t).length)
-            foundAddrs = devices.map(d => d.bleAddr)
-            devices = devices.filter(d => filterType < 0 || d.connectionType === filterType)
 
-           if (isModelUpdated(devices, bleModel)){
-               bleModel.clear()
-               for (var device of devices){
-                   bleModel.append(device)
-               }
-           }
+            typeCounts = [0, 1, 2, 3].map(t => devices.filter(d => d.connectionType === t).length)
+            // The last device has its own row above the list
+            if (lastDeviceAddr === VescIf.lastPortAddr() && lastDeviceAddr.length > 2) {
+                lastFound = devices.find(d => lastDeviceAddr !== "" && d.bleAddr === lastDeviceAddr) || null
+            } else {
+                lastFound = null
+            }
+            // Embedded in the desktop the last device stays in the list, it has no row of its own there
+            devices = devices.filter(d => (filterType < 0 || d.connectionType === filterType) && (embedded || d !== lastFound))
+
+            if (isModelUpdated(devices, bleModel)){
+                bleModel.clear()
+                for (var device of devices){
+                    bleModel.append(device)
+                }
+            }
         }
 
         function onBleError(info) {

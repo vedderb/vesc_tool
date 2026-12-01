@@ -39,6 +39,7 @@ ApplicationWindow {
     property ConfigParams mInfoConf: VescIf.infoConfig()
     property bool connected: false
     property bool fwReadCorrectly: false
+    property int reconnectLeft: 0
 
     visible: true
     width: 500
@@ -1061,7 +1062,7 @@ ApplicationWindow {
             // Status pill: connection state, device and live values
             Rectangle {
                 id: statusPill
-                readonly property bool linkLost: bleDisconnectTimer.running
+                readonly property bool linkLost: reconnectLeft > 0
                 readonly property bool warning: warnings.length > 0 && !linkLost && !(connected && faultText !== "")
                 readonly property color dotColor: linkLost ? Utility.getAppHexColor("warning") :
                                                   connected && faultText !== "" ? Utility.getAppHexColor("danger") :
@@ -1110,7 +1111,7 @@ ApplicationWindow {
                                statusFlash !== "" && connected ? Utility.getAppHexColor("positiveText") :
                                changedCount > 0 && connected && faultText === "" ? Utility.getAppHexColor("accentText") :
                                                                                      Utility.getAppHexColor("normalText")
-                        text: statusPill.linkLost ? qsTr("Reconnecting %1 / 5").arg(6 - bleDisconnectTimer.trysLeft) :
+                        text: statusPill.linkLost ? qsTr("Reconnecting, %1:%2 left").arg(Math.floor(reconnectLeft / 60)).arg(String(reconnectLeft % 60).padStart(2, "0")) :
                               connected && faultText !== "" ? faultText :
                               statusPill.warning ? warnings[warnings.length - 1] :
                               !connected ? qsTr("Tap to connect") :
@@ -1329,26 +1330,6 @@ ApplicationWindow {
             if (VescIf.getFwUploadProgress() < 0) {
                 mCommands.bmsGetValues()
             }
-        }
-    }
-
-    Timer {
-        id: bleDisconnectTimer
-        interval: 1000
-        running: false
-        repeat: true
-        property int trysLeft: 0
-
-        onTriggered: {
-            if(trysLeft < 1 || fwReadCorrectly) {
-                bleDisconnectTimer.stop()
-                connScreen.opened = VescIf.isPortConnected() ? false : true
-                return
-            }
-            if(VescIf.getLastBleAddr().length > 0) {
-                VescIf.connectBle(VescIf.getLastBleAddr())
-            }
-            trysLeft = trysLeft - 1
         }
     }
 
@@ -1578,14 +1559,25 @@ ApplicationWindow {
             if (VescIf.useWakeLock()) {
                 VescIf.setWakeLock(VescIf.isPortConnected())
             }
-            if(!bleDisconnectTimer.running) {
+            if(!VescIf.isBleReconnecting()) {
                 connScreen.opened = VescIf.isPortConnected() ? false : true
             }
         }
 
         function onUnintentionalBleDisconnect() {
-            bleDisconnectTimer.trysLeft = 5
-            bleDisconnectTimer.start()
+            VescIf.startBleReconnect()
+        }
+
+        function onBleReconnectChanged(secondsLeft) {
+            reconnectLeft = secondsLeft
+            // Checked after a stop by Reconnect or a device pick has started its connection
+            if (secondsLeft === 0) {
+                Qt.callLater(function() {
+                    if (VescIf.isPortConnected() || !VescIf.bleDevice().isConnecting()) {
+                        connScreen.opened = !VescIf.isPortConnected()
+                    }
+                })
+            }
         }
 
         function onStatusMessage(msg, isGood) {
@@ -1632,7 +1624,6 @@ ApplicationWindow {
                 }
 
                 fwReadCorrectly = true
-                bleDisconnectTimer.stop()
 
                 var p = VescIf.getLastFwRxParams()
                 var fws = VescIf.getSupportedFirmwares()
@@ -2041,11 +2032,35 @@ ApplicationWindow {
 
         onRejected: VescIf.disconnectPort()
 
-        Text {
+        ColumnLayout {
             anchors.fill: parent
-            text: qsTr("The connected device has unwritten configuration changes.")
-            wrapMode: Text.WordWrap
-            color: Utility.getAppHexColor("lightText")
+            spacing: 8
+
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("The connected device has unwritten configuration changes.")
+                wrapMode: Text.WordWrap
+                color: Utility.getAppHexColor("lightText")
+            }
+
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(changeText.implicitHeight, 240)
+                contentWidth: availableWidth
+                clip: true
+
+                // Name, device value and new value of each change
+                Text {
+                    id: changeText
+                    width: parent.width
+                    text: disconnectSheet.visible ? dirtyConfigs().map(conf => conf.changedParams.map(p =>
+                        conf.getLongName(p) + ": " + conf.getReference().getParamValueString(p) + " → " +
+                        conf.getParamValueString(p)).join("\n")).join("\n") : ""
+                    wrapMode: Text.WordWrap
+                    lineHeight: 1.3
+                    color: Utility.getAppHexColor("lightText")
+                }
+            }
         }
     }
 

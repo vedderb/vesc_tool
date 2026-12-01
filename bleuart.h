@@ -37,7 +37,7 @@ public:
     ~BleUart();
 
     Q_INVOKABLE void startScan();
-    Q_INVOKABLE void startConnect(QString addr);
+    Q_INVOKABLE void startConnect(QString addr, int timeoutMs = 10000);
     Q_INVOKABLE void disconnectBle();
     Q_INVOKABLE bool isConnected();
     Q_INVOKABLE bool isConnecting();
@@ -86,6 +86,7 @@ private:
     QHash<QString, int> mRssi;
     bool mUartServiceFound;
     bool mConnectDone;
+    bool mConnectNoTimeout;
     QString mServiceUuid;
     QString mRxUuid;
     QString mTxUuid;

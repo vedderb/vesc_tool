@@ -7,6 +7,9 @@ QMAKE_CFLAGS += -I$$shell_quote($$L/include) -I$$shell_quote($$L/include/extensi
     -I$$shell_quote($$L/platform/qt5/include) -I$$shell_quote($$L/repl)
 QMAKE_CXXFLAGS += -I$$shell_quote($$L/platform/qt5/include)
 
+# The SEH unwind of MinGW's longjmp crashes on LispBM errors, a plain jump is what LispBM expects
+mingw: QMAKE_CFLAGS += -D__USE_MINGW_SETJMP_NON_SEH
+
 SOURCES += \
     $$PWD/vl_node0.c \
     $$PWD/vl_node1.c \

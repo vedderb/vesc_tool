@@ -159,6 +159,15 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
                 mWakeLock = powerMgr.callObjectMethod("newWakeLock",
                                                        "(ILjava/lang/String;)Landroid/os/PowerManager$WakeLock;",
                                                        levelAndFlags,tag.object<jstring>());
+
+                // Only held while waiting to reconnect
+                QJniObject reconnectTag = QJniObject::fromString("VESC Tool reconnect");
+                mBleReconnectWakeLock = powerMgr.callObjectMethod("newWakeLock",
+                                                                  "(ILjava/lang/String;)Landroid/os/PowerManager$WakeLock;",
+                                                                  levelAndFlags, reconnectTag.object<jstring>());
+                if (mBleReconnectWakeLock.isValid()) {
+                    mBleReconnectWakeLock.callMethod<void>("setReferenceCounted", "(Z)V", false);
+                }
             }
         }
     }
@@ -214,6 +223,10 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mVirtualConnected = false;
 
     // BLE
+    mBleReconnectStart = 0;
+    mBleReconnectNextTry = 0;
+    mBleReconnectTimer.setInterval(1000);
+
 #ifdef HAS_BLUETOOTH
     mBleUart = new BleUart(this);
     mLastBleAddr = mSettings.value("ble_addr").toString();
@@ -235,6 +248,24 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
         mSettings.setValue("ble_addr", mLastBleAddr);
     });
     connect(mBleUart, SIGNAL(unintentionalDisconnect()), this, SLOT(bleUnintentionalDisconnect()));
+
+    connect(&mBleReconnectTimer, &QTimer::timeout, this, [this]() {
+        qint64 now = QDateTime::currentMSecsSinceEpoch();
+        int secondsLeft = int((mBleReconnectStart + mBleReconnectMinutes * 60000LL - now) / 1000);
+
+        // Out of time, or connected to something else
+        if (secondsLeft <= 0 || (isPortConnected() && !mBleUart->isConnected())) {
+            stopBleReconnect();
+            return;
+        }
+
+        if (now >= mBleReconnectNextTry && !mBleUart->isConnecting() && !isPortConnected()) {
+            mBleUart->startConnect(mLastBleAddr, 0);
+            mBleReconnectNextTry = now + (now - mBleReconnectStart < 60000 ? 8000 : 30000);
+        }
+
+        emit bleReconnectChanged(secondsLeft);
+    });
 #else
     mBleUart = new BleUartDummy(this);
 #endif
@@ -377,6 +408,7 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mKeepScreenOn = mSettings.value("keepScreenOn", true).toBool();
     mUseWakeLock = mSettings.value("useWakeLock", false).toBool();
     setBleAlwaysHighPriority(mSettings.value("bleAlwaysHighPriority", false).toBool());
+    setBleReconnectMinutes(mSettings.value("bleReconnectMinutes", 5).toInt());
     mLoadQmlUiOnConnect = mSettings.value("loadQmlUiOnConnect", true).toBool();
     mAllowScreenRotation = mSettings.value("allowScreenRotation", false).toBool();
     mSpeedGaugeUseNegativeValues =  mSettings.value("speedGaugeUseNegativeValues", true).toBool();
@@ -396,6 +428,12 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     connect(mCommands, SIGNAL(fwVersionReceived(FW_RX_PARAMS)),
             this, SLOT(fwVersionReceived(FW_RX_PARAMS)));
     connect(mCommands, SIGNAL(ackReceived(QString)), this, SLOT(ackReceived(QString)));
+    // Remember the devices on the local CAN bus from every scan
+    connect(mCommands, &Commands::pingCanRx, [this](QVector<int> devs, bool isTimeout) {
+        if (!isTimeout && !mCommands->getPingCanForwarded()) {
+            mCanDevsLast = devs;
+        }
+    });
     connect(mCommands, &Commands::longTransferStarted, this, &VescInterface::holdBleHighPriority);
     connect(mCommands, &Commands::longTransferFinished, this, &VescInterface::releaseBleHighPriority);
     connect(mMcConfig, SIGNAL(updated()), this, SLOT(mcconfUpdated()));
@@ -845,6 +883,7 @@ void VescInterface::storeSettings()
     mSettings.setValue("keepScreenOn", mKeepScreenOn);
     mSettings.setValue("useWakeLock", mUseWakeLock);
     mSettings.setValue("bleAlwaysHighPriority", mBleAlwaysHighPriority);
+    mSettings.setValue("bleReconnectMinutes", mBleReconnectMinutes);
     mSettings.setValue("loadQmlUiOnConnect", mLoadQmlUiOnConnect);
     mSettings.setValue("darkMode", Utility::isDarkMode());
     mSettings.setValue("allowScreenRotation", mAllowScreenRotation);
@@ -2217,6 +2256,16 @@ void VescInterface::setBleAlwaysHighPriority(bool on)
 #endif
 }
 
+int VescInterface::bleReconnectMinutes()
+{
+    return mBleReconnectMinutes;
+}
+
+void VescInterface::setBleReconnectMinutes(int minutes)
+{
+    mBleReconnectMinutes = qBound(1, minutes, 60);
+}
+
 bool VescInterface::setWakeLock(bool lock)
 {
 #ifdef Q_OS_ANDROID
@@ -2386,6 +2435,8 @@ bool VescInterface::isPortConnected()
 
 void VescInterface::disconnectPort()
 {
+    stopBleReconnect();
+
 #ifdef HAS_SERIALPORT
     if(mSerialPort->isOpen()) {
         mSerialPort->flush();
@@ -2432,6 +2483,8 @@ void VescInterface::disconnectPort()
 
 bool VescInterface::reconnectLastPort()
 {
+    stopBleReconnect();
+
     if (mLastConnType == CONN_SERIAL) {
 #ifdef HAS_SERIALPORT
         return connectSerial(mLastSerialPort, mLastSerialBaud);
@@ -2478,6 +2531,87 @@ bool VescInterface::reconnectLastPort()
         return false;
 #endif
     }
+}
+
+QString VescInterface::lastPortAddr()
+{
+    QString res = "";
+
+    if (mLastConnType == CONN_SERIAL) {
+#ifdef HAS_SERIALPORT
+        res = mLastSerialPort;
+#endif
+    } else if (mLastConnType == CONN_TCP) {
+        res = mLastTcpServer;
+    } else if (mLastConnType == CONN_TCP_HUB) {
+        res = mLastTcpHubServer;
+    } else if (mLastConnType == CONN_UDP) {
+        res = mLastUdpServer.toString();
+    } else if (mLastConnType == CONN_VIRTUAL) {
+
+    } else if (mLastConnType == CONN_BLE) {
+#ifdef HAS_BLUETOOTH
+        res = mLastBleAddr;
+#endif
+    } else if (mLastConnType == CONN_CANBUS) {
+
+    }
+
+    return res;
+}
+
+// Waits for the last BLE device after an unintentional disconnect, for the time
+// set in the settings. Each try stays pending until it connects or fails, a new
+// one is made at most every 8 s in the first minute and every 30 s after that.
+// On iOS the OS completes a pending try in the background. On Android the ride
+// notification keeps the app running and a wake lock keeps the tries going.
+void VescInterface::startBleReconnect()
+{
+#ifdef HAS_BLUETOOTH
+    if (mBleReconnectTimer.isActive() || mLastBleAddr.isEmpty()) {
+        return;
+    }
+
+    mBleReconnectStart = QDateTime::currentMSecsSinceEpoch();
+    mBleReconnectNextTry = mBleReconnectStart + 1000;
+    mBleReconnectTimer.start();
+
+#ifdef Q_OS_ANDROID
+    if (mBleReconnectWakeLock.isValid()) {
+        mBleReconnectWakeLock.callMethod<void>("acquire", "(J)V", jlong(mBleReconnectMinutes * 60000LL));
+    }
+#endif
+
+    emit bleReconnectChanged(mBleReconnectMinutes * 60);
+#endif
+}
+
+void VescInterface::stopBleReconnect()
+{
+#ifdef HAS_BLUETOOTH
+    if (!mBleReconnectTimer.isActive()) {
+        return;
+    }
+
+    mBleReconnectTimer.stop();
+
+    if (mBleUart->isConnecting()) {
+        mBleUart->disconnectBle();
+    }
+
+#ifdef Q_OS_ANDROID
+    if (mBleReconnectWakeLock.isValid()) {
+        mBleReconnectWakeLock.callMethod<void>("release", "()V");
+    }
+#endif
+
+    emit bleReconnectChanged(0);
+#endif
+}
+
+bool VescInterface::isBleReconnecting()
+{
+    return mBleReconnectTimer.isActive();
 }
 
 bool VescInterface::lastPortAvailable()
@@ -2908,6 +3042,7 @@ bool VescInterface::isVirtualConnected() const
 void VescInterface::connectBle(QString address)
 {
 #ifdef HAS_BLUETOOTH
+    stopBleReconnect();
     mBleUart->startConnect(address);
     mLastBleAddr = address;
 #else
@@ -2989,9 +3124,7 @@ QVector<int> VescInterface::scanCan()
 
     disconnect(conn);
 
-    if (!timeout) {
-        mCanDevsLast = canDevs;
-    } else {
+    if (timeout) {
         canDevs.clear();
     }
 
@@ -3492,6 +3625,7 @@ void VescInterface::timerSlot()
             mDeserialFailedMessageShown = false;
             mPacket->resetState();
             mFwSwapDone = false;
+            mCanDevsLast.clear();
         }
 
         emit portConnectedChanged();
@@ -5236,6 +5370,10 @@ void VescInterface::updateFwRx(bool fwRx)
 {
     bool change = mFwVersionReceived != fwRx;
     mFwVersionReceived = fwRx;
+
+    if (fwRx) {
+        stopBleReconnect();
+    }
     if (change) {
         if (mFwVersionReceived) {
             loadCachedConfigs();

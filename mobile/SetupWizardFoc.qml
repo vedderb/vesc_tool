@@ -56,6 +56,13 @@ Item {
          qsTr("Used for speed and distance. Run Detection then measures the motors.")],
         [qsTr("Check the motor direction"), ""]
     ]
+    // The parameters the steps edit before detection and the values to restore on cancel,
+    // the device values once a read or write replaced the edits
+    readonly property var stepParams: [
+        "l_duty_start", "m_fault_stop_time_ms", "bms.limit_mode", "si_motor_poles", "si_battery_type",
+        "si_battery_cells", "si_battery_ah", "si_wheel_diameter", "m_motor_temp_sens_type", "m_ntc_motor_beta"
+    ]
+    property var openValues: []
 
     signal dialogClosed()
 
@@ -84,6 +91,7 @@ Item {
                 }
             }
 
+            openValues = stepParams.map(p => mMcConf.getParamCopy(p))
             updateUsageListParams()
             loadDefaultDialog.open()
         }
@@ -114,6 +122,10 @@ Item {
 
         function onUpdated() {
             battCells = mMcConf.getParamInt("si_battery_cells")
+        }
+
+        function onReferenceStored() {
+            openValues = stepParams.map(p => mMcConf.getReference().getParamCopy(p))
         }
     }
 
@@ -937,6 +949,10 @@ Item {
 
                 onClicked: {
                     if (stackLayout.currentIndex == 0) {
+                        // Nothing is written before detection, undo what the steps edited
+                        if (openValues.length > 0) {
+                            stepParams.forEach((p, i) => mMcConf.updateParamFromOther(p, openValues[i], null))
+                        }
                         dialog.close()
                         dialogClosed()
                     } else {

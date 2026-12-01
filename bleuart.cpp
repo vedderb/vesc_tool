@@ -372,12 +372,20 @@ void BleUart::serviceScanDone()
 void BleUart::controllerError(QLowEnergyController::Error e)
 {
     qWarning() << "BLE error:" << e;
+
     // Connections without timeout are retried by the caller
     bool retried = mConnectNoTimeout && !mConnectDone;
+
+    QString str = "";
+    if (mControl) {
+        str = "\n" + mControl->errorString();
+    }
+
     disconnectBle();
+
     mConnectTimeoutTimer.stop();
     if (!retried) {
-        emit bleError(tr("BLE error: ") + Utility::QEnumToQString(e));
+        emit bleError(tr("BLE error: ") + Utility::QEnumToQString(e) + str);
     }
 }
 

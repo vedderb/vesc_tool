@@ -5291,6 +5291,15 @@ bool VescInterface::loadCachedConfigs()
     bool res1 = mMcConfig->loadXml(confPathMc, "MCConfiguration");
     bool res2 = mAppConfig->loadXml(confPathApp, "APPConfiguration");
 
+    // The cache is what the device had when it was last read or written, so it is not a change
+    if (res1) {
+        mMcConfig->storeReference();
+    }
+
+    if (res2) {
+        mAppConfig->storeReference();
+    }
+
     if (res1 && res2) {
         emitStatusMessage("Loaded Cached McConf and AppConf", true);
     }

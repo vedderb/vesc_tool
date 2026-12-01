@@ -77,10 +77,18 @@ RideSession::RideSession(VescInterface *vesc, QObject *parent)
     connect(mVesc, &VescInterface::portConnectedChanged, this, [this]() {
         if (mVesc->isPortConnected()) {
             mEndTimer.stop();
-        } else {
+        } else if (!mVesc->isBleReconnecting()) {
             mEndTimer.start();
         }
         refresh();
+    });
+    // The ride, and the Android notification that keeps the app running, stay while waiting to reconnect
+    connect(mVesc, &VescInterface::bleReconnectChanged, this, [this](int secondsLeft) {
+        if (secondsLeft > 0) {
+            mEndTimer.stop();
+        } else if (!mVesc->isPortConnected()) {
+            mEndTimer.start();
+        }
     });
     connect(mVesc, &VescInterface::fwRxChanged, this, [this](bool rx) {
         if (rx) {

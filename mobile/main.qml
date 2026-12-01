@@ -129,6 +129,19 @@ ApplicationWindow {
         connName = bleName !== "" ? bleName : m && m[1] && hwName !== "" ? hwName.replace(/_/g, " ") : m ? m[2] : VescIf.getConnectedPortName()
     }
 
+    // Connects to the device shown as last connected. The last port of VescIf can be another one,
+    // after a failed connection or a connection by VESC Tool desktop with the same settings.
+    function reconnectLastDevice() {
+        VescIf.stopBleReconnect()
+        if (lastDevice.icon === "icons/bluetooth.png") {
+            VescIf.connectBle(lastDevice.addr)
+        } else if (lastDevice.port > 0) {
+            VescIf.connectTcp(lastDevice.addr, lastDevice.port)
+        } else {
+            VescIf.reconnectLastPort()
+        }
+    }
+
     // Routine messages flash in the status pill, problems keep it in a warning state until viewed
     function addMessage(msg, isGood) {
         messageModel.insert(0, {"msg": msg, "good": isGood, "time": new Date().toLocaleTimeString(Qt.locale(), Locale.ShortFormat)})
@@ -1643,6 +1656,7 @@ ApplicationWindow {
                 // Address in the scan list, for the devices that a scan can find
                 lastDevice.addr = connLink.startsWith("BLE") ? VescIf.getLastBleAddr() :
                                   tcp ? VescIf.getLastTcpServer() : ""
+                lastDevice.port = tcp ? VescIf.getLastTcpPort() : 0
             } else {
                 disconnectTimer.stop()
                 disconnectSheet.close()
@@ -1774,6 +1788,7 @@ ApplicationWindow {
         property real time: 0
         property string icon: "icons/Connected-96.png"
         property string addr: ""
+        property int port: 0
     }
 
     ListModel {

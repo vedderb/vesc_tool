@@ -403,7 +403,7 @@ Item {
                         Button {
                             text: qsTr("Reconnect")
                             highlighted: true
-                            onClicked: VescIf.reconnectLastPort()
+                            onClicked: reconnectLastDevice()
                         }
                     }
                 }
@@ -834,12 +834,8 @@ Item {
 
             typeCounts = [0, 1, 2, 3].map(t => devices.filter(d => d.connectionType === t).length)
             // The last device has its own row above the list
-            if (lastDeviceAddr === VescIf.lastPortAddr() && lastDeviceAddr.length > 2) {
-                lastFound = devices.find(d => lastDeviceAddr !== "" && d.bleAddr === lastDeviceAddr) || null
-                devices = devices.filter(d => (filterType < 0 || d.connectionType === filterType) && d !== lastFound)
-            } else {
-                lastFound = null
-            }
+            lastFound = devices.find(d => lastDeviceAddr !== "" && d.bleAddr === lastDeviceAddr) || null
+            devices = devices.filter(d => (filterType < 0 || d.connectionType === filterType) && d !== lastFound)
 
             if (isModelUpdated(devices, bleModel)){
                 bleModel.clear()

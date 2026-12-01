@@ -127,7 +127,7 @@ Item {
                         Button {
                             Layout.rightMargin: 10
                             text: qsTr("Reconnect")
-                            onClicked: VescIf.reconnectLastPort()
+                            onClicked: reconnectLastDevice()
                         }
                     }
                 }

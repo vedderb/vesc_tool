@@ -835,6 +835,8 @@ Item {
             if (lastDeviceAddr === VescIf.lastPortAddr() && lastDeviceAddr.length > 2) {
                 lastFound = devices.find(d => lastDeviceAddr !== "" && d.bleAddr === lastDeviceAddr) || null
                 devices = devices.filter(d => (filterType < 0 || d.connectionType === filterType) && d !== lastFound)
+            } else {
+                lastFound = null
             }
 
             if (isModelUpdated(devices, bleModel)){

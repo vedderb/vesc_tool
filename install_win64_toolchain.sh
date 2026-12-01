@@ -58,10 +58,9 @@ apt-get install -y --no-install-recommends \
   pkcs11-provider \
   openssl
 
-curl -fsSL "http://repository.certum.pl/cevcsca2021.cer" | openssl x509 -inform DER -out /tmp/certum_ev_cs_2021_ca.pem
-mv /tmp/certum_ev_cs_2021_ca.pem /opt/proCertumSmartSign/certum_ev_cs_2021_ca.pem
-
 # For simplysign to work
+#curl -fsSL "http://repository.certum.pl/cevcsca2021.cer" | openssl x509 -inform DER -out /tmp/certum_ev_cs_2021_ca.pem
+#mv /tmp/certum_ev_cs_2021_ca.pem /opt/proCertumSmartSign/certum_ev_cs_2021_ca.pem
 #ln -s /usr/lib/x86_64-linux-gnu/libxml2.so.16 /opt/SimplySignDesktop/libxml2.so.2
 
 echo "=== 2. Installing LLVM / Clang $LLVM_VER & LLD ==="

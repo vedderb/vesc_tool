@@ -332,10 +332,8 @@ echo "$BUILD_ID" > "$BUILD_DIR/ready.marker"
 
 PORTABLE_NSI="$BUILD_DIR/portable.nsi"
 ICON_OPT=""
-if [ -f "$REPO_DIR/res/icons/vesc_tool.ico" ]; then
-  ICON_OPT="Icon \"$REPO_DIR/res/icons/vesc_tool.ico\""
-elif [ -f "$REPO_DIR/res/vesc_tool.ico" ]; then
-  ICON_OPT="Icon \"$REPO_DIR/res/vesc_tool.ico\""
+if [ -f "$REPO_DIR/res/vesc.ico" ]; then
+  ICON_OPT="Icon \"$REPO_DIR/res/vesc.ico\""
 fi
 
 cat << EOF > "$PORTABLE_NSI"

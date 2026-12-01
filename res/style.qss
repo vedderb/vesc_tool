@@ -174,6 +174,17 @@ QPushButton:default:disabled, QPushButton[primary="true"]:disabled {
     color: @disabledText;
 }
 
+/* A default key that only declines, as the No before a firmware upload, looks like the other keys */
+QPushButton:default[plainDefault="true"] {
+    background: @raisedBackground;
+    border-color: @line;
+    color: @titleText;
+}
+
+QPushButton:default[plainDefault="true"]:hover {
+    background: @lightestBackground;
+}
+
 QPushButton::menu-indicator {
     image: url("@icons/chevron.png");
     width: 10px;
@@ -525,6 +536,17 @@ QAbstractItemView::item:selected {
     color: @titleText;
 }
 
+/* A table also fills a selected cell with the selection color of its palette, under the item. So it gets the
+   tint from there alone, once, and selected rows look as in lists. */
+QTableView {
+    selection-background-color: @accentDim;
+    selection-color: @titleText;
+}
+
+QTableView::item:selected {
+    background: transparent;
+}
+
 QHeaderView {
     background: transparent;
 }
@@ -552,6 +574,10 @@ QTableCornerButton::section {
 /* The parameter rows and their actions are on cards that the table draws */
 ParamTable, ParamTable::item {
     background: transparent;
+}
+
+ParamTable {
+    selection-background-color: transparent;
 }
 
 ParamTable::item {
@@ -828,7 +854,7 @@ QFrame[cell="true"][running="true"] > QLabel {
 }
 
 #gaugeFrame {
-    background: #060608;
+    background: @gaugeBackground;
     border: 1px solid @line;
     border-radius: 10px;
 }
@@ -859,36 +885,41 @@ QFrame[cell="true"][running="true"] > QLabel {
 
 #deck #stopButton {
     background: @stop;
-    border: 1px solid @frameBackground;
+    border: 1px solid @stop;
     border-top-color: rgba(255, 255, 255, 0.16);
     border-radius: 9px;
     color: white;
-    padding: 0px;
+    /* STOP over its key, the ESC cap centred under it. The padding and border count on top of the height, which
+       makes the key as tall as Full Brake: 58 px, 46 in a compact window. */
+    padding: 0px 0px 15px 0px;
     font-size: 12pt;
     font-weight: 700;
     letter-spacing: 1.8px;
     min-width: 90px;
     max-width: 90px;
-    min-height: 50px;
-    max-height: 50px;
+    min-height: 41px;
+    max-height: 41px;
     qproperty-iconSize: 17px;
 }
 
 #deck #stopButton:hover {
     background: @danger;
+    border-color: @danger;
+    border-top-color: rgba(255, 255, 255, 0.16);
 }
 
 /* In compact the bottom bar is lower and narrower */
+/* In em, so that the values also fit with the larger fonts of Linux and Windows */
 MainWindow[compact="true"] QFrame[cell="true"] {
-    min-width: 120px;
-    max-width: 120px;
+    min-width: 10em;
+    max-width: 10em;
     min-height: 18px;
     max-height: 18px;
 }
 
 MainWindow[compact="true"] #brakeCurrentCell, MainWindow[compact="true"] #handbrakeCell {
-    min-width: 132px;
-    max-width: 132px;
+    min-width: 11em;
+    max-width: 11em;
 }
 
 MainWindow[compact="true"] QFrame[cell="true"] QLabel {
@@ -903,24 +934,25 @@ MainWindow[compact="true"] QFrame[cell="true"] QPushButton {
 
 MainWindow[compact="true"] #fullBrakeButton {
     padding: 4px 0px 3px 0px;
-    min-width: 50px;
-    max-width: 50px;
+    min-width: 7.2em;
+    max-width: 7.2em;
     min-height: 37px;
     max-height: 37px;
     qproperty-iconSize: 18px;
 }
 
 MainWindow[compact="true"] #deck #stopButton {
+    padding-bottom: 13px;
     font-size: 9pt;
     letter-spacing: 1px;
     min-width: 64px;
     max-width: 64px;
-    min-height: 44px;
-    max-height: 44px;
+    min-height: 31px;
+    max-height: 31px;
     qproperty-iconSize: 14px;
 }
 
-/* The key that also stops, in the corner of the stop key */
+/* The key that also stops, under the word on the stop key */
 #stopKeyLabel {
     color: #D9FFFFFF;
     border: 1px solid #66FFFFFF;
@@ -1550,4 +1582,8 @@ PageFirmware QListView[rows="true"]::item, PageFirmware QListView[grid="true"]::
 
 MainWindow[compact="true"] PageFirmware QListView[rows="true"]::item {
     padding: 0px 6px;
+}
+/* The numbers of the detection blocks are a step under the parameter list, which is what they fill in */
+DetectFoc QAbstractSpinBox, DetectFocHall QAbstractSpinBox, DetectFocEncoder QAbstractSpinBox, DetectBldc QAbstractSpinBox {
+    font-size: 11pt;
 }

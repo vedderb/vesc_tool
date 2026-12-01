@@ -49,7 +49,7 @@ ParamEditFrame {
 
         RadioDelegate {
             Layout.fillWidth: true
-            text: params.enumLabel(modelData)
+            text: params ? params.enumLabel(modelData) : ""
             checked: index === editor.currentIndex
             onClicked: {
                 editor.currentIndex = index

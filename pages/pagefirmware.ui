@@ -72,16 +72,6 @@
            </item>
            <item>
             <layout class="QHBoxLayout" name="horizontalLayout_13">
-             <item>
-              <widget class="DisplayPercentage" name="displayDlFw" native="true">
-               <property name="sizePolicy">
-                <sizepolicy hsizetype="MinimumExpanding" vsizetype="Preferred">
-                 <horstretch>0</horstretch>
-                 <verstretch>0</verstretch>
-                </sizepolicy>
-               </property>
-              </widget>
-             </item>
              <item alignment="Qt::AlignRight">
               <widget class="QPushButton" name="dlFwButton">
                <property name="text">
@@ -112,6 +102,16 @@
             </layout>
            </item>
           </layout>
+         </item>
+         <item>
+          <widget class="DisplayPercentage" name="displayDlFw" native="true">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>24</height>
+            </size>
+           </property>
+          </widget>
          </item>
          <item>
           <widget class="QWidget" name="fwWidget" native="true">
@@ -470,16 +470,6 @@
            </item>
            <item>
             <layout class="QHBoxLayout" name="horizontalLayout_4">
-             <item>
-              <widget class="DisplayPercentage" name="displayDl" native="true">
-               <property name="sizePolicy">
-                <sizepolicy hsizetype="MinimumExpanding" vsizetype="Preferred">
-                 <horstretch>0</horstretch>
-                 <verstretch>0</verstretch>
-                </sizepolicy>
-               </property>
-              </widget>
-             </item>
              <item alignment="Qt::AlignRight">
               <widget class="QPushButton" name="dlArchiveButton">
                <property name="text">
@@ -490,6 +480,16 @@
             </layout>
            </item>
           </layout>
+         </item>
+         <item>
+          <widget class="DisplayPercentage" name="displayDl" native="true">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>24</height>
+            </size>
+           </property>
+          </widget>
          </item>
          <item>
           <layout class="QHBoxLayout" name="horizontalLayout_5">

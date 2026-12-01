@@ -669,12 +669,14 @@ void PageFirmware::uploadFw(bool allOverCan)
         QMessageBox::StandardButton reply;
 
         // A firmware upload clears the settings, so the question also offers to back them up first, for this VESC
-        // and the ones on the CAN-bus. The upload does not start when the backup fails.
-        auto askUpload = [this](QString text) {
+        // and the ones on the CAN-bus. The upload does not start when the backup fails. Enter answers No, and no key
+        // stands out.
+        auto askUpload = [this](QString text, bool offerBackup) {
             QMessageBox box(QMessageBox::Warning, tr("Warning"), text, QMessageBox::Yes | QMessageBox::No, this);
             box.setDefaultButton(QMessageBox::No);
+            Utility::setStyleProperty(box.button(QMessageBox::No), "plainDefault", true);
             QAbstractButton *backup = nullptr;
-            if (mVesc->getLastFwRxParams().hwType == HW_TYPE_VESC) {
+            if (offerBackup && mVesc->getLastFwRxParams().hwType == HW_TYPE_VESC) {
                 backup = box.addButton(tr("Back Up and Upload"), QMessageBox::YesRole);
             }
             box.exec();
@@ -690,26 +692,20 @@ void PageFirmware::uploadFw(bool allOverCan)
         if ((ui->fwTabWidget->currentIndex() == 0 && ui->hwList->count() == 1) || ui->fwTabWidget->currentIndex() == 3) {
             reply = askUpload(tr("Uploading new firmware will clear all settings in the VESC firmware "
                                  "and you have to do the configuration again. Do you want to "
-                                 "continue?"));
+                                 "continue?"), true);
         } else if ((ui->fwTabWidget->currentIndex() == 0 && ui->hwList->count() > 1) || ui->fwTabWidget->currentIndex() == 1) {
             reply = askUpload(tr("Uploading firmware for the wrong hardware version "
                                  "WILL damage the hardware. Are you sure that you have "
-                                 "chosen the correct hardware version?"));
+                                 "chosen the correct hardware version?"), true);
         } else if (ui->fwTabWidget->currentIndex() == 2) {
             if (mVesc->commands()->getLimitedSupportsEraseBootloader()) {
-                reply = QMessageBox::warning(this,
-                                             tr("Warning"),
-                                             tr("This will attempt to upload a bootloader to the connected device. "
-                                                "Do you want to continue?"),
-                                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+                reply = askUpload(tr("This will attempt to upload a bootloader to the connected device. "
+                                     "Do you want to continue?"), false);
             } else {
-                reply = QMessageBox::warning(this,
-                                             tr("Warning"),
-                                             tr("This will attempt to upload a bootloader to the connected device. "
-                                                "If the connected device already has a bootloader this will destroy "
-                                                "the bootloader and firmware updates cannot be done anymore. Do "
-                                                "you want to continue?"),
-                                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+                reply = askUpload(tr("This will attempt to upload a bootloader to the connected device. "
+                                     "If the connected device already has a bootloader this will destroy "
+                                     "the bootloader and firmware updates cannot be done anymore. Do "
+                                     "you want to continue?"), false);
             }
         } else {
             reply = QMessageBox::No;

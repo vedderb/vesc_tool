@@ -18,6 +18,7 @@
     */
 
 #include "displaybar.h"
+#include "utility.h"
 #include <QPainter>
 #include <cmath>
 
@@ -40,8 +41,12 @@ void DisplayBar::paintEvent(QPaintEvent *event)
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
 
-    // It is on the black housing of the bottom bar in both themes, so the colors are not from the theme
-    const QColor cText(244, 244, 245), cMuted(140, 139, 147), cLit(47, 183, 242), cBrake(63, 212, 135), cHot(242, 181, 74);
+    // On the gauge housing of the bottom bar, which is black in the dark theme
+    const bool dark = Utility::isDarkMode();
+    const QColor cText = Utility::getAppQColor("titleText"), cMuted = Utility::getAppQColor("mutedText");
+    const QColor cLit(47, 183, 242), cBrake(63, 212, 135), cHot = Utility::getAppQColor("warningText");
+    const QColor ink = dark ? QColor(Qt::white) : cText;
+    auto inkA = [&ink](int alpha) { QColor c = ink; c.setAlpha(alpha); return c; };
     const int w = width(), h = height();
     // A narrow bar leaves out the name and then the segments, the unit of the value still tells the bars apart
     const int nameW = w < 230 ? 0 : 64, readW = 92;
@@ -55,8 +60,8 @@ void DisplayBar::paintEvent(QPaintEvent *event)
     painter.drawText(QRect(0, 0, nameW, h), Qt::AlignLeft | Qt::AlignVCenter, mName.toUpper());
 
     QRectF read(w - readW + 0.5, 1.5, readW - 1, h - 3);
-    painter.setPen(QColor(255, 255, 255, 23));
-    painter.setBrush(Qt::black);
+    painter.setPen(inkA(23));
+    painter.setBrush(Utility::getAppQColor(dark ? "black" : "normalBackground"));
     painter.drawRoundedRect(read, 5, 5);
     font.setLetterSpacing(QFont::AbsoluteSpacing, 0);
     painter.setFont(font);
@@ -76,6 +81,8 @@ void DisplayBar::paintEvent(QPaintEvent *event)
     }
     const double v = qBound(-1.0, mVal / mRange, 1.0);
     const double peak = qBound(-1.0, mPeak / mRange, 1.0);
+    QColor cHotDim = Utility::getAppQColor("warning");
+    cHotDim.setAlpha(66);
     painter.setPen(Qt::NoPen);
     for (int side = -1;side <= 1;side += 2) {
         double limit = (side < 0 && mRangeNeg > 0.0) ? mRangeNeg / mRange : 1.0;
@@ -83,7 +90,7 @@ void DisplayBar::paintEvent(QPaintEvent *event)
             double f = (i + 0.5) / n;
             bool lit = side * v > 0.0 && f <= fabs(v) + 0.5 / n;
             bool hot = f > limit * 0.9;
-            QColor c = f > limit + 0.5 / n ? QColor(255, 255, 255, 7) : hot ? QColor(224, 160, 48, 66) : QColor(255, 255, 255, 19);
+            QColor c = f > limit + 0.5 / n ? inkA(7) : hot ? cHotDim : inkA(19);
             if (lit) {
                 c = hot ? cHot : mBraking ? cBrake : cLit;
             }
@@ -92,15 +99,15 @@ void DisplayBar::paintEvent(QPaintEvent *event)
         }
     }
 
-    painter.fillRect(QRectF(cx - 0.5, top - 1, 1, segH + 4), QColor(255, 255, 255, 216));
+    painter.fillRect(QRectF(cx - 0.5, top - 1, 1, segH + 4), inkA(216));
     for (double f: {0.25, 0.5, 0.75, 1.0}) {
         for (int side = -1;side <= 1;side += 2) {
-            painter.fillRect(QRectF(std::round(cx + side * (2.5 + f * n * pitch)), top + segH + 2, 1, 2), QColor(255, 255, 255, 71));
+            painter.fillRect(QRectF(std::round(cx + side * (2.5 + f * n * pitch)), top + segH + 2, 1, 2), inkA(71));
         }
     }
 
     if (fabs(peak) > fabs(v) + 0.02) {
-        painter.fillRect(QRectF(cx + (peak > 0.0 ? 1 : -1) * (2.5 + fabs(peak) * n * pitch) - 1, top, 2, segH), Qt::white);
+        painter.fillRect(QRectF(cx + (peak > 0.0 ? 1 : -1) * (2.5 + fabs(peak) * n * pitch) - 1, top, 2, segH), ink);
     }
 }
 

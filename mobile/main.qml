@@ -40,6 +40,7 @@ ApplicationWindow {
     property bool connected: false
     property bool fwReadCorrectly: false
     property int reconnectLeft: 0
+    readonly property string reconnectLeftText: Math.floor(reconnectLeft / 60) + ":" + String(reconnectLeft % 60).padStart(2, "0")
 
     visible: true
     width: 500
@@ -1124,7 +1125,7 @@ ApplicationWindow {
                                statusFlash !== "" && connected ? Utility.getAppHexColor("positiveText") :
                                changedCount > 0 && connected && faultText === "" ? Utility.getAppHexColor("accentText") :
                                                                                      Utility.getAppHexColor("normalText")
-                        text: statusPill.linkLost ? qsTr("Reconnecting, %1:%2 left").arg(Math.floor(reconnectLeft / 60)).arg(String(reconnectLeft % 60).padStart(2, "0")) :
+                        text: statusPill.linkLost ? qsTr("Reconnecting, %1 left").arg(reconnectLeftText) :
                               connected && faultText !== "" ? faultText :
                               statusPill.warning ? warnings[warnings.length - 1] :
                               !connected ? qsTr("Tap to connect") :

@@ -118,16 +118,17 @@ Item {
                             }
 
                             Text {
-                                text: qsTr("Last connected · %1").arg(timeAgo(lastDeviceTime))
+                                text: reconnectLeft > 0 ? qsTr("Reconnecting, %1 left").arg(reconnectLeftText) :
+                                                          qsTr("Last connected · %1").arg(timeAgo(lastDeviceTime))
                                 font.pointSize: 9
-                                color: Utility.getAppHexColor("normalText")
+                                color: Utility.getAppHexColor(reconnectLeft > 0 ? "warningText" : "normalText")
                             }
                         }
 
                         Button {
                             Layout.rightMargin: 10
-                            text: qsTr("Reconnect")
-                            onClicked: reconnectLastDevice()
+                            text: reconnectLeft > 0 ? qsTr("Cancel") : qsTr("Reconnect")
+                            onClicked: reconnectLeft > 0 ? VescIf.stopBleReconnect() : reconnectLastDevice()
                         }
                     }
                 }

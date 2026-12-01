@@ -460,7 +460,13 @@ Item {
                         Button {
                             text: qsTr("Reconnect")
                             highlighted: true
-                            onClicked: reconnectLastDevice()
+                            onClicked: {
+                                // The connecting dialog for Bluetooth, like Connect in the list
+                                if (lastFound.connectionType === 0) {
+                                    disableDialog()
+                                }
+                                Qt.callLater(reconnectLastDevice)
+                            }
                         }
                     }
                 }

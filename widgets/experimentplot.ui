@@ -302,6 +302,16 @@
           </property>
          </widget>
         </item>
+        <item>
+         <widget class="QToolButton" name="experimentCardsButton">
+          <property name="toolTip">
+           <string>Show settings, import and export</string>
+          </property>
+          <property name="checkable">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
        </layout>
       </widget>
      </item>

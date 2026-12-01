@@ -213,6 +213,20 @@ void QCodeEditor::highlightParenthesis(
 
     m_highlightedBlock.clear();
 
+    // Brackets in strings and comments do not count
+    auto string = m_syntaxStyle->getFormat("String");
+    auto comment = m_syntaxStyle->getFormat("Comment");
+    auto isCode = [&](int position) {
+        auto block = document()->findBlock(position);
+        for (auto& range : block.layout()->formats()) {
+            if (position - block.position() >= range.start &&
+                position - block.position() < range.start + range.length) {
+                return range.format != string && range.format != comment;
+            }
+        }
+        return true;
+    };
+
     for (auto& pair : parentheses) {
         int direction;
 
@@ -233,10 +247,14 @@ void QCodeEditor::highlightParenthesis(
             continue;
         }
 
+        if (!isCode(position)) {
+            continue;
+        }
+
         auto counter = 1;
 
         while (counter != 0 &&
-               position > 0 &&
+               position + direction >= 0 &&
                position < (document()->characterCount() - 1))
         {
             // Moving position
@@ -244,9 +262,9 @@ void QCodeEditor::highlightParenthesis(
 
             auto character = document()->characterAt(position);
             // Checking symbol under position
-            if (character == activeSymbol) {
+            if (character == activeSymbol && isCode(position)) {
                 ++counter;
-            } else if (character == counterSymbol) {
+            } else if (character == counterSymbol && isCode(position)) {
                 --counter;
             }
         }
@@ -290,6 +308,14 @@ void QCodeEditor::highlightParenthesis(
                 1
             );
 
+            selectedParantheses.append(selection);
+        } else {
+            ExtraSelection selection{};
+            selection.format = m_syntaxStyle->getFormat("ParenthesesMismatch");
+            selection.cursor = textCursor();
+            selection.cursor.clearSelection();
+            selection.cursor.movePosition(direction < 0 ? QTextCursor::Left : QTextCursor::Right,
+                                          QTextCursor::KeepAnchor, 1);
             selectedParantheses.append(selection);
         }
 

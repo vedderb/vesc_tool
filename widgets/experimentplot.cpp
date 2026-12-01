@@ -35,6 +35,8 @@ ExperimentPlot::ExperimentPlot(QWidget *parent) :
     ui->experimentVZoomButton->setIcon(Utility::getIcon("icons/expand_v_off.png"));
     ui->experimentShowLineButton->setIcon(Utility::getIcon("icons/3ph_sine.png"));
     ui->experimentScatterButton->setIcon(Utility::getIcon("icons/Polyline-96.png"));
+    ui->experimentCardsButton->setIcon(Utility::getIcon("icons/Horizontal Settings Mixer-96.png"));
+    connect(ui->experimentCardsButton, &QToolButton::toggled, ui->scrollArea, &QWidget::setVisible);
 
     ui->experimentClearDataButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     for (QToolButton *button: ui->graphSeg->findChildren<QToolButton*>()) {
@@ -154,11 +156,18 @@ void ExperimentPlot::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
 
+    // Inside another page there is no name, and where the plot is low, the settings, import and export cards are
+    // shown with a button in the header
+    ui->pageTitle->setVisible(!ui->pageTitle->text().isEmpty());
+    bool low = height() < 330;
+    ui->experimentCardsButton->setVisible(low);
+    ui->scrollArea->setVisible(!low || ui->experimentCardsButton->isChecked());
+
     // Where the settings, import and export cards do not fit under the plot, they stand in a column beside it
     if (!mBeside) {
         mUnderWidth = ui->scrollAreaWidgetContents->minimumSizeHint().width();
     }
-    if ((width() < mUnderWidth || height() < 330) == mBeside) {
+    if ((width() < mUnderWidth || low) == mBeside) {
         return;
     }
 

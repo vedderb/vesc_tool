@@ -51,9 +51,11 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
     QSyntaxStyle *style = Utility::isDarkMode() ? QSyntaxStyle::darkStyle() : QSyntaxStyle::defaultStyle();
     QColor well = Utility::getAppQColor("wellBackground");
     QColor title = Utility::getAppQColor("titleText");
-    QColor currentLine = QColor::fromRgbF(well.redF() * 0.955 + title.redF() * 0.045,
-                                          well.greenF() * 0.955 + title.greenF() * 0.045,
-                                          well.blueF() * 0.955 + title.blueF() * 0.045);
+    auto onWell = [&well](QColor c, double f) {
+        return QColor::fromRgbF(well.redF() * (1.0 - f) + c.redF() * f, well.greenF() * (1.0 - f) + c.greenF() * f,
+                                well.blueF() * (1.0 - f) + c.blueF() * f);
+    };
+    QColor currentLine = onWell(title, 0.045);
     QString scheme = "<style-scheme>";
     auto addStyle = [&scheme](QString names, QString attributes) {
         for (auto n: names.split(" ")) {
@@ -68,7 +70,11 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
     addStyle("Number", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("positiveText")));
     addStyle("String", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("accentText")));
     addStyle("Comment", QString("foreground=\"%1\" italic=\"true\"").arg(Utility::getAppHexColor("mutedText")));
-    addStyle("Parentheses LineNumber", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("mutedText")));
+    addStyle("LineNumber", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("mutedText")));
+    addStyle("Parentheses", QString("foreground=\"%1\" background=\"%2\"").
+             arg(title.name(), onWell(Utility::getAppQColor("accent"), 0.5).name()));
+    addStyle("ParenthesesMismatch", QString("foreground=\"%1\" background=\"%2\"").
+             arg(Utility::getAppHexColor("white"), Utility::getAppHexColor("danger")));
     addStyle("CurrentLineNumber", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("lightText")));
     style->load(scheme + "</style-scheme>");
     ui->codeEdit->setSyntaxStyle(style);

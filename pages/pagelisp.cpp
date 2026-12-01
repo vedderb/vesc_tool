@@ -127,6 +127,16 @@ PageLisp::PageLisp(QWidget *parent) :
                                     ui->sideScroll->verticalScrollBar()->sizeHint().width());
     ui->splitter->setSizes(QList<int>({1000, 300}));
     ui->splitter_2->setSizes(QList<int>({1000, 500}));
+
+    // The experiment plot gets at least half of the height when its tab is opened
+    connect(ui->tabWidget, &QTabWidget::currentChanged, [this]() {
+        QList<int> sizes = ui->splitter_2->sizes();
+        if (ui->tabWidget->currentWidget() == ui->tab_5 && sizes.at(1) < sizes.at(0)) {
+            int half = (sizes.at(0) + sizes.at(1)) / 2;
+            ui->splitter_2->setSizes(QList<int>({half, half}));
+        }
+    });
+
     ui->bindingTable->horizontalHeaderItem(1)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     ui->bindingTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     ui->bindingTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);

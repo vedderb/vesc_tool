@@ -2533,6 +2533,33 @@ bool VescInterface::reconnectLastPort()
     }
 }
 
+QString VescInterface::lastPortAddr()
+{
+    QString res = "";
+
+    if (mLastConnType == CONN_SERIAL) {
+#ifdef HAS_SERIALPORT
+        res = mLastSerialPort;
+#endif
+    } else if (mLastConnType == CONN_TCP) {
+        res = mLastTcpServer;
+    } else if (mLastConnType == CONN_TCP_HUB) {
+        res = mLastTcpHubServer;
+    } else if (mLastConnType == CONN_UDP) {
+        res = mLastUdpServer.toString();
+    } else if (mLastConnType == CONN_VIRTUAL) {
+
+    } else if (mLastConnType == CONN_BLE) {
+#ifdef HAS_BLUETOOTH
+        res = mLastBleAddr;
+#endif
+    } else if (mLastConnType == CONN_CANBUS) {
+
+    }
+
+    return res;
+}
+
 // Waits for the last BLE device after an unintentional disconnect, for the time
 // set in the settings. Each try stays pending until it connects or fails, a new
 // one is made at most every 8 s in the first minute and every 30 s after that.

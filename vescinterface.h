@@ -189,6 +189,7 @@ public:
     Q_INVOKABLE bool isPortConnected();
     Q_INVOKABLE void disconnectPort();
     Q_INVOKABLE bool reconnectLastPort();
+    Q_INVOKABLE QString lastPortAddr();
     Q_INVOKABLE void startBleReconnect();
     Q_INVOKABLE void stopBleReconnect();
     Q_INVOKABLE bool isBleReconnecting();

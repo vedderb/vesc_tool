@@ -23,9 +23,6 @@
     <widget class="ParamTable" name="generalTab"/>
    </item>
    <item>
-    <widget class="NrfPair" name="nrfPair" native="true"/>
-   </item>
-   <item>
     <spacer name="verticalSpacer">
      <property name="orientation">
       <enum>Qt::Vertical</enum>
@@ -37,6 +34,9 @@
       </size>
      </property>
     </spacer>
+   </item>
+   <item>
+    <widget class="NrfPair" name="nrfPair" native="true"/>
    </item>
   </layout>
  </widget>

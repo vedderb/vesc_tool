@@ -51,9 +51,6 @@
         <widget class="ParamTable" name="mappingTab"/>
        </item>
        <item>
-        <widget class="PpmMap" name="ppmMap" native="true"/>
-       </item>
-       <item>
         <spacer name="mappingSpacer">
          <property name="orientation">
           <enum>Qt::Vertical</enum>
@@ -65,6 +62,9 @@
           </size>
          </property>
         </spacer>
+       </item>
+       <item>
+        <widget class="PpmMap" name="ppmMap" native="true"/>
        </item>
       </layout>
      </widget>

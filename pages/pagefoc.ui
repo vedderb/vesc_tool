@@ -28,9 +28,6 @@
         <widget class="ParamTable" name="generalTab"/>
        </item>
        <item>
-        <widget class="DetectFoc" name="detectFoc" native="true"/>
-       </item>
-       <item>
         <spacer name="generalSpacer">
          <property name="orientation">
           <enum>Qt::Vertical</enum>
@@ -43,6 +40,9 @@
          </property>
         </spacer>
        </item>
+       <item>
+        <widget class="DetectFoc" name="detectFoc" native="true"/>
+       </item>
       </layout>
      </widget>
      <widget class="QWidget" name="tab_2">
@@ -52,6 +52,19 @@
       <layout class="QVBoxLayout" name="verticalLayout_3">
        <item>
         <widget class="ParamTable" name="sensorlessTab"/>
+       </item>
+       <item>
+        <spacer name="sensorlessSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>0</width>
+           <height>0</height>
+          </size>
+         </property>
+        </spacer>
        </item>
        <item>
         <widget class="QGroupBox" name="groupBox">
@@ -112,19 +125,6 @@
          </layout>
         </widget>
        </item>
-       <item>
-        <spacer name="sensorlessSpacer">
-         <property name="orientation">
-          <enum>Qt::Vertical</enum>
-         </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>0</width>
-           <height>0</height>
-          </size>
-         </property>
-        </spacer>
-       </item>
       </layout>
      </widget>
      <widget class="QWidget" name="tab_3">
@@ -134,9 +134,6 @@
       <layout class="QVBoxLayout" name="verticalLayout_4">
        <item>
         <widget class="ParamTable" name="hallTab"/>
-       </item>
-       <item>
-        <widget class="DetectFocHall" name="detectFocHall" native="true"/>
        </item>
        <item>
         <spacer name="hallSpacer">
@@ -151,6 +148,9 @@
          </property>
         </spacer>
        </item>
+       <item>
+        <widget class="DetectFocHall" name="detectFocHall" native="true"/>
+       </item>
       </layout>
      </widget>
      <widget class="QWidget" name="tab_4">
@@ -160,9 +160,6 @@
       <layout class="QVBoxLayout" name="verticalLayout_5">
        <item>
         <widget class="ParamTable" name="encoderTab"/>
-       </item>
-       <item>
-        <widget class="DetectFocEncoder" name="detectFocEncoder" native="true"/>
        </item>
        <item>
         <spacer name="encoderSpacer">
@@ -176,6 +173,9 @@
           </size>
          </property>
         </spacer>
+       </item>
+       <item>
+        <widget class="DetectFocEncoder" name="detectFocEncoder" native="true"/>
        </item>
       </layout>
      </widget>
@@ -218,6 +218,19 @@
         <widget class="ParamTable" name="offsetTab"/>
        </item>
        <item>
+        <spacer name="offsetSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>0</width>
+           <height>0</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+       <item>
         <layout class="QHBoxLayout" name="offsetLayout">
          <item>
           <spacer name="offsetButtonSpacer">
@@ -240,19 +253,6 @@
           </widget>
          </item>
         </layout>
-       </item>
-       <item>
-        <spacer name="offsetSpacer">
-         <property name="orientation">
-          <enum>Qt::Vertical</enum>
-         </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>0</width>
-           <height>0</height>
-          </size>
-         </property>
-        </spacer>
        </item>
       </layout>
      </widget>

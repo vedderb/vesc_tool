@@ -28,18 +28,6 @@
         <widget class="ParamTable" name="motorTab"/>
        </item>
        <item>
-        <widget class="QGroupBox" name="dirGroupBox">
-         <property name="title">
-          <string>Direction Setup</string>
-         </property>
-         <layout class="QVBoxLayout" name="dirLayout">
-          <item>
-           <widget class="DirSetup" name="dirSetup" native="true"/>
-          </item>
-         </layout>
-        </widget>
-       </item>
-       <item>
         <spacer name="generalSpacer">
          <property name="orientation">
           <enum>Qt::Vertical</enum>
@@ -51,6 +39,18 @@
           </size>
          </property>
         </spacer>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="dirGroupBox">
+         <property name="title">
+          <string>Direction Setup</string>
+         </property>
+         <layout class="QVBoxLayout" name="dirLayout">
+          <item>
+           <widget class="DirSetup" name="dirSetup" native="true"/>
+          </item>
+         </layout>
+        </widget>
        </item>
       </layout>
      </widget>
@@ -83,9 +83,6 @@
         <widget class="ParamTable" name="voltageTab"/>
        </item>
        <item>
-        <widget class="BatteryCalculator" name="batteryCalc" native="true"/>
-       </item>
-       <item>
         <spacer name="voltageSpacer">
          <property name="orientation">
           <enum>Qt::Vertical</enum>
@@ -97,6 +94,9 @@
           </size>
          </property>
         </spacer>
+       </item>
+       <item>
+        <widget class="BatteryCalculator" name="batteryCalc" native="true"/>
        </item>
       </layout>
      </widget>

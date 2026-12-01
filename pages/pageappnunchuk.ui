@@ -28,9 +28,6 @@
         <widget class="ParamTable" name="generalTab"/>
        </item>
        <item>
-        <widget class="MapPlot" name="display" native="true"/>
-       </item>
-       <item>
         <spacer name="generalSpacer">
          <property name="orientation">
           <enum>Qt::Vertical</enum>
@@ -42,6 +39,9 @@
           </size>
          </property>
         </spacer>
+       </item>
+       <item>
+        <widget class="MapPlot" name="display" native="true"/>
        </item>
       </layout>
      </widget>

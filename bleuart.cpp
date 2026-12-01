@@ -381,9 +381,18 @@ void BleUart::controllerError(QLowEnergyController::Error e)
         str = "\n" + mControl->errorString();
     }
 
-    disconnectBle();
+    // On android we get ConnectionError when the device goes out of range
+    // and we don't want to display an error if we are going to try
+    // reconnecting.
+#ifdef Q_OS_ANDROID
+    if (mConnectDone && e == QLowEnergyController::ConnectionError) {
+        retried = true;
+    }
+#endif
 
+    disconnectBle();
     mConnectTimeoutTimer.stop();
+
     if (!retried) {
         emit bleError(tr("BLE error: ") + Utility::QEnumToQString(e) + str);
     }

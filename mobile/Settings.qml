@@ -210,6 +210,43 @@ Item {
                         enabled: Qt.platform.os === "android"
                     }
 
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: reconnectLastCanBox.leftPadding
+                        Layout.rightMargin: reconnectLastCanBox.rightPadding
+                        Layout.topMargin: reconnectLastCanBox.topPadding
+                        Layout.bottomMargin: reconnectLastCanBox.bottomPadding
+
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 2
+
+                            Text {
+                                width: parent.width
+                                text: qsTr("Reconnect window")
+                                color: Utility.getAppHexColor("titleText")
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Text {
+                                width: parent.width
+                                text: Qt.platform.os === "android" ?
+                                          qsTr("How long to wait for the board after the link drops. In the background this needs the ride display.") :
+                                          qsTr("How long to wait for the board after the link drops")
+                                font.pointSize: 9
+                                color: Utility.getAppHexColor("normalText")
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        ComboBox {
+                            id: bleReconnectBox
+                            model: [1, 5, 15, 30, 60]
+                            displayText: qsTr("%1 min").arg(currentValue)
+                            currentIndex: indexOfValue(VescIf.bleReconnectMinutes())
+                        }
+                    }
+
                     SettingSwitch {
                         visible: rideSession !== null && rideSession.supported
                         text: qsTr("Ride display on connect")
@@ -257,6 +294,7 @@ Item {
             reconnectLastCanBox.checked = VescIf.reconnectLastCan()
             scanCanConnectBox.checked = VescIf.scanCanOnConnect()
             bleHighPriorityBox.checked = VescIf.bleAlwaysHighPriority()
+            bleReconnectBox.currentIndex = bleReconnectBox.indexOfValue(VescIf.bleReconnectMinutes())
             fwUpdateAvailableBox.checked = VescIf.showFwUpdateAvailable()
         }
 
@@ -270,6 +308,7 @@ Item {
             VescIf.setReconnectLastCan(reconnectLastCanBox.checked)
             VescIf.setScanCanOnConnect(scanCanConnectBox.checked)
             VescIf.setBleAlwaysHighPriority(bleHighPriorityBox.checked)
+            VescIf.setBleReconnectMinutes(bleReconnectBox.currentValue)
             VescIf.setShowFwUpdateAvailable(fwUpdateAvailableBox.checked)
             VescIf.storeSettings()
 

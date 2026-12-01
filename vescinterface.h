@@ -159,6 +159,8 @@ public:
     Q_INVOKABLE void setUseWakeLock(bool on);
     Q_INVOKABLE bool bleAlwaysHighPriority();
     Q_INVOKABLE void setBleAlwaysHighPriority(bool on);
+    Q_INVOKABLE int bleReconnectMinutes();
+    Q_INVOKABLE void setBleReconnectMinutes(int minutes);
     Q_INVOKABLE bool setWakeLock(bool lock);
     Q_INVOKABLE bool getLoadQmlUiOnConnect() const;
     Q_INVOKABLE void setLoadQmlUiOnConnect(bool loadQmlUiOnConnect);
@@ -187,6 +189,9 @@ public:
     Q_INVOKABLE bool isPortConnected();
     Q_INVOKABLE void disconnectPort();
     Q_INVOKABLE bool reconnectLastPort();
+    Q_INVOKABLE void startBleReconnect();
+    Q_INVOKABLE void stopBleReconnect();
+    Q_INVOKABLE bool isBleReconnecting();
     Q_INVOKABLE bool lastPortAvailable();
     Q_INVOKABLE bool autoconnect();
     Q_INVOKABLE QString getConnectedPortName();
@@ -308,6 +313,7 @@ signals:
     void profilesUpdated();
     void pairingListUpdated();
     void unintentionalBleDisconnect();
+    void bleReconnectChanged(int secondsLeft);
     void CANbusNewNode(int node);
     void CANbusInterfaceListUpdated();
     void useImperialUnitsChanged(bool useImperialUnits);
@@ -469,8 +475,13 @@ private:
 
 #ifdef Q_OS_ANDROID
     QJniObject mWakeLock;
+    QJniObject mBleReconnectWakeLock;
 #endif
     bool mWakeLockActive;
+
+    QTimer mBleReconnectTimer;
+    qint64 mBleReconnectStart;
+    qint64 mBleReconnectNextTry;
 
     QFile mRtLogFile;
     QVector<LOG_DATA> mRtLogData;
@@ -502,6 +513,7 @@ private:
     bool mKeepScreenOn;
     bool mUseWakeLock;
     bool mBleAlwaysHighPriority;
+    int mBleReconnectMinutes;
     bool mLoadQmlUiOnConnect;
     bool mAllowScreenRotation;
     bool mSpeedGaugeUseNegativeValues;

@@ -241,8 +241,9 @@ Item {
 
                         ComboBox {
                             id: bleReconnectBox
-                            model: [1, 5, 15, 30, 60]
-                            displayText: qsTr("%1 min").arg(currentValue)
+                            model: [1, 5, 15, 30, 60].map(m => ({text: qsTr("%1 min").arg(m), value: m}))
+                            textRole: "text"
+                            valueRole: "value"
                             currentIndex: indexOfValue(VescIf.bleReconnectMinutes())
                         }
                     }

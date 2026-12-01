@@ -228,7 +228,6 @@ PageLogAnalysis::PageLogAnalysis(QWidget *parent) :
     });
 
     Utility::setPlotLegendRow(ui->plot);
-    ui->plot->legend->setWrap(3);
     on_showLegendBox_toggled(false);
     ui->plot->xAxis->setLabel("Seconds (s)");
 

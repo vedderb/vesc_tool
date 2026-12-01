@@ -198,21 +198,9 @@ void PageAppImu::timerSlot()
             plots[i / 3]->graph(i % 3)->setName(Utility::plotLegendName(names.at(i), values[i]->last(), 3, units.at(i / 3)));
         }
 
-        // Two rows when the values do not fit next to each other, and no axis title where it does not fit
+        // No axis title where it does not fit
         QStringList yLabels = {"Angle (Deg)", "Acceleration (G)", "Angular Velocity (Deg/s)"};
         for (int i = 0;i < 3;i++) {
-            QCPLegend *legend = plots[i]->legend;
-            int width = 20 + 2 * legend->columnSpacing();
-            for (int j = 0;j < legend->elementCount();j++) {
-                if (legend->elementAt(j)) {
-                    width += legend->elementAt(j)->minimumOuterSizeHint().width();
-                }
-            }
-            int wrap = width > plots[i]->width() ? 2 : 0;
-            if (legend->wrap() != wrap) {
-                legend->setWrap(wrap);
-                legend->setFillOrder(QCPLayoutGrid::foColumnsFirst, true);
-            }
             int height = plots[i]->axisRect()->height();
             plots[i]->yAxis->setLabel(QFontMetrics(plots[i]->yAxis->labelFont()).horizontalAdvance(yLabels.at(i)) < height ?
                                           yLabels.at(i) : "");

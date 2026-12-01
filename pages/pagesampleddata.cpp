@@ -42,6 +42,9 @@ PageSampledData::PageSampledData(QWidget *parent) :
     ui->sampleTriggerStartNosendButton->setIcon(Utility::getIcon("icons/sample_trigger_start_nosend.png"));
     ui->sampleLastButton->setIcon(Utility::getIcon("icons/Upload-96.png"));
 
+    // Setting the text of a button clears its shortcut, and setupUi sets the text after it
+    ui->sampleTriggerStartButton->setShortcut(QKeySequence("P"));
+
     // The checked state shows as a raised button, so the icons stay the same
     ui->zoomHButton->setIcon(Utility::getIcon("icons/expand_off.png"));
     ui->zoomVButton->setIcon(Utility::getIcon("icons/expand_v_off.png"));
@@ -52,12 +55,16 @@ PageSampledData::PageSampledData(QWidget *parent) :
     // The sampling controls sit under the plot of every tab and the plot tools over the top right of its well.
     Utility::placeOnTabs(ui->tabWidget, ui->toolFrame, ui->sampleWidget);
 
-    // A compact window has the plot tools beside the tabs instead
+    // Truncate is a plot tool of the BEMF tab only. A compact window has the plot tools beside the tabs instead.
+    ui->truncateBox->setVisible(ui->tabWidget->currentWidget() == ui->tab);
     connect(ui->tabWidget, &QTabWidget::currentChanged, [this]() {
+        ui->truncateBox->setVisible(ui->tabWidget->currentWidget() == ui->tab);
         if (mCompact) {
             ui->tabWidget->setCornerWidget(ui->toolFrame);
             ui->toolFrame->show();
         }
+        ui->currentPlot->replotWhenVisible();
+        ui->voltagePlot->replotWhenVisible();
     });
 
     mDoReplot = false;
@@ -77,7 +84,22 @@ PageSampledData::PageSampledData(QWidget *parent) :
         Utility::setPlotColors(plots[i]);
         plots[i]->setInteractions(QCP::iRangeDrag | QCP::iRangeZoom);
 
-        Utility::setPlotLegendRow(plots[i]);
+        // As many columns as fit beside the plot tools
+        Utility::setPlotLegendRow(plots[i], [this]() { return mCompact ? 0 : ui->toolFrame->sizeHint().width() + 16; });
+    }
+
+    // A press on a trace in the legend of a time plot hides it, and shows it again. The axis of the motor phase shows
+    // while its trace does.
+    Utility::setPlotLegendToggle(ui->currentPlot, &mHiddenCurrentTraces);
+    Utility::setPlotLegendToggle(ui->voltagePlot, &mHiddenVoltageTraces);
+    for (QCustomPlot *plot: {ui->currentPlot, ui->voltagePlot}) {
+        connect(plot, &QCustomPlot::beforeReplot, this, [plot]() {
+            bool phase = false;
+            for (int i = 0;i < plot->graphCount();i++) {
+                phase = phase || (plot->graph(i)->valueAxis() == plot->yAxis2 && plot->graph(i)->visible());
+            }
+            plot->yAxis2->setVisible(phase);
+        });
     }
 
     // Axis names of the time plots, shown before samples arrive
@@ -85,6 +107,8 @@ PageSampledData::PageSampledData(QWidget *parent) :
     ui->currentPlot->yAxis->setLabel("Amperes (A)");
     ui->voltagePlot->xAxis->setLabel("Seconds (s)");
     ui->voltagePlot->yAxis->setLabel("Volts (V)");
+    ui->currentPlot->yAxis2->setLabel("Motor Phase (Degrees)");
+    ui->voltagePlot->yAxis2->setLabel("Motor Phase (Degrees)");
 
     connect(mTimer, SIGNAL(timeout()), this, SLOT(timerSlot()));
     connect(mSampleGetTimer, SIGNAL(timeout()), this, SLOT(sampleGetTimerSlot()));
@@ -96,18 +120,6 @@ PageSampledData::PageSampledData(QWidget *parent) :
     connect(ui->filterBox, SIGNAL(currentIndexChanged(int)), this, SLOT(replotAll()));
     connect(ui->filterScatterBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
     connect(ui->hammingBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
-    connect(ui->showCurrent1Box, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
-    connect(ui->showCurrent2Box, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
-    connect(ui->showCurrent3Box, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
-    connect(ui->showMcTotalCurrentBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
-    connect(ui->showPh1Box, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
-    connect(ui->showPh2Box, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
-    connect(ui->showPh3Box, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
-    connect(ui->showPosCurrentBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
-    connect(ui->showPosVoltageBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
-    connect(ui->showVirtualGndBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
-    connect(ui->showPhaseBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
-    connect(ui->showPhaseVoltageBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
     connect(ui->truncateBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
 
     replotAll();
@@ -159,12 +171,13 @@ void PageSampledData::changeEvent(QEvent *event)
         ui->horizontalLayout_3->addItem(item, mCompact ? 1 : 0, mCompact ? i : i + 5);
     }
 
-    ui->horizontalLayout_5->setSpacing(mCompact ? 8 : 16);
-    for (auto b: ui->sampleGroup->findChildren<QPushButton*>()) {
+    for (auto b: ui->sampleWidget->findChildren<QPushButton*>()) {
+        QKeySequence shortcut = b->shortcut();
         if (mCompact) {
             b->setProperty("fullText", b->text());
         }
         b->setText(mCompact ? QString() : b->property("fullText").toString());
+        b->setShortcut(shortcut);
     }
 }
 
@@ -371,110 +384,78 @@ void PageSampledData::timerSlot()
             phasePen2.setStyle(Qt::DotLine);
             phasePen2.setColor(Utility::getAppQColor("plot_graph2"));
 
-            int graphIndex = 0;
+            ui->currentPlot->addGraph();
+            ui->currentPlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph3")));
+            ui->currentPlot->graph()->setData(xAxisCurrDec, curr1);
+            ui->currentPlot->graph()->setName("Phase 1 Current");
 
-            if (ui->showCurrent1Box->isChecked()) {
+            ui->currentPlot->addGraph();
+            ui->currentPlot->graph()->setData(xAxisCurrDec, curr2);
+            ui->currentPlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph4")));
+            ui->currentPlot->graph()->setName("Phase 2 Current");
+
+            ui->currentPlot->addGraph();
+            ui->currentPlot->graph()->setData(xAxisCurrDec, curr3);
+            ui->currentPlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph5")));
+            ui->currentPlot->graph()->setName("Phase 3 Current");
+
+            ui->currentPlot->addGraph();
+            ui->currentPlot->graph()->setData(xAxisCurr, totCurrentMc);
+            ui->currentPlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph6")));
+            ui->currentPlot->graph()->setName("Total current filtered by MC");
+
+            if (!showFft) {
                 ui->currentPlot->addGraph();
-                ui->currentPlot->graph(graphIndex)->setPen(QPen(Utility::getAppQColor("plot_graph3")));
-                ui->currentPlot->graph(graphIndex)->setData(xAxisCurrDec, curr1);
-                ui->currentPlot->graph(graphIndex)->setName("Phase 1 Current");
-                graphIndex++;
+                ui->currentPlot->graph()->setData(xAxisCurr, position);
+                ui->currentPlot->graph()->setPen(phasePen);
+                ui->currentPlot->graph()->setName("Current position");
             }
 
-            if (ui->showCurrent2Box->isChecked()) {
-                ui->currentPlot->addGraph();
-                ui->currentPlot->graph(graphIndex)->setData(xAxisCurrDec, curr2);
-                ui->currentPlot->graph(graphIndex)->setPen(QPen(Utility::getAppQColor("plot_graph4")));
-                ui->currentPlot->graph(graphIndex)->setName("Phase 2 Current");
-                graphIndex++;
+            ui->currentPlot->addGraph(ui->currentPlot->xAxis, ui->currentPlot->yAxis2);
+            ui->currentPlot->graph()->setData(xAxisVolt, phase);
+            ui->currentPlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph7")));
+            ui->currentPlot->graph()->setName("FOC motor phase");
+
+            ui->voltagePlot->addGraph();
+            ui->voltagePlot->graph()->setData(xAxisVolt, ph1);
+            ui->voltagePlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph3")));
+            ui->voltagePlot->graph()->setName("Phase 1 voltage");
+
+            ui->voltagePlot->addGraph();
+            ui->voltagePlot->graph()->setData(xAxisVolt, ph2);
+            ui->voltagePlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph4")));
+            ui->voltagePlot->graph()->setName("Phase 2 voltage");
+
+            ui->voltagePlot->addGraph();
+            ui->voltagePlot->graph()->setData(xAxisVolt, ph3);
+            ui->voltagePlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph5")));
+            ui->voltagePlot->graph()->setName("Phase 3 voltage");
+
+            ui->voltagePlot->addGraph();
+            ui->voltagePlot->graph()->setData(xAxisVolt, vZero);
+            ui->voltagePlot->graph()->setPen(Utility::getAppQColor("plot_graph6"));
+            ui->voltagePlot->graph()->setName("Virtual ground");
+
+            ui->voltagePlot->addGraph();
+            ui->voltagePlot->graph()->setData(xAxisVolt, position);
+            ui->voltagePlot->graph()->setPen(phasePen);
+            ui->voltagePlot->graph()->setName("Current position");
+
+            ui->voltagePlot->addGraph();
+            ui->voltagePlot->graph()->setData(xAxisVolt, position_hall);
+            ui->voltagePlot->graph()->setPen(phasePen2);
+            ui->voltagePlot->graph()->setName("Hall position");
+
+            ui->voltagePlot->addGraph(ui->voltagePlot->xAxis, ui->voltagePlot->yAxis2);
+            ui->voltagePlot->graph()->setData(xAxisVolt, phase);
+            ui->voltagePlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph7")));
+            ui->voltagePlot->graph()->setName("FOC motor phase");
+
+            for (int i = 0;i < ui->currentPlot->graphCount();i++) {
+                ui->currentPlot->graph(i)->setVisible(!mHiddenCurrentTraces.contains(ui->currentPlot->graph(i)->name()));
             }
-
-            if (ui->showCurrent3Box->isChecked()) {
-                ui->currentPlot->addGraph();
-                ui->currentPlot->graph(graphIndex)->setData(xAxisCurrDec, curr3);
-                ui->currentPlot->graph(graphIndex)->setPen(QPen(Utility::getAppQColor("plot_graph5")));
-                ui->currentPlot->graph(graphIndex)->setName("Phase 3 Current");
-                graphIndex++;
-            }
-
-            if (ui->showMcTotalCurrentBox->isChecked()) {
-                ui->currentPlot->addGraph();
-                ui->currentPlot->graph(graphIndex)->setData(xAxisCurr, totCurrentMc);
-                ui->currentPlot->graph(graphIndex)->setPen(QPen(Utility::getAppQColor("plot_graph6")));
-                ui->currentPlot->graph(graphIndex)->setName("Total current filtered by MC");
-                graphIndex++;
-            }
-
-            if (ui->showPosCurrentBox->isChecked() && !showFft) {
-                ui->currentPlot->addGraph();
-                ui->currentPlot->graph(graphIndex)->setData(xAxisCurr, position);
-                ui->currentPlot->graph(graphIndex)->setPen(phasePen);
-                ui->currentPlot->graph(graphIndex)->setName("Current position");
-                graphIndex++;
-            }
-
-            if (ui->showPhaseBox->isChecked()) {
-                ui->currentPlot->addGraph(ui->currentPlot->xAxis, ui->currentPlot->yAxis2);
-                ui->currentPlot->graph(graphIndex)->setData(xAxisVolt, phase);
-                ui->currentPlot->graph(graphIndex)->setPen(QPen(Utility::getAppQColor("plot_graph7")));
-                ui->currentPlot->graph(graphIndex)->setName("FOC motor phase");
-                graphIndex++;
-            }
-
-            graphIndex = 0;
-
-            if (ui->showPh1Box->isChecked()) {
-                ui->voltagePlot->addGraph();
-                ui->voltagePlot->graph(graphIndex)->setData(xAxisVolt, ph1);
-                ui->voltagePlot->graph(graphIndex)->setPen(QPen(Utility::getAppQColor("plot_graph3")));
-                ui->voltagePlot->graph(graphIndex)->setName("Phase 1 voltage");
-                graphIndex++;
-            }
-
-            if (ui->showPh2Box->isChecked()) {
-                ui->voltagePlot->addGraph();
-                ui->voltagePlot->graph(graphIndex)->setData(xAxisVolt, ph2);
-                ui->voltagePlot->graph(graphIndex)->setPen(QPen(Utility::getAppQColor("plot_graph4")));
-                ui->voltagePlot->graph(graphIndex)->setName("Phase 2 voltage");
-                graphIndex++;
-            }
-
-            if (ui->showPh3Box->isChecked()) {
-                ui->voltagePlot->addGraph();
-                ui->voltagePlot->graph(graphIndex)->setData(xAxisVolt, ph3);
-                ui->voltagePlot->graph(graphIndex)->setPen(QPen(Utility::getAppQColor("plot_graph5")));
-                ui->voltagePlot->graph(graphIndex)->setName("Phase 3 voltage");
-                graphIndex++;
-            }
-
-            if (ui->showVirtualGndBox->isChecked()) {
-                ui->voltagePlot->addGraph();
-                ui->voltagePlot->graph(graphIndex)->setData(xAxisVolt, vZero);
-                ui->voltagePlot->graph(graphIndex)->setPen(Utility::getAppQColor("plot_graph6"));
-                ui->voltagePlot->graph(graphIndex)->setName("Virtual ground");
-                graphIndex++;
-            }
-
-            if (ui->showPosVoltageBox->isChecked()) {
-                ui->voltagePlot->addGraph();
-                ui->voltagePlot->graph(graphIndex)->setData(xAxisVolt, position);
-                ui->voltagePlot->graph(graphIndex)->setPen(phasePen);
-                ui->voltagePlot->graph(graphIndex)->setName("Current position");
-                graphIndex++;
-
-                ui->voltagePlot->addGraph();
-                ui->voltagePlot->graph(graphIndex)->setData(xAxisVolt, position_hall);
-                ui->voltagePlot->graph(graphIndex)->setPen(phasePen2);
-                ui->voltagePlot->graph(graphIndex)->setName("Hall position");
-                graphIndex++;
-            }
-
-            if (ui->showPhaseVoltageBox->isChecked()) {
-                ui->voltagePlot->addGraph(ui->voltagePlot->xAxis, ui->voltagePlot->yAxis2);
-                ui->voltagePlot->graph(graphIndex)->setData(xAxisVolt, phase);
-                ui->voltagePlot->graph(graphIndex)->setPen(QPen(Utility::getAppQColor("plot_graph7")));
-                ui->voltagePlot->graph(graphIndex)->setName("FOC motor phase");
-                graphIndex++;
+            for (int i = 0;i < ui->voltagePlot->graphCount();i++) {
+                ui->voltagePlot->graph(i)->setVisible(!mHiddenVoltageTraces.contains(ui->voltagePlot->graph(i)->name()));
             }
 
             // Plot settings
@@ -484,28 +465,14 @@ void PageSampledData::timerSlot()
             } else {
                 ui->currentPlot->xAxis->setLabel("Seconds (s)");
                 ui->currentPlot->yAxis->setLabel("Amperes (A)");
-
-                if (ui->showPhaseBox->isChecked()) {
-                    ui->currentPlot->yAxis2->setLabel("Motor Phase (Degrees)");
-                    ui->currentPlot->yAxis2->setVisible(true);
-                } else {
-                    ui->currentPlot->yAxis2->setVisible(false);
-                }
             }
 
             ui->voltagePlot->xAxis->setLabel("Seconds (s)");
             ui->voltagePlot->yAxis->setLabel("Volts (V)");
 
-            if (ui->showPhaseVoltageBox->isChecked()) {
-                ui->voltagePlot->yAxis2->setLabel("Motor Phase (Degrees)");
-                ui->voltagePlot->yAxis2->setVisible(true);
-            } else {
-                ui->voltagePlot->yAxis2->setVisible(false);
-            }
-
             if (mDoRescale || spectrumChanged) {
-                ui->currentPlot->rescaleAxes();
-                ui->voltagePlot->rescaleAxes();
+                ui->currentPlot->rescaleAxes(true);
+                ui->voltagePlot->rescaleAxes(true);
             }
 
             ui->currentPlot->replotWhenVisible();
@@ -728,10 +695,10 @@ void PageSampledData::on_zoomVButton_toggled(bool checked)
 
 void PageSampledData::on_rescaleButton_clicked()
 {
-    ui->currentPlot->rescaleAxes();
+    ui->currentPlot->rescaleAxes(true);
     ui->currentPlot->replotWhenVisible();
 
-    ui->voltagePlot->rescaleAxes();
+    ui->voltagePlot->rescaleAxes(true);
     ui->voltagePlot->replotWhenVisible();
 
     ui->filterPlot->rescaleAxes();

@@ -71,101 +71,6 @@
                <number>0</number>
               </property>
               <item>
-               <layout class="QHBoxLayout" name="horizontalLayout_14">
-                <property name="spacing">
-                 <number>12</number>
-                </property>
-                <item>
-                 <widget class="QCheckBox" name="showCurrent1Box">
-                  <property name="text">
-                   <string>PH 1</string>
-                  </property>
-                  <property name="checked">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QCheckBox" name="showCurrent2Box">
-                  <property name="text">
-                   <string>PH 2</string>
-                  </property>
-                  <property name="checked">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QCheckBox" name="showCurrent3Box">
-                  <property name="text">
-                   <string>PH 3</string>
-                  </property>
-                  <property name="checked">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QCheckBox" name="showMcTotalCurrentBox">
-                  <property name="text">
-                   <string>MC total</string>
-                  </property>
-                  <property name="checked">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QCheckBox" name="showPosCurrentBox">
-                  <property name="text">
-                   <string>Position</string>
-                  </property>
-                  <property name="checked">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QCheckBox" name="showPhaseBox">
-                  <property name="toolTip">
-                   <string>Show FOC motor phase</string>
-                  </property>
-                  <property name="text">
-                   <string>Phase</string>
-                  </property>
-                  <property name="checked">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <spacer name="horizontalSpacer_3">
-                  <property name="orientation">
-                   <enum>Qt::Orientation::Horizontal</enum>
-                  </property>
-                  <property name="sizeHint" stdset="0">
-                   <size>
-                    <width>0</width>
-                    <height>20</height>
-                   </size>
-                  </property>
-                 </spacer>
-                </item>
-                <property name="leftMargin">
-                 <number>8</number>
-                </property>
-                <property name="topMargin">
-                 <number>4</number>
-                </property>
-                <property name="rightMargin">
-                 <number>8</number>
-                </property>
-                <property name="bottomMargin">
-                 <number>0</number>
-                </property>
-               </layout>
-              </item>
-              <item>
                <widget class="QCustomPlot" name="currentPlot" native="true">
                 <property name="sizePolicy">
                  <sizepolicy hsizetype="Preferred" vsizetype="Expanding">
@@ -413,9 +318,9 @@
            <verstretch>0</verstretch>
           </sizepolicy>
          </property>
-         <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="3,1">
+         <layout class="QVBoxLayout" name="verticalLayout_7">
           <property name="spacing">
-           <number>16</number>
+           <number>6</number>
           </property>
           <property name="leftMargin">
            <number>0</number>
@@ -430,215 +335,196 @@
            <number>0</number>
           </property>
           <item>
-           <widget class="QGroupBox" name="sampleGroup">
-            <property name="title">
-             <string>Sample</string>
+           <layout class="QHBoxLayout" name="horizontalLayout_5">
+            <property name="spacing">
+             <number>6</number>
             </property>
-            <layout class="QHBoxLayout" name="horizontalLayout_5">
-             <property name="spacing">
-              <number>16</number>
-             </property>
-             <item>
-              <layout class="QGridLayout" name="gridLayout">
-               <item row="0" column="0">
-                <widget class="QPushButton" name="sampleNowButton">
-                 <property name="toolTip">
-                  <string>Sample now</string>
-                 </property>
-                 <property name="text">
-                  <string>Now</string>
-                 </property>
-                </widget>
-               </item>
-               <item row="1" column="0">
-                <widget class="QPushButton" name="sampleStartButton">
-                 <property name="toolTip">
-                  <string>Sample when the motor starts</string>
-                 </property>
-                 <property name="iconSize">
-                  <size>
-                   <width>16</width>
-                   <height>16</height>
-                  </size>
-                 </property>
-                 <property name="text">
-                  <string>At motor start</string>
-                 </property>
-                </widget>
-               </item>
-              </layout>
-             </item>
-             <item>
-              <layout class="QGridLayout" name="gridLayout_2">
-               <item row="0" column="0">
-                <widget class="QPushButton" name="sampleTriggerStartButton">
-                 <property name="toolTip">
-                  <string>Triggered sampling when the motor starts</string>
-                 </property>
-                 <property name="iconSize">
-                  <size>
-                   <width>30</width>
-                   <height>16</height>
-                  </size>
-                 </property>
-                 <property name="shortcut">
-                  <string>P</string>
-                 </property>
-                 <property name="text">
-                  <string> Motor start</string>
-                 </property>
-                </widget>
-               </item>
-               <item row="0" column="1">
-                <widget class="QPushButton" name="sampleTriggerFaultButton">
-                 <property name="toolTip">
-                  <string>Triggered sampling at fault codes</string>
-                 </property>
-                 <property name="iconSize">
-                  <size>
-                   <width>30</width>
-                   <height>16</height>
-                  </size>
-                 </property>
-                 <property name="text">
-                  <string> Fault</string>
-                 </property>
-                </widget>
-               </item>
-               <item row="1" column="0">
-                <widget class="QPushButton" name="sampleTriggerStartNosendButton">
-                 <property name="toolTip">
-                  <string>Triggered sampling when the motor starts without sending the samples automatically</string>
-                 </property>
-                 <property name="iconSize">
-                  <size>
-                   <width>40</width>
-                   <height>16</height>
-                  </size>
-                 </property>
-                 <property name="text">
-                  <string> Motor start</string>
-                 </property>
-                </widget>
-               </item>
-               <item row="1" column="1">
-                <widget class="QPushButton" name="sampleTriggerFaultNosendButton">
-                 <property name="toolTip">
-                  <string>Triggered sampling at fault codes without sending the samples automatically</string>
-                 </property>
-                 <property name="iconSize">
-                  <size>
-                   <width>40</width>
-                   <height>16</height>
-                  </size>
-                 </property>
-                 <property name="text">
-                  <string> Fault</string>
-                 </property>
-                </widget>
-               </item>
-              </layout>
-             </item>
-             <item>
-              <layout class="QGridLayout" name="gridLayout_3">
-               <item row="0" column="0">
-                <widget class="QPushButton" name="sampleLastButton">
-                 <property name="toolTip">
-                  <string>Read last samples</string>
-                 </property>
-                 <property name="text">
-                  <string>Read last</string>
-                 </property>
-                </widget>
-               </item>
-               <item row="1" column="0">
-                <widget class="QPushButton" name="sampleStopButton">
-                 <property name="toolTip">
-                  <string>Stop sampling</string>
-                 </property>
-                 <property name="text">
-                  <string>Stop</string>
-                 </property>
-                </widget>
-               </item>
-              </layout>
-             </item>
-             <item>
-              <widget class="QCheckBox" name="rawBox">
-               <property name="toolTip">
-                <string>Use raw ADC values instead of scaled voltages and currents.</string>
-               </property>
-               <property name="text">
-                <string>Raw</string>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <spacer name="horizontalSpacer">
-               <property name="orientation">
-                <enum>Qt::Orientation::Horizontal</enum>
-               </property>
-               <property name="sizeHint" stdset="0">
-                <size>
-                 <width>0</width>
-                 <height>0</height>
-                </size>
-               </property>
-              </spacer>
-             </item>
-            </layout>
-           </widget>
+            <item>
+             <widget class="QPushButton" name="sampleNowButton">
+              <property name="toolTip">
+               <string>Sample now</string>
+              </property>
+              <property name="text">
+               <string>Now</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="sampleStartButton">
+              <property name="toolTip">
+               <string>Sample when the motor starts</string>
+              </property>
+              <property name="iconSize">
+               <size>
+                <width>16</width>
+                <height>16</height>
+               </size>
+              </property>
+              <property name="text">
+               <string>Start</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="sampleTriggerStartButton">
+              <property name="toolTip">
+               <string>Triggered sampling when the motor starts</string>
+              </property>
+              <property name="iconSize">
+               <size>
+                <width>30</width>
+                <height>16</height>
+               </size>
+              </property>
+              <property name="shortcut">
+               <string>P</string>
+              </property>
+              <property name="text">
+               <string> Start</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="sampleTriggerFaultButton">
+              <property name="toolTip">
+               <string>Triggered sampling at fault codes</string>
+              </property>
+              <property name="iconSize">
+               <size>
+                <width>30</width>
+                <height>16</height>
+               </size>
+              </property>
+              <property name="text">
+               <string> Fault</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="sampleTriggerStartNosendButton">
+              <property name="toolTip">
+               <string>Triggered sampling when the motor starts without sending the samples automatically</string>
+              </property>
+              <property name="iconSize">
+               <size>
+                <width>40</width>
+                <height>16</height>
+               </size>
+              </property>
+              <property name="text">
+               <string> Start</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="sampleTriggerFaultNosendButton">
+              <property name="toolTip">
+               <string>Triggered sampling at fault codes without sending the samples automatically</string>
+              </property>
+              <property name="iconSize">
+               <size>
+                <width>40</width>
+                <height>16</height>
+               </size>
+              </property>
+              <property name="text">
+               <string> Fault</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="sampleLastButton">
+              <property name="toolTip">
+               <string>Read last samples</string>
+              </property>
+              <property name="text">
+               <string>Read last</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="sampleStopButton">
+              <property name="toolTip">
+               <string>Stop sampling</string>
+              </property>
+              <property name="text">
+               <string>Stop</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QCheckBox" name="rawBox">
+              <property name="toolTip">
+               <string>Use raw ADC values instead of scaled voltages and currents.</string>
+              </property>
+              <property name="text">
+               <string>Raw</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="horizontalSpacer">
+              <property name="orientation">
+               <enum>Qt::Orientation::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>0</width>
+                <height>0</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
           </item>
           <item>
-           <widget class="QGroupBox" name="samplesGroup">
-            <property name="title">
-             <string>Samples</string>
+           <layout class="QHBoxLayout" name="horizontalLayout_2">
+            <property name="spacing">
+             <number>6</number>
             </property>
-            <layout class="QGridLayout" name="gridLayout_4">
-             <item row="0" column="0">
-              <widget class="QSpinBox" name="samplesBox">
-               <property name="toolTip">
-                <string>Number of samples total, or number of samples before trigger in triggered modes</string>
-               </property>
-               <property name="prefix">
-                <string>Samp: </string>
-               </property>
-               <property name="maximum">
-                <number>1000</number>
-               </property>
-               <property name="singleStep">
-                <number>100</number>
-               </property>
-               <property name="value">
-                <number>600</number>
-               </property>
-              </widget>
-             </item>
-             <item row="0" column="1">
-              <widget class="QSpinBox" name="decimationBox">
-               <property name="toolTip">
-                <string>Decimation (skip samples to fit more data)</string>
-               </property>
-               <property name="prefix">
-                <string>Dec: </string>
-               </property>
-               <property name="minimum">
-                <number>1</number>
-               </property>
-               <property name="value">
-                <number>1</number>
-               </property>
-              </widget>
-             </item>
-             <item row="1" column="0" rowspan="1" colspan="2">
-              <widget class="QProgressBar" name="sampProgBar">
-               <property name="value">
-                <number>0</number>
-               </property>
-              </widget>
-             </item>
-            </layout>
-           </widget>
+            <item>
+             <widget class="QSpinBox" name="samplesBox">
+              <property name="toolTip">
+               <string>Number of samples total, or number of samples before trigger in triggered modes</string>
+              </property>
+              <property name="prefix">
+               <string>Samp: </string>
+              </property>
+              <property name="maximum">
+               <number>1000</number>
+              </property>
+              <property name="singleStep">
+               <number>100</number>
+              </property>
+              <property name="value">
+               <number>600</number>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QSpinBox" name="decimationBox">
+              <property name="toolTip">
+               <string>Decimation (skip samples to fit more data)</string>
+              </property>
+              <property name="prefix">
+               <string>Dec: </string>
+              </property>
+              <property name="minimum">
+               <number>1</number>
+              </property>
+              <property name="value">
+               <number>1</number>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QProgressBar" name="sampProgBar">
+              <property name="value">
+               <number>0</number>
+              </property>
+             </widget>
+            </item>
+           </layout>
           </item>
          </layout>
         </widget>
@@ -675,111 +561,6 @@
            <number>4</number>
           </property>
           <item row="0" column="0">
-           <layout class="QHBoxLayout" name="horizontalLayout_4">
-            <property name="spacing">
-             <number>12</number>
-            </property>
-            <item>
-             <widget class="QCheckBox" name="showPh1Box">
-              <property name="text">
-               <string>PH 1</string>
-              </property>
-              <property name="checked">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QCheckBox" name="showPh2Box">
-              <property name="text">
-               <string>PH 2</string>
-              </property>
-              <property name="checked">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QCheckBox" name="showPh3Box">
-              <property name="text">
-               <string>PH 3</string>
-              </property>
-              <property name="checked">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QCheckBox" name="showVirtualGndBox">
-              <property name="text">
-               <string>Virtual Ground</string>
-              </property>
-              <property name="checked">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QCheckBox" name="showPosVoltageBox">
-              <property name="text">
-               <string>Position</string>
-              </property>
-              <property name="checked">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QCheckBox" name="showPhaseVoltageBox">
-              <property name="toolTip">
-               <string>Show FOC motor phase</string>
-              </property>
-              <property name="text">
-               <string>Phase</string>
-              </property>
-              <property name="checked">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QCheckBox" name="truncateBox">
-              <property name="toolTip">
-               <string>Truncate conducting phases</string>
-              </property>
-              <property name="text">
-               <string>Truncate</string>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <spacer name="horizontalSpacer_2">
-              <property name="orientation">
-               <enum>Qt::Orientation::Horizontal</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>0</width>
-                <height>20</height>
-               </size>
-              </property>
-             </spacer>
-            </item>
-            <property name="leftMargin">
-             <number>8</number>
-            </property>
-            <property name="topMargin">
-             <number>4</number>
-            </property>
-            <property name="rightMargin">
-             <number>8</number>
-            </property>
-            <property name="bottomMargin">
-             <number>0</number>
-            </property>
-           </layout>
-          </item>
-          <item row="1" column="0">
            <widget class="QCustomPlot" name="voltagePlot" native="true">
             <property name="sizePolicy">
              <sizepolicy hsizetype="Preferred" vsizetype="MinimumExpanding">
@@ -814,6 +595,16 @@
       <property name="bottomMargin">
        <number>0</number>
       </property>
+      <item>
+       <widget class="QCheckBox" name="truncateBox">
+        <property name="toolTip">
+         <string>Truncate conducting phases</string>
+        </property>
+        <property name="text">
+         <string>Truncate</string>
+        </property>
+       </widget>
+      </item>
       <item>
        <widget class="QFrame" name="zoomSeg">
         <property name="seg" stdset="0">

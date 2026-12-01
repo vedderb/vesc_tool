@@ -92,17 +92,6 @@ PageExperiments::PageExperiments(QWidget *parent) :
 
     Utility::setPlotColors(ui->plot);
     Utility::setPlotLegendRow(ui->plot);
-    ui->plot->legend->setWrap(4);
-    // The legend has three columns where four are wider than the plot
-    connect(ui->plot, &QCustomPlot::beforeReplot, this, [this]() {
-        for (int wrap: {4, 3}) {
-            ui->plot->legend->setWrap(wrap);
-            ui->plot->legend->setFillOrder(QCPLayoutGrid::foColumnsFirst, true);
-            if (ui->plot->legend->minimumOuterSizeHint().width() <= ui->plot->width()) {
-                break;
-            }
-        }
-    });
     ui->plot->xAxis->setLabel("Seconds (s)");
     ui->plot->yAxis2->setLabel("ERPM");
     ui->plot->yAxis2->setVisible(true);

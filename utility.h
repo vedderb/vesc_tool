@@ -23,6 +23,7 @@
 #include <QObject>
 #include <QMetaEnum>
 #include <cstdint>
+#include <functional>
 #include <QQuickWindow>
 #include <QtGui/qpa/qplatformwindow.h>
 #include "vescinterface.h"
@@ -144,8 +145,9 @@ public:
 
     static void setPlotColors(QCustomPlot* plot);
     static QString plotCsv(QCustomPlot *plot);
-    static void setPlotLegendRow(QCustomPlot *plot);
+    static void setPlotLegendRow(QCustomPlot *plot, std::function<int()> reserved = nullptr);
     static void fitPlotLegend(QCustomPlot *plot, int reserved);
+    static void setPlotLegendToggle(QCustomPlot *plot, QSet<QString> *hidden);
     static QString plotLegendName(QString name, double value, int decimals, QString unit = "");
     static void setupThrottlePlot(QCustomPlot *plot);
     static void placeOnTabs(QTabWidget *tabs, QWidget *tools, QWidget *bottom = nullptr);

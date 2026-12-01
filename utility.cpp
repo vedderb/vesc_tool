@@ -2546,8 +2546,9 @@ QString Utility::plotCsv(QCustomPlot *plot)
     return csv;
 }
 
-// Puts the legend of a plot in a row above it, packed to the left
-void Utility::setPlotLegendRow(QCustomPlot *plot)
+// Puts the legend of a plot in a row above it, packed to the left, with as many columns as fit beside the width
+// that reserved gives. The legend never keeps the plot from getting narrower.
+void Utility::setPlotLegendRow(QCustomPlot *plot, std::function<int()> reserved)
 {
     QCPLegend *legend = plot->legend;
     legend->setFont(plot->font());
@@ -2562,9 +2563,10 @@ void Utility::setPlotLegendRow(QCustomPlot *plot)
     legendRow->addElement(0, 0, legend);
     legendRow->addElement(0, 1, new QCPLayoutElement(plot));
     legendRow->setColumnStretchFactor(0, 0.001);
+    legendRow->setMinimumSize(1, 0);
 
     // The plot adds plain entries with its traces, which are swapped for the ones above
-    QObject::connect(plot, &QCustomPlot::beforeReplot, legend, [legend]() {
+    QObject::connect(plot, &QCustomPlot::beforeReplot, legend, [plot, legend, reserved]() {
         for (int i = 0;i < legend->elementCount();i++) {
             QCPPlottableLegendItem *item = qobject_cast<QCPPlottableLegendItem*>(legend->elementAt(i));
             if (item && !dynamic_cast<LegendEntry*>(item)) {
@@ -2575,6 +2577,10 @@ void Utility::setPlotLegendRow(QCustomPlot *plot)
                 delete item;
                 legend->addElement(row, column, new LegendEntry(legend, plottable));
             }
+        }
+        // A plot that was never shown has no width yet
+        if (plot->isVisibleTo(plot->window())) {
+            fitPlotLegend(plot, reserved ? reserved() : 0);
         }
     });
     legend->setVisible(true);
@@ -2615,7 +2621,7 @@ void Utility::fitPlotLegend(QCustomPlot *plot, int reserved)
     std::sort(widths.begin(), widths.end(), std::greater<int>());
 
     // The widest entries together are at least as wide as that many columns
-    int columns = 0, width = reserved - legend->columnSpacing();
+    int columns = 0, width = reserved + legend->margins().left() + legend->margins().right() - legend->columnSpacing();
     while (columns < widths.size() && (columns == 0 || width + legend->columnSpacing() + widths.at(columns) <= plot->width())) {
         width += legend->columnSpacing() + widths.at(columns++);
     }
@@ -2624,6 +2630,35 @@ void Utility::fitPlotLegend(QCustomPlot *plot, int reserved)
         legend->setWrap(wrap);
         legend->setFillOrder(QCPLayoutGrid::foColumnsFirst, true);
     }
+}
+
+// A press on a trace in the legend hides it, and shows it again. What is hidden is kept by name in hidden, for when
+// the traces are made anew.
+void Utility::setPlotLegendToggle(QCustomPlot *plot, QSet<QString> *hidden)
+{
+    auto entryAt = [plot](QPoint pos) {
+        for (int i = 0;i < plot->legend->itemCount();i++) {
+            QCPPlottableLegendItem *entry = qobject_cast<QCPPlottableLegendItem*>(plot->legend->item(i));
+            if (entry && entry->outerRect().contains(pos)) {
+                return entry;
+            }
+        }
+        return (QCPPlottableLegendItem*)nullptr;
+    };
+    QObject::connect(plot, &QCustomPlot::mouseMove, plot, [plot, entryAt](QMouseEvent *event) {
+        plot->setCursor(entryAt(event->pos()) ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    });
+    QObject::connect(plot, &QCustomPlot::mousePress, plot, [plot, hidden, entryAt](QMouseEvent *event) {
+        if (QCPPlottableLegendItem *entry = entryAt(event->pos())) {
+            QString name = entry->plottable()->name().split("   ").first();
+            if (!hidden->remove(name)) {
+                hidden->insert(name);
+            }
+            entry->plottable()->setVisible(!hidden->contains(name));
+            plot->rescaleAxes(true);
+            plot->replot();
+        }
+    });
 }
 
 // Keeps the plot tools over the top right of the well of the open tab, and the bottom widget under it if given

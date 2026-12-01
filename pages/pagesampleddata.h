@@ -23,6 +23,7 @@
 #include <QWidget>
 #include <QVector>
 #include <QTimer>
+#include <QSet>
 #include "vescinterface.h"
 
 namespace Ui {
@@ -101,6 +102,8 @@ private:
     bool mDoReplot;
     bool mDoRescale;
     bool mCompact = false;
+    QSet<QString> mHiddenCurrentTraces;
+    QSet<QString> mHiddenVoltageTraces;
     bool mDoFilterReplot;
     int mSamplesToWait;
 

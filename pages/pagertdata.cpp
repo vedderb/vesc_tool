@@ -99,37 +99,9 @@ PageRtData::PageRtData(QWidget *parent) :
 
         // The position plot has a single trace, so the axis label is enough
         if (allPlots[j] != ui->posPlot) {
-            Utility::setPlotLegendRow(allPlots[j]);
             // As many columns as fit beside the plot tools
-            QCustomPlot *plot = allPlots[j];
-            connect(plot, &QCustomPlot::beforeReplot, this, [this, plot]() {
-                Utility::fitPlotLegend(plot, ui->buttonFrame->width() + 16);
-            });
-            // A press on a trace in the legend hides it, and shows it again. What is hidden is kept by name, for
-            // when the traces of the temperatures are made anew.
-            auto entryAt = [plot](QPoint pos) {
-                for (int i = 0;i < plot->legend->itemCount();i++) {
-                    QCPPlottableLegendItem *entry = qobject_cast<QCPPlottableLegendItem*>(plot->legend->item(i));
-                    if (entry && entry->outerRect().contains(pos)) {
-                        return entry;
-                    }
-                }
-                return (QCPPlottableLegendItem*)nullptr;
-            };
-            connect(plot, &QCustomPlot::mouseMove, this, [plot, entryAt](QMouseEvent *event) {
-                plot->setCursor(entryAt(event->pos()) ? Qt::PointingHandCursor : Qt::ArrowCursor);
-            });
-            connect(plot, &QCustomPlot::mousePress, this, [this, plot, entryAt](QMouseEvent *event) {
-                if (QCPPlottableLegendItem *entry = entryAt(event->pos())) {
-                    QString name = entry->plottable()->name().split("   ").first();
-                    if (!mHiddenTraces.remove(name)) {
-                        mHiddenTraces.insert(name);
-                    }
-                    entry->plottable()->setVisible(!mHiddenTraces.contains(name));
-                    plot->rescaleAxes(true);
-                    plot->replot();
-                }
-            });
+            Utility::setPlotLegendRow(allPlots[j], [this]() { return ui->buttonFrame->width() + 16; });
+            Utility::setPlotLegendToggle(allPlots[j], &mHiddenTraces);
         }
     }
 

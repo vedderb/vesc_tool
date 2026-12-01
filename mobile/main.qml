@@ -1110,7 +1110,7 @@ ApplicationWindow {
                                statusFlash !== "" && connected ? Utility.getAppHexColor("positiveText") :
                                changedCount > 0 && connected && faultText === "" ? Utility.getAppHexColor("accentText") :
                                                                                      Utility.getAppHexColor("normalText")
-                        text: statusPill.linkLost ? qsTr("Reconnecting %1 / 5").arg(6 - bleDisconnectTimer.trysLeft) :
+                        text: statusPill.linkLost ? qsTr("Reconnecting %1 / 5").arg(Math.max(1, 5 - bleDisconnectTimer.trysLeft)) :
                               connected && faultText !== "" ? faultText :
                               statusPill.warning ? warnings[warnings.length - 1] :
                               !connected ? qsTr("Tap to connect") :
@@ -1338,14 +1338,19 @@ ApplicationWindow {
         running: false
         repeat: true
         property int trysLeft: 0
+        property int ticks: 0
 
         onTriggered: {
+            // Each try gets 8 s, starting the next one aborts it
+            if (ticks++ % 8 !== 0) {
+                return
+            }
             if(trysLeft < 1 || fwReadCorrectly) {
                 bleDisconnectTimer.stop()
                 connScreen.opened = VescIf.isPortConnected() ? false : true
                 return
             }
-            if(VescIf.getLastBleAddr().length > 0) {
+            if(VescIf.getLastBleAddr().length > 0 && !VescIf.isPortConnected()) {
                 VescIf.connectBle(VescIf.getLastBleAddr())
             }
             trysLeft = trysLeft - 1
@@ -1585,6 +1590,7 @@ ApplicationWindow {
 
         function onUnintentionalBleDisconnect() {
             bleDisconnectTimer.trysLeft = 5
+            bleDisconnectTimer.ticks = 0
             bleDisconnectTimer.start()
         }
 

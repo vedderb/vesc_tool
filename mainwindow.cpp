@@ -862,8 +862,14 @@ void MainWindow::resizeEvent(QResizeEvent *event)
     // The other pages are restyled once the window has stopped changing size, so that dragging stays smooth
     mPolishTimer->start(150);
 
-    // The limit has some play, so that a window near it does not switch back and forth
-    bool compact = property("compact").toBool() ? (width() < 1230 || height() < 660) : (width() < 1200 || height() < 640);
+    // Below 1200 x 640 and at the smallest size of the normal state, which larger fonts make larger, the window is
+    // compact, so that shrinking it always gets there. The limit has some play, so that a window near it does not
+    // switch back and forth and is not made larger by the normal state.
+    if (!property("compact").toBool()) {
+        mNormalMin = mNormalMin.expandedTo(minimumSize());
+    }
+    QSize limit = QSize(1200, 640).expandedTo(mNormalMin + QSize(4, 4)) + (property("compact").toBool() ? QSize(30, 20) : QSize(0, 0));
+    bool compact = width() < limit.width() || height() < limit.height();
     if (compact != property("compact").toBool()) {
         // Restyling every widget at once takes long: the frame and the open page are restyled now, the other pages
         // later, one in each turn of the event loop. Cached sizes are dropped, as a hidden page does not redo its

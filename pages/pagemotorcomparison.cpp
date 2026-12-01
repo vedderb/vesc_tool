@@ -57,6 +57,9 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
         scroll->widget()->installEventFilter(this);
     }
 
+    // The size hint of the QML view is the size it last had, which would hold the width of the test box at its largest
+    ui->qmlWidget->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+
     // The checked state shows as a raised button, so the icons stay the same
     ui->zoomHButton->setIcon(Utility::getIcon("icons/expand_off.png"));
     ui->zoomVButton->setIcon(Utility::getIcon("icons/expand_v_off.png"));

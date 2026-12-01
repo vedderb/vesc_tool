@@ -177,6 +177,8 @@ private:
     QTimer *mDebugTimer;
     QTimer *mTimer;
     QTimer *mPolishTimer;
+    // The largest minimum size the window has had in the normal state
+    QSize mNormalMin;
     QWidget *mScrim;
     QLabel *mStatusLabel;
     int mStatusInfoTime;

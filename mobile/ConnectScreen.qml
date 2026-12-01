@@ -44,7 +44,7 @@ Item {
     readonly property int deviceCount: typeCounts.reduce((a, b) => a + b)
 
     onOpenedChanged: {
-        if(opened){
+        if (opened) {
             animationDuration = 500
             y = 0
         } else {
@@ -89,8 +89,10 @@ Item {
         if (y > 1) {
             enableDialog()
         }
-        if(!opened & y == height){
+
+        if (y == height) {
             animationDuration = 0
+            opened = false
         }
     }
 
@@ -829,7 +831,7 @@ Item {
                                 return a.preferred ? -1 : 1
                              }
                          })
-            
+
             typeCounts = [0, 1, 2, 3].map(t => devices.filter(d => d.connectionType === t).length)
             // The last device has its own row above the list
             if (lastDeviceAddr === VescIf.lastPortAddr() && lastDeviceAddr.length > 2) {

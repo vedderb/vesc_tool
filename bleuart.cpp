@@ -257,7 +257,11 @@ void BleUart::writeData(QByteArray data)
     if (isConnected() && mService) {
         const QLowEnergyCharacteristic  rxChar = mService->characteristic(QBluetoothUuid(QUuid(mRxUuid)));
         if (rxChar.isValid()) {
-            int chunk = 20;
+            // Write up to MTU - 3 bytes at once. mtu() is 23 before the MTU exchange, and -1 or 0
+            // where it is unknown. Older Bluedroid VESC Express firmware copies writes into a
+            // 255 byte buffer without a check, and nrf52_vesc takes 244 bytes, so cap there.
+            int mtu = mControl->mtu();
+            int chunk = mtu > 23 ? qMin(mtu - 3, 244) : 20;
             while(data.size() > chunk) {
                 mService->writeCharacteristic(rxChar, data.mid(0, chunk),
                                               QLowEnergyService::WriteWithoutResponse);

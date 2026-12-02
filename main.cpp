@@ -369,6 +369,7 @@ int main(int argc, char *argv[])
         Utility::setAppQColor("accentDim", QColor(240,90,34,38));
         Utility::setAppQColor("accentEdge", QColor(240,90,34,140));
         Utility::setAppQColor("positiveDim", QColor(13,177,75,36));
+        Utility::setAppQColor("dangerDim", QColor(224,72,72,38));
         Utility::setAppQColor("warningDim", QColor(224,160,48,26));
         Utility::setAppQColor("warningEdge", QColor(224,160,48,64));
         Utility::setAppQColor("stop", QColor(193,58,58));
@@ -428,6 +429,7 @@ int main(int argc, char *argv[])
         Utility::setAppQColor("accentDim", QColor(232,80,26,31));
         Utility::setAppQColor("accentEdge", QColor(232,80,26,140));
         Utility::setAppQColor("positiveDim", QColor(13,150,65,36));
+        Utility::setAppQColor("dangerDim", QColor(200,52,52,31));
         Utility::setAppQColor("warningDim", QColor(205,135,20,26));
         Utility::setAppQColor("warningEdge", QColor(205,135,20,64));
         Utility::setAppQColor("stop", QColor(208,58,58));

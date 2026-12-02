@@ -46,6 +46,17 @@ QStatusBar QLabel {
     border-radius: 6px;
 }
 
+/* A status message is tinted in its colour, as the other states of the tool */
+QStatusBar QLabel[state="ok"] {
+    background: @positiveDim;
+    color: @positiveText;
+}
+
+QStatusBar QLabel[state="bad"] {
+    background: @dangerDim;
+    color: @dangerText;
+}
+
 /* A small window is compact (MainWindow::resizeEvent): the frame is tighter, and tabs, rows, fields and buttons
    are lower */
 MainWindow[compact="true"] QStatusBar QLabel {
@@ -626,7 +637,7 @@ ParamTable QWidget[changed="true"] QLineEdit {
 }
 
 #canList::item:selected {
-    background: @line;
+    background: @accentDim;
 }
 
 #canId {
@@ -1224,7 +1235,7 @@ QLabel[readout="true"] {
     border: 1px solid transparent;
 }
 
-/* dialogs: the status message and the pass/fail labels of the board setup are on green or red, tool box page headers */
+/* dialogs: the pass/fail labels of the board setup are on green or red, tool box page headers */
 QLabel[state="ok"] {
     background: @positive;
     color: black;

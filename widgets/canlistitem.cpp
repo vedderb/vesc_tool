@@ -67,7 +67,7 @@ CANListItem::CANListItem(FW_RX_PARAMS p,
 
     QString img = "";
     if (vlDevs.contains(p.hw, Qt::CaseInsensitive)) {
-        img = "<img src=\"" + theme + "icons/vesc-96.png\" height = 10/> ";
+        img = "<img src=\"" + theme + "icons/v_icon-96.png\" height = 11/> ";
     }
 
     if (ok) {
@@ -134,11 +134,12 @@ void CANListItem::setName(const QString &name)
     mNameLabel->setFont(f);
 }
 
-// The icon is drawn in the muted text color
+// The icon is drawn in the muted text color, or in the accent color for the selected device
 void CANListItem::setIcon(const QString &path)
 {
+    mIconPath = path;
     if (!path.isEmpty()) {
-        mIconLabel->setPixmap(Utility::tinted(QPixmap(path), Utility::getAppQColor("mutedText")));
+        mIconLabel->setPixmap(Utility::tinted(QPixmap(path), Utility::getAppQColor(property("selected").toBool() ? "accentText" : "mutedText")));
 
         QFontMetrics fm(this->font());
         int height = fm.height()*1.1;
@@ -187,6 +188,16 @@ void CANListItem::resizeEvent(QResizeEvent *event)
         QFontMetrics fm(mNameLabel->font());
         mNameLabel->setText(mName.chopped(text.size()) + fm.elidedText(text, Qt::ElideRight, fm.horizontalAdvance(text) - over));
     }
+}
+
+// The icon of the selected device is in the accent color
+bool CANListItem::event(QEvent *event)
+{
+    if (event->type() == QEvent::DynamicPropertyChange &&
+            static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "selected") {
+        setIcon(mIconPath);
+    }
+    return QWidget::event(event);
 }
 
 void CANListItem::setIndented(bool indented)

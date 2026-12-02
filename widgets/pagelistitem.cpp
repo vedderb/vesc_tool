@@ -97,7 +97,7 @@ void PageListItem::setSelected(bool selected)
     update();
 }
 
-// The page that is open is tinted and has a mark on the left edge. The pages of a group are under a line.
+// The page that is open is tinted. The pages of a group are under a line.
 void PageListItem::paintEvent(QPaintEvent *event)
 {
     (void)event;
@@ -108,8 +108,6 @@ void PageListItem::paintEvent(QPaintEvent *event)
     if (mSelected) {
         painter.setBrush(Utility::getAppQColor("accentDim"));
         painter.drawRoundedRect(QRectF(rect()).adjusted(8, 0, 0, 0), 7, 7);
-        painter.setBrush(Utility::getAppQColor("accent"));
-        painter.drawRoundedRect(QRectF(0, 5, 3, height() - 10), 1.5, 1.5);
     }
 
     if (mIndented) {

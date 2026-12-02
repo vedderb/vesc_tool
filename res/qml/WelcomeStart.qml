@@ -133,14 +133,17 @@ ScrollView {
         }
     }
 
+    // Also single values, such as those a wizard sets and puts back when it is cancelled
     Connections {
         target: VescIf.mcConfig()
         function onUpdated() { readFacts() }
+        function onParamChanged() { Qt.callLater(readFacts) }
     }
 
     Connections {
         target: VescIf.appConfig()
         function onUpdated() { readFacts() }
+        function onParamChanged() { Qt.callLater(readFacts) }
     }
 
     Connections {
@@ -259,6 +262,8 @@ ScrollView {
         // With the accent on its edge and text, between a plain and a primary one
         property bool tinted: false
         property bool big: false
+        // Round ends, as the tab pills
+        property bool pill: false
 
         implicitHeight: big ? 36 : 28
         implicitWidth: btnRow.implicitWidth + (big ? 34 : 24)
@@ -294,7 +299,7 @@ ScrollView {
         }
 
         background: Rectangle {
-            radius: btn.big ? 8 : 7
+            radius: btn.pill ? height / 2 : btn.big ? 8 : 7
             color: btn.primary ? Utility.getAppHexColor(btn.hovered ? "accent" : "accentFill") :
                    btn.tinted ? Qt.alpha(Utility.getAppHexColor("accent"), btn.hovered ? 0.24 : 0.14) :
                    !btn.enabled ? "transparent" : Utility.getAppHexColor(btn.big ? "wellBackground" : "raisedBackground")
@@ -416,6 +421,8 @@ ScrollView {
         property bool optional: false
         property bool ready: false
         property var facts: []
+        // The key names the wizard where that fits
+        property string runText: qsTr("Run wizard")
         // Only the name and the key, for a narrow page
         property bool compact: false
         signal run()
@@ -535,14 +542,25 @@ ScrollView {
                 spacing: 12
 
                 Btn {
+                    id: runButton
                     Layout.fillWidth: true
-                    text: qsTr("Run wizard")
+                    // Its width comes from the card only, so that the text can follow the width. The long text
+                    // needs room for the icon, the spacing and the padding as well: about 50 px.
+                    Layout.preferredWidth: 1
+                    text: runMetrics.advanceWidth + 50 <= width ? card.runText : qsTr("Run wizard")
+                    pill: true
                     iconPath: "desktop/icons/Wizard-96.png"
                     enabled: card.ready
                     // The main thing to do on this page once a VESC is connected
                     tinted: card.ready
                     ToolTip.text: card.tip
                     onClicked: card.run()
+
+                    TextMetrics {
+                        id: runMetrics
+                        font: runButton.font
+                        text: card.runText
+                    }
                 }
 
                 Image {
@@ -984,6 +1002,7 @@ ScrollView {
             WizardCard {
                 iconPath: "desktop/icons/motor.png"
                 title: qsTr("Setup Motors FOC")
+                runText: qsTr("Run motor wizard")
                 compact: start.narrow
                 subtitle: qsTr("Motor detection and limits")
                 tip: qsTr("Simple FOC setup for all ESCs on CAN-bus")
@@ -995,6 +1014,7 @@ ScrollView {
             WizardCard {
                 iconPath: "desktop/icons/Controller-96.png"
                 title: qsTr("Setup Input")
+                runText: qsTr("Run app wizard")
                 compact: start.narrow
                 subtitle: qsTr("PPM, ADC, UART or remote")
                 ready: connected
@@ -1005,6 +1025,7 @@ ScrollView {
             WizardCard {
                 iconPath: "desktop/icons/Gyroscope-96.png"
                 title: qsTr("Setup IMU")
+                runText: qsTr("Run IMU wizard")
                 compact: start.narrow
                 subtitle: qsTr("Orientation and calibration")
                 optional: true

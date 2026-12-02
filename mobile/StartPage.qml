@@ -118,16 +118,28 @@ Item {
                             }
 
                             Text {
-                                text: qsTr("Last connected · %1").arg(timeAgo(lastDeviceTime))
+                                text: reconnectLeft > 0 ? qsTr("Reconnecting, %1 left").arg(reconnectLeftText) :
+                                                          qsTr("Last connected · %1").arg(timeAgo(lastDeviceTime))
                                 font.pointSize: 9
-                                color: Utility.getAppHexColor("normalText")
+                                color: Utility.getAppHexColor(reconnectLeft > 0 ? "warningText" : "normalText")
                             }
                         }
 
                         Button {
                             Layout.rightMargin: 10
-                            text: qsTr("Reconnect")
-                            onClicked: VescIf.reconnectLastPort()
+                            text: reconnectLeft > 0 ? qsTr("Cancel") : qsTr("Reconnect")
+                            onClicked: {
+                                if (reconnectLeft > 0) {
+                                    VescIf.stopBleReconnect()
+                                    return
+                                }
+
+                                // The connecting dialog for Bluetooth, like Connect in the list
+                                if (lastDeviceIcon === "icons/bluetooth.png") {
+                                    reconnectDialog.open()
+                                }
+                                Qt.callLater(reconnectLastDevice)
+                            }
                         }
                     }
                 }
@@ -623,6 +635,28 @@ Item {
     BusyDialog {
         id: progDialog
         title: "Processing..."
+    }
+
+    BusyDialog {
+        id: reconnectDialog
+        title: qsTr("Connecting...")
+    }
+
+    // A failed connection gives a BLE error, also after the connect timeout
+    Connections {
+        target: VescIf
+
+        function onPortConnectedChanged() {
+            reconnectDialog.close()
+        }
+    }
+
+    Connections {
+        target: VescIf.bleDevice()
+
+        function onBleError(info) {
+            reconnectDialog.close()
+        }
     }
 
     Dialog {

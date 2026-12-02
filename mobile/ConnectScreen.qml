@@ -257,6 +257,63 @@ Item {
             }
         }
 
+        // While waiting for the last device after a lost connection
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 62
+            visible: reconnectLeft > 0
+            radius: 12
+            color: Utility.getAppHexColor("cardBackground")
+            border.color: Qt.alpha(Utility.getAppHexColor("warning"), 0.6)
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 10
+
+                Rectangle {
+                    width: 38
+                    height: 38
+                    radius: 19
+                    color: Qt.alpha(Utility.getAppHexColor("warning"), 0.12)
+
+                    Image {
+                        anchors.centerIn: parent
+                        width: 22
+                        height: 22
+                        source: "qrc" + Utility.getThemePath() + lastDeviceIcon
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: lastDeviceName
+                        elide: Text.ElideRight
+                        font.weight: Font.Medium
+                        color: Utility.getAppHexColor("titleText")
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Reconnecting, %1 left").arg(reconnectLeftText)
+                        elide: Text.ElideRight
+                        font.pointSize: 9
+                        color: Utility.getAppHexColor("warningText")
+                    }
+                }
+
+                Button {
+                    text: qsTr("Cancel")
+                    onClicked: VescIf.stopBleReconnect()
+                }
+            }
+        }
+
         ProgressBar {
             Layout.fillWidth: true
             Material.accent: Utility.getAppHexColor("lightAccent")
@@ -403,7 +460,13 @@ Item {
                         Button {
                             text: qsTr("Reconnect")
                             highlighted: true
-                            onClicked: VescIf.reconnectLastPort()
+                            onClicked: {
+                                // The connecting dialog for Bluetooth, like Connect in the list
+                                if (lastFound.connectionType === 0) {
+                                    disableDialog()
+                                }
+                                Qt.callLater(reconnectLastDevice)
+                            }
                         }
                     }
                 }
@@ -834,12 +897,8 @@ Item {
 
             typeCounts = [0, 1, 2, 3].map(t => devices.filter(d => d.connectionType === t).length)
             // The last device has its own row above the list
-            if (lastDeviceAddr === VescIf.lastPortAddr() && lastDeviceAddr.length > 2) {
-                lastFound = devices.find(d => lastDeviceAddr !== "" && d.bleAddr === lastDeviceAddr) || null
-                devices = devices.filter(d => (filterType < 0 || d.connectionType === filterType) && d !== lastFound)
-            } else {
-                lastFound = null
-            }
+            lastFound = devices.find(d => lastDeviceAddr !== "" && d.bleAddr === lastDeviceAddr) || null
+            devices = devices.filter(d => (filterType < 0 || d.connectionType === filterType) && d !== lastFound)
 
             if (isModelUpdated(devices, bleModel)){
                 bleModel.clear()

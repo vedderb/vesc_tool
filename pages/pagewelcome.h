@@ -22,7 +22,6 @@
 
 #include <QWidget>
 #include "vescinterface.h"
-#include "mobile/qmlui.h"
 #include "utility.h"
 
 namespace Ui {
@@ -60,7 +59,6 @@ protected:
 private:
     Ui::PageWelcome *ui;
     VescInterface *mVesc;
-    QmlUi mQmlUi;
     Utility *mUtil;
 
 };

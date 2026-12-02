@@ -1019,7 +1019,7 @@ ScrollView {
                 subtitle: qsTr("PPM, ADC, UART or remote")
                 ready: connected
                 facts: connected ? inputFacts : []
-                onRun: QmlUi.startSetupWizardApp()
+                onRun: panel.setupInput()
             }
 
             WizardCard {

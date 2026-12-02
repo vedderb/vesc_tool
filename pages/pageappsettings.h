@@ -38,6 +38,9 @@ public:
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
 
+signals:
+    void startAppWizard();
+
 protected:
     void changeEvent(QEvent *event) override;
 

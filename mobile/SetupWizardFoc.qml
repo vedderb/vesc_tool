@@ -77,7 +77,8 @@ Item {
         id: openTimer
 
         running: false
-        interval: 100
+        // The desktop asks about the defaults as soon as the wizard is open
+        interval: desktop ? 0 : 100
         repeat: false
 
         onTriggered: {
@@ -1503,22 +1504,36 @@ Item {
     }
 
     function disableDialog() {
-        commDialog.open()
+        // On the desktop the busy card shows only for work that takes a while, a quick CAN scan does not blink
+        if (desktop) {
+            busyTimer.start()
+        } else {
+            commDialog.open()
+        }
         stackLayout.enabled = false
         prevButton.enabled = false
         nextButton.enabled = false
     }
 
     function enableDialog() {
+        busyTimer.stop()
         commDialog.close()
         stackLayout.enabled = true
         prevButton.enabled = true
         nextButton.enabled = true
     }
 
+    Timer {
+        id: busyTimer
+        interval: 300
+        onTriggered: commDialog.open()
+    }
+
     BusyDialog {
         id: commDialog
         title: detecting ? qsTr("Detecting motors...") : "Processing..."
+        // The wizard dims the window already
+        dim: !desktop
 
         Text {
             Layout.fillWidth: true

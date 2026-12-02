@@ -1848,12 +1848,19 @@ void MainWindow::reloadPages()
     ui->pageWidget->addWidget(mPageWelcome);
     QString theme = Utility::getThemePath();
     addPageItem(tr("Welcome & Wizards"),  theme + "icons/Home-96.png", "", true);
-    connect(ui->actionAutoSetupFOC, SIGNAL(triggered(bool)),
-            mPageWelcome, SLOT(startSetupWizardFocQml()));
+    // The motor and input wizards open on the welcome page, from wherever they are started
+    auto startFocWizard = [this]() {
+        ui->pageList->setCurrentRow(ui->pageWidget->indexOf(mPageWelcome));
+        mPageWelcome->startSetupWizardFocQml();
+    };
+    auto startAppWizard = [this]() {
+        ui->pageList->setCurrentRow(ui->pageWidget->indexOf(mPageWelcome));
+        mPageWelcome->startSetupWizardApp();
+    };
+    connect(ui->actionAutoSetupFOC, &QAction::triggered, this, startFocWizard);
     connect(ui->actionMotorSetupWizard, SIGNAL(triggered(bool)),
             mPageWelcome, SLOT(startSetupWizardMotor()));
-    connect(ui->actionAppSetupWizard, SIGNAL(triggered(bool)),
-            mPageWelcome, SLOT(startSetupWizardApp()));
+    connect(ui->actionAppSetupWizard, &QAction::triggered, this, startAppWizard);
     connect(ui->actionSetupMotorsFOCQuick, SIGNAL(triggered(bool)),
             mPageWelcome, SLOT(startSetupWizardFocSimple()));
     // A wizard on the Welcome page is modal: the rest of the window is dimmed and takes no input
@@ -1888,8 +1895,7 @@ void MainWindow::reloadPages()
     ui->pageWidget->addWidget(mPageMotorSettings);
     addPageItem(tr("Motor Settings"),  theme + "icons/motor.png", "", true);
     mPageNameIdList.insert("motor", ui->pageList->count() - 1);
-    connect(mPageMotorSettings, SIGNAL(startFocWizard()),
-            mPageWelcome, SLOT(startSetupWizardFocQml()));
+    connect(mPageMotorSettings, &PageMotorSettings::startFocWizard, this, startFocWizard);
 
     mPageMotor = new PageMotor(this);
     mPageMotor->setVesc(mVesc);
@@ -1952,6 +1958,7 @@ void MainWindow::reloadPages()
     ui->pageWidget->addWidget(mPageAppSettings);
     addPageItem(tr("App Settings"),  theme + "icons/Outgoing Data-96.png", "", true);
     mPageNameIdList.insert("app", ui->pageList->count() - 1);
+    connect(mPageAppSettings, &PageAppSettings::startAppWizard, this, startAppWizard);
 
     mPageAppGeneral = new PageAppGeneral(this);
     mPageAppGeneral->setVesc(mVesc);

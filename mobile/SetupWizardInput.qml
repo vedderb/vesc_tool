@@ -29,12 +29,21 @@ import Vedder.vesc.configparams 1.0
 import Vedder.vesc.utility 1.0
 
 Item {
+    id: topItem
     property var dialogParent: Overlay.overlay
     property ConfigParams mAppConf: VescIf.appConfig()
     property Commands mCommands: VescIf.commands()
     property bool mSendCanAtStart: false
     property int mCanIdAtStart: 0
     property bool isHorizontal: width > height
+    // Set by the desktop: a dialog in the look of the desktop pages
+    property bool desktop: false
+    // The layout for landscape phones, never on the desktop
+    readonly property bool landscapePhone: phoneLandscape && !desktop
+
+    property alias opened: dialog.opened
+    // An NRF nunchuk reads -1 until its remote has sent something, so the joystick shows once it moves
+    property bool chukSeen: false
 
     // Scrolls only when the content is taller than the space, as beside the guidance on landscape phones
     component FitColumn: Flickable {
@@ -70,6 +79,7 @@ Item {
             stackLayout.currentIndex = 0
             updateButtonText()
 
+            chukSeen = false
             mSendCanAtStart = mCommands.getSendCan()
             mCanIdAtStart = mCommands.getCanSendId()
 
@@ -80,11 +90,16 @@ Item {
                 dialog.open()
                 canScanBar.value = 100
             } else {
-                canIdModel.append({"name": "This ESC",
-                                      "canId": mAppConf.getParamInt("controller_id"),
-                                      "isCan": false})
                 dialog.open()
                 disableDialog()
+
+                // A connected device that is not an ESC, such as a VESC Express, takes no input
+                if (Utility.isConnectedToHwVesc(VescIf)) {
+                    canIdModel.append({"name": "This ESC",
+                                          "canId": mAppConf.getParamInt("controller_id"),
+                                          "isCan": false})
+                }
+
                 var canDevs = Utility.scanCanVescOnly(VescIf)
 
                 for (var i = 0;i < canDevs.length;i++) {
@@ -93,6 +108,13 @@ Item {
                                           "isCan": true})
                 }
                 enableDialog()
+
+                if (canIdModel.count === 0) {
+                    VescIf.emitMessageDialog(qsTr("Setup Input"),
+                                             qsTr("No ESC was found on the connected device or its CAN-bus."),
+                                             false, false)
+                    closeWizard(false)
+                }
             }
         }
     }
@@ -104,6 +126,9 @@ Item {
 
         if (canScanBar.visible) {
             canScanBar.indeterminate = true
+        } else if (desktop) {
+            // On the desktop the busy card shows only for work that takes a while, a quick CAN scan does not blink
+            busyTimer.start()
         } else {
             commDialog.open()
         }
@@ -115,12 +140,21 @@ Item {
         nextButton.enabled = true
         prevButton.enabled = true
         stackLayout.enabled = true
+        busyTimer.stop()
         commDialog.close()
+    }
+
+    Timer {
+        id: busyTimer
+        interval: 300
+        onTriggered: commDialog.open()
     }
 
     BusyDialog {
         id: commDialog
         title: "Communicating..."
+        // The wizard dims the window already
+        dim: !desktop
     }
 
     Dialog {
@@ -128,7 +162,7 @@ Item {
         modal: true
         focus: true
         // Covers the app bars on landscape phones
-        readonly property bool fullWindow: phoneLandscape
+        readonly property bool fullWindow: landscapePhone
         width: parent.width - 10 - notchLeft - notchRight
         height: parent.height - 10 - (fullWindow ? notchTop + notchBot : 0)
         x: 5 + notchLeft
@@ -141,11 +175,21 @@ Item {
 
         background: Rectangle {
             color: Utility.getAppHexColor("darkBackground")
-            radius: 20
+            radius: desktop ? 12 : 20
+            border.width: desktop ? 1 : 0
+            border.color: Utility.getAppHexColor("lineStrong")
         }
 
         Overlay.modal: Rectangle {
             color: Utility.getAppHexColor("overlay")
+        }
+
+        // Body size for the controls, Material gives them pixel sizes
+        Binding {
+            target: dialog
+            property: "font.pointSize"
+            when: desktop
+            value: 12
         }
 
         StackLayout {
@@ -158,7 +202,7 @@ Item {
                 GridLayout {
                     id: connGrid
                     anchors.fill: parent
-                    columns: phoneLandscape ? 2 : 1
+                    columns: landscapePhone ? 2 : 1
                     uniformCellWidths: true
                     rowSpacing: 12
                     columnSpacing: 12
@@ -258,9 +302,9 @@ Item {
 
                     // Under the guidance on landscape phones
                     WarningBanner {
-                        parent: phoneLandscape ? connTitle : connGrid
+                        parent: landscapePhone ? connTitle : connGrid
                         Layout.fillWidth: true
-                        Layout.topMargin: phoneLandscape ? 10 : 0
+                        Layout.topMargin: landscapePhone ? 10 : 0
                         text: qsTr("Next resets the app configuration of all ESCs on the CAN-bus to defaults, keeping their CAN IDs.")
                     }
                 }
@@ -315,13 +359,13 @@ Item {
                     // All four cards in two rows on landscape phones
                     GridView {
                         id: inputList
-                        property int cols: phoneLandscape ? 2 : 1
+                        property int cols: landscapePhone ? 2 : 1
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         focus: true
                         clip: true
                         cellWidth: width / cols
-                        cellHeight: phoneLandscape ? height / 2 : 95
+                        cellHeight: landscapePhone ? height / 2 : 95
 
                         Component {
                             id: inputDelegate
@@ -423,7 +467,7 @@ Item {
                 GridLayout {
                     id: mapGrid
                     anchors.fill: parent
-                    columns: phoneLandscape ? 2 : 1
+                    columns: landscapePhone ? 2 : 1
                     uniformCellWidths: true
                     rowSpacing: 12
                     columnSpacing: 12
@@ -436,7 +480,7 @@ Item {
                     // The ADC map is taller than a landscape phone
                     FitColumn {
                         Layout.fillWidth: true
-                        Layout.fillHeight: phoneLandscape
+                        Layout.fillHeight: landscapePhone
                         Layout.rowSpan: mapGrid.columns
 
                         // Keeps the maps above the parameters when they come back from the side
@@ -478,14 +522,14 @@ Item {
                 GridLayout {
                     id: confGrid
                     anchors.fill: parent
-                    columns: phoneLandscape ? 2 : 1
+                    columns: landscapePhone ? 2 : 1
                     uniformCellWidths: true
                     rowSpacing: 12
                     columnSpacing: 12
 
                     FitColumn {
                         Layout.fillWidth: true
-                        Layout.fillHeight: phoneLandscape
+                        Layout.fillHeight: landscapePhone
 
                         StepHint {
                             title: qsTr("Adjust the Input Settings")
@@ -495,6 +539,30 @@ Item {
                         WarningBanner {
                             Layout.fillWidth: true
                             text: qsTr("The input now drives the motor. Keep the wheels clear while testing.")
+                        }
+
+                        // The live joystick of a nunchuk shows that it is paired and which way it drives
+                        ColumnLayout {
+                            id: chukBox
+                            Layout.fillWidth: true
+                            visible: inputList.currentIndex >= 0 && [3, 6].includes(inputModel.get(inputList.currentIndex).apptype)
+
+                            PpmMap.MapStatus {
+                                visible: !chukSeen
+                                text: qsTr("Waiting for the remote. Pair it, then move the stick.")
+                            }
+
+                            PpmMap.MapChannel {
+                                id: chukChannel
+                                visible: chukSeen
+                                title: qsTr("Joystick")
+                                from: -1.0
+                                to: 1.0
+                                start: -1.0
+                                end: 1.0
+                                center: 0.0
+                                centered: true
+                            }
                         }
 
                         ColumnLayout {
@@ -549,6 +617,9 @@ Item {
         }
 
         header: WizardHeader {
+            // Title, steps and count in one row where the desktop dialog is wide enough
+            compact: landscapePhone || topItem.desktop && dialog.width >= 720
+            desktop: topItem.desktop
             title: qsTr("Setup Input")
             steps: [qsTr("Connection"), qsTr("Type"), qsTr("Mapping"), qsTr("Setup")]
             currentIndex: stackLayout.currentIndex
@@ -557,14 +628,36 @@ Item {
         footer: RowLayout {
             spacing: 0
 
+            // The desktop has the buttons on the right, as the Welcome page buttons
+            Item {
+                visible: desktop
+                Layout.fillWidth: true
+            }
+
             Button {
                 id: prevButton
                 Layout.margins: 10
                 Layout.rightMargin: 5
-                Layout.fillWidth: true
-                Layout.preferredWidth: 500
+                Layout.topMargin: desktop ? 2 : 10
+                Layout.fillWidth: !desktop
+                Layout.preferredWidth: desktop ? 110 : 500
+                Layout.preferredHeight: desktop ? 32 : -1
+                topInset: desktop ? 0 : 6
+                bottomInset: topInset
                 text: "Cancel"
                 flat: true
+
+                Binding {
+                    target: prevButton
+                    property: "background"
+                    when: desktop
+                    value: Rectangle {
+                        radius: 8
+                        color: Utility.getAppHexColor(prevButton.hovered ? "raisedBackground" : "wellBackground")
+                        border.color: Utility.getAppHexColor("lineStrong")
+                        opacity: prevButton.enabled ? 1 : 0.4
+                    }
+                }
 
                 onClicked: {
                     if (stackLayout.currentIndex === 0) {
@@ -592,10 +685,25 @@ Item {
                 id: nextButton
                 Layout.margins: 10
                 Layout.leftMargin: 5
-                Layout.fillWidth: true
-                Layout.preferredWidth: 500
+                Layout.topMargin: desktop ? 2 : 10
+                Layout.fillWidth: !desktop
+                Layout.preferredWidth: desktop ? 130 : 500
+                Layout.preferredHeight: desktop ? 32 : -1
+                topInset: desktop ? 0 : 6
+                bottomInset: topInset
                 text: "Next"
                 highlighted: true
+
+                Binding {
+                    target: nextButton
+                    property: "background"
+                    when: desktop
+                    value: Rectangle {
+                        radius: 8
+                        color: Utility.getAppHexColor(nextButton.hovered ? "accent" : "accentFill")
+                        opacity: nextButton.enabled ? 1 : 0.4
+                    }
+                }
 
                 onClicked: {
                     workaroundTimerNext.start()
@@ -746,6 +854,26 @@ Item {
         }
     }
 
+    // Reads the nunchuk while its joystick is shown
+    Timer {
+        interval: 40
+        repeat: true
+        running: dialog.opened && stackLayout.currentIndex === 3 && chukBox.visible
+        onTriggered: mCommands.getDecodedChuk()
+    }
+
+    Connections {
+        target: mCommands
+
+        function onDecodedChukReceived(value) {
+            if (value !== -1.0) {
+                chukSeen = true
+            }
+            chukChannel.now = value
+            chukChannel.output = value
+        }
+    }
+
     Timer {
         id: mapResetTimer
         interval: 1500
@@ -760,6 +888,7 @@ Item {
 
     SheetDialog {
         id: nrfPairStartDialog
+        card: desktop
         acceptText: qsTr("Start pairing")
         title: qsTr("NRF Pairing")
         iconSource: "qrc" + Utility.getThemePath() + "icons/icons8-fantasy-96.png"

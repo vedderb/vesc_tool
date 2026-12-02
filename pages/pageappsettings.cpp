@@ -19,7 +19,6 @@
 
 #include "pageappsettings.h"
 #include "ui_pageappsettings.h"
-#include "setupwizardapp.h"
 #include "utility.h"
 
 PageAppSettings::PageAppSettings(QWidget *parent) :
@@ -60,8 +59,5 @@ void PageAppSettings::changeEvent(QEvent *event)
 
 void PageAppSettings::on_appWizardButton_clicked()
 {
-    if (mVesc) {
-        SetupWizardApp w(mVesc, this);
-        w.exec();
-    }
+    emit startAppWizard();
 }

@@ -20,7 +20,6 @@
 #include "pagewelcome.h"
 #include "ui_pagewelcome.h"
 #include "setupwizardmotor.h"
-#include "setupwizardapp.h"
 #include "widgets/detectallfocdialog.h"
 #include "widgets/dirsetup.h"
 #include "widgets/nrfpair.h"
@@ -123,10 +122,11 @@ void PageWelcome::startSetupWizardFocSimple()
     }
 }
 
+// The motor wizard of the welcome panel, the same one as its Setup Motors card
 void PageWelcome::startSetupWizardFocQml()
 {
-    if (mVesc) {
-        mQmlUi.startCustomGui(mVesc, "qrc:/res/qml/SetupMotorWindow.qml");
+    if (ui->qmlWidget->rootObject()) {
+        QMetaObject::invokeMethod(ui->qmlWidget->rootObject(), "setupMotors");
     }
 }
 
@@ -138,11 +138,11 @@ void PageWelcome::startSetupWizardMotor()
     }
 }
 
+// The input wizard of the welcome panel, the same one as its Setup Input card
 void PageWelcome::startSetupWizardApp()
 {
-    if (mVesc) {
-        SetupWizardApp w(mVesc, this);
-        w.exec();
+    if (ui->qmlWidget->rootObject()) {
+        QMetaObject::invokeMethod(ui->qmlWidget->rootObject(), "setupInput");
     }
 }
 

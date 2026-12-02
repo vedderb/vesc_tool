@@ -39,7 +39,7 @@ Item {
     // Set by PageWelcome: the window is compact and the header is lower
     property bool compact: false
     // The main window takes no input outside this panel while a wizard is open
-    readonly property bool wizardOpen: focWizard.opened || imuWizard.opened || multiSettings.opened || bleSetupDialog.opened
+    readonly property bool wizardOpen: focWizard.opened || inputWizard.opened || imuWizard.opened || multiSettings.opened || bleSetupDialog.opened
     onWizardOpenChanged: QmlUi.wizardOpenChanged(wizardOpen)
 
     // Globals that the mobile components expect from mobile/main.qml
@@ -76,6 +76,16 @@ Item {
                                      false, false)
         } else {
             focWizard.openDialog()
+        }
+    }
+
+    function setupInput() {
+        if (!VescIf.isPortConnected()) {
+            VescIf.emitMessageDialog("Setup Input",
+                                     "Not connected. Please connect in order to run the input wizard.",
+                                     false, false)
+        } else {
+            inputWizard.openDialog()
         }
     }
 
@@ -143,6 +153,13 @@ Item {
     SetupWizardFoc {
         id: focWizard
         desktop: true
+        dialogParent: wideDialogArea
+    }
+
+    SetupWizardInput {
+        id: inputWizard
+        desktop: true
+        isHorizontal: mainIsHorizontal
         dialogParent: wideDialogArea
     }
 

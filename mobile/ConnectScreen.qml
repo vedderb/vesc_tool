@@ -907,6 +907,18 @@ Item {
         }
     }
 
+    // Embedded, the screen does not slide away on connect, which is what closes the dialog otherwise
+    Connections {
+        target: VescIf
+        enabled: embedded
+
+        function onPortConnectedChanged() {
+            if (VescIf.isPortConnected()) {
+                enableDialog()
+            }
+        }
+    }
+
     function disableDialog() {
         commDialog.open()
         column.enabled = false

@@ -89,14 +89,17 @@ void HelpDialog::showHelpMonospace(QWidget *parent, QString title, QString text)
     h->exec();
 }
 
-// Spaces long rich text for reading: taller lines of text and list items close together
+// Spaces long rich text for reading: taller lines of text, a smaller gap than a full line for an empty line
+// between sections, and list items close together
 void HelpDialog::setReadingSpacing(QTextEdit *edit)
 {
     QTextCursor cursor(edit->document());
     for (QTextBlock b = edit->document()->begin();b.isValid();b = b.next()) {
         QTextBlockFormat f = b.blockFormat();
-        if (!b.text().isEmpty()) {
-            f.setLineHeight(150, QTextBlockFormat::ProportionalHeight);
+        if (b.text().isEmpty()) {
+            f.setLineHeight(10, QTextBlockFormat::FixedHeight);
+        } else {
+            f.setLineHeight(130, QTextBlockFormat::ProportionalHeight);
         }
         if (b.textList()) {
             f.setTopMargin(2);

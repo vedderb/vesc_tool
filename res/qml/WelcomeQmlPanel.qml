@@ -47,6 +47,8 @@ Item {
     property string lastDeviceName: ""
     property string lastDeviceIcon: "icons/Connected-96.png"
     property real lastDeviceTime: 0
+    property int reconnectLeft: 0
+    readonly property string reconnectLeftText: Math.floor(reconnectLeft / 60) + ":" + String(reconnectLeft % 60).padStart(2, "0")
 
     function timeAgo(time) {
         return ""

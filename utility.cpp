@@ -1735,18 +1735,27 @@ QString Utility::strCrc32(QString str)
 
 QString Utility::readInternalImuType(VescInterface *vesc)
 {
+    bool fwNew = vesc->getLastFwRxParams().major > 7;
+
     QString res = "Timeout";
     QEventLoop loop;
     // The firmware echoes the command before the answer
     auto conn = connect(vesc->commands(), &Commands::printReceived, [&](QString str) {
-        if (!str.startsWith("-> ")) {
-            res = str;
-            loop.quit();
+        if (fwNew) {
+            if (str.contains("Model", Qt::CaseInsensitive)) {
+                res = str.split(":").last().replace(" ", "");
+                loop.quit();
+            }
+        } else {
+            if (!str.startsWith("-> ")) {
+                res = str;
+                loop.quit();
+            }
         }
     });
 
     QTimer::singleShot(2000, &loop, &QEventLoop::quit);
-    vesc->commands()->sendTerminalCmdSync("imu_type_internal");
+    vesc->commands()->sendTerminalCmdSync(fwNew ? "imu_status" : "imu_type_internal");
     if (res == "Timeout") {
         loop.exec();
     }

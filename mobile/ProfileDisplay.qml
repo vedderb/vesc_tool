@@ -35,6 +35,8 @@ Item {
     property int index: 0
     property bool active: false
     property var stats: []
+    // A motor controller to send profiles to, from mobile/main.qml. The scripting example has no hwType.
+    readonly property bool canApply: typeof hwType === "undefined" || hwType === "VESC" || canMotorId >= 0
     signal editRequested(int index)
     signal deleteRequested(int index)
 
@@ -59,6 +61,20 @@ Item {
 
     function checkActive() {
         active = VescIf.isProfileInUse(index)
+    }
+
+    // An Express or BMS ignores profiles, so they go to the motor controller found on CAN
+    function sendProfile(store) {
+        if (VescIf.getLastFwRxParams().hwTypeStr() === "VESC") {
+            mCommands.setMcconfTemp(VescIf.getProfile(index), true, store, true, false, true)
+            // Read back what the VESC runs now, so the profile does not show as unwritten changes
+            mCommands.getMcconf()
+        } else {
+            // No read back, the loaded motor config would then belong to the wrong device
+            VescIf.canTmpOverride(true, canMotorId)
+            mCommands.setMcconfTemp(VescIf.getProfile(index), true, store, true, false, true)
+            VescIf.canTmpOverrideEnd()
+        }
     }
 
     Rectangle {
@@ -105,11 +121,9 @@ Item {
 
                 Button {
                     text: qsTr("Apply")
+                    enabled: canApply
                     onClicked: {
-                        mCommands.setMcconfTemp(VescIf.getProfile(index),
-                                                true, false, true, false, true)
-                        // Read back what the VESC runs now, so the profile does not show as unwritten changes
-                        mCommands.getMcconf()
+                        sendProfile(false)
                         showToast(qsTr("Applied until reboot"), name, "ok", qsTr("Use permanently"), function() {
                             permanentDialog.open()
                         })
@@ -127,6 +141,7 @@ Item {
                         MenuEntry {
                             text: "Use permanently"
                             iconFile: "Ok-96.png"
+                            enabled: canApply
                             onTriggered: {
                                 permanentDialog.open()
                             }
@@ -204,11 +219,7 @@ Item {
                   "you sure?"
         }
 
-        onAccepted: {
-            mCommands.setMcconfTemp(VescIf.getProfile(index),
-                                    true, true, true, false, true)
-            mCommands.getMcconf()
-        }
+        onAccepted: sendProfile(true)
     }
 
     Connections {

@@ -134,11 +134,14 @@ void DirSetup::scanVescs(bool scanCan)
 
         QVBoxLayout *l = new QVBoxLayout;
         l->setSpacing(4);
-        l->addWidget(addViewer(QString("Local VESC"), -1));
+
+        if (!mVesc->commands()->getSendCan() && mVesc->getLastFwRxParams().hwType == HW_TYPE_VESC) {
+            l->addWidget(addViewer(QString("Local VESC"), -1));
+        }
 
         if (scanCan) {
             auto canDevs = Utility::scanCanVescOnly(mVesc);
-            for (auto d: canDevs) {
+            foreach (auto d, canDevs) {
                 l->addWidget(addViewer(QString("CAN VESC\nID: %1").arg(d), d));
             }
         }

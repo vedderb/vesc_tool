@@ -4051,12 +4051,14 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
 
     QPair<int, int> highest_supported = *std::max_element(fwPairsLatest.begin(), fwPairsLatest.end());
 
-    if (!fwPairsLatest.contains(fw_connected)) {
-        Utility::configLoad(this, fw_connected.first, fw_connected.second);
+    if (params.hwType == HW_TYPE_VESC) {
+        if (!fwPairsLatest.contains(fw_connected)) {
+            Utility::configLoad(this, fw_connected.first, fw_connected.second);
 
-        if (fw_connected > highest_supported) {
-            highest_supported = fw_connected;
-            fwPairsLatest = getSupportedFirmwarePairs();
+            if (fw_connected > highest_supported) {
+                highest_supported = fw_connected;
+                fwPairsLatest = getSupportedFirmwarePairs();
+            }
         }
     }
 
@@ -4078,7 +4080,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         emit messageDialog(tr("Error"), tr("The firmware on the connected device is too old. Please "
                                            "update it using a programmer."), false, false);
     } else if (fw_connected > highest_supported) {
-        mCommands->setLimitedMode(true);
+        mCommands->setLimitedMode(params.hwType == HW_TYPE_VESC);
         updateFwRx(true);
         if (!wasReceived) {
             emit messageDialog(tr("Warning"), tr("The connected device has newer firmware than this version of "
@@ -4089,7 +4091,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
     } else if (!fwPairsLatest.contains(fw_connected)) {
         if (fw_connected >= qMakePair(1, 1)) {
-            mCommands->setLimitedMode(true);
+            mCommands->setLimitedMode(params.hwType == HW_TYPE_VESC);
             updateFwRx(true);
             if (!wasReceived) {
                 if (mFwSupportsConfiguration) {

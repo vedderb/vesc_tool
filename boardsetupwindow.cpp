@@ -999,6 +999,11 @@ bool BoardSetupWindow::updateDevice(Device &d, const QString &file)
         if (d.canId < 0) {
             back = connectPort() && waitFw(4000);
             fw = mVesc->getLastFwRxParams();
+            // On Auto another plugged-in VESC can answer while this one restarts
+            if (back && fw.uuid != d.fw.uuid) {
+                back = false;
+                mVesc->disconnectPort();
+            }
         } else {
             QVector<int> ids = {d.canId};
             if (time.elapsed() > 15000) {

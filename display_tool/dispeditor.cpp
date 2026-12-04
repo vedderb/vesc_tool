@@ -51,6 +51,20 @@ DispEditor::DispEditor(QWidget *parent) :
         QPainter painter(&px);
         painter.fillRect(0, 0, px.width(), px.height(), c);
         ui->ColorNowLabel->setPixmap(px);
+
+        // Check the swatch with this colour, keeping the checked one if it has it, or none if no swatch has it
+        auto swatches = ui->colorWidget->findChildren<QPushButton*>();
+        QPushButton *now = nullptr;
+        for (int i = 0;i < swatches.size() && i < mPalette.size();i++) {
+            if (mPalette.at(i) == c && (now == nullptr || swatches.at(i)->isChecked())) {
+                now = swatches.at(i);
+            }
+        }
+        for (auto b: swatches) {
+            b->setAutoExclusive(false);
+            b->setChecked(b == now);
+            b->setAutoExclusive(true);
+        }
     });
 
     // A second row for the controls, used on a small window
@@ -622,6 +636,8 @@ void DispEditor::updatePalette()
                 auto color = QColorDialog::getColor(mPalette.at(i), b, "Choose Color", QColorDialog::DontUseNativeDialog);
                 if (color.isValid()) {
                     updateColor(color);
+                } else {
+                    ui->displayEdit->setEditColor(ui->displayEdit->getEditColor());
                 }
             } else {
                 updateColor(mPalette.at(i));

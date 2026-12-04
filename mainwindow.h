@@ -184,6 +184,8 @@ private:
     int mStatusInfoTime;
     bool mKeyLeft;
     bool mKeyRight;
+    // Up, Down or PageDown is held and its current command is running
+    bool mKeyCurrent;
     bool mMcConfRead;
     bool mAppConfRead;
     // Device the configurations are read from (-1 is the local one, -2 not known yet), if they have been
@@ -250,6 +252,7 @@ private:
     Preferences *mPreferences;
 
     void setRunning(QWidget *cell);
+    void releaseKeys();
     void polishPage(QWidget *page);
     void polishPages();
     void addPageItem(QString name,

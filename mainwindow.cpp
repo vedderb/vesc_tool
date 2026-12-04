@@ -242,6 +242,7 @@ MainWindow::MainWindow(QWidget *parent) :
     connect(mPolishTimer, &QTimer::timeout, this, &MainWindow::polishPages);
     mKeyLeft = false;
     mKeyRight = false;
+    mKeyCurrent = false;
 
     connect(mDebugTimer, SIGNAL(timeout()),
             this, SLOT(timerSlotDebugMsg()));
@@ -701,6 +702,9 @@ bool MainWindow::eventFilter(QObject *object, QEvent *e)
     }
 
     if (!mVesc->isPortConnected()) {
+        mKeyLeft = false;
+        mKeyRight = false;
+        mKeyCurrent = false;
         return false;
     }
 
@@ -713,12 +717,18 @@ bool MainWindow::eventFilter(QObject *object, QEvent *e)
         }
     }
 
+    if (e->type() == QEvent::ApplicationDeactivate) {
+        releaseKeys();
+    }
+
     if (!ui->actionKeyboardControl->isChecked()) {
+        releaseKeys();
         return false;
     }
 
     if (qApp->focusWidget() && QString(qApp->focusWidget()->metaObject()->className()).contains("edit",Qt::CaseInsensitive)) {
         ui->actionKeyboardControl->setEnabled(false);
+        releaseKeys();
         return false;
     }
     ui->actionKeyboardControl->setEnabled(true);
@@ -744,6 +754,7 @@ bool MainWindow::eventFilter(QObject *object, QEvent *e)
 
         switch(keyEvent->key()) {
         case Qt::Key_Up:
+            mKeyCurrent = isPress;
             if (isPress) {
                 mVesc->commands()->setCurrent(ui->currentBox->value());
                 ui->actionSendAlive->setChecked(true);
@@ -755,6 +766,7 @@ bool MainWindow::eventFilter(QObject *object, QEvent *e)
             break;
 
         case Qt::Key_Down:
+            mKeyCurrent = isPress;
             if (isPress) {
                 mVesc->commands()->setCurrent(-ui->currentBox->value());
                 ui->actionSendAlive->setChecked(true);
@@ -782,6 +794,7 @@ bool MainWindow::eventFilter(QObject *object, QEvent *e)
             break;
 
         case Qt::Key_PageDown:
+            mKeyCurrent = isPress;
             if (isPress) {
                 mVesc->commands()->setCurrentBrake(-ui->currentBox->value());
                 ui->actionSendAlive->setChecked(true);
@@ -800,6 +813,18 @@ bool MainWindow::eventFilter(QObject *object, QEvent *e)
     }
 
     return false;
+}
+
+// A key release is lost when keyboard control is turned off, an edit takes the focus or the application is deactivated
+void MainWindow::releaseKeys()
+{
+    mKeyLeft = false;
+    mKeyRight = false;
+    if (mKeyCurrent) {
+        mKeyCurrent = false;
+        mVesc->commands()->setCurrent(0.0);
+        ui->actionSendAlive->setChecked(false);
+    }
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)

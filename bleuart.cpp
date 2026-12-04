@@ -243,7 +243,6 @@ void BleUart::updateConnectionPriority()
 
 void BleUart::emitScanDone()
 {
-    mConnectTimeoutTimer.stop();
     emit scanDone(mDevs, mScanFinished);
 }
 
@@ -306,7 +305,6 @@ void BleUart::addDevice(const QBluetoothDeviceInfo &dev)
         }
 
         mRssi.insert(addr, dev.rssi());
-        mConnectTimeoutTimer.stop();
         emit scanDone(mDevs, false);
     }
 }
@@ -314,7 +312,6 @@ void BleUart::addDevice(const QBluetoothDeviceInfo &dev)
 void BleUart::scanFinished()
 {
     mScanFinished = true;
-    mConnectTimeoutTimer.stop();
     emit scanDone(mDevs, true);
 }
 
@@ -331,7 +328,6 @@ void BleUart::deviceScanError(QBluetoothDeviceDiscoveryAgent::Error e)
                 "location service are activated.";
 #endif
 
-    mConnectTimeoutTimer.stop();
     emit bleError(errorStr);
 }
 

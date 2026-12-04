@@ -48,6 +48,7 @@ private slots:
 private:
     Ui::DetectFocHall *ui;
     VescInterface *mVesc;
+    bool mDetected;
 
     void changeEvent(QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;

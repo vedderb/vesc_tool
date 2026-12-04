@@ -35,6 +35,7 @@ DetectFocHall::DetectFocHall(QWidget *parent) :
 
     layout()->setContentsMargins(0, 0, 0, 0);
     mVesc = nullptr;
+    mDetected = false;
 }
 
 DetectFocHall::~DetectFocHall()
@@ -101,6 +102,12 @@ void DetectFocHall::on_startButton_clicked()
 void DetectFocHall::on_applyButton_clicked()
 {
     if (mVesc) {
+        // Before a detection has worked the boxes hold zeros, not a hall table
+        if (!mDetected) {
+            mVesc->emitStatusMessage(tr("Run detection first"), false);
+            return;
+        }
+
         mVesc->mcConfig()->updateParamInt("foc_hall_table__0", ui->hall0Box->value());
         mVesc->mcConfig()->updateParamInt("foc_hall_table__1", ui->hall1Box->value());
         mVesc->mcConfig()->updateParamInt("foc_hall_table__2", ui->hall2Box->value());
@@ -148,6 +155,7 @@ void DetectFocHall::focHallTableReceived(QVector<int> hall_table, int res)
     if (res != 0) {
         mVesc->emitStatusMessage(tr("Bad FOC Hall Detection Result Received"), false);
     } else {
+        mDetected = true;
         mVesc->emitStatusMessage(tr("FOC Hall Result Received"), true);
         ui->hall0Box->setValue(hall_table.at(0));
         ui->hall1Box->setValue(hall_table.at(1));

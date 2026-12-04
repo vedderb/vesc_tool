@@ -2753,6 +2753,10 @@ bool VescInterface::connectSerial(QString port, int baudrate)
 
     port = match;
 
+    if (mSerialPort->isOpen() && (port != mLastSerialPort || baudrate != mLastSerialBaud)) {
+        disconnectPort();
+    }
+
     if(!mSerialPort->isOpen()) {
         // TODO: Maybe this test works on other OSes as well
 #ifdef Q_OS_UNIX

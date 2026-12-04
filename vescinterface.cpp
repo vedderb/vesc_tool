@@ -3714,7 +3714,7 @@ void VescInterface::packetDataToSend(QByteArray &data)
 
                 end_a = i + 7;
 
-                payload[0] = char(i);
+                payload.append(char(i));
                 payload.append(data.left(7));
                 data.remove(0,7);
                 frame.setPayload(payload);
@@ -3728,8 +3728,8 @@ void VescInterface::packetDataToSend(QByteArray &data)
             }
 
             for (int i = end_a;i < len;i += 6) {
-                payload[0] = char(i >> 8);
-                payload[1] = char(i & 0xFF);
+                payload.append(char(i >> 8));
+                payload.append(char(i & 0xFF));
 
                 payload.append(data.left(6));
                 data.remove(0,6);
@@ -3743,12 +3743,12 @@ void VescInterface::packetDataToSend(QByteArray &data)
                 payload.clear();
             }
 
-            payload[0] = char(254); // vesc tool node ID
-            payload[1] = char(0); // process
-            payload[2] = char(len >> 8);
-            payload[3] = char(len & 0xFF);
-            payload[4] = char(crc >> 8);
-            payload[5] = char(crc & 0xFF);
+            payload.append(char(254)); // vesc tool node ID
+            payload.append(char(0)); // process
+            payload.append(char(len >> 8));
+            payload.append(char(len & 0xFF));
+            payload.append(char(crc >> 8));
+            payload.append(char(crc & 0xFF));
             frame.setPayload(payload);
             frame.setFrameId(uint32_t(target_id) |
                              uint32_t(CAN_PACKET_PROCESS_RX_BUFFER << 8));

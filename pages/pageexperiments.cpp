@@ -316,6 +316,8 @@ void PageExperiments::timerSlot()
             double valueNow = from + stepNow * step;
 
             if (progress >= 1.0) {
+                ui->progressBar->setValue(100);
+
                 if (mState == EXPERIMENT_RPM && ui->keepRPMcheckBox->isChecked()) {
                     mVesc->commands()->setRpm(ui->rpmEndBox->value());
                     mState = EXPERIMENT_HOLD;

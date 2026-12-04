@@ -85,7 +85,7 @@ CANListItem::CANListItem(FW_RX_PARAMS p,
             }
         } else if (p.hwType == HW_TYPE_VESC_BMS) {
             icon = theme +"icons/icons8-battery-100.png";
-            name = img + "BMS (" + p.hw + "):";
+            name = img + "BMS (" + p.hw + ")";
         } else {
             icon = theme + "icons/Electronics-96.png";
             if (p.fwName.isEmpty()) {
@@ -96,7 +96,7 @@ CANListItem::CANListItem(FW_RX_PARAMS p,
         }
     } else {
         icon = theme +"icons/Help-96.png";
-        name = "Unknown: " ;
+        name = "Unknown";
     }
 
     mIconLabel->setScaledContents(true);

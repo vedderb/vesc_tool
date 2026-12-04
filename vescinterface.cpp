@@ -2729,14 +2729,20 @@ bool VescInterface::connectSerial(QString port, int baudrate)
 {
 #ifdef HAS_SERIALPORT
     bool found = false;
+    QString match;
     for (auto ser: listSerialPorts()) {
         VSerialInfo_t info = ser.value<VSerialInfo_t>();
 
-        //Allow for partial matches (otherwise on WIN we must specify a strange port path, eg. '\\.\COM4')
-        if (info.systemPath.contains(port, Qt::CaseInsensitive)) {
+        if (info.systemPath.compare(port, Qt::CaseInsensitive) == 0) {
             found = true;
-            port = info.systemPath;
+            match = info.systemPath;
             break;
+        }
+
+        //Allow for partial matches (otherwise on WIN we must specify a strange port path, eg. '\\.\COM4')
+        if (!found && info.systemPath.contains(port, Qt::CaseInsensitive)) {
+            found = true;
+            match = info.systemPath;
         }
     }
 
@@ -2744,6 +2750,8 @@ bool VescInterface::connectSerial(QString port, int baudrate)
         emit statusMessage(tr("Invalid serial port: %1").arg(port), false);
         return false;
     }
+
+    port = match;
 
     if(!mSerialPort->isOpen()) {
         // TODO: Maybe this test works on other OSes as well

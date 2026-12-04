@@ -281,6 +281,7 @@ void Utility::checkVersion(VescInterface *vesc)
     QNetworkReply *reply = manager.get(request);
     QEventLoop loop;
     QObject::connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
+    QTimer::singleShot(4000, &loop, &QEventLoop::quit);
     loop.exec();
 
     QString res = QString::fromUtf8(reply->readAll());

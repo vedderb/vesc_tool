@@ -239,7 +239,7 @@ Item {
             Rectangle {
                 anchors.centerIn: parent
                 width: parent.width
-                height: parent.height - (parent.height < 32 ? 8 : 13)
+                height: parent.height - (parent.height < 32 ? 8 : 12)
                 radius: height / 2
                 color: Utility.getAppHexColor(headerTab.checked ? "accentDim" : "cardBackground")
                 border.color: Utility.getAppHexColor(headerTab.checked ? "accent" : "lightestBackground")
@@ -255,12 +255,16 @@ Item {
         Item {
             id: header
             Layout.fillWidth: true
-            Layout.preferredHeight: compact ? 30 : 39
+            // The tab row of the other pages starts at the top of the page, 4 above this panel. The header ends
+            // where that row ends, the title and the tabs are centered on it and the line after the title is 2
+            // higher, as on those pages.
+            Layout.preferredHeight: compact ? 26 : 34
 
             Text {
                 id: pageTitle
                 x: compact ? 9 : 14
                 anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: -2
                 text: qsTr("Welcome & Wizards")
                 font.pointSize: compact ? 12 : 14
                 font.weight: Font.Medium
@@ -272,6 +276,7 @@ Item {
                 anchors.left: pageTitle.right
                 anchors.leftMargin: 18
                 anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: -4
                 width: 1
                 height: 18
                 color: Utility.getAppHexColor("lineStrong")
@@ -282,7 +287,8 @@ Item {
                 anchors.left: titleDivider.right
                 anchors.leftMargin: 16
                 anchors.right: parent.right
-                height: parent.height
+                y: -4
+                height: parent.height + 4
                 spacing: 6
                 clip: true
                 // The open tab is a pill, without the bar of the style under it
@@ -310,6 +316,8 @@ Item {
         Rectangle {
             id: headerRule
             Layout.fillWidth: true
+            Layout.leftMargin: compact ? 3 : 8
+            Layout.rightMargin: compact ? 3 : 8
             height: 1
             color: Utility.getAppHexColor("line")
         }

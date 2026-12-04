@@ -506,6 +506,10 @@ void PageVescPackage::reloadArchive()
         }
     }
 
+    // The lists share the height by their number of items. The extra one stands for the title and keeps an empty
+    // list visible, and the factor keeps the sizes above the smallest size of a list.
+    ui->splitter->setSizes({(ui->applicationList->count() + 1) * 1000, (ui->libraryList->count() + 1) * 1000});
+
     mCurrentPkg.loadOk = false;
     ui->storeBrowser->clear();
 }

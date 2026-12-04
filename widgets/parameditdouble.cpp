@@ -81,21 +81,20 @@ void ParamEditDouble::setConfig(ConfigParams *config)
         mMaxVal = fabs(mParam.maxDouble) > fabs(mParam.minDouble) ?
                     fabs(mParam.maxDouble) : fabs(mParam.minDouble);
 
+        // Showing the value must not write a rounded value back to the config
+        QSignalBlocker doubleBlocker(mDoubleBox);
+        QSignalBlocker percentageBlocker(mPercentageBox);
         mDoubleBox->setMaximum(mParam.maxDouble * mParam.editorScale);
         mDoubleBox->setMinimum(mParam.minDouble * mParam.editorScale);
         mDoubleBox->setSingleStep(mParam.stepDouble);
         mDoubleBox->setValue(mParam.valDouble * mParam.editorScale);
 
-        int p = (mParam.valDouble * 100.0) / mMaxVal;
+        int p = round((mParam.valDouble * 100.0) / mMaxVal);
         mPercentageBox->setMaximum((100.0 * mParam.maxDouble) / mMaxVal);
         mPercentageBox->setMinimum((100.0 * mParam.minDouble) / mMaxVal);
         mPercentageBox->setValue(p);
         mDisplay->setDual(mParam.minDouble < 0.0 && mParam.maxDouble > 0.0);
-
-        // Rounding...
-        if (!mParam.editAsPercentage) {
-            updateDisplay(mParam.valDouble);
-        }
+        updateDisplay(mParam.valDouble);
     }
 
     connect(mConfig, SIGNAL(paramChangedDouble(QObject*,QString,double)),

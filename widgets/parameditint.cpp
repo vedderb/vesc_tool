@@ -80,6 +80,9 @@ void ParamEditInt::setConfig(ConfigParams *config)
         mMaxVal = abs(mParam.maxInt) > abs(mParam.minInt) ?
                     abs(mParam.maxInt) : abs(mParam.minInt);
 
+        // Showing the value must not write a rounded value back to the config
+        QSignalBlocker intBlocker(mIntBox);
+        QSignalBlocker percentageBlocker(mPercentageBox);
         mIntBox->setMaximum(multScale(mParam.maxInt));
         mIntBox->setMinimum(multScale(mParam.minInt));
         mIntBox->setSingleStep(mParam.stepInt);
@@ -90,11 +93,7 @@ void ParamEditInt::setConfig(ConfigParams *config)
         mPercentageBox->setMinimum((100 * mParam.minInt) / mMaxVal);
         mPercentageBox->setValue(p);
         mDisplay->setDual(mParam.minInt < 0 && mParam.maxInt > 0);
-
-        // Rounding...
-        if (!mParam.editAsPercentage) {
-            updateDisplay(mParam.valInt);
-        }
+        updateDisplay(mParam.valInt);
     }
 
     connect(mConfig, SIGNAL(paramChangedInt(QObject*,QString,int)),

@@ -62,7 +62,7 @@ PageExperiments::PageExperiments(QWidget *parent) :
     ui->savePngButton->setIcon(Utility::getIcon("icons/Save-96.png"));
     ui->savePdfButton->setIcon(Utility::getIcon("icons/Save-96.png"));
     ui->compCloseButton->setIcon(Utility::getIcon("icons/Cancel-96.png"));
-    ui->stopButton->setIcon(Utility::getIcon("icons/Stop Sign-96.png"));
+    ui->stopButton->setIcon(Utility::getIcon("icons/stop.png"));
     ui->extNoteIcon->setPixmap(Utility::getIcon("icons/About-96.png"));
 
     QIcon mycon = QIcon(Utility::getIcon("icons/expand_off.png"));

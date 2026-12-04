@@ -533,11 +533,13 @@
         <file>res/desktop/icons/chevron_r.png</file>
         <file>res/desktop/icons/pause.png</file>
         <file>res/desktop/icons/search.png</file>
+        <file>res/desktop/icons/stop.png</file>
         <file>res/desktop/icons/warning.png</file>
         <file>res/+theme_light/desktop/icons/chevron_l.png</file>
         <file>res/+theme_light/desktop/icons/chevron_r.png</file>
         <file>res/+theme_light/desktop/icons/pause.png</file>
         <file>res/+theme_light/desktop/icons/search.png</file>
+        <file>res/+theme_light/desktop/icons/stop.png</file>
         <file>res/+theme_light/desktop/icons/warning.png</file>
     </qresource>
 </RCC>

@@ -38,6 +38,9 @@ public:
     QString name() const;
     void setName(const QString &name);
 
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override;
+
 private slots:
     void paramChangedEnum(QObject *src, QString name, int newParam);
 

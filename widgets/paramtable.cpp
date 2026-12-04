@@ -47,6 +47,8 @@ ParamTable::ParamTable(QWidget *parent) : QTableWidget(parent)
     mLayoutPending = false;
     mMarkedRow = -1;
     mHoverRow = -1;
+    mEditorWidth = 0;
+    mNameWidth = 0;
 
     setContextMenuPolicy(Qt::CustomContextMenu);
     connect(this, &QWidget::customContextMenuRequested, this, &ParamTable::showContextMenu);
@@ -126,7 +128,7 @@ void ParamTable::layoutRows()
 {
     // The rows are lower in a compact window
     bool compact = window()->property("compact").toBool();
-    const int paramHeight = compact ? 30 : 38, titleHeight = compact ? 30 : 38, editorWidth = 236;
+    const int paramHeight = compact ? 30 : 38, titleHeight = compact ? 30 : 38;
 
     // Parameters of a configuration that no longer exists are left out
     mRows.removeIf([](const QPair<QPointer<ConfigParams>, QString> &r) {
@@ -143,7 +145,8 @@ void ParamTable::layoutRows()
     mCells.fill(QPoint(-1, -1), mRows.size());
     mBlocks.clear();
     mHoverRow = -1;
-    int widestEditor = editorWidth;
+    mEditorWidth = 0;
+    mNameWidth = 0;
     for (int i = 0;i < mRows.size();) {
         int row = rowCount();
         if (!mRows.at(i).first) {
@@ -170,20 +173,20 @@ void ParamTable::layoutRows()
             QTableWidgetItem *item = new QTableWidgetItem(mRows.at(i).first->getLongName(mRows.at(i).second));
             item->setFlags(Qt::ItemIsEnabled);
             setItem(cell.y(), cell.x(), item);
+            mNameWidth = qMax(mNameWidth, fontMetrics().horizontalAdvance(item->text()) + 34);
             QWidget *editor = mRows.at(i).first->getEditor(mRows.at(i).second);
             editor->installEventFilter(this);
             setCellWidget(cell.y(), cell.x() + 1, editor);
-            // Editors with more than one line, such as bit fields, make their row higher and get the width they need
+            // Editors with more than one line, such as bit fields, make their row higher. The widest one, with the
+            // padding of its cell, is what the value column needs.
             setRowHeight(cell.y(), qMax(rowHeight(cell.y()), editor->sizeHint().height() + (compact ? 8 : 12)));
-            if (editor->sizeHint().height() > paramHeight) {
-                widestEditor = qMax(widestEditor, editor->sizeHint().width() + 28);
-            }
+            mEditorWidth = qMax(mEditorWidth, editor->sizeHint().width() + 18);
             mCells[i] = cell;
             setRowActive(i, false);
         }
     }
 
-    horizontalHeader()->resizeSection(1, widestEditor);
+    fitEditorColumn();
 
     // Alone in a layout it stays at the top instead of in the middle of the room that is left over
     QBoxLayout *box = parentWidget() ? qobject_cast<QBoxLayout*>(parentWidget()->layout()) : nullptr;
@@ -194,6 +197,19 @@ void ParamTable::layoutRows()
     updateChanged();
     updateGeometry();
     setUpdatesEnabled(true);
+}
+
+// The value column is as wide as its widest editor needs, such as a bit field or a list with long options, as far
+// as that leaves the names whole
+void ParamTable::fitEditorColumn()
+{
+    horizontalHeader()->resizeSection(1, qMax(236, qMin(mEditorWidth, viewport()->width() - mNameWidth)));
+}
+
+void ParamTable::resizeEvent(QResizeEvent *event)
+{
+    QTableWidget::resizeEvent(event);
+    fitEditorColumn();
 }
 
 void ParamTable::changeEvent(QEvent *event)

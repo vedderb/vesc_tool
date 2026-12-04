@@ -40,6 +40,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void changeEvent(QEvent *event) override;
     bool viewportEvent(QEvent *event) override;
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -55,9 +56,13 @@ private:
     bool mLayoutPending;
     int mMarkedRow;
     int mHoverRow;
+    // What the widest editor and the longest name need
+    int mEditorWidth;
+    int mNameWidth;
 
     void scheduleLayout();
     void layoutRows();
+    void fitEditorColumn();
     bool rowChanged(int row);
     QString referenceString(int row);
     void updateChanged();

@@ -1310,6 +1310,19 @@ bool ConfigParams::loadXml(QString fileName, QString configName)
         return false;
     }
 
+    QXmlStreamReader check(&file);
+    while (!check.atEnd()) {
+        check.readNext();
+    }
+
+    if (check.hasError()) {
+        mXmlStatus = tr("XML error on line %1: %2").arg(check.lineNumber()).arg(check.errorString());
+        file.close();
+        return false;
+    }
+
+    file.seek(0);
+
     QXmlStreamReader stream(&file);
     bool res = setXML(stream, configName);
     file.close();

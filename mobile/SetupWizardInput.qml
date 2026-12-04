@@ -94,7 +94,7 @@ Item {
                 disableDialog()
 
                 // A connected device that is not an ESC, such as a VESC Express, takes no input
-                if (Utility.isConnectedToHwVesc(VescIf)) {
+                if (!desktop || Utility.isConnectedToHwVesc(VescIf)) {
                     canIdModel.append({"name": "This ESC",
                                           "canId": mAppConf.getParamInt("controller_id"),
                                           "isCan": false})
@@ -545,7 +545,7 @@ Item {
                         ColumnLayout {
                             id: chukBox
                             Layout.fillWidth: true
-                            visible: inputList.currentIndex >= 0 && [3, 6].includes(inputModel.get(inputList.currentIndex).apptype)
+                            visible: desktop && inputList.currentIndex >= 0 && [3, 6].includes(inputModel.get(inputList.currentIndex).apptype)
 
                             PpmMap.MapStatus {
                                 visible: !chukSeen
@@ -864,6 +864,7 @@ Item {
 
     Connections {
         target: mCommands
+        enabled: desktop
 
         function onDecodedChukReceived(value) {
             if (value !== -1.0) {

@@ -2747,6 +2747,10 @@ bool VescInterface::connectSerial(QString port, int baudrate)
         }
 #endif
 
+        if (isPortConnected()) {
+            disconnectPort();
+        }
+
         mSerialPort->setPortName(port);
         mSerialPort->open(QIODevice::ReadWrite);
 
@@ -2938,6 +2942,10 @@ void VescInterface::connectTcp(QString server, int port)
         }
     }
 
+    if (isPortConnected()) {
+        disconnectPort();
+    }
+
     mTcpSocket->abort();
     mTcpSocket->connectToHost(host,port);
 }
@@ -2961,6 +2969,10 @@ void VescInterface::connectTcpHub(QString server, int port, QString id, QString 
         }
     }
 
+    if (isPortConnected()) {
+        disconnectPort();
+    }
+
     mTcpSocket->abort();
     mTcpSocket->connectToHost(host,port);
 }
@@ -2981,6 +2993,10 @@ void VescInterface::connectUdp(QString server, int port)
 
     if(host.isNull()) // Can't lookup
         return;
+
+    if (isPortConnected()) {
+        disconnectPort();
+    }
 
     mUdpConnected = true;
     mLastUdpServer = host;
@@ -3016,6 +3032,9 @@ void VescInterface::connectBle(QString address)
 {
 #ifdef HAS_BLUETOOTH
     stopBleReconnect();
+    if (isPortConnected()) {
+        disconnectPort();
+    }
     mBleUart->startConnect(address);
     mLastBleAddr = address;
 #else

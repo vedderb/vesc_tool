@@ -681,6 +681,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.topMargin: 10
+                    visible: !embedded
                     implicitHeight: helpRow.implicitHeight + 20
                     radius: 12
                     color: "transparent"

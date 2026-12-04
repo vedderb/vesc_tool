@@ -51,12 +51,12 @@ PageRtData::PageRtData(QWidget *parent) :
     mVesc = nullptr;
 
     // The streaming rate shares the row of the tabs. The values sit under the plot of the
-    // first tab and the plot tools over the top right of the well of the open tab.
+    // open tab and the plot tools over the top right of its well.
     mLiveChip = new QLabel;
     mLiveChip->setProperty("chip", "live");
     mLiveChip->hide();
     ui->tabWidget->setCornerWidget(mLiveChip, Qt::TopRightCorner);
-    Utility::placeOnTabs(ui->tabWidget, ui->buttonFrame);
+    Utility::placeOnTabs(ui->tabWidget, ui->buttonFrame, ui->valueWidget);
 
     // The checked state shows as a raised button, so the icons stay the same
     ui->rescaleButton->setIcon(Utility::getIcon("icons/size_off.png"));

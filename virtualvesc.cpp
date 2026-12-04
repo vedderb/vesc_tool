@@ -126,8 +126,9 @@ VirtualVesc::VirtualVesc(VirtualVesc *main, int canId, HW_TYPE hwType, const QSt
     mSimTimer->setInterval(10);
     connect(mSimTimer, &QTimer::timeout, this, &VirtualVesc::simStep);
 
-    // The rest of the vehicle, on the CAN-bus
-    mCanNodes.append(new VirtualVesc(this, 1, HW_TYPE_VESC, VIRTUAL_HW_NAME, "VIRTUALVESC2", this));
+    // The rest of the vehicle, on the CAN-bus. The second controller is one of its own: its UUID is not the next
+    // one after the UUID of this controller, which is how the second motor of a dual controller answers.
+    mCanNodes.append(new VirtualVesc(this, 1, HW_TYPE_VESC, VIRTUAL_HW_NAME, "VIRTUALVESCB", this));
     mCanNodes.append(new VirtualVesc(this, 2, HW_TYPE_CUSTOM_MODULE, "Express", "VIRTUALEXPR1", this));
 #ifdef HAS_LISPBM
     mCanNodes.append(new VirtualVesc(this, 4, HW_TYPE_CUSTOM_MODULE, "VDisp 900", "VIRTUALDASH1", this)); // Dash 35B

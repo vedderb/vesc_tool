@@ -285,7 +285,7 @@ void PageConnection::timerSlot()
             int canVal = ui->canFwdBox->currentData().toInt();
             if (canVal != mVesc->commands()->getCanSendId()) {
                 for (int i = 0;i < ui->canFwdBox->count();i++) {
-                    if (ui->canFwdBox->itemData(i).toInt() == canVal) {
+                    if (ui->canFwdBox->itemData(i).toInt() == mVesc->commands()->getCanSendId()) {
                         ui->canFwdBox->setCurrentIndex(i);
                         break;
                     }

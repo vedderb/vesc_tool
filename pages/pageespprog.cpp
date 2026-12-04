@@ -394,10 +394,10 @@ void PageEspProg::on_eraseLispButton_clicked()
 
 void PageEspProg::on_eraseQmlButton_clicked()
 {
-    ui->eraseLispButton->setEnabled(false);
+    ui->eraseQmlButton->setEnabled(false);
     ui->progWidget->setText("Erasing Qml...");
     ui->progWidget->setValue(0.0);
     mEspFlash.eraseFlash(128 * 1024, ui->qmlOffsetBox->value());
-    ui->eraseLispButton->setEnabled(true);
+    ui->eraseQmlButton->setEnabled(true);
     ui->progWidget->setText("Done erasing Qml!");
 }

@@ -1083,6 +1083,7 @@ bool BoardSetupWindow::stepFirmware()
     }
 
     stepStatus(updated ? tr("%1 updated").arg(counted(updated, tr("device"), tr("devices"))) : tr("Up to date"));
+    log(mSteps.at(mStep).status->text());
     return true;
 }
 
@@ -1136,6 +1137,7 @@ bool BoardSetupWindow::stepMotorConf()
     }
 
     stepStatus(tr("Motor file written to %1").arg(counted(motors, tr("motor"), tr("motors"))));
+    log(mSteps.at(mStep).status->text());
     return true;
 }
 

@@ -724,7 +724,7 @@ void PageSwdProg::on_uicrWriteButton_clicked()
         }
 
         QByteArray data1 = vb.left(0xFC - 0x10);
-        QByteArray data2 = vb.right(16);
+        QByteArray data2 = vb.mid(0xFC - 0x10, 16);
 
         ui->uicrWriteButton->setEnabled(false);
         int res1 = mVesc->commands()->bmWriteMemWait(0x10001000 + 0x14, data1);

@@ -176,14 +176,18 @@ void Preferences::on_qmlUiAskBox_toggled(bool checked)
 
 void Preferences::on_pathRtLogChooseButton_clicked()
 {
-    ui->pathRtLogEdit->setText(
-                QFileDialog::getExistingDirectory(this, "Choose RT log output directory"));
+    QString dir = QFileDialog::getExistingDirectory(this, "Choose RT log output directory");
+    if (!dir.isEmpty()) {
+        ui->pathRtLogEdit->setText(dir);
+    }
 }
 
 void Preferences::on_pathScriptInputChooseButton_clicked()
 {
-    ui->pathScriptInputEdit->setText(
-                QFileDialog::getExistingDirectory(this, "Choose script input file directory"));
+    QString dir = QFileDialog::getExistingDirectory(this, "Choose script input file directory");
+    if (!dir.isEmpty()) {
+        ui->pathScriptInputEdit->setText(dir);
+    }
 }
 
 void Preferences::on_pathRtLogEdit_textChanged(const QString &arg1)
@@ -200,8 +204,10 @@ void Preferences::on_pathScriptInputEdit_textChanged(const QString &arg1)
 
 void Preferences::on_pathScriptOutputChooseButton_clicked()
 {
-    ui->pathScriptOutputEdit->setText(
-                QFileDialog::getExistingDirectory(this, "Choose script output file directory"));
+    QString dir = QFileDialog::getExistingDirectory(this, "Choose script output file directory");
+    if (!dir.isEmpty()) {
+        ui->pathScriptOutputEdit->setText(dir);
+    }
 }
 
 void Preferences::on_pathScriptOutputEdit_textChanged(const QString &arg1)
@@ -286,8 +292,10 @@ void Preferences::on_estopTimeBox_valueChanged(int arg1)
 
 void Preferences::on_pathLocalLogChooseButton_clicked()
 {
-    ui->pathLocalLogEdit->setText(
-                QFileDialog::getExistingDirectory(this, "Choose local log output file directory"));
+    QString dir = QFileDialog::getExistingDirectory(this, "Choose local log output file directory");
+    if (!dir.isEmpty()) {
+        ui->pathLocalLogEdit->setText(dir);
+    }
 }
 
 void Preferences::on_pathLocalLogEdit_textChanged(const QString &arg1)

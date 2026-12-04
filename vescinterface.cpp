@@ -1667,6 +1667,9 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
             emitMessageDialog(tr("Firmware too big"),
                               tr("The firmware you are trying to upload is too large for the "
                                  "bootloader even after compression."), false);
+            mFwUploadProgress = -1.0;
+            mFwUploadStatus = "Firmware too big";
+            emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, false);
             return false;
         }
     }
@@ -1675,6 +1678,9 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
         emitMessageDialog(tr("Firmware too big"),
                           tr("The firmware you are trying to upload is unreasonably "
                              "large, most likely it is an invalid file"), false);
+        mFwUploadProgress = -1.0;
+        mFwUploadStatus = "Firmware too big";
+        emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, false);
         return false;
     }
 

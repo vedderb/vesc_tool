@@ -270,6 +270,11 @@ void DispEditor::on_loadCButton_clicked()
             return;
         }
 
+        int formatInd = QList<int>({1, 2, 4, 8, 16, 24}).indexOf(bits);
+        if (formatInd >= 0) {
+            ui->formatBox->setCurrentIndex(formatInd);
+        }
+
         updateSize(w, h);
         QImage img(w, h, QImage::Format_ARGB32);
         img.fill(Qt::black);

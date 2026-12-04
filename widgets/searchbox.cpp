@@ -239,7 +239,13 @@ SearchBox::SearchBox(QLineEdit *edit, QListWidget *pages, QStackedWidget *stack,
     mKey->setObjectName("searchKey");
     mKey->setCursor(Qt::ArrowCursor);
     QShortcut *shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_K), window);
-    connect(shortcut, &QShortcut::activated, this, [this]() { mEdit->setFocus(Qt::ShortcutFocusReason); });
+    connect(shortcut, &QShortcut::activated, this, [this]() {
+        // A move or resize of the window closes the list and keeps the focus, so the key opens it again
+        if (mEdit->hasFocus() && !isVisible()) {
+            refresh();
+        }
+        mEdit->setFocus(Qt::ShortcutFocusReason);
+    });
     connect(mEdit, &QLineEdit::textChanged, this, [this]() {
         updateKey();
         if (mEdit->hasFocus()) {
@@ -288,7 +294,13 @@ bool SearchBox::eventFilter(QObject *object, QEvent *event)
         updateKey();
     } else if (event->type() == QEvent::KeyPress) {
         switch (static_cast<QKeyEvent*>(event)->key()) {
-        case Qt::Key_Down: moveCurrent(1); return true;
+        case Qt::Key_Down:
+            if (isVisible()) {
+                moveCurrent(1);
+            } else {
+                refresh();
+            }
+            return true;
         case Qt::Key_Up: moveCurrent(-1); return true;
         case Qt::Key_Return:
         case Qt::Key_Enter:

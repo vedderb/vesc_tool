@@ -2624,7 +2624,8 @@ void MainWindow::pingCanRx(QVector<int> devs, bool isTimeout)
     for (int dev: devs) {
         ok = Utility::getFwVersionBlockingCan(mVesc, &params, dev);
         item = new QListWidgetItem();
-        item->setSizeHint(QSize(width,height));
+        // No width of its own, so that the row is as wide as the list and the ID at its right is not cut off
+        item->setSizeHint(QSize(1, height));
         ui->canList->addItem(item);
         CANListItem *li = new CANListItem(params, dev, ok, ui->canList);
         ui->canList->setItemWidget(item, li);
@@ -2634,7 +2635,7 @@ void MainWindow::pingCanRx(QVector<int> devs, bool isTimeout)
     // Read local firmware version last so that firmware pages show the correct info.
     ok = Utility::getFwVersionBlockingCan(mVesc, &params, -1);
     item = new QListWidgetItem();
-    item->setSizeHint(QSize(width,height));
+    item->setSizeHint(QSize(1, height));
     ui->canList->insertItem(0, item);
     CANListItem *li = new CANListItem(params, -1, ok, ui->canList);
     ui->canList->setItemWidget(item, li);

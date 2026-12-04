@@ -148,6 +148,8 @@ BoardSetupWindow::BoardSetupWindow(QWidget *parent) :
     updatePack();
     clearDevices();
     setResult(tr("Ready"), false, false);
+
+    QTimer::singleShot(0, this, [this]() { Utility::checkVersion(mVesc); });
 }
 
 BoardSetupWindow::~BoardSetupWindow()

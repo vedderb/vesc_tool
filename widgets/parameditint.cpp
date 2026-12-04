@@ -138,7 +138,9 @@ void ParamEditInt::showDisplay(bool show)
 void ParamEditInt::paramChangedInt(QObject *src, QString name, int newParam)
 {
     if (src != this && name == mName) {
+        QSignalBlocker intBlocker(mIntBox);
         mIntBox->setValue(multScale(newParam));
+        updateDisplay(newParam);
     }
 }
 

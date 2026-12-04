@@ -144,6 +144,8 @@ void ParamEditDouble::showDisplay(bool show)
 void ParamEditDouble::paramChangedDouble(QObject *src, QString name, double newParam)
 {
     if (src != this && name == mName) {
+        QSignalBlocker doubleBlocker(mDoubleBox);
+        QSignalBlocker percentageBlocker(mPercentageBox);
         mPercentageBox->setValue(round((100.0 * newParam) / mMaxVal));
         mDoubleBox->setValue(newParam * mParam.editorScale);
         updateDisplay(newParam);

@@ -1909,7 +1909,7 @@ bool VescInterface::openRtLogFile(QString outDirectory)
                            arg(d.time().minute(), 2, 10, QChar('0')).
                            arg(d.time().second(), 2, 10, QChar('0'));
 
-        mRtLogFile.setFileName(dir.filePath(fileName));
+        mRtLogFile.setFileName(fileName);
 #ifdef Q_OS_ANDROID
     }
 #endif

@@ -334,6 +334,14 @@ void PageEspProg::addFwToList(QString name, QString path)
 
 void PageEspProg::on_flashBlButton_clicked()
 {
+    FW_RX_PARAMS params = mVesc->getLastFwRxParams();
+    if (params.hwType != HW_TYPE_CUSTOM_MODULE || !params.uuid.endsWith(QByteArray(4, '\0'))) {
+        mVesc->emitMessageDialog(tr("Flash Firmware"),
+                                 tr("The connected device is not a VESC Express"),
+                                 false, false);
+        return;
+    }
+
     QString appPath;
 
     if (ui->tabWidget->currentIndex() == 0) {

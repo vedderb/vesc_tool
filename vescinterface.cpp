@@ -4807,6 +4807,7 @@ bool VescInterface::downloadFwLatest()
 
         QNetworkAccessManager manager;
         QNetworkRequest request(url);
+        request.setTransferTimeout(30000);
         QNetworkReply *reply = manager.get(request);
 
         QFile file(path);

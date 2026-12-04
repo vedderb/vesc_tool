@@ -1528,7 +1528,7 @@ QTableView[rowButtons="true"]::item:hover:enabled {
 }
 
 QFrame[seg="true"] QToolButton:checked, QFrame[seg="true"] QPushButton:checked {
-    border: 1px solid @lineStrong;
+    border: 1px solid @lineStrongSolid;
 }
 
 /* When compact, the buttons of the script pages and the Display Tool are narrower */

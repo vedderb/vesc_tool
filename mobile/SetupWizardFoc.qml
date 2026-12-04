@@ -1163,6 +1163,9 @@ Item {
 
                 // Without CAN detection only the selected controller is set up
                 var targets = detectCanBox.checked ? canDevs : []
+                // The cutoff is set back if detection fails or no cutoff can be set for the battery type
+                var cutStart = mMcConf.getParamDouble("l_battery_cut_start")
+                var cutEnd = mMcConf.getParamDouble("l_battery_cut_end")
                 if (!Utility.setBatteryCutCan(VescIf, targets, 6.0, 6.0)) {
                     enableDialog()
                     return
@@ -1183,7 +1186,9 @@ Item {
                 if (res.startsWith("Success!")) {
                     resDetect = true
 
-                    Utility.setBatteryCutCanFromCurrentConfig(VescIf, targets, usageModel.get(usageList.currentIndex).batt_cut_cautious)
+                    if (!Utility.setBatteryCutCanFromCurrentConfig(VescIf, targets, usageModel.get(usageList.currentIndex).batt_cut_cautious)) {
+                        Utility.setBatteryCutCan(VescIf, targets, cutStart, cutEnd)
+                    }
 
                     var updateAllParams = ["l_duty_start"]
 
@@ -1207,6 +1212,8 @@ Item {
                     }
 
                     Utility.setMcParamsFromCurrentConfigAllCan(VescIf, targets, updateAllParams)
+                } else {
+                    Utility.setBatteryCutCan(VescIf, targets, cutStart, cutEnd)
                 }
                 enableDialog()
 

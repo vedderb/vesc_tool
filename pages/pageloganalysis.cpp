@@ -867,8 +867,10 @@ void PageLogAnalysis::truncateDataAndPlot(bool zoomGraph)
     double start = double(ui->spanSlider->alt_value()) / 10000.0;
     double end = double(ui->spanSlider->value()) / 10000.0;
 
+    ui->map->setInfoTraceNow(1);
+    ui->map->clearInfoTrace();
     ui->map->setInfoTraceNow(0);
-    ui->map->clearAllInfoTraces();
+    ui->map->clearInfoTrace();
 
     int ind = 0;
     double i_llh[3];
@@ -935,7 +937,7 @@ void PageLogAnalysis::truncateDataAndPlot(bool zoomGraph)
     }
 
     if (zoomGraph) {
-        ui->map->zoomInOnInfoTrace(-1, 0.1);
+        ui->map->zoomInOnInfoTrace(0, 0.1);
     }
 
     ui->map->update();

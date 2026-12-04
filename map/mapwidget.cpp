@@ -1578,6 +1578,11 @@ void MapWidget::setDrawOpenStreetmap(bool drawOpenStreetmap)
 
 void MapWidget::setEnuRef(double lat, double lon, double height)
 {
+    // The info traces are relative to the old reference
+    if (lat != mRefLat || lon != mRefLon || height != mRefHeight) {
+        clearAllInfoTraces();
+    }
+
     mRefLat = lat;
     mRefLon = lon;
     mRefHeight = height;

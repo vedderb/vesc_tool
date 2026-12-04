@@ -205,15 +205,6 @@ void PageVescPackage::on_saveButton_clicked()
         on_chooseOutputButton_clicked();
     }
 
-    QFile file(ui->outputEdit->text());
-
-    if (!file.open(QIODevice::WriteOnly)) {
-        mVesc->emitMessageDialog(tr("Save Package"),
-                                 tr("Could not open %1 for writing.").arg(ui->outputEdit->text()),
-                                 false, false);
-        return;
-    }
-
     VescPackage pkg;
 
     if (ui->lispBox->isChecked()) {
@@ -249,6 +240,15 @@ void PageVescPackage::on_saveButton_clicked()
     pkg.name = ui->nameEdit->text();
     pkg.description_md = ui->descriptionEdit->document()->toPlainText();
     pkg.description = Utility::md2html(pkg.description_md);
+
+    QFile file(ui->outputEdit->text());
+
+    if (!file.open(QIODevice::WriteOnly)) {
+        mVesc->emitMessageDialog(tr("Save Package"),
+                                 tr("Could not open %1 for writing.").arg(ui->outputEdit->text()),
+                                 false, false);
+        return;
+    }
 
     file.write(mLoader.packVescPackage(pkg));
     file.close();
@@ -336,7 +336,9 @@ void PageVescPackage::on_outputRefreshButton_clicked()
     auto pkg = mLoader.unpackVescPackage(f.readAll());
 
     if (!pkg.loadOk) {
-        mVesc->emitMessageDialog(tr("Open Package"), tr("Package is not valid."), false);
+        if (mVesc) {
+            mVesc->emitMessageDialog(tr("Open Package"), tr("Package is not valid."), false);
+        }
         return;
     }
 

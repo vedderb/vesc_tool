@@ -205,8 +205,9 @@ PageLogAnalysis::PageLogAnalysis(QWidget *parent) :
                 if (ui->vescLogTable->rowCount() > 0) {
                     ui->vescLogTable->setRowCount(0);
                 }
-            } else if (!mVescLogListed && mVesc->fwRx() && ui->vescLogTable->isVisible()) {
-                // The logs on the device are listed once without a click on Refresh
+            } else if (!mVescLogListed && mVesc->fwRx() && ui->vescLogTable->isVisible() &&
+                       mVesc->getLastFwRxParams().hwType == HW_TYPE_CUSTOM_MODULE) {
+                // Devices with a file system list their logs once without a click on Refresh
                 mVescLogListed = true;
                 on_vescLogListRefreshButton_clicked();
             }

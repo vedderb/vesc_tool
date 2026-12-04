@@ -116,6 +116,11 @@ void Preferences::closeEvent(QCloseEvent *event)
     event->accept();
 }
 
+void Preferences::reject()
+{
+    close();
+}
+
 void Preferences::showEvent(QShowEvent *event)
 {
     if (mVesc) {

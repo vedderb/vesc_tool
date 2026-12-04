@@ -53,6 +53,7 @@ public:
 
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
+    void reject() override;
 
 protected:
     void closeEvent(QCloseEvent *event);

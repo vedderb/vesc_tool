@@ -1072,9 +1072,6 @@
                <property name="text">
                 <string>Start</string>
                </property>
-               <property name="shortcut">
-                <string>Return</string>
-               </property>
                <property name="primary" stdset="0">
                 <bool>true</bool>
                </property>

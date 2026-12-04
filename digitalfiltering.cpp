@@ -300,7 +300,7 @@ QVector<double> DigitalFiltering::fftWithShift(QVector<double> &signal, int resu
 
     double div_factor = scaleByLen ? (double)taps : 1.0;
     for(int i = 0;i < resultLen;i++) {
-        result.append(fabs(signal_vector[i]) / div_factor);
+        result.append(sqrt(signal_vector[i] * signal_vector[i] + imag[i] * imag[i]) / div_factor);
     }
 
     delete[] signal_vector;

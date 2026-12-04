@@ -363,7 +363,9 @@ void ScriptEditor::on_searchNextButton_clicked()
 
 void ScriptEditor::on_replaceThisButton_clicked()
 {
-    if (ui->codeEdit->textCursor().selectedText() == ui->searchEdit->text()) {
+    if (ui->codeEdit->textCursor().selectedText().compare(ui->searchEdit->text(),
+                                                          ui->searchCaseSensitiveBox->isChecked() ?
+                                                              Qt::CaseSensitive : Qt::CaseInsensitive) == 0) {
         ui->codeEdit->textCursor().insertText(ui->replaceEdit->text());
         ui->codeEdit->searchNextResult();
     }

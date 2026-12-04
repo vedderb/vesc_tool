@@ -861,6 +861,16 @@
             </layout>
            </item>
            <item>
+            <widget class="QLabel" name="pollLabel">
+             <property name="text">
+              <string>POLL</string>
+             </property>
+             <property name="caption" stdset="0">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
             <layout class="QHBoxLayout" name="horizontalLayout_8" stretch="1,0">
              <item>
               <widget class="QFrame" name="pollFrame">
@@ -1017,6 +1027,16 @@
               <string>AutoRun</string>
              </property>
              <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="streamModeLabel">
+             <property name="text">
+              <string>AFTER STREAM</string>
+             </property>
+             <property name="caption" stdset="0">
               <bool>true</bool>
              </property>
             </widget>

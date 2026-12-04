@@ -25,7 +25,7 @@
 #include "utility.h"
 
 // Default poll rates in Hz of realtime data, app data, IMU data and BMS data
-static const double pollDefaults[] = {50.0, 20.0, 50.0, 10.0};
+static const double pollDefaults[] = {50.0, 50.0, 50.0, 10.0};
 
 Preferences::Preferences(QWidget *parent) :
     QDialog(parent),

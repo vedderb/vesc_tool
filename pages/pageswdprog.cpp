@@ -290,6 +290,8 @@ void PageSwdProg::on_uploadButton_clicked()
                     }
                 }
             }
+
+            return fwRes;
         };
 
         if (ui->tabWidget->currentIndex() == 0) {
@@ -322,10 +324,15 @@ void PageSwdProg::on_uploadButton_clicked()
                     isHex = true;
                 }
 
+                bool res = false;
                 if (isHex) {
-                    uploadHex(file.fileName());
+                    res = uploadHex(file.fileName());
                 } else {
-                    mVesc->swdUploadFw(file.readAll(), mFlashOffset + fw.addr, ui->verifyBox->isChecked());
+                    res = mVesc->swdUploadFw(file.readAll(), mFlashOffset + fw.addr, ui->verifyBox->isChecked());
+                }
+
+                if (!res) {
+                    return;
                 }
 
                 if (!fw.bootloaderPath.isEmpty()) {
@@ -350,9 +357,13 @@ void PageSwdProg::on_uploadButton_clicked()
                     }
 
                     if (isHex) {
-                        uploadHex(file2.fileName());
+                        res = uploadHex(file2.fileName());
                     } else {
-                        mVesc->swdUploadFw(file2.readAll(), mFlashOffset + fw.bootloaderAddr, ui->verifyBox->isChecked());
+                        res = mVesc->swdUploadFw(file2.readAll(), mFlashOffset + fw.bootloaderAddr, ui->verifyBox->isChecked());
+                    }
+
+                    if (!res) {
+                        return;
                     }
                 }
             } else {
@@ -400,14 +411,28 @@ void PageSwdProg::on_uploadButton_clicked()
                                       tr("The selected file is too large to be a firmware."));
                 return;
             }
+
+            QMap<quint32, QByteArray> hexData;
+            if (isHex && (!HexFile::parseFile(file.fileName(), hexData) || hexData.isEmpty())) {
+                QMessageBox::critical(this,
+                                      tr("File Error"),
+                                      tr("Could not read the HEX file"));
+                return;
+            }
+
             if (!mVesc->swdEraseFlash()) {
                 return;
             }
 
+            bool res = false;
             if (isHex) {
-                uploadHex(file.fileName());
+                res = uploadHex(file.fileName());
             } else {
-                mVesc->swdUploadFw(file.readAll(), mFlashOffset, ui->verifyBox->isChecked());
+                res = mVesc->swdUploadFw(file.readAll(), mFlashOffset, ui->verifyBox->isChecked());
+            }
+
+            if (!res) {
+                return;
             }
         }
 

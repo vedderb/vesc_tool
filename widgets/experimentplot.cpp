@@ -454,6 +454,10 @@ void ExperimentPlot::plotInitReceived(QString xLabel, QString yLabel)
 
 void ExperimentPlot::plotDataReceived(double x, double y)
 {
+    if (mExperimentPlotNow < 0) {
+        return;
+    }
+
     if (mExperimentPlots.size() <= mExperimentPlotNow) {
         mExperimentPlots.resize(mExperimentPlotNow + 1);
     }

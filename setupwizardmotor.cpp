@@ -433,6 +433,12 @@ bool SensorsPage::validatePage()
         mVesc->mcConfig()->updateParamEnum("foc_sensor_mode", 1);
         break;
 
+    case SetupWizardMotor::Sensor_EncoderBiSS:
+        mVesc->mcConfig()->updateParamEnum("m_sensor_port_mode", 9);
+        mVesc->mcConfig()->updateParamEnum("sensor_mode", 0);
+        mVesc->mcConfig()->updateParamEnum("foc_sensor_mode", 1);
+        break;
+
     default:
         break;
     }

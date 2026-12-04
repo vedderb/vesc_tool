@@ -1346,7 +1346,7 @@ void PageLogAnalysis::updateStats()
     ui->statTable->item(10, 1)->setText(QString::number(3.6 * metersGnss / (double(timeTotMs) / 1000.0), 'f', 2) + " km/h");
     ui->statTable->item(11, 1)->setText(QString::number((wh - whCharge) / (metersAbs / 1000.0), 'f', 2) + " Wh/km");
     ui->statTable->item(12, 1)->setText(QString::number((wh - whCharge) / (metersGnss / 1000.0), 'f', 2) + " Wh/km");
-    ui->statTable->item(13, 1)->setText(QString::number(double(samples) / (double(timeTotMs) / 1000.0), 'f', 2) + " Hz");
+    ui->statTable->item(13, 1)->setText(QString::number(double(samples - 1) / (double(timeTotMs) / 1000.0), 'f', 2) + " Hz");
 }
 
 void PageLogAnalysis::updateDataAndPlot(double time)

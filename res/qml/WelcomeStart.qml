@@ -175,7 +175,8 @@ ScrollView {
         running: connected && start.SwipeView.isCurrentItem && start.Window.window !== null && start.Window.window.visible
 
         onTriggered: {
-            if (VescIf.getLastFwRxParams().hwTypeStr() === "VESC" && VescIf.getFwUploadProgress() < 0) {
+            if (VescIf.getLastFwRxParams().hwTypeStr() === "VESC" && VescIf.getFwUploadProgress() < 0 &&
+                    !VescIf.isRtLogOpen()) {
                 VescIf.commands().getValuesSetupSelective(0x10183)
             }
         }

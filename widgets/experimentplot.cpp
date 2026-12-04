@@ -74,8 +74,11 @@ ExperimentPlot::ExperimentPlot(QWidget *parent) :
                     painter.drawRoundedRect(QRectF(1, 5.5, 12, 3), 1.5, 1.5);
                 }
                 graphButtons[i]->setIcon(hasGraph ? QIcon(swatch) : QIcon());
-                graphButtons[i]->setText(hasGraph ? QString("%1  %2").arg(i + 1).arg(mExperimentPlots.at(i).label) :
+                QString label = hasGraph ? mExperimentPlots.at(i).label : QString();
+                QString shown = graphButtons[i]->fontMetrics().elidedText(label, Qt::ElideRight, 140);
+                graphButtons[i]->setText(hasGraph ? QString("%1  %2").arg(i + 1).arg(shown) :
                                                     QString::number(i + 1));
+                graphButtons[i]->setToolTip(hasGraph ? label : tr("Show this graph"));
             }
 
             for (int i = 0;i < mExperimentPlots.size();i++) {

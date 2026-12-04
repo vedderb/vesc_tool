@@ -789,16 +789,7 @@ bool BoardSetupWindow::stepScan()
         return false;
     }
 
-    int motors = 0;
-    for (const Device &d: mDevs) {
-        motors += d.motor > 0;
-    }
-
-    int others = mDevs.size() - motors;
-    QString found = counted(motors, tr("motor"), tr("motors")) +
-            (others ? " · " + counted(others, tr("other device"), tr("other devices")) : QString());
-    ui->boardHint->setText(found);
-    stepStatus(found);
+    stepStatus(ui->boardHint->text());
     return true;
 }
 
@@ -894,6 +885,12 @@ bool BoardSetupWindow::scanBoard()
 
     if (ok && motors == 0) {
         ok = fail(tr("No motor controller found on the board"));
+    }
+
+    if (ok) {
+        int others = mDevs.size() - motors;
+        ui->boardHint->setText(counted(motors, tr("motor"), tr("motors")) +
+                               (others ? " · " + counted(others, tr("other device"), tr("other devices")) : QString()));
     }
     return ok;
 }

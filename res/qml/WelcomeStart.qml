@@ -458,9 +458,30 @@ ScrollView {
                         Layout.fillWidth: true
                         text: card.title
                         elide: Text.ElideRight
+                        rightPadding: card.optional && !card.compact ? optionalChip.width + 11 : 0
                         font.pointSize: 14
                         font.weight: Font.Medium
                         color: Utility.getAppHexColor("titleText")
+
+                        Rectangle {
+                            id: optionalChip
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: card.optional && !card.compact
+                            width: optionalText.implicitWidth + 16
+                            height: 20
+                            radius: 10
+                            color: Qt.alpha(Utility.getAppHexColor("titleText"), 0.06)
+
+                            Text {
+                                id: optionalText
+                                anchors.centerIn: parent
+                                text: qsTr("Optional")
+                                font.pointSize: 9
+                                font.weight: Font.Medium
+                                color: Utility.getAppHexColor("lightText")
+                            }
+                        }
                     }
 
                     Text {
@@ -470,24 +491,6 @@ ScrollView {
                         elide: Text.ElideRight
                         font.pointSize: 12
                         color: Utility.getAppHexColor("mutedText")
-                    }
-                }
-
-                Rectangle {
-                    Layout.alignment: Qt.AlignTop
-                    visible: card.optional && !card.compact
-                    implicitWidth: optionalText.implicitWidth + 16
-                    implicitHeight: 20
-                    radius: 10
-                    color: Qt.alpha(Utility.getAppHexColor("titleText"), 0.06)
-
-                    Text {
-                        id: optionalText
-                        anchors.centerIn: parent
-                        text: qsTr("Optional")
-                        font.pointSize: 9
-                        font.weight: Font.Medium
-                        color: Utility.getAppHexColor("lightText")
                     }
                 }
             }

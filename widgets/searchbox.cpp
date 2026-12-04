@@ -719,8 +719,8 @@ void SearchBox::activate(int entry)
         // choices and switches, which the arrow keys would change, and not while the arrow keys drive the motor.
         QAction *keys = mWindow->findChild<QAction*>("actionKeyboardControl");
         QList<QWidget*> all = editor->findChildren<QWidget*>();
-        auto box = std::find_if(all.begin(), all.end(), [](QWidget *w) {
-            return qobject_cast<QAbstractSpinBox*>(w) || qobject_cast<QLineEdit*>(w); });
+        auto box = std::find_if(all.begin(), all.end(), [editor](QWidget *w) {
+            return (qobject_cast<QAbstractSpinBox*>(w) || qobject_cast<QLineEdit*>(w)) && w->isVisibleTo(editor); });
         if (box != all.end() && !(keys && keys->isChecked())) {
             (*box)->setFocus(Qt::OtherFocusReason);
             QMetaObject::invokeMethod(*box, "selectAll");

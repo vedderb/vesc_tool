@@ -383,17 +383,7 @@ bool CodeLoader::lispUpload(VByteArray vb)
     data.vbAppendUint16(crc);
     data.append(vb);
 
-    // Some ESP32s have very large partition sizes. The STM32
-    // has one 128k flash page. Subtract 6 bytes for fw size and crc.
-    // TODO: Implement a proper size check.
-    auto fwParams = mVesc->getLastFwRxParams();
-    int max_size = 1024 * 1024 * 8 - 6;
-    if (fwParams.hwType == HW_TYPE_VESC) {
-        max_size = 1024 * 128 - 6;
-    }
-
-    if (data.size() > max_size) {
-        mVesc->emitMessageDialog(tr("Upload Code"), tr("Not enough space"), false);
+    if (!lispCheckSize(vb.size())) {
         return false;
     }
 
@@ -465,6 +455,25 @@ bool CodeLoader::lispUpload(VByteArray vb)
     return ok;
 }
 
+bool CodeLoader::lispCheckSize(int size)
+{
+    // Some ESP32s have very large partition sizes. The STM32
+    // has one 128k flash page. Subtract 6 bytes for fw size and crc.
+    // TODO: Implement a proper size check.
+    auto fwParams = mVesc->getLastFwRxParams();
+    int max_size = 1024 * 1024 * 8 - 6;
+    if (fwParams.hwType == HW_TYPE_VESC) {
+        max_size = 1024 * 128 - 6;
+    }
+
+    if (size + 6 > max_size) {
+        mVesc->emitMessageDialog(tr("Upload Code"), tr("Not enough space"), false);
+        return false;
+    }
+
+    return true;
+}
+
 bool CodeLoader::lispUploadString(QString codeStr, QString editorPath, bool reduceLisp)
 {
     VByteArray vb = lispPackImports(codeStr, editorPath, reduceLisp);
@@ -484,7 +493,7 @@ bool CodeLoader::lispUploadFromPath(QString path, bool reduceLisp)
         VByteArray lispData = lispPackImports(f.readAll(), fi.canonicalPath(), reduceLisp);
         f.close();
 
-        if (!lispData.isEmpty()) {
+        if (!lispData.isEmpty() && lispCheckSize(lispData.size())) {
             bool ok = lispErase(lispData.size() + 100);
             if (ok) {
                 return lispUpload(lispData);
@@ -755,6 +764,17 @@ QByteArray CodeLoader::qmlCompress(QString script)
     return qCompress(script.toUtf8(), 9);
 }
 
+bool CodeLoader::qmlCheckSize(int size)
+{
+    // Add 2 bytes for the flags and 6 bytes for size and crc
+    if (size + 8 > (1024 * 120)) {
+        mVesc->emitMessageDialog(tr("Upload Qml"), tr("Not enough space"), false);
+        return false;
+    }
+
+    return true;
+}
+
 bool CodeLoader::qmlUpload(QByteArray script, bool isFullscreen)
 {
     auto waitWriteRes = [this](quint32 expectedOffset) {
@@ -803,8 +823,7 @@ bool CodeLoader::qmlUpload(QByteArray script, bool isFullscreen)
     data.vbAppendUint16(crc);
     data.append(vb);
 
-    if (data.size() > (1024 * 120)) {
-        mVesc->emitMessageDialog(tr("Upload Qml"), tr("Not enough space"), false);
+    if (!qmlCheckSize(script.size())) {
         return false;
     }
 
@@ -1040,6 +1059,10 @@ bool CodeLoader::installVescPackage(VescPackage pkg)
     qint64 lispSize = pkg.lispData.size();
     qint64 qmlSize  = qmlData.size();
     qint64 totalBytes = lispSize + qmlSize;
+
+    if ((qmlSize > 0 && !qmlCheckSize(qmlSize)) || (lispSize > 0 && !lispCheckSize(lispSize))) {
+        return false;
+    }
 
     emit pkgInstallProgress(0, totalBytes);
 

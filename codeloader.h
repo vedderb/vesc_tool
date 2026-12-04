@@ -39,6 +39,7 @@ public:
     QString reduceLispFile(QString fileData);
     QByteArray lispPackImports(QString codeStr, QString editorPath = QDir::currentPath(), bool reduceLisp = false);
     QPair<QString, QList<QPair<QString, QByteArray> > > lispUnpackImports(QByteArray data);
+    bool lispCheckSize(int size);
     bool lispUpload(VByteArray vb);
     Q_INVOKABLE bool lispUploadString(QString codeStr, QString editorPath = QDir::currentPath(), bool reduceLisp = false);
     Q_INVOKABLE bool lispUploadFromPath(QString path, bool reduceLisp);
@@ -51,6 +52,7 @@ public:
 
     Q_INVOKABLE bool qmlErase(int size);
     QByteArray qmlCompress(QString script);
+    bool qmlCheckSize(int size);
     bool qmlUpload(QByteArray scripr, bool isFullscreen);
 
     QByteArray packVescPackage(VescPackage pkg);

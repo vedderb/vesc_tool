@@ -676,7 +676,7 @@ void PageLisp::on_uploadButton_clicked()
     QSettings set;
     VByteArray vb = mLoader.lispPackImports(
         codeStr, editorPath, set.value("reduceLisp", false).toBool());
-    if (vb.isEmpty()) {
+    if (vb.isEmpty() || !mLoader.lispCheckSize(vb.size())) {
         return;
     }
 

@@ -809,7 +809,7 @@ void PageScripting::on_uploadButton_clicked()
 
     auto script = mLoader.qmlCompress(qmlToRun(false, false));
 
-    if (!eraseQml(script.size() + 100, false)) {
+    if (!mLoader.qmlCheckSize(script.size()) || !eraseQml(script.size() + 100, false)) {
         ui->uploadButton->setEnabled(true);
         ui->eraseOnlyButton->setEnabled(true);
         return;

@@ -112,6 +112,8 @@ PageAppImu::PageAppImu(QWidget *parent) :
     m3dView = new Vesc3DView(this);
     m3dView->setMinimumWidth(120);
     m3dView->setRollPitchYaw(20, 20, 0);
+    QColor well = Utility::getAppQColor("wellBackground");
+    m3dView->setBgColor(well.redF(), well.greenF(), well.blueF(), 1.0);
     m3dView->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::MinimumExpanding);
     mUseYawBox = new QCheckBox("Use Yaw (will drift)");
     ui->cornerWidget->layout()->addWidget(mUseYawBox);

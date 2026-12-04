@@ -131,6 +131,8 @@ PageImu::PageImu(QWidget *parent) :
     m3dView = new Vesc3DView(this);
     m3dView->setMinimumWidth(200);
     m3dView->setRollPitchYaw(20, 20, 0);
+    QColor well = Utility::getAppQColor("wellBackground");
+    m3dView->setBgColor(well.redF(), well.greenF(), well.blueF(), 1.0);
     m3dView->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::MinimumExpanding);
     ui->viewWell->layout()->addWidget(m3dView);
 }

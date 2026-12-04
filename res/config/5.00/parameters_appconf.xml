@@ -2351,7 +2351,7 @@ p, li { white-space: pre-wrap; }
             <minInt>0</minInt>
             <showDisplay>0</showDisplay>
             <stepInt>10</stepInt>
-            <valInt>1,000</valInt>
+            <valInt>1000</valInt>
             <suffix> ERPM</suffix>
             <vTx>3</vTx>
         </app_balance_conf.adc_half_fault_erpm>

@@ -925,6 +925,8 @@ void MainWindow::resizeEvent(QResizeEvent *event)
         int listWidth = fm.horizontalAdvance("Welcome & Wizards++++++++++++") * (compact ? 0.9 : 1.0);
         ui->pageList->setFixedWidth(listWidth);
         ui->canList->setFixedWidth(listWidth);
+        ui->searchEdit->setFixedWidth(listWidth);
+        ui->leftSplitter->setFixedWidth(listWidth);
         ui->pageList->setGridSize(QSize(0.85 * listWidth, fm.height() * (compact ? 1.4 : 1.6)));
         ui->railLayout->setContentsMargins(3, compact ? 4 : 10, 4, compact ? 2 : 6);
         ui->deckLayout->setContentsMargins(compact ? 8 : 12, compact ? 3 : 6, 0, compact ? 3 : 6);

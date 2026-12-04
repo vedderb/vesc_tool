@@ -1316,6 +1316,10 @@ QLabel[kv="first"] {
     border-top-width: 1px;
 }
 
+QLabel[kv][muted="true"] {
+    padding-right: 16px;
+}
+
 QLabel[headline="true"][muted="true"] {
     color: @mutedText;
 }
@@ -1626,6 +1630,10 @@ QFrame[result="true"][failed="true"] QLabel[verdict="true"] {
 
 QWidget[dense="true"] QLabel[kv] {
     min-height: 19px;
+}
+
+QWidget[dense="true"] QLabel[kv][muted="true"] {
+    padding-right: 8px;
 }
 
 QPushButton[tall="true"] {

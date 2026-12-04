@@ -602,7 +602,7 @@
         <item>
          <layout class="QGridLayout" name="currentLayout">
           <property name="horizontalSpacing">
-           <number>16</number>
+           <number>0</number>
           </property>
           <property name="verticalSpacing">
            <number>0</number>

@@ -277,7 +277,7 @@
                   </property>
                   <layout class="QGridLayout" name="summaryLayout">
                    <property name="horizontalSpacing">
-                    <number>8</number>
+                    <number>0</number>
                    </property>
                    <property name="verticalSpacing">
                     <number>0</number>

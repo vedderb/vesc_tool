@@ -245,7 +245,7 @@ void PageFirmware::setDeviceRows(const QList<QPair<QString, QString>> &rows, int
     for (int i = 0;i < rows.size();i++) {
         bool wide = i < wideRows;
         int row = wide ? i : (i + wideRows) / 2;
-        int col = wide ? 0 : (i - wideRows) % 2 * 2;
+        int col = wide ? 0 : (i - wideRows) % 2 * 3;
         auto key = new QLabel(rows.at(i).first);
         auto value = new QLabel(rows.at(i).second);
         key->setProperty("muted", true);
@@ -255,8 +255,9 @@ void PageFirmware::setDeviceRows(const QList<QPair<QString, QString>> &rows, int
             l->setProperty("kv", row == 0 ? "first" : "row");
         }
         ui->currentLayout->addWidget(key, row, col);
-        ui->currentLayout->addWidget(value, row, col + 1, 1, wide ? 3 : 1);
+        ui->currentLayout->addWidget(value, row, col + 1, 1, wide ? 4 : 1);
     }
+    ui->currentLayout->setColumnMinimumWidth(2, 16);
 }
 
 void PageFirmware::updateHwList(FW_RX_PARAMS params)

@@ -1712,7 +1712,7 @@
            <number>0</number>
           </property>
           <property name="horizontalSpacing">
-           <number>16</number>
+           <number>0</number>
           </property>
           <property name="topMargin">
            <number>8</number>

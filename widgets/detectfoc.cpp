@@ -246,6 +246,12 @@ void DetectFoc::motorLinkageReceived(double flux_linkage)
 
 void DetectFoc::encoderParamReceived(ENCODER_DETECT_RES res)
 {
+    // Offset 1001 means that no encoder is configured
+    if (res.offset > 1000.0) {
+        res.offset = -1.0;
+        res.ratio = -1.0;
+    }
+
     ui->encOffsetBox->setValue(res.offset);
     ui->encRatioBox->setValue(res.ratio);
     ui->encInvertedBox->setCurrentIndex(res.inverted ? 1 : 0);

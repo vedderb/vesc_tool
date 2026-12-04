@@ -4246,11 +4246,11 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 QFile f(confCacheFile);
                 if (f.exists() && f.open(QIODevice::ReadOnly)) {
                     mCustomConfigs.append(new ConfigParams(this));
-                    connect(mCustomConfigs.last(), &ConfigParams::updateRequested, [this]() {
-                        mCommands->customConfigGet(mCustomConfigs.size() - 1, false);
+                    connect(mCustomConfigs.last(), &ConfigParams::updateRequested, [this, i]() {
+                        mCommands->customConfigGet(i, false);
                     });
-                    connect(mCustomConfigs.last(), &ConfigParams::updateRequestDefault, [this]() {
-                        mCommands->customConfigGet(mCustomConfigs.size() - 1, true);
+                    connect(mCustomConfigs.last(), &ConfigParams::updateRequestDefault, [this, i]() {
+                        mCommands->customConfigGet(i, true);
                     });
 
                     auto confData = f.readAll();
@@ -4303,11 +4303,11 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
 
                 if (configData.size() == lenConfLast) {
                     mCustomConfigs.append(new ConfigParams(this));
-                    connect(mCustomConfigs.last(), &ConfigParams::updateRequested, [this]() {
-                        mCommands->customConfigGet(mCustomConfigs.size() - 1, false);
+                    connect(mCustomConfigs.last(), &ConfigParams::updateRequested, [this, i]() {
+                        mCommands->customConfigGet(i, false);
                     });
-                    connect(mCustomConfigs.last(), &ConfigParams::updateRequestDefault, [this]() {
-                        mCommands->customConfigGet(mCustomConfigs.size() - 1, true);
+                    connect(mCustomConfigs.last(), &ConfigParams::updateRequestDefault, [this, i]() {
+                        mCommands->customConfigGet(i, true);
                     });
 
                     if (!mCustomConfigs.last()->loadCompressedParamsXml(configData)) {

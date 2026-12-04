@@ -48,7 +48,7 @@ MRichTextEdit::MRichTextEdit(QWidget *parent) : QWidget(parent) {
     f_textedit->setTabStopDistance(40);
 
     f_undo->setIcon(Utility::getIcon("icons_textedit/Undo-96.png"));
-    f_redo->setIcon(Utility::getIcon("icons_textedit/Undo-96.png"));
+    f_redo->setIcon(Utility::getIcon("icons_textedit/Redo-96.png"));
     f_cut->setIcon(Utility::getIcon("icons_textedit/Cut-96.png"));
     f_copy->setIcon(Utility::getIcon("icons_textedit/Copy-96.png"));
     f_paste->setIcon(Utility::getIcon("icons_textedit/Paste-96.png"));

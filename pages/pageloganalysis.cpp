@@ -75,7 +75,7 @@ PageLogAnalysis::PageLogAnalysis(QWidget *parent) :
     ui->playButton->setIcon(Utility::getIcon("icons/Circled Play-96.png"));
     ui->logListRefreshButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->logListOpenButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
-    ui->logListUpButton->setIcon(Utility::getIcon("icons/Upload-96.png"));
+    ui->logListUpButton->setIcon(Utility::getIcon("icons/Up-96.png"));
     ui->logLocalRefreshButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->logLocalDeleteButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->logLocalOpenButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
@@ -87,7 +87,7 @@ PageLogAnalysis::PageLogAnalysis(QWidget *parent) :
     ui->saveMapPngButton->setIcon(Utility::getIcon("icons/Waypoint Map-96.png"));
     ui->vescLogListRefreshButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->vescLogListOpenButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
-    ui->vescUpButton->setIcon(Utility::getIcon("icons/Upload-96.png"));
+    ui->vescUpButton->setIcon(Utility::getIcon("icons/Up-96.png"));
     ui->vescSaveAsButton->setIcon(Utility::getIcon("icons/Save as-96.png"));
     ui->vescLogDeleteButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->saveCsvButton->setIcon(Utility::getIcon("icons/Line Chart-96.png"));

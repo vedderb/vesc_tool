@@ -107,8 +107,10 @@ ParamEditFrame {
 
         function onParamChangedDouble(src, name, newParam) {
             if (src !== editor && name === paramName) {
+                createReady = false
                 valueBox.realValue = newParam * params.getParamEditorScale(paramName)
                 percentageBox.realValue = Math.round((100.0 * newParam) / maxVal)
+                createReady = true
             }
         }
     }

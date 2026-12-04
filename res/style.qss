@@ -483,7 +483,6 @@ QTabBar::tab:selected {
     background: @accentDim;
     color: @accentText;
     border-color: @accent;
-    font-weight: 500;
 }
 
 QTabBar::tab:disabled {

@@ -2520,7 +2520,12 @@ void Utility::setPlotColors(QCustomPlot* plot)
                 QApplication::clipboard()->setText(plotCsv(plot));
             })->setEnabled(plot->graphCount() > 0);
             menu.addAction(tr("Save Image..."), plot, [plot]() {
-                QString fileName = QFileDialog::getSaveFileName(plot, tr("Save Image"), "", tr("PNG Files (*.png);;PDF Files (*.pdf)"));
+                QString filter;
+                QString fileName = QFileDialog::getSaveFileName(plot, tr("Save Image"), "", tr("PNG Files (*.png);;PDF Files (*.pdf)"), &filter);
+                if (filter.contains("*.pdf") && !fileName.isEmpty() &&
+                        !fileName.endsWith(".pdf", Qt::CaseInsensitive) && !fileName.endsWith(".png", Qt::CaseInsensitive)) {
+                    fileName.append(".pdf");
+                }
                 if (fileName.endsWith(".pdf", Qt::CaseInsensitive)) {
                     plot->savePdf(fileName);
                 } else if (!fileName.isEmpty()) {

@@ -598,9 +598,9 @@ void PageLogAnalysis::loadVescLog(QVector<LOG_DATA> log)
 
     mLogHeader.append(LOG_HEADER("kmh_vesc", "Speed VESC", "km/h"));
     mLogHeader.append(LOG_HEADER("kmh_gnss", "Speed GNSS", "km/h"));
-    mLogHeader.append(LOG_HEADER("t_day", "Time", "s", 0, false, true));
-    mLogHeader.append(LOG_HEADER("t_day_pos", "Time GNSS", "s", 0, false, true));
-    mLogHeader.append(LOG_HEADER("t_trip", "Time of trip", "s", 0, true, true));
+    mLogHeader.append(LOG_HEADER("t_day", "Time", "s", 3, false, true));
+    mLogHeader.append(LOG_HEADER("t_day_pos", "Time GNSS", "s", 3, false, true));
+    mLogHeader.append(LOG_HEADER("t_trip", "Time of trip", "s", 3, true, true));
     mLogHeader.append(LOG_HEADER("trip_vesc", "Trip VESC", "m", 3, true));
     mLogHeader.append(LOG_HEADER("trip_vesc_abs", "Trip VESC ABS", "m", 3, true));
     mLogHeader.append(LOG_HEADER("trip_gnss", "Trip GNSS", "m", 3, true));

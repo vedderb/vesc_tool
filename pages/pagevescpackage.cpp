@@ -221,6 +221,10 @@ void PageVescPackage::on_saveButton_clicked()
         pkg.lispData = mLoader.lispPackImports(
             f.readAll(), fi.canonicalPath(), set.value("reduceLisp", false).toBool());
         f.close();
+
+        if (pkg.lispData.isEmpty()) {
+            return;
+        }
     }
 
     if (ui->qmlBox->isChecked()) {

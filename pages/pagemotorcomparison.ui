@@ -162,7 +162,7 @@
           </property>
           <widget class="QWidget" name="tab">
            <attribute name="title">
-            <string>Custom</string>
+            <string>Sweep</string>
            </attribute>
            <layout class="QVBoxLayout" name="verticalLayout_5">
             <property name="spacing">
@@ -503,7 +503,7 @@
           </widget>
           <widget class="QWidget" name="tab_2">
            <attribute name="title">
-            <string>Custom</string>
+            <string>Script</string>
            </attribute>
            <layout class="QVBoxLayout" name="verticalLayout_7">
             <property name="spacing">

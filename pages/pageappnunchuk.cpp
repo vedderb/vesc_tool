@@ -28,7 +28,7 @@ PageAppNunchuk::PageAppNunchuk(QWidget *parent) :
     ui->setupUi(this);
     layout()->setContentsMargins(0, 0, 0, 0);
     mVesc = nullptr;
-    ui->display->setChannel(tr("Joystick"), "", 2, -1.0, 1.0);
+    ui->display->setChannel(tr("Position"), "", 2, -1.0, 1.0);
     ui->display->setCentered(true);
 
     Utility::setupThrottlePlot(ui->throttlePlot);

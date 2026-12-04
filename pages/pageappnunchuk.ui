@@ -41,7 +41,16 @@
         </spacer>
        </item>
        <item>
-        <widget class="MapPlot" name="display" native="true"/>
+        <widget class="QGroupBox" name="displayBox">
+         <property name="title">
+          <string>Joystick</string>
+         </property>
+         <layout class="QVBoxLayout" name="displayBoxLayout">
+          <item>
+           <widget class="MapPlot" name="display" native="true"/>
+          </item>
+         </layout>
+        </widget>
        </item>
       </layout>
      </widget>

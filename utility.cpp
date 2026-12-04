@@ -2502,7 +2502,7 @@ void Utility::setPlotColors(QCustomPlot* plot)
         // A low plot has fewer numbers on its vertical axes, so that they do not run into each other. Its height is
         // known once it is laid out, so it is drawn once more when the number changes.
         QObject::connect(plot, &QCustomPlot::afterReplot, plot, [plot]() {
-            int count = qBound(1, (plot->axisRect()->height() + 15) / 35, 5);
+            int count = qBound(2, (plot->axisRect()->height() + 15) / 35, 5);
             if (plot->yAxis->ticker()->tickCount() != count) {
                 plot->yAxis->ticker()->setTickCount(count);
                 plot->yAxis2->ticker()->setTickCount(count);

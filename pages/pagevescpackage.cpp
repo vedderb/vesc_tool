@@ -405,15 +405,17 @@ void PageVescPackage::on_uninstallButton_clicked()
     dialog.setWindowModality(Qt::WindowModal);
     dialog.show();
 
-    mLoader.qmlErase(16);
-    mLoader.lispErase(16);
+    bool ok = mLoader.qmlErase(16);
+    ok = mLoader.lispErase(16) && ok;
 
     Utility::sleepWithEventLoop(500);
     mVesc->reloadFirmware();
 
-    mVesc->emitMessageDialog(tr("Uninstall Package"),
-                             tr("Uninstallation Done!"),
-                             true);
+    if (ok) {
+        mVesc->emitMessageDialog(tr("Uninstall Package"),
+                                 tr("Uninstallation Done!"),
+                                 true);
+    }
 }
 
 void PageVescPackage::on_installButton_clicked()

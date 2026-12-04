@@ -330,7 +330,7 @@ Item {
                         name = params.hw
                     }
                 }
-                name = name.replace("_", " ")
+                name = name.replace(/_/g, " ")
 
                 canModel.append({"name": name,
                                     "ID": "LOCAL",
@@ -364,7 +364,7 @@ Item {
                             name = params.hw
                         }
                     }
-                    name = name.replace("_", " ")
+                    name = name.replace(/_/g, " ")
                     canModel.append({"name": name,
                                         "ID": devs[i].toString(),
                                         "fw": fwString(params),

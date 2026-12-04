@@ -95,6 +95,7 @@ ScrollView {
         property real time: 0
         property string icon: "icons/Connected-96.png"
         property string addr: ""
+        property int port: 0
     }
 
     Connections {
@@ -130,6 +131,7 @@ ScrollView {
                               tcp ? "icons/LAN-96.png" :
                               connLink === "TCP" ? "icons/Globe-96.png" : "icons/Connected-96.png"
             lastDevice.addr = connLink === "BLE" ? VescIf.getLastBleAddr() : tcp ? VescIf.getLastTcpServer() : ""
+            lastDevice.port = tcp ? VescIf.getLastTcpPort() : 0
         }
     }
 
@@ -762,8 +764,13 @@ ScrollView {
                                 // The connecting card for every connection type, like Connect in the list
                                 onClicked: {
                                     connectScreen.disableDialog()
+                                    // The device on the card: the last port of VescIf can be another one after a failed connection
                                     Qt.callLater(function() {
-                                        if (!VescIf.reconnectLastPort()) {
+                                        if (lastDevice.icon === "icons/bluetooth.png") {
+                                            VescIf.connectBle(lastDevice.addr)
+                                        } else if (lastDevice.port > 0) {
+                                            VescIf.connectTcp(lastDevice.addr, lastDevice.port)
+                                        } else if (!VescIf.reconnectLastPort()) {
                                             connectScreen.enableDialog()
                                         }
                                     })

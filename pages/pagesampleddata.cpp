@@ -791,7 +791,7 @@ void PageSampledData::on_saveDataButton_clicked()
             prev_t += 1.0 / fSwVector[i];
         }
 
-        stream << "T;I1;I2;I3;V1;V2;V3;I_tot;V_zero;Phase\n";
+        stream << "T;I1;I2;I3;V1;V2;V3;I_tot;V_zero;Phase;Status\n";
 
         for (int i = 0;i < curr1Vector.size();i++) {
             stream << timeVec.at(i) << ";";
@@ -804,6 +804,7 @@ void PageSampledData::on_saveDataButton_clicked()
             stream << currTotVector.at(i) << ";";
             stream << vZeroVector.at(i) << ";";
             stream << (double)((quint8)phaseArray.at(i)) / 250.0 * 360.0 << ";";
+            stream << (int)((quint8)statusArray.at(i)) << ";";
 
             if (i < (curr1Vector.size() - 1)) {
                 stream << "\n";
@@ -858,6 +859,7 @@ void PageSampledData::on_loadDataButton_clicked()
             int indI_tot = -1;
             int indV_zero = -1;
             int indPhase = -1;
+            int indStatus = -1;
 
             for (int i = 0;i < tokensLine1.size();i++) {
                 QString token = tokensLine1.at(i).toLower().replace(" ", "");
@@ -881,6 +883,8 @@ void PageSampledData::on_loadDataButton_clicked()
                     indV_zero = i;
                 } else if (token == "phase") {
                     indPhase = i;
+                } else if (token == "status") {
+                    indStatus = i;
                 }
             }
 
@@ -911,7 +915,7 @@ void PageSampledData::on_loadDataButton_clicked()
                 currTotVector.append((indI_tot >= 0 && tokens.size() > indI_tot) ? tokens.at(indI_tot).toDouble() : 0.0);
                 vZeroVector.append((indV_zero >= 0 && tokens.size() > indV_zero) ? tokens.at(indV_zero).toDouble() : 0.0);
                 phaseArray.append((indPhase >= 0 && tokens.size() > indPhase) ? quint8(tokens.at(indPhase).toDouble() / 360.0 * 250.0) : 0);
-                statusArray.append(char(0));
+                statusArray.append((indStatus >= 0 && tokens.size() > indStatus) ? char(tokens.at(indStatus).toInt()) : char(0));
             }
 
             if (fSwVector.size() < curr1Vector.size() && fSwVector.size() > 0) {

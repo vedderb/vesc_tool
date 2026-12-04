@@ -452,6 +452,7 @@ void PageDisplayTool::on_fontEditImportButton_clicked()
         int h = data.vbPopFrontUint8();
         int charNum = data.vbPopFrontUint8();
         int bitsPerPixel = data.vbPopFrontUint8();
+        ui->fontEditAABox->setChecked(bitsPerPixel == 2);
 
         int bytesPerChar = (w * h) / (bitsPerPixel == 2 ? 4 : 8);
         if ((w * h) % (bitsPerPixel == 2 ? 4 : 8) != 0) {

@@ -103,11 +103,9 @@ ScrollView {
 
         function onPortConnectedChanged() {
             connected = VescIf.isPortConnected()
-            if (!connected) {
-                vin = 0
-                battery = -1
-                fault = ""
-            }
+            vin = 0
+            battery = -1
+            fault = ""
         }
 
         function onFwRxChanged(rx, limited) {
@@ -151,7 +149,11 @@ ScrollView {
     Connections {
         target: VescIf.commands()
 
+        // Placeholder samples from emitEmptyValues() and emitEmptySetupValues() have vesc_id 255
         function onValuesReceived(values, mask) {
+            if (values.vesc_id === 255) {
+                return
+            }
             if (mask & (1 << 0)) tempMos = values.temp_mos
             if (mask & (1 << 1)) tempMotor = values.temp_motor
             if (mask & (1 << 8)) vin = values.v_in
@@ -159,6 +161,9 @@ ScrollView {
         }
 
         function onValuesSetupReceived(values, mask) {
+            if (values.vesc_id === 255) {
+                return
+            }
             if (mask & (1 << 0)) tempMos = values.temp_mos
             if (mask & (1 << 1)) tempMotor = values.temp_motor
             if (mask & (1 << 7)) vin = values.v_in
@@ -172,7 +177,7 @@ ScrollView {
         interval: 1000
         repeat: true
         triggeredOnStart: true
-        running: connected && start.SwipeView.isCurrentItem && start.Window.window !== null && start.Window.window.visible
+        running: connected && start.SwipeView.isCurrentItem && start.Window.visibility !== Window.Hidden
 
         onTriggered: {
             if (VescIf.getLastFwRxParams().hwTypeStr() === "VESC" && VescIf.getFwUploadProgress() < 0 &&

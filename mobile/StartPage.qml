@@ -134,10 +134,8 @@ Item {
                                     return
                                 }
 
-                                // The connecting dialog for Bluetooth, like Connect in the list
-                                if (lastDeviceIcon === "icons/bluetooth.png") {
-                                    reconnectDialog.open()
-                                }
+                                // The connecting dialog, like Connect in the list
+                                reconnectDialog.open()
                                 Qt.callLater(reconnectLastDevice)
                             }
                         }
@@ -642,12 +640,30 @@ Item {
         title: qsTr("Connecting...")
     }
 
-    // A failed connection gives a BLE error, also after the connect timeout
+    // A failed connection gives a BLE error or a status message. The timeout is for the ones that give neither.
+    Timer {
+        interval: 15000
+        running: reconnectDialog.opened
+
+        onTriggered: {
+            reconnectDialog.close()
+            VescIf.emitMessageDialog("Connect",
+                                     "Connection timed out",
+                                     false, false)
+        }
+    }
+
     Connections {
         target: VescIf
 
         function onPortConnectedChanged() {
             reconnectDialog.close()
+        }
+
+        function onStatusMessage(msg, isGood) {
+            if (!isGood) {
+                reconnectDialog.close()
+            }
         }
     }
 

@@ -512,10 +512,8 @@ Item {
                             text: qsTr("Reconnect")
                             highlighted: true
                             onClicked: {
-                                // The connecting dialog for Bluetooth, like Connect in the list
-                                if (lastFound.connectionType === 0) {
-                                    disableDialog()
-                                }
+                                // The connecting dialog, like Connect in the list
+                                disableDialog()
                                 Qt.callLater(reconnectLastDevice)
                             }
                         }
@@ -973,6 +971,17 @@ Item {
 
         function onPortConnectedChanged() {
             if (VescIf.isPortConnected()) {
+                enableDialog()
+            }
+        }
+    }
+
+    // A failed TCP or serial connection gives a status message
+    Connections {
+        target: VescIf
+
+        function onStatusMessage(msg, isGood) {
+            if (!isGood) {
                 enableDialog()
             }
         }

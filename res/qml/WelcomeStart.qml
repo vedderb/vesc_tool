@@ -759,7 +759,15 @@ ScrollView {
                             Btn {
                                 text: qsTr("Reconnect")
                                 primary: true
-                                onClicked: VescIf.reconnectLastPort()
+                                // The connecting card for every connection type, like Connect in the list
+                                onClicked: {
+                                    connectScreen.disableDialog()
+                                    Qt.callLater(function() {
+                                        if (!VescIf.reconnectLastPort()) {
+                                            connectScreen.enableDialog()
+                                        }
+                                    })
+                                }
                             }
                         }
                     }
@@ -782,6 +790,7 @@ ScrollView {
                     Layout.leftMargin: 14
 
                     ConnectScreen {
+                        id: connectScreen
                         anchors.fill: parent
                         embedded: true
                         dialogParent: panel

@@ -84,6 +84,7 @@ PageExperiments::PageExperiments(QWidget *parent) :
     mTimer = new QTimer(this);
     mTimer->start(ui->sampleIntervalBox->value());
     mState = EXPERIMENT_OFF;
+    mRunCanTarget = -1;
 
     connect(mTimer, SIGNAL(timeout()),
             this, SLOT(timerSlot()));
@@ -202,6 +203,11 @@ void PageExperiments::setVesc(VescInterface *vesc)
 
     connect(mVesc->commands(), SIGNAL(valuesReceived(MC_VALUES,uint)),
             this, SLOT(valuesReceived(MC_VALUES,uint)));
+    connect(mVesc, &VescInterface::portConnectedChanged, this, [this]() {
+        if (mState != EXPERIMENT_OFF) {
+            stop();
+        }
+    });
 }
 
 void PageExperiments::stop()
@@ -254,6 +260,11 @@ void PageExperiments::timerSlot()
         current = !current;
     }
 #endif
+
+    if (mState != EXPERIMENT_OFF && canTarget() != mRunCanTarget) {
+        stop();
+        return;
+    }
 
     if(mState == EXPERIMENT_HOLD){
         mVesc->commands()->setRpm( ui->rpmEndBox->value() );
@@ -347,6 +358,7 @@ void PageExperiments::on_dutyRunButton_clicked()
     }
 
     mState = EXPERIMENT_DUTY;
+    mRunCanTarget = canTarget();
     mExperimentTimer.start();
     resetSamples();
 }
@@ -358,6 +370,7 @@ void PageExperiments::on_currentRunButton_clicked()
     }
 
     mState = EXPERIMENT_CURRENT;
+    mRunCanTarget = canTarget();
     mExperimentTimer.start();
     resetSamples();
 }
@@ -369,6 +382,7 @@ void PageExperiments::on_rpmRunButton_clicked()
     }
 
     mState = EXPERIMENT_RPM;
+    mRunCanTarget = canTarget();
     mExperimentTimer.start();
     resetSamples();
 }
@@ -381,6 +395,11 @@ void PageExperiments::on_sampleIntervalBox_valueChanged(int arg1)
 void PageExperiments::on_stopButton_clicked()
 {
     stop();
+}
+
+int PageExperiments::canTarget()
+{
+    return mVesc->commands()->getSendCan() ? mVesc->commands()->getCanSendId() : -1;
 }
 
 void PageExperiments::resetSamples()

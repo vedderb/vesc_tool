@@ -268,6 +268,12 @@ void ScriptEditor::openFile()
 
         QSettings().setValue("scripting/lastPath", QFileInfo(file).canonicalPath());
 
+        // Keep unsaved edits and open the file in a new tab instead
+        if (hasUnsavedContent()) {
+            emit openInNewTab(fileName);
+            return;
+        }
+
         ui->codeEdit->setPlainText(file.readAll());
         setFileNow(fileName);
 

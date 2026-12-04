@@ -60,6 +60,7 @@ protected:
 
 signals:
     void fileOpened(QString fileName);
+    void openInNewTab(QString fileName);
     void fileSaved(QString fileName);
     void fileNameChanged(QString newName);
 

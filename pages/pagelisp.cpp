@@ -373,6 +373,9 @@ void PageLisp::makeEditorConnections(ScriptEditor *editor)
         updateRecentList();
         setEditorClean(editor);
     });
+    connect(editor, &ScriptEditor::openInNewTab, [this](QString fileName) {
+        openFileTab(fileName);
+    });
     connect(editor, &ScriptEditor::fileSaved, [editor, this](QString fileName) {
         if (mVesc) {
             mVesc->emitStatusMessage("Saved " + fileName, true);

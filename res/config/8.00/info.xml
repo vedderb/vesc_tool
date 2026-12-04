@@ -475,7 +475,7 @@ p, li { white-space: pre-wrap; }
 &lt;h3&gt;Pages&lt;/h3&gt;
 &lt;table&gt;
 &lt;tr&gt;&lt;td class=&quot;name&quot;&gt;Realtime Data&lt;/td&gt;&lt;td&gt;Current, temperature, RPM, FOC and rotor position over time. &lt;b&gt;Log&lt;/b&gt; saves them as CSV in the folder set in &lt;b&gt;Preferences &amp;gt; Paths&lt;/b&gt;.&lt;/td&gt;&lt;/tr&gt;
-&lt;tr&gt;&lt;td class=&quot;name&quot;&gt;Sampled Data&lt;/td&gt;&lt;td&gt;Currents and voltages at full rate. Start with &lt;b&gt;Now&lt;/b&gt; or &lt;b&gt;At motor start&lt;/b&gt;.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td class=&quot;name&quot;&gt;Sampled Data&lt;/td&gt;&lt;td&gt;Currents and voltages at full rate. Start with &lt;b&gt;Now&lt;/b&gt;, or &lt;b&gt;Start&lt;/b&gt; to sample when the motor starts.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td class=&quot;name&quot;&gt;Experiment Plot&lt;/td&gt;&lt;td&gt;Plots that the firmware and LispBM scripts send.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td class=&quot;name&quot;&gt;IMU Data&lt;/td&gt;&lt;td&gt;Roll, pitch and yaw, the raw sensors and a 3D view.&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td class=&quot;name&quot;&gt;BMS Data&lt;/td&gt;&lt;td&gt;Cell voltages, balancing, temperatures and pack totals.&lt;/td&gt;&lt;/tr&gt;

@@ -297,9 +297,14 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mTimerBroadcast->start();
     connect(mTimerBroadcast, &QTimer::timeout, [this]() {
         if (mTcpServer->isServerRunning() && isPortConnected()) {
+            QVariantList addresses = Utility::getNetworkAddresses();
+            if (addresses.isEmpty()) {
+                return;
+            }
+
             QString dgram = QString("%1::%2::%3").
                     arg(getLastFwRxParams().hw).
-                    arg(Utility::getNetworkAddresses().first().toString()).
+                    arg(addresses.first().toString()).
                     arg(mTcpServer->lastPort());
             mBroadcastSocket->writeDatagram(dgram.toLocal8Bit().data(), dgram.size(), QHostAddress::Broadcast, 65109);
         }

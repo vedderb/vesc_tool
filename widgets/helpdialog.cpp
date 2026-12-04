@@ -61,8 +61,11 @@ void HelpDialog::showHelp(QWidget *parent, ConfigParams *params, QString name, b
         HelpDialog *h = new HelpDialog(param->longName,
                                        param->description,
                                        parent);
-        h->ui->titleLabel->setText(QString("%1&nbsp;&nbsp;<span style=\"font-family:'Roboto Mono'; font-size:9pt; font-weight:400; color:%2\">%3</span>").
-                                   arg(param->longName.toHtmlEscaped(), Utility::getAppHexColor("mutedText"), name.toHtmlEscaped()));
+        // The name of a parameter, not of a help text, which is in a config that is not serialized
+        if (!params->getSerializeOrder().isEmpty()) {
+            h->ui->titleLabel->setText(QString("%1&nbsp;&nbsp;<span style=\"font-family:'Roboto Mono'; font-size:9pt; font-weight:400; color:%2\">%3</span>").
+                                       arg(param->longName.toHtmlEscaped(), Utility::getAppHexColor("mutedText"), name.toHtmlEscaped()));
+        }
         if (modal) {
             h->exec();
         } else {

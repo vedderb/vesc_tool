@@ -134,7 +134,7 @@ void ParamEditDouble::showDisplay(bool show)
     QWidget *box = mDoubleBox->isHidden() ? static_cast<QWidget*>(mPercentageBox) : mDoubleBox;
     if (!box->layout()) {
         QVBoxLayout *layout = new QVBoxLayout(box);
-        layout->setContentsMargins(4, 0, 4, 1);
+        layout->setContentsMargins(4, 0, 10, 1);
         layout->addStretch();
         layout->addWidget(mDisplay);
     }

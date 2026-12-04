@@ -128,7 +128,7 @@ void ParamEditInt::showDisplay(bool show)
     QWidget *box = mIntBox->isHidden() ? mPercentageBox : mIntBox;
     if (!box->layout()) {
         QVBoxLayout *layout = new QVBoxLayout(box);
-        layout->setContentsMargins(4, 0, 4, 1);
+        layout->setContentsMargins(4, 0, 10, 1);
         layout->addStretch();
         layout->addWidget(mDisplay);
     }

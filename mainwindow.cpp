@@ -1684,13 +1684,26 @@ void MainWindow::addPageItem(QString name, QString icon, QString groupIcon, bool
                 tabs->setCornerWidget(button, Qt::TopRightCorner);
             }
         } else {
+            // The row is as high as a row of tabs and has the same line under it, with the same room below: the
+            // spacing of the page is taken off it
+            title->setProperty("row", true);
             QHBoxLayout *row = new QHBoxLayout;
             row->addWidget(title);
             row->addStretch();
             if (button) {
                 row->addWidget(button);
             }
-            layout->insertLayout(0, row);
+            QFrame *rule = new QFrame;
+            rule->setObjectName("pageTitleRule");
+            rule->setFixedHeight(1);
+            QVBoxLayout *head = new QVBoxLayout;
+            head->setContentsMargins(0, 0, 0, 10);
+            head->setSpacing(0);
+            head->addLayout(row);
+            head->addWidget(rule);
+            layout->insertLayout(0, head);
+            layout->insertSpacing(1, -layout->spacing());
+            mPagePadding.insert(head, head->contentsMargins());
         }
     }
     if (title) {

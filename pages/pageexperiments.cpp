@@ -313,6 +313,10 @@ void PageExperiments::timerSlot()
                     mState = EXPERIMENT_OFF;
                 }
             } else {
+                if (!std::isfinite(valueNow)) {
+                    return;
+                }
+
                 ui->progressBar->setValue(progress * 100);
 
                 switch (mState) {
@@ -338,6 +342,10 @@ void PageExperiments::timerSlot()
 
 void PageExperiments::on_dutyRunButton_clicked()
 {
+    if (ui->dutyStepBox->value() <= 0.0) {
+        return;
+    }
+
     mState = EXPERIMENT_DUTY;
     mExperimentTimer.start();
     resetSamples();
@@ -345,6 +353,10 @@ void PageExperiments::on_dutyRunButton_clicked()
 
 void PageExperiments::on_currentRunButton_clicked()
 {
+    if (ui->currentStepBox->value() <= 0.0) {
+        return;
+    }
+
     mState = EXPERIMENT_CURRENT;
     mExperimentTimer.start();
     resetSamples();
@@ -352,6 +364,10 @@ void PageExperiments::on_currentRunButton_clicked()
 
 void PageExperiments::on_rpmRunButton_clicked()
 {
+    if (ui->rpmStepBox->value() <= 0.0) {
+        return;
+    }
+
     mState = EXPERIMENT_RPM;
     mExperimentTimer.start();
     resetSamples();

@@ -122,6 +122,11 @@ void PageCustomConfig::on_writeButton_clicked()
 
 void PageCustomConfig::on_saveXmlButton_clicked()
 {
+    ConfigParams *params = mVesc->customConfig(mConfNum);
+    if (!params) {
+        return;
+    }
+
     QString path;
     path = QFileDialog::getSaveFileName(this,
                                         tr("Choose where to save the configuration XML file"),
@@ -136,20 +141,25 @@ void PageCustomConfig::on_saveXmlButton_clicked()
         path += ".xml";
     }
 
-    bool res = mVesc->customConfig(mConfNum)->saveXml(path, "CustomConfiguration");
+    bool res = params->saveXml(path, "CustomConfiguration");
 
     if (res) {
         mVesc->emitStatusMessage("Saved custom configuration", true);
     } else {
         mVesc->emitMessageDialog(tr("Save custom configuration"),
                                  tr("Could not save custom configuration:<BR>"
-                                    "%1").arg(mVesc->mcConfig()->xmlStatus()),
+                                    "%1").arg(params->xmlStatus()),
                                  false, false);
     }
 }
 
 void PageCustomConfig::on_loadXmlButton_clicked()
 {
+    ConfigParams *params = mVesc->customConfig(mConfNum);
+    if (!params) {
+        return;
+    }
+
     QString path;
     path = QFileDialog::getOpenFileName(this,
                                         tr("Choose custom configuration file to load"),
@@ -160,14 +170,14 @@ void PageCustomConfig::on_loadXmlButton_clicked()
         return;
     }
 
-    bool res = mVesc->customConfig(mConfNum)->loadXml(path, "CustomConfiguration");
+    bool res = params->loadXml(path, "CustomConfiguration");
 
     if (res) {
         mVesc->emitStatusMessage("Loaded custom configuration", true);
     } else {
         mVesc->emitMessageDialog(tr("Load custom configuration"),
                                  tr("Could not load custom configuration:<BR>"
-                                    "%1").arg(mVesc->mcConfig()->xmlStatus()),
+                                    "%1").arg(params->xmlStatus()),
                                  false, false);
     }
 }

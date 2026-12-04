@@ -30,6 +30,7 @@
 #include "vescinterface.h"
 #include "widgets/pagelistitem.h"
 #include "widgets/canlistitem.h"
+#include "widgets/vtextbrowser.h"
 #include "mobile/qmlui.h"
 #include "preferences.h"
 
@@ -196,6 +197,7 @@ private:
     QMap<QString, int> mPageNameIdList;
     // The room around the content of the pages, less when the window is compact
     QMap<QLayout*, QMargins> mPagePadding;
+    VTextBrowser *mDevToolsText;
     QString mLastParamParserCPath;
     QString mLastMCConfigXMLPath;
     QString mLastAppConfigXMLPath;

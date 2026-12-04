@@ -934,6 +934,7 @@ void MainWindow::resizeEvent(QResizeEvent *event)
         for (auto i = mPagePadding.begin();i != mPagePadding.end();i++) {
             i.key()->setContentsMargins(compact ? i.value() * 0.6 : i.value());
         }
+        mDevToolsText->document()->setDocumentMargin(compact ? 8 : 24);
         for (QLayout *l: findChildren<QLayout*>()) {
             if (!ui->pageWidget->isAncestorOf(l->parentWidget())) {
                 l->invalidate();
@@ -2115,9 +2116,9 @@ void MainWindow::reloadPages()
     mPageNameIdList.insert("motor_comparison", ui->pageList->count() - 1);
 
     QWidget *devTools = new QWidget(this);
-    VTextBrowser *vt = new VTextBrowser;
-    Utility::setToolDescription(vt, "dev_tools_description");
-    (new QVBoxLayout(devTools))->addWidget(vt);
+    mDevToolsText = new VTextBrowser;
+    Utility::setToolDescription(mDevToolsText, "dev_tools_description");
+    (new QVBoxLayout(devTools))->addWidget(mDevToolsText);
     ui->pageWidget->addWidget(devTools);
     addPageItem(tr("VESC Dev Tools"),  theme + "icons/v_icon-96.png", "", true);
 

@@ -54,3 +54,13 @@ void PageMotorSettings::on_motorSetupWizardButton_clicked()
 {
     emit startFocWizard();
 }
+
+// A compact window has a narrower margin around the text
+void PageMotorSettings::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+
+    if (event->type() == QEvent::StyleChange) {
+        ui->textEdit->document()->setDocumentMargin(window()->property("compact").toBool() ? 8 : 24);
+    }
+}

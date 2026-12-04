@@ -41,6 +41,9 @@ public:
 signals:
     void startFocWizard();
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private slots:
     void on_motorSetupWizardButton_clicked();
 

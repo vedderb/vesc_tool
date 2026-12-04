@@ -214,7 +214,7 @@ public:
     Q_INVOKABLE bool isVirtualConnected() const;
     Q_INVOKABLE bool isAutoconnectOngoing() const;
     Q_INVOKABLE double getAutoconnectProgress() const;
-    Q_INVOKABLE QVector<int> scanCan();
+    Q_INVOKABLE QVector<int> scanCan(bool *ok = nullptr);
     Q_INVOKABLE QVector<int> getCanDevsLast() const;
     Q_INVOKABLE void ignoreCanChange(bool ignore);
     Q_INVOKABLE bool isIgnoringCanChanges();

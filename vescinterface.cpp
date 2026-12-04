@@ -1532,7 +1532,15 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
 
             mFwUploadStatus = "Scanning CAN bus...";
             emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, true);
-            auto devs = scanCan();
+            bool scanOk = false;
+            auto devs = scanCan(&scanOk);
+            if (!scanOk) {
+                emitMessageDialog("Firmware Upload", "Could not scan the CAN bus", false, false);
+                mFwUploadStatus = "CAN check failed";
+                mFwUploadProgress = -1.0;
+                emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, false);
+                return false;
+            }
 
             bool ignoreBefore = mIgnoreCanChange;
             mIgnoreCanChange = true;
@@ -3112,9 +3120,13 @@ void VescInterface::scanCANbus()
     return;
 }
 
-QVector<int> VescInterface::scanCan()
+QVector<int> VescInterface::scanCan(bool *ok)
 {
     QVector<int> canDevs;
+
+    if (ok) {
+        *ok = false;
+    }
 
     if (!isPortConnected()) {
         return canDevs;
@@ -3141,6 +3153,8 @@ QVector<int> VescInterface::scanCan()
 
     if (timeout) {
         canDevs.clear();
+    } else if (ok) {
+        *ok = true;
     }
 
     canTmpOverrideEnd();
@@ -5020,7 +5034,12 @@ bool VescInterface::confStoreBackup(bool can, QString name)
     QVector<int> canDevs;
 
     if (can) {
-        canDevs = scanCan();
+        bool scanOk = false;
+        canDevs = scanCan(&scanOk);
+        if (!scanOk) {
+            emitMessageDialog("Backup Configuration", "Could not scan the CAN bus", false, false);
+            return false;
+        }
         ignoreCanChange(true);
         commands()->setSendCan(false);
     }

@@ -1387,7 +1387,7 @@ bool VescInterface::swdReboot()
 
     mCommands->bmReboot();
     int res = waitBmReboot();
-    if (res == -10) {
+    if (res != 1) {
         QString msg = "Reboot: Unknown failure";
 
         if (res == -10) {

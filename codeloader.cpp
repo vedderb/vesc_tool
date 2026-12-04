@@ -123,7 +123,10 @@ QString CodeLoader::reduceLispFile(QString fileData)
 
         // Find the earliest unquoted semicolon
         for (int i = 0; i < line.length(); ++i) {
-            if (line[i] == '"') {
+            if (line[i] == '\\') {
+                // Skip escaped character, or the character of a \# literal
+                i += (!insideString && i + 1 < line.length() && line[i + 1] == '#') ? 2 : 1;
+            } else if (line[i] == '"') {
                 insideString = !insideString;
             } else if (line[i] == ';' && !insideString) {
                 indComment = i;

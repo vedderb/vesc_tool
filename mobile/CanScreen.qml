@@ -294,7 +294,7 @@ Item {
                 return
             }
 
-            scanButton.enabled = true
+            scanButton.enabled = VescIf.isPortConnected()
             scanButton.text = qsTr("Scan")
             lastScan = Date.now()
 
@@ -383,8 +383,6 @@ Item {
                 }
 
                 selectDeviceInList()
-            } else {
-                VescIf.emitStatusMessage("Device not connected", false)
             }
         }
     }

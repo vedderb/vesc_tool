@@ -40,6 +40,7 @@ ApplicationWindow {
     property bool connected: false
     property bool fwReadCorrectly: false
     property int reconnectLeft: 0
+    readonly property string reconnectLeftText: Math.floor(reconnectLeft / 60) + ":" + String(reconnectLeft % 60).padStart(2, "0")
 
     visible: true
     width: 500
@@ -127,6 +128,19 @@ ApplicationWindow {
         connLink = m ? [m[1], mCommands.getSendCan() ? "CAN " + mCommands.getCanSendId() : "",
                         m[3] ? qsTr("limited mode") : ""].filter(Boolean).join(" · ") : ""
         connName = bleName !== "" ? bleName : m && m[1] && hwName !== "" ? hwName.replace(/_/g, " ") : m ? m[2] : VescIf.getConnectedPortName()
+    }
+
+    // Connects to the device shown as last connected. The last port of VescIf can be another one,
+    // after a failed connection or a connection by VESC Tool desktop with the same settings.
+    function reconnectLastDevice() {
+        VescIf.stopBleReconnect()
+        if (lastDevice.icon === "icons/bluetooth.png") {
+            VescIf.connectBle(lastDevice.addr)
+        } else if (lastDevice.port > 0) {
+            VescIf.connectTcp(lastDevice.addr, lastDevice.port)
+        } else {
+            VescIf.reconnectLastPort()
+        }
     }
 
     // Routine messages flash in the status pill, problems keep it in a warning state until viewed
@@ -1111,7 +1125,7 @@ ApplicationWindow {
                                statusFlash !== "" && connected ? Utility.getAppHexColor("positiveText") :
                                changedCount > 0 && connected && faultText === "" ? Utility.getAppHexColor("accentText") :
                                                                                      Utility.getAppHexColor("normalText")
-                        text: statusPill.linkLost ? qsTr("Reconnecting, %1:%2 left").arg(Math.floor(reconnectLeft / 60)).arg(String(reconnectLeft % 60).padStart(2, "0")) :
+                        text: statusPill.linkLost ? qsTr("Reconnecting, %1 left").arg(reconnectLeftText) :
                               connected && faultText !== "" ? faultText :
                               statusPill.warning ? warnings[warnings.length - 1] :
                               !connected ? qsTr("Tap to connect") :
@@ -1643,6 +1657,7 @@ ApplicationWindow {
                 // Address in the scan list, for the devices that a scan can find
                 lastDevice.addr = connLink.startsWith("BLE") ? VescIf.getLastBleAddr() :
                                   tcp ? VescIf.getLastTcpServer() : ""
+                lastDevice.port = tcp ? VescIf.getLastTcpPort() : 0
             } else {
                 disconnectTimer.stop()
                 disconnectSheet.close()
@@ -1774,6 +1789,7 @@ ApplicationWindow {
         property real time: 0
         property string icon: "icons/Connected-96.png"
         property string addr: ""
+        property int port: 0
     }
 
     ListModel {

@@ -129,11 +129,14 @@ void DirSetup::scanVescs(bool scanCan)
         QVBoxLayout *l = new QVBoxLayout;
         l->setContentsMargins(0, 0, 0, 0);
         l->setSpacing(8);
-        l->addWidget(addViewer(tr("This ESC"), mVesc->appConfig()->getParamInt("controller_id"), -1));
+
+        if (!mVesc->commands()->getSendCan() && mVesc->getLastFwRxParams().hwType == HW_TYPE_VESC) {
+            l->addWidget(addViewer(tr("This ESC"), mVesc->appConfig()->getParamInt("controller_id"), -1));
+        }
 
         if (scanCan) {
             auto canDevs = Utility::scanCanVescOnly(mVesc);
-            for (auto d: canDevs) {
+            foreach (auto d, canDevs) {
                 l->addWidget(addViewer(tr("ESC on CAN-bus"), d, d));
             }
         }

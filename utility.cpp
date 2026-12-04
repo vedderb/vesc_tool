@@ -883,7 +883,7 @@ bool Utility::resetInputCan(VescInterface *vesc, QVector<int> canIds)
         ConfigParams *ap = vesc->appConfig();
 
         if (isConnectedToHwVesc(vesc)) {
-            if (!checkFwCompatibility(vesc)) {
+            if (!checkFwCompatibility(vesc, true)) {
                 vesc->emitMessageDialog("FW Versions",
                                         "All ESCs must have the latest firmware to perform this operation.",
                                         false, false);
@@ -1128,7 +1128,7 @@ bool Utility::setInvertDirection(VescInterface *vesc, int canId, bool inverted)
     vesc->ignoreCanChange(true);
     vesc->commands()->setSendCan(canId >= 0, canId);
 
-    if (!checkFwCompatibility(vesc)) {
+    if (!checkFwCompatibility(vesc, true)) {
         vesc->emitMessageDialog("FW Versions",
                                 "All ESCs must have the latest firmware to perform this operation.",
                                 false, false);
@@ -1165,11 +1165,12 @@ bool Utility::getInvertDirection(VescInterface *vesc, int canId)
 
     bool canLastFwd = vesc->commands()->getSendCan();
     int canLastId = vesc->commands()->getCanSendId();
+    bool wasVesc = vesc->getLastFwRxParams().hwType == HW_TYPE_VESC;
 
     vesc->ignoreCanChange(true);
     vesc->commands()->setSendCan(canId >= 0, canId);
 
-    if (!checkFwCompatibility(vesc)) {
+    if (!checkFwCompatibility(vesc, true)) {
         vesc->emitMessageDialog("FW Versions",
                                 "All ESCs must have the latest firmware to perform this operation.",
                                 false, false);
@@ -1180,12 +1181,20 @@ bool Utility::getInvertDirection(VescInterface *vesc, int canId)
 
     ConfigParams *p = vesc->mcConfig();
     vesc->commands()->getMcconf();
-    waitSignal(p, SIGNAL(updated()), 4000);
-    res = p->getParamBool("m_invert_direction");
+    if (waitSignal(p, SIGNAL(updated()), 4000)) {
+        res = p->getParamBool("m_invert_direction");
+    } else {
+        vesc->emitMessageDialog("Read Direction",
+                                "Could not read direction",
+                                false, false);
+    }
 
     vesc->commands()->setSendCan(canLastFwd, canLastId);
-    vesc->commands()->getMcconf();
-    waitSignal(p, SIGNAL(updated()), 4000);
+
+    if (wasVesc) {
+        vesc->commands()->getMcconf();
+        waitSignal(p, SIGNAL(updated()), 4000);
+    }
 
     vesc->ignoreCanChange(false);
 
@@ -1198,14 +1207,6 @@ QString Utility::testDirection(VescInterface *vesc, int canId, double duty, int 
     Utility::sleepWithEventLoop(100);
 
     vesc->canTmpOverride(canId >= 0, canId);
-
-    if (!checkFwCompatibility(vesc)) {
-        vesc->emitMessageDialog("FW Versions",
-                                "All ESCs must have the latest firmware to perform this operation.",
-                                false, false);
-        vesc->canTmpOverrideEnd();
-        return "FW not up to date";
-    }
 
     QEventLoop loop;
     QTimer timeoutTimer;
@@ -1732,13 +1733,21 @@ MC_VALUES Utility::getMcValuesBlocking(VescInterface *vesc)
     return res;
 }
 
-bool Utility::checkFwCompatibility(VescInterface *vesc)
+bool Utility::checkFwCompatibility(VescInterface *vesc, bool tryLoadConfig)
 {
     bool res = false;
 
     FW_RX_PARAMS params;
     if (getFwVersionBlocking(vesc, &params)) {
-        res = vesc->getSupportedFirmwarePairs().contains(qMakePair(params.major, params.minor));
+        if (params.hwType == HW_TYPE_VESC) {
+            res = vesc->getSupportedFirmwarePairs().contains(qMakePair(params.major, params.minor));
+
+            if (!res && tryLoadConfig) {
+                res = configLoad(vesc, params.major, params.minor);
+            }
+        } else {
+            res = true;
+        }
     }
 
     return res;
@@ -1827,18 +1836,27 @@ QString Utility::strCrc32(QString str)
 
 QString Utility::readInternalImuType(VescInterface *vesc)
 {
+    bool fwNew = vesc->getLastFwRxParams().major > 7;
+
     QString res = "Timeout";
     QEventLoop loop;
     // The firmware echoes the command before the answer
     auto conn = connect(vesc->commands(), &Commands::printReceived, [&](QString str) {
-        if (!str.startsWith("-> ")) {
-            res = str;
-            loop.quit();
+        if (fwNew) {
+            if (str.contains("Model", Qt::CaseInsensitive)) {
+                res = str.split(":").last().replace(" ", "");
+                loop.quit();
+            }
+        } else {
+            if (!str.startsWith("-> ")) {
+                res = str;
+                loop.quit();
+            }
         }
     });
 
     QTimer::singleShot(2000, &loop, &QEventLoop::quit);
-    vesc->commands()->sendTerminalCmdSync("imu_type_internal");
+    vesc->commands()->sendTerminalCmdSync(fwNew ? "imu_status" : "imu_type_internal");
     if (res == "Timeout") {
         loop.exec();
     }

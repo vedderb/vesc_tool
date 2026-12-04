@@ -535,12 +535,12 @@ void BldcPage::initializePage()
     mParamTab->clearParams();
     mParamTab->addParamRow(mVesc->mcConfig(), "sl_cycle_int_limit");
     mParamTab->addParamRow(mVesc->mcConfig(), "sl_bemf_coupling_k");
-    mParamTab->addRowSeparator(tr("Hall Sensor Settings"));
 
     if (field("SensorMode").toInt() == SetupWizardMotor::Sensor_Hall) {
+        mParamTab->addRowSeparator(tr("Hall Sensor Settings"));
         mParamTab->addParamRow(mVesc->mcConfig(), "hall_sl_erpm");
         for (int i = 0;i < 8;i++) {
-            mParamTab->addParamRow(mVesc->mcConfig(), QString("hall_table_%1").arg(i));
+            mParamTab->addParamRow(mVesc->mcConfig(), QString("hall_table__%1").arg(i));
         }
     }
 }

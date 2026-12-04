@@ -418,6 +418,10 @@ void BoardSetupWindow::loadMotorFile(QString path)
     QString note;
     mMotorPath.clear();
 
+    // What the file leaves out is the default, not what an earlier file had
+    QPair<int, int> latest = Utility::configLatestSupported();
+    mMcTarget->loadParamsXml(Utility::configPath(fwText(latest.first, latest.second) + "/parameters_mcconf.xml"));
+
     if (path.isEmpty()) {
         note = tr("No motor file");
     } else if (!mMcTarget->loadXml(path, "MCConfiguration")) {

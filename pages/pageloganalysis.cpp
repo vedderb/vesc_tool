@@ -1239,6 +1239,7 @@ void PageLogAnalysis::showMap(bool show)
 void PageLogAnalysis::updateStats()
 {
     if (mLogTruncated.size() < 2) {
+            ui->statTable->setRowCount(0);
             return;
     }
 

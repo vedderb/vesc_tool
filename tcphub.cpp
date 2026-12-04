@@ -119,7 +119,9 @@ void TcpHub::newTcpHubConnection()
 
             connect(v->vescSocket, &QTcpSocket::disconnected, [v, uuid, this]() {
                 qDebug() << tr("Device with UUID %1 disconnected").arg(uuid);
-                mConnectedVescs.remove(uuid);
+                if (mConnectedVescs.value(uuid) == v) {
+                    mConnectedVescs.remove(uuid);
+                }
                 QTimer::singleShot(0, [v]() {
                     delete v;
                 });

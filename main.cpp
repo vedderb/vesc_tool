@@ -1815,10 +1815,10 @@ int main(int argc, char *argv[])
             Utility::setAppQColor("disabledText", isDark ? QColor(104,103,111) : QColor(154,154,163));
             Utility::setAppQColor("plot_graph5", isDark ? QColor(210,210,127) : QColor(170,160,40));
             Utility::setAppQColor("plot_graph11", isDark ? QColor(250,250,200) : QColor(51,51,58));
-            Utility::setAppQColor("gaugeBackground", isDark ? QColor(6,6,8) : Utility::getAppQColor("wellBackground"));
             // lineStrong over raisedBackground, opaque so that the corners of a rounded border do not overlap darker
             Utility::setAppQColor("lineStrongSolid", isDark ? QColor(78,77,82) : QColor(192,192,195));
         }
+        Utility::setAppQColor("gaugeBackground", isDark ? QColor(6,6,8) : Utility::getAppQColor("wellBackground"));
 
         // Style
         QStyle *myStyle = new Style_tweaks("Fusion");

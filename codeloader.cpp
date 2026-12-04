@@ -32,6 +32,7 @@
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QScopeGuard>
+#include <QSaveFile>
 
 CodeLoader::CodeLoader(QObject *parent) : QObject(parent)
 {
@@ -1182,8 +1183,7 @@ bool CodeLoader::downloadPackageArchive()
         QDir().mkpath(appDataLoc);
     }
     QString path = appDataLoc + "/vesc_pkg_all.rcc";
-    QResource::unregisterResource(path);
-    QFile file(path);
+    QSaveFile file(path);
 
     if (file.open(QIODevice::WriteOnly)) {
         QUrl url("http://home.vedder.se/vesc_pkg/vesc_pkg_all.rcc");
@@ -1212,9 +1212,9 @@ bool CodeLoader::downloadPackageArchive()
         reply->abort();
         reply->deleteLater();
 
-        file.close();
-
         if (res) {
+            QResource::unregisterResource(path);
+            res = file.commit();
             QResource::registerResource(path);
         }
     }

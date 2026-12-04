@@ -842,7 +842,7 @@ void Commands::processPacket(QByteArray data)
             val.can_id = id;
             val.soc = double(vb.vbPopFrontUint8()) / 255.0;
             val.soh = double(vb.vbPopFrontUint8()) / 255.0;
-            val.temp_cells_highest = double(vb.vbPopFrontUint8());
+            val.temp_cells_highest = double(vb.vbPopFrontInt8());
             val.updateTimeStamp();
         } break;
 

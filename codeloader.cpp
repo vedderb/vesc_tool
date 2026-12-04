@@ -275,10 +275,10 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
                                 }
 
                                 if (!found) {
-                                    mVesc->emitMessageDialog(tr("Append Imports"),
-                                                             tr("Tag %1 not found in package %2. %3").
-                                                             arg(pkgImportName).arg(path).arg(pkgErrorMsg),
-                                                             false);
+                                    dbg(tr("Append Imports"),
+                                        tr("Tag %1 not found in package %2. %3").
+                                        arg(pkgImportName).arg(path).arg(pkgErrorMsg),
+                                        false);
                                     return QByteArray();
                                 }
                             }

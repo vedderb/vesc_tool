@@ -5015,6 +5015,8 @@ bool VescInterface::confStoreBackup(bool can, QString name)
 
             if (rxCustom) {
                 cfg.customconf_xml_compressed = pCustom->saveCompressed("customconf");
+            } else {
+                cfg.customconf_xml_compressed = mConfigurationBackups.value(uuid).customconf_xml_compressed;
             }
 
             mConfigurationBackups.insert(uuid, cfg);

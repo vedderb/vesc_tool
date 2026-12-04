@@ -71,6 +71,9 @@ PageScripting::PageScripting(QWidget *parent) :
     plusButton->setText("New Tab");
     ui->fileTabs->setCornerWidget(ScriptEditor::fileButtons(ui->fileTabs, plusButton));
     ui->tabWidget->setCornerWidget(ui->clearConsoleButton);
+    connect(ui->tabWidget, &QTabWidget::currentChanged, [this]() {
+        ui->clearConsoleButton->setVisible(ui->tabWidget->currentWidget() == ui->tab);
+    });
     connect(plusButton, &QPushButton::clicked, [this]() {
         createEditorTab("", "");
     });

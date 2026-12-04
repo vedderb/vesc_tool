@@ -196,6 +196,7 @@ MapWidget::MapWidget(QWidget *parent) : QWidget(parent)
     mRefLat = 57.78100308;
     mRefLon = 12.76925422;
     mRefHeight = 253.76;
+    mEnuRefSet = false;
 
     // Home
     //    mRefLat = 57.57848470;
@@ -1580,6 +1581,7 @@ void MapWidget::setEnuRef(double lat, double lon, double height)
     mRefLat = lat;
     mRefLon = lon;
     mRefHeight = height;
+    mEnuRefSet = true;
     update();
 }
 
@@ -1588,6 +1590,11 @@ void MapWidget::getEnuRef(double *llh)
     llh[0] = mRefLat;
     llh[1] = mRefLon;
     llh[2] = mRefHeight;
+}
+
+bool MapWidget::isEnuRefSet() const
+{
+    return mEnuRefSet;
 }
 
 void MapWidget::paint(QPainter &painter, int width, int height, bool highQuality)

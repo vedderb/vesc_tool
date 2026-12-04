@@ -560,7 +560,8 @@ void PageLogAnalysis::setVesc(VescInterface *vesc)
                         return;
                     }
 
-                    if (val.distanceTo(i_llh[0], i_llh[1], i_llh[2]) > (ui->filterdMaxBox->value() * 1000.0)) {
+                    if (ui->map->isEnuRefSet() &&
+                            val.distanceTo(i_llh[0], i_llh[1], i_llh[2]) > (ui->filterdMaxBox->value() * 1000.0)) {
                         return;
                     }
                 }
@@ -576,7 +577,7 @@ void PageLogAnalysis::setVesc(VescInterface *vesc)
                 p2.setXY(0, 0);
                 p2.setInfo(tr("Hdop %1").arg(val.hdop));
 
-                if (p2.getDistanceTo(p) > 10000) {
+                if (!ui->map->isEnuRefSet() || p2.getDistanceTo(p) > 10000) {
                     ui->map->setEnuRef(llh[0], llh[1], llh[2]);
                     p.setXY(0, 0);
                     ui->map->clearAllInfoTraces();

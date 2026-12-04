@@ -2885,7 +2885,7 @@ bool VescInterface::connectCANbus(QString backend, QString ifName, int bitrate)
     mCANbusScanning = false;
     mCanDevice = QCanBus::instance()->createDevice(backend, ifName, &errorString);
     if (!mCanDevice) {
-        QString msg = tr("Error creating device '%1' using backend '%2', reason: '%3'").arg(mLastCanDeviceInterface).arg(mLastCanBackend).arg(errorString);
+        QString msg = tr("Error creating device '%1' using backend '%2', reason: '%3'").arg(ifName).arg(backend).arg(errorString);
         emit statusMessage(msg, false);
         qWarning() << msg;
         return false;

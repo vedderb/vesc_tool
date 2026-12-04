@@ -71,8 +71,8 @@ void PageTerminal::printReceived(QString str)
         if (line.startsWith("-> ")) {
             html = "<font color=\"" + Utility::getAppHexColor("infoText") + "\">" + html + "</font>";
         } else {
-            html.replace(QRegularExpression("FAULT_CODE_\\w+"),
-                         "<font color=\"" + Utility::getAppHexColor("dangerText") + "\">\\0</font>");
+            html.replace(QRegularExpression("(FAULT_CODE_\\w+)"),
+                         "<font color=\"" + Utility::getAppHexColor("dangerText") + "\">\\1</font>");
         }
         lines.append(html);
     }

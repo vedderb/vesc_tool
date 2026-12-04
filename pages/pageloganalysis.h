@@ -45,6 +45,7 @@ public:
     void setVesc(VescInterface *vesc);
 
     void loadVescLog(QVector<LOG_DATA> log);
+    void clearVescLogList();
 
 private slots:
     void on_openCsvButton_clicked();

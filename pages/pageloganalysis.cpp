@@ -792,6 +792,18 @@ void PageLogAnalysis::loadVescLog(QVector<LOG_DATA> log)
     showOpenedLog();
 }
 
+void PageLogAnalysis::clearVescLogList()
+{
+    mVescLastPath.clear();
+    ui->vescLogTable->setRowCount(0);
+
+    // List again on its own once the firmware of the new controller is read
+    mVescLogListed = true;
+    connect(mVesc, &VescInterface::fwRxChanged, this, [this]() {
+        mVescLogListed = false;
+    }, Qt::SingleShotConnection);
+}
+
 void PageLogAnalysis::on_openCsvButton_clicked()
 {
     if (mVesc) {

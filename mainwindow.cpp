@@ -2664,6 +2664,7 @@ void MainWindow::on_canList_currentRowChanged(int currentRow)
         if (currentRow == 0) {
             if (mVesc->commands()->getSendCan()) {
                 mVesc->commands()->setSendCan(false);
+                mPageLogAnalysis->clearVescLogList();
             }
         } else {
             QWidget *current = ui->canList->itemWidget(ui->canList->currentItem());
@@ -2672,6 +2673,7 @@ void MainWindow::on_canList_currentRowChanged(int currentRow)
             if (id >= 0 && id < 255  && ok) {
                 if (!mVesc->commands()->getSendCan() || mVesc->commands()->getCanSendId() != id) {
                     mVesc->commands()->setSendCan(true, quint32(id));
+                    mPageLogAnalysis->clearVescLogList();
                 }
             }
         }

@@ -714,7 +714,7 @@ void PageLogAnalysis::loadVescLog(QVector<LOG_DATA> log)
         e.append(double(d.posTime) / 1000.0);
         e.append(double(d.valTime) / 1000.0);
         e.append(d.setupValues.tachometer);
-        e.append(d.setupValues.tachometer);
+        e.append(d.setupValues.tachometer_abs);
         e.append(metersGnss);
         e.append(d.setupValues.current_motor);
         e.append(d.setupValues.current_in);

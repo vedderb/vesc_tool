@@ -403,6 +403,8 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
     addDataItemBoth("KV Noload (BLDC)", false);
 
     ui->splitter->setSizes(QList<int>({100, 6000}));
+    // Room for all the settings of a motor in a window of the default size
+    ui->splitter_2->setSizes(QList<int>({6100, 3900}));
 }
 
 PageMotorComparison::~PageMotorComparison()

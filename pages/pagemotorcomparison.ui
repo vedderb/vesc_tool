@@ -841,8 +841,8 @@
         <property name="alignment">
          <set>Qt::AlignCenter</set>
         </property>
-        <layout class="QHBoxLayout" name="horizontalLayout_7" stretch="0,1">
-         <item>
+        <layout class="QGridLayout" name="gridLayout" columnstretch="0,1">
+         <item row="0" column="0">
           <widget class="QScrollArea" name="m1SettingsScroll">
            <property name="sizePolicy">
             <sizepolicy hsizetype="Fixed" vsizetype="Ignored">
@@ -890,7 +890,7 @@
                <property name="spacing">
                 <number>2</number>
                </property>
-               <item row="0" column="1">
+               <item row="0" column="2">
                 <widget class="QPushButton" name="m1SetupGearingButton">
                  <property name="sizePolicy">
                   <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
@@ -910,7 +910,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="6" column="0" colspan="2">
+               <item row="5" column="0" colspan="3">
                 <widget class="QDoubleSpinBox" name="m1TempIncBox">
                  <property name="prefix">
                   <string>Temp Increase: </string>
@@ -929,7 +929,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="4" column="0" colspan="2">
+               <item row="3" column="0" colspan="3">
                 <widget class="QDoubleSpinBox" name="m1MotorNumBox">
                  <property name="toolTip">
                   <string>Number of motors in parallel</string>
@@ -945,7 +945,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="2" column="0" colspan="2">
+               <item row="1" column="0" colspan="3">
                 <widget class="QDoubleSpinBox" name="m1GearEfficiencyBox">
                  <property name="prefix">
                   <string>Gear Eff: </string>
@@ -970,7 +970,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="0" column="0">
+               <item row="0" column="0" colspan="2">
                 <widget class="QDoubleSpinBox" name="m1GearingBox">
                  <property name="sizePolicy">
                   <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
@@ -1001,7 +1001,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="5" column="0" colspan="2">
+               <item row="4" column="1" colspan="2">
                 <widget class="QDoubleSpinBox" name="m1FwBox">
                  <property name="toolTip">
                   <string>Field Weakening Current</string>
@@ -1017,7 +1017,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="3" column="0" colspan="2">
+               <item row="2" column="0" colspan="3">
                 <widget class="QDoubleSpinBox" name="m1MaxRpmBox">
                  <property name="toolTip">
                   <string>Maximum motor shaft RPM</string>
@@ -1036,87 +1036,10 @@
                  </property>
                 </widget>
                </item>
-               <item row="1" column="0" colspan="2">
+               <item row="4" column="0">
                 <widget class="QCheckBox" name="m1MtpaBox">
                  <property name="text">
                   <string>MTPA</string>
-                 </property>
-                </widget>
-               </item>
-              </layout>
-             </item>
-             <item>
-              <layout class="QGridLayout" name="gridLayout">
-               <property name="horizontalSpacing">
-                <number>6</number>
-               </property>
-               <property name="verticalSpacing">
-                <number>2</number>
-               </property>
-               <item row="0" column="0">
-                <widget class="QLabel" name="configLabel">
-                 <property name="caption" stdset="0">
-                  <bool>true</bool>
-                 </property>
-                 <property name="toolTip">
-                  <string>Motor Configuration</string>
-                 </property>
-                 <property name="text">
-                  <string>CONFIG</string>
-                 </property>
-                </widget>
-               </item>
-               <item row="0" column="1">
-                <widget class="QRadioButton" name="m1ConfLocalButton">
-                 <property name="toolTip">
-                  <string>Use mcconf from connected ESC</string>
-                 </property>
-                 <property name="text">
-                  <string>Local</string>
-                 </property>
-                 <property name="checked">
-                  <bool>true</bool>
-                 </property>
-                </widget>
-               </item>
-               <item row="2" column="0" colspan="2">
-                <widget class="QPushButton" name="m1ConfChooseButton">
-                 <property name="text">
-                  <string />
-                 </property>
-                 <property name="icon">
-                  <iconset resource="../res.qrc">
-                   <normaloff>:/res/icons/Open Folder-96.png</normaloff>:/res/icons/Open Folder-96.png</iconset>
-                 </property>
-                </widget>
-               </item>
-               <item row="1" column="0" colspan="3">
-                <widget class="QLineEdit" name="m1ConfFileEdit" />
-               </item>
-               <item row="0" column="2">
-                <widget class="QRadioButton" name="m1ConfFileButton">
-                 <property name="text">
-                  <string>File</string>
-                 </property>
-                </widget>
-               </item>
-               <item row="2" column="2">
-                <widget class="QPushButton" name="m1LoadConfButton">
-                 <property name="sizePolicy">
-                  <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-                   <horstretch>0</horstretch>
-                   <verstretch>0</verstretch>
-                  </sizepolicy>
-                 </property>
-                 <property name="toolTip">
-                  <string>Load selected motor configuration in VESC Tool</string>
-                 </property>
-                 <property name="text">
-                  <string />
-                 </property>
-                 <property name="icon">
-                  <iconset resource="../res.qrc">
-                   <normaloff>:/res/icons/motor_up.png</normaloff>:/res/icons/motor_up.png</iconset>
                  </property>
                 </widget>
                </item>
@@ -1126,7 +1049,7 @@
            </widget>
           </widget>
          </item>
-         <item>
+         <item row="0" column="1">
           <widget class="QTableWidget" name="m1PlotTable">
            <property name="editTriggers">
             <set>QAbstractItemView::NoEditTriggers</set>
@@ -1140,9 +1063,6 @@
            <property name="selectionBehavior">
             <enum>QAbstractItemView::SelectRows</enum>
            </property>
-           <attribute name="horizontalHeaderStretchLastSection">
-            <bool>true</bool>
-           </attribute>
            <column>
             <property name="text">
              <string>Name</string>
@@ -1155,10 +1075,87 @@
            </column>
            <column>
             <property name="text">
+             <string>Scale</string>
+            </property>
+            <property name="toolTip">
              <string>Plot Scale</string>
             </property>
            </column>
           </widget>
+         </item>
+         <item row="1" column="0" colspan="2">
+          <layout class="QHBoxLayout" name="horizontalLayout_7">
+           <property name="spacing">
+            <number>6</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="configLabel">
+             <property name="caption" stdset="0">
+              <bool>true</bool>
+             </property>
+             <property name="toolTip">
+              <string>Motor Configuration</string>
+             </property>
+             <property name="text">
+              <string>CONFIG</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QRadioButton" name="m1ConfLocalButton">
+             <property name="toolTip">
+              <string>Use mcconf from connected ESC</string>
+             </property>
+             <property name="text">
+              <string>Local</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QRadioButton" name="m1ConfFileButton">
+             <property name="text">
+              <string>File</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLineEdit" name="m1ConfFileEdit" />
+           </item>
+           <item>
+            <widget class="QPushButton" name="m1ConfChooseButton">
+             <property name="text">
+              <string />
+             </property>
+             <property name="icon">
+              <iconset resource="../res.qrc">
+               <normaloff>:/res/icons/Open Folder-96.png</normaloff>:/res/icons/Open Folder-96.png</iconset>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="m1LoadConfButton">
+             <property name="sizePolicy">
+              <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+               <horstretch>0</horstretch>
+               <verstretch>0</verstretch>
+              </sizepolicy>
+             </property>
+             <property name="toolTip">
+              <string>Load selected motor configuration in VESC Tool</string>
+             </property>
+             <property name="text">
+              <string />
+             </property>
+             <property name="icon">
+              <iconset resource="../res.qrc">
+               <normaloff>:/res/icons/motor_up.png</normaloff>:/res/icons/motor_up.png</iconset>
+             </property>
+            </widget>
+           </item>
+          </layout>
          </item>
         </layout>
        </widget>
@@ -1172,8 +1169,8 @@
         <property name="flat">
          <bool>false</bool>
         </property>
-        <layout class="QHBoxLayout" name="horizontalLayout_6" stretch="0,1">
-         <item>
+        <layout class="QGridLayout" name="gridLayout_2" columnstretch="0,1">
+         <item row="0" column="0">
           <widget class="QScrollArea" name="m2SettingsScroll">
            <property name="sizePolicy">
             <sizepolicy hsizetype="Fixed" vsizetype="Ignored">
@@ -1221,7 +1218,7 @@
                <property name="spacing">
                 <number>2</number>
                </property>
-               <item row="0" column="0">
+               <item row="0" column="0" colspan="2">
                 <widget class="QDoubleSpinBox" name="m2GearingBox">
                  <property name="sizePolicy">
                   <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
@@ -1252,7 +1249,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="3" column="0" colspan="2">
+               <item row="2" column="0" colspan="3">
                 <widget class="QDoubleSpinBox" name="m2MaxRpmBox">
                  <property name="toolTip">
                   <string>Maximum motor shaft RPM</string>
@@ -1271,7 +1268,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="5" column="0" colspan="2">
+               <item row="4" column="1" colspan="2">
                 <widget class="QDoubleSpinBox" name="m2FwBox">
                  <property name="toolTip">
                   <string>Field Weakening Current</string>
@@ -1287,7 +1284,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="6" column="0" colspan="2">
+               <item row="5" column="0" colspan="3">
                 <widget class="QDoubleSpinBox" name="m2TempIncBox">
                  <property name="prefix">
                   <string>Temp Increase: </string>
@@ -1303,7 +1300,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="0" column="1">
+               <item row="0" column="2">
                 <widget class="QPushButton" name="m2SetupGearingButton">
                  <property name="sizePolicy">
                   <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
@@ -1323,7 +1320,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="4" column="0" colspan="2">
+               <item row="3" column="0" colspan="3">
                 <widget class="QDoubleSpinBox" name="m2MotorNumBox">
                  <property name="toolTip">
                   <string>Number of motors in parallel</string>
@@ -1339,7 +1336,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="2" column="0" colspan="2">
+               <item row="1" column="0" colspan="3">
                 <widget class="QDoubleSpinBox" name="m2GearEfficiencyBox">
                  <property name="prefix">
                   <string>Gear Eff: </string>
@@ -1364,87 +1361,10 @@
                  </property>
                 </widget>
                </item>
-               <item row="1" column="0" colspan="2">
+               <item row="4" column="0">
                 <widget class="QCheckBox" name="m2MtpaBox">
                  <property name="text">
                   <string>MTPA</string>
-                 </property>
-                </widget>
-               </item>
-              </layout>
-             </item>
-             <item>
-              <layout class="QGridLayout" name="gridLayout_2">
-               <property name="horizontalSpacing">
-                <number>6</number>
-               </property>
-               <property name="verticalSpacing">
-                <number>2</number>
-               </property>
-               <item row="0" column="0">
-                <widget class="QLabel" name="configLabel_2">
-                 <property name="caption" stdset="0">
-                  <bool>true</bool>
-                 </property>
-                 <property name="toolTip">
-                  <string>Motor Configuration</string>
-                 </property>
-                 <property name="text">
-                  <string>CONFIG</string>
-                 </property>
-                </widget>
-               </item>
-               <item row="1" column="0" colspan="3">
-                <widget class="QLineEdit" name="m2ConfFileEdit" />
-               </item>
-               <item row="2" column="0" colspan="2">
-                <widget class="QPushButton" name="m2ConfChooseButton">
-                 <property name="text">
-                  <string />
-                 </property>
-                 <property name="icon">
-                  <iconset resource="../res.qrc">
-                   <normaloff>:/res/icons/Open Folder-96.png</normaloff>:/res/icons/Open Folder-96.png</iconset>
-                 </property>
-                </widget>
-               </item>
-               <item row="0" column="1">
-                <widget class="QRadioButton" name="m2ConfLocalButton">
-                 <property name="toolTip">
-                  <string>Use mcconf from connected ESC</string>
-                 </property>
-                 <property name="text">
-                  <string>Local</string>
-                 </property>
-                 <property name="checked">
-                  <bool>true</bool>
-                 </property>
-                </widget>
-               </item>
-               <item row="0" column="2">
-                <widget class="QRadioButton" name="m2ConfFileButton">
-                 <property name="text">
-                  <string>File</string>
-                 </property>
-                </widget>
-               </item>
-               <item row="2" column="2">
-                <widget class="QPushButton" name="m2LoadConfButton">
-                 <property name="sizePolicy">
-                  <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-                   <horstretch>0</horstretch>
-                   <verstretch>0</verstretch>
-                  </sizepolicy>
-                 </property>
-                 <property name="toolTip">
-                  <string>Load selected motor configuration in VESC Tool</string>
-                 </property>
-                 <property name="text">
-                  <string />
-                 </property>
-                 <property name="icon">
-                  <iconset resource="../res.qrc">
-                   <normaloff>:/res/icons/motor_up.png</normaloff>:/res/icons/motor_up.png</iconset>
                  </property>
                 </widget>
                </item>
@@ -1454,7 +1374,7 @@
            </widget>
           </widget>
          </item>
-         <item>
+         <item row="0" column="1">
           <widget class="QTableWidget" name="m2PlotTable">
            <property name="editTriggers">
             <set>QAbstractItemView::NoEditTriggers</set>
@@ -1468,9 +1388,6 @@
            <property name="selectionBehavior">
             <enum>QAbstractItemView::SelectRows</enum>
            </property>
-           <attribute name="horizontalHeaderStretchLastSection">
-            <bool>true</bool>
-           </attribute>
            <column>
             <property name="text">
              <string>Name</string>
@@ -1483,10 +1400,87 @@
            </column>
            <column>
             <property name="text">
+             <string>Scale</string>
+            </property>
+            <property name="toolTip">
              <string>Plot Scale</string>
             </property>
            </column>
           </widget>
+         </item>
+         <item row="1" column="0" colspan="2">
+          <layout class="QHBoxLayout" name="horizontalLayout_6">
+           <property name="spacing">
+            <number>6</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="configLabel_2">
+             <property name="caption" stdset="0">
+              <bool>true</bool>
+             </property>
+             <property name="toolTip">
+              <string>Motor Configuration</string>
+             </property>
+             <property name="text">
+              <string>CONFIG</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QRadioButton" name="m2ConfLocalButton">
+             <property name="toolTip">
+              <string>Use mcconf from connected ESC</string>
+             </property>
+             <property name="text">
+              <string>Local</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QRadioButton" name="m2ConfFileButton">
+             <property name="text">
+              <string>File</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLineEdit" name="m2ConfFileEdit" />
+           </item>
+           <item>
+            <widget class="QPushButton" name="m2ConfChooseButton">
+             <property name="text">
+              <string />
+             </property>
+             <property name="icon">
+              <iconset resource="../res.qrc">
+               <normaloff>:/res/icons/Open Folder-96.png</normaloff>:/res/icons/Open Folder-96.png</iconset>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="m2LoadConfButton">
+             <property name="sizePolicy">
+              <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+               <horstretch>0</horstretch>
+               <verstretch>0</verstretch>
+              </sizepolicy>
+             </property>
+             <property name="toolTip">
+              <string>Load selected motor configuration in VESC Tool</string>
+             </property>
+             <property name="text">
+              <string />
+             </property>
+             <property name="icon">
+              <iconset resource="../res.qrc">
+               <normaloff>:/res/icons/motor_up.png</normaloff>:/res/icons/motor_up.png</iconset>
+             </property>
+            </widget>
+           </item>
+          </layout>
          </item>
         </layout>
        </widget>

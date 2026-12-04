@@ -5132,7 +5132,7 @@ bool VescInterface::confRestoreBackup(bool can)
 
                     if (rxCustom) {
                         commands()->customConfigSet(0, pCustom);
-                        txCustom = Utility::waitSignal(commands(), SIGNAL(ackReceived(QString)), 2000);
+                        txCustom = Utility::waitSignal(commands(), SIGNAL(customConfigAckReceived(int)), 2000);
                     }
 
                     if (txApp && txMc && txCustom) {
@@ -5157,7 +5157,7 @@ bool VescInterface::confRestoreBackup(bool can)
                                       "No response when writing " + pCustom->getLongName("hw_name") + " configuration to " + uuid + ".", false, false);
                 }
 
-                return txMc && txApp;
+                return txMc && txApp && txCustom;
             } else {
                 missingConfigs.append(uuid);
             }

@@ -255,6 +255,10 @@ QLineEdit[readOnly="true"] {
     color: @lightText;
 }
 
+QLineEdit[readOnly="true"]:disabled {
+    color: @disabledText;
+}
+
 QAbstractSpinBox {
     qproperty-alignment: AlignRight;
     padding-right: 4px;

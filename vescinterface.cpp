@@ -2094,12 +2094,17 @@ bool VescInterface::loadRtLogFile(QString file)
 
 bool VescInterface::loadRtLogFile(QByteArray data)
 {
-    bool res = false;
+    mRtLogData = parseRtLogFile(data);
+    return true;
+}
+
+QVector<LOG_DATA> VescInterface::parseRtLogFile(QByteArray data)
+{
+    QVector<LOG_DATA> res;
 
     QTextStream in(&data);
     int lineNum = 0;
 
-    mRtLogData.clear();
     while (!in.atEnd()) {
         QStringList tokens = in.readLine().split(";");
 
@@ -2175,13 +2180,11 @@ bool VescInterface::loadRtLogFile(QByteArray data)
                 d.vAcc = tokens.at(54).toDouble();
             }
 
-            mRtLogData.append(d);
+            res.append(d);
         }
 
         lineNum++;
     }
-
-    res = true;
 
     emitStatusMessage(QString("Loaded %1 log entries").arg(lineNum - 1), true);
 

@@ -1615,9 +1615,8 @@ void PageLogAnalysis::openLog(QString name, QByteArray data)
     }
     auto entry1 = tokensLine1.first().split(":");
     if (entry1.size() == 1) {
-        if (mVesc->loadRtLogFile(data)) {
-            on_openCurrentButton_clicked();
-        }
+        loadVescLog(mVesc->parseRtLogFile(data));
+        ui->currentLog->setText(name);
     } else {
         resetInds();
 

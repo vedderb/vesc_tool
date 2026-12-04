@@ -43,9 +43,10 @@ ParameterEditor::ParameterEditor(QWidget *parent) :
         }
     }
 
-    // The parameter list starts level with the columns under the tabs
+    // The parameter list starts and ends level with the columns under the tabs
     ui->paramColumnSpacer->changeSize(0, ui->tabWidget_2->tabBar()->sizeHint().height() +
                                       ui->horizontalLayout_6->contentsMargins().top(), QSizePolicy::Fixed, QSizePolicy::Fixed);
+    ui->verticalLayout_2->setContentsMargins(0, 0, 0, ui->horizontalLayout_6->contentsMargins().bottom());
     ui->paramSerialOrderList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
     // In a small window icon buttons give up their side padding and number fields get shorter

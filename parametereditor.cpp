@@ -440,13 +440,15 @@ void ParameterEditor::on_actionLoad_XML_triggered()
         return;
     }
 
-    bool res = mParams.loadParamsXml(path);
+    // A file that does not load cleanly leaves the open parameters as they are
+    ConfigParams check;
+    bool res = check.loadParamsXml(path) && mParams.loadParamsXml(path);
 
     if (!res) {
         QMessageBox::information(this,
                                  tr("Load Parameters"),
                                  tr("Could not load parameters:<BR>"
-                                    "%1").arg(mParams.xmlStatus()));
+                                    "%1").arg(check.xmlStatus()));
     } else {
         showStatusInfo(tr("Configuration Loaded"), true);
         mLastXmlPath = path;

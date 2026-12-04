@@ -584,7 +584,7 @@
      <item>
       <widget class="QGroupBox" name="groupBox_2">
        <property name="title">
-        <string>VESC Firmware, Hardware and UUID</string>
+        <string>Firmware and Hardware</string>
        </property>
        <property name="minimumSize">
         <size>

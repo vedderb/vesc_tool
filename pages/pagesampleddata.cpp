@@ -409,12 +409,12 @@ void PageSampledData::timerSlot()
                 ui->currentPlot->graph()->setData(xAxisCurr, position);
                 ui->currentPlot->graph()->setPen(phasePen);
                 ui->currentPlot->graph()->setName("Current position");
-            }
 
-            ui->currentPlot->addGraph(ui->currentPlot->xAxis, ui->currentPlot->yAxis2);
-            ui->currentPlot->graph()->setData(xAxisVolt, phase);
-            ui->currentPlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph7")));
-            ui->currentPlot->graph()->setName("FOC motor phase");
+                ui->currentPlot->addGraph(ui->currentPlot->xAxis, ui->currentPlot->yAxis2);
+                ui->currentPlot->graph()->setData(xAxisVolt, phase);
+                ui->currentPlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph7")));
+                ui->currentPlot->graph()->setName("FOC motor phase");
+            }
 
             ui->voltagePlot->addGraph();
             ui->voltagePlot->graph()->setData(xAxisVolt, ph1);

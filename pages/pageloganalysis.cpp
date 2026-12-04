@@ -316,6 +316,17 @@ PageLogAnalysis::PageLogAnalysis(QWidget *parent) :
 
     connect(ui->playButton, &QPushButton::toggled, this, [this](bool checked) {
         ui->playButton->setIcon(Utility::getIcon(checked ? "icons/pause.png" : "icons/Circled Play-96.png"));
+
+        if (checked && mInd_t_day >= 0 && !mLogTruncated.isEmpty()) {
+            double time = (mLogTruncated.last()[mInd_t_day] - mLogTruncated.first()[mInd_t_day]);
+            if (time < 0.0) { // Handle midnight
+                time += 60.0 * 60.0 * 24.0;
+            }
+
+            if (mPlayPosNow >= time) {
+                mPlayPosNow = 0.0;
+            }
+        }
     });
 
     connect(ui->filterOutlierBox, &QGroupBox::toggled, [this]() {
@@ -1214,6 +1225,7 @@ void PageLogAnalysis::showOpenedLog()
     }
 
     mVerticalLine->setVisible(false);
+    mPlayPosNow = 0.0;
     truncateDataAndPlot();
     showMap(ui->map->getInfoPointsInTrace(0) > 0);
 

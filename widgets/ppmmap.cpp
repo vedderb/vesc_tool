@@ -145,7 +145,7 @@ void PpmMap::on_resetButton_clicked()
 void PpmMap::on_applyButton_clicked()
 {
     if (mVesc) {
-        if (ui->maxBox->value() > 1e-10) {
+        if ((ui->maxBox->value() - ui->minBox->value()) > 0.4) {
             mVesc->appConfig()->updateParamDouble("app_ppm_conf.pulse_start", ui->minBox->value());
             mVesc->appConfig()->updateParamDouble("app_ppm_conf.pulse_end", ui->maxBox->value());
             mVesc->appConfig()->updateParamDouble("app_ppm_conf.pulse_center", ui->centerBox->value());

@@ -140,12 +140,14 @@ void AdcMap::on_resetButton_clicked()
 void AdcMap::on_applyButton_clicked()
 {
     if (mVesc) {
-        if (ui->maxCh1Box->value() > 1e-10) {
+        if ((ui->maxCh1Box->value() - ui->minCh1Box->value()) > 0.3) {
             mVesc->appConfig()->updateParamDouble("app_adc_conf.voltage_start", ui->minCh1Box->value());
             mVesc->appConfig()->updateParamDouble("app_adc_conf.voltage_end", ui->maxCh1Box->value());
             mVesc->appConfig()->updateParamDouble("app_adc_conf.voltage_center", ui->centerCh1Box->value());
-            mVesc->appConfig()->updateParamDouble("app_adc_conf.voltage2_start", ui->minCh2Box->value());
-            mVesc->appConfig()->updateParamDouble("app_adc_conf.voltage2_end", ui->maxCh2Box->value());
+            if ((ui->maxCh2Box->value() - ui->minCh2Box->value()) > 0.3) {
+                mVesc->appConfig()->updateParamDouble("app_adc_conf.voltage2_start", ui->minCh2Box->value());
+                mVesc->appConfig()->updateParamDouble("app_adc_conf.voltage2_end", ui->maxCh2Box->value());
+            }
             mVesc->emitStatusMessage(tr("Start, End and Center ADC Voltages Applied"), true);
         } else {
             mVesc->emitStatusMessage(tr("Applying Pulselengths Failed"), false);

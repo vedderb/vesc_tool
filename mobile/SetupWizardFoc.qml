@@ -346,13 +346,6 @@ Item {
                             Layout.preferredHeight: desktop ? 32 : -1
                             checked: false
                             text: qsTr("Override (Advanced)")
-
-                            onToggled: {
-                                if (!checked) {
-                                    currentInMinBox.realValue = 0
-                                    currentInMaxBox.realValue = 0
-                                }
-                            }
                         }
 
                         ScrollView {

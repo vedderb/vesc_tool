@@ -480,7 +480,7 @@ void PageLogAnalysis::setVesc(VescInterface *vesc)
                 QDir logDir(localLogPath);
 
                 if (logDir.exists()) {
-                    auto dateStr = QDateTime::currentDateTime().toString("yyyy-MM-dd hh:mm:ss");
+                    auto dateStr = QDateTime::currentDateTime().toString("yyyy-MM-dd_hh-mm-ss");
                     auto path = logDir.canonicalPath() + "/log_" + dateStr + ".csv";
                     saveCsv(path);
                     on_logLocalRefreshButton_clicked();

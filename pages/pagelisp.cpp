@@ -818,7 +818,7 @@ void PageLisp::on_streamButton_clicked()
 
     codeStr = e->contentAsText();
 
-    mLoader.lispStream(codeStr.toLocal8Bit(), ui->streamModeBox->currentIndex());
+    mLoader.lispStream(codeStr.toUtf8(), ui->streamModeBox->currentIndex());
 }
 
 void PageLisp::on_recentFilterEdit_textChanged(const QString &filter)

@@ -179,9 +179,9 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
     VByteArray vb;
     vb.vbAppendUint16(0); // Flags: 0
     if (reduceLisp) {
-        vb.append(reduceLispFile(codeStr).toLocal8Bit());
+        vb.append(reduceLispFile(codeStr).toUtf8());
     } else {
-        vb.append(codeStr.toLocal8Bit());
+        vb.append(codeStr.toUtf8());
     }
 
     if (vb.at(vb.size() - 1) != '\0') {
@@ -262,7 +262,7 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
                             auto imports = lispUnpackImports(pkg.lispData);
 
                             if (pkgImportName.isEmpty()) {
-                                auto importData = imports.first.toLocal8Bit();
+                                auto importData = imports.first.toUtf8();
                                 importData.append('\0'); // Pad with 0 in case it is a text file
                                 files.append(qMakePair(tag, importData));
                             } else {
@@ -372,7 +372,7 @@ QPair<QString, QList<QPair<QString, QByteArray> > > CodeLoader::lispUnpackImport
         data = data.left(end);
     }
 
-    return qMakePair(QString::fromLocal8Bit(data), imports);
+    return qMakePair(QString::fromUtf8(data), imports);
 }
 
 bool CodeLoader::lispUpload(VByteArray vb)

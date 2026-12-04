@@ -1389,35 +1389,35 @@ bool PageMotorComparison::qmlUpdateNames()
         auto list = returnedValue.toList();
 
         if (list.size() >= 1 && list.at(0).canConvert(QMetaType::QString)) {
-            ui->m1PlotTable->item(18, 0)->setText(list.at(0).toString());
+            ui->m1PlotTable->item(19, 0)->setText(list.at(0).toString());
         }
 
         if (list.size() >= 2 && list.at(1).canConvert(QMetaType::QString)) {
-            ui->m1PlotTable->item(19, 0)->setText(list.at(1).toString());
+            ui->m1PlotTable->item(20, 0)->setText(list.at(1).toString());
         }
 
         if (list.size() >= 3 && list.at(2).canConvert(QMetaType::QString)) {
-            ui->m1PlotTable->item(20, 0)->setText(list.at(2).toString());
+            ui->m1PlotTable->item(21, 0)->setText(list.at(2).toString());
         }
 
         if (list.size() >= 4 && list.at(3).canConvert(QMetaType::QString)) {
-            ui->m1PlotTable->item(21, 0)->setText(list.at(3).toString());
+            ui->m1PlotTable->item(22, 0)->setText(list.at(3).toString());
         }
 
         if (list.size() >= 5 && list.at(4).canConvert(QMetaType::QString)) {
-            ui->m2PlotTable->item(18, 0)->setText(list.at(4).toString());
+            ui->m2PlotTable->item(19, 0)->setText(list.at(4).toString());
         }
 
         if (list.size() >= 6 && list.at(5).canConvert(QMetaType::QString)) {
-            ui->m2PlotTable->item(19, 0)->setText(list.at(5).toString());
+            ui->m2PlotTable->item(20, 0)->setText(list.at(5).toString());
         }
 
         if (list.size() >= 7 && list.at(6).canConvert(QMetaType::QString)) {
-            ui->m2PlotTable->item(20, 0)->setText(list.at(6).toString());
+            ui->m2PlotTable->item(21, 0)->setText(list.at(6).toString());
         }
 
         if (list.size() >= 8 && list.at(7).canConvert(QMetaType::QString)) {
-            ui->m2PlotTable->item(21, 0)->setText(list.at(7).toString());
+            ui->m2PlotTable->item(22, 0)->setText(list.at(7).toString());
         }
     }
 

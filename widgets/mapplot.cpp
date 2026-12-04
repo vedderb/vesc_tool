@@ -20,6 +20,7 @@
 #include "mapplot.h"
 #include "utility.h"
 #include <QPainter>
+#include <QRegularExpression>
 
 MapPlot::MapPlot(QWidget *parent) : QWidget(parent)
 {
@@ -110,8 +111,14 @@ int MapPlot::sideWidth(bool left) const
         return 0;
     }
 
+    // A number in the note is measured as -100.0, so that the track keeps one length while the value changes
+    QString note = QString(mNote).replace(QRegularExpression("-?\\d+(\\.\\d+)?"), "-100.0");
+    if (note.size() < mNote.size()) {
+        note = mNote;
+    }
+
     QString live = QString("%1 %2").arg(qMax(qAbs(mFrom), qAbs(mTo)), 0, 'f', mDecimals + 1).arg(mUnit);
-    return qMax(fc.horizontalAdvance(mNote.toUpper()) + mNote.size() / 2, fontMetrics().horizontalAdvance(live)) + 12;
+    return qMax(fc.horizontalAdvance(note.toUpper()) + note.size() / 2, fontMetrics().horizontalAdvance(live)) + 12;
 }
 
 void MapPlot::paintEvent(QPaintEvent *event)

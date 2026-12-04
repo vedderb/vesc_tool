@@ -365,12 +365,13 @@ void PageVescPackage::on_dlArchiveButton_clicked()
     ui->dlArchiveButton->setEnabled(false);
     ui->displayDl->setText("Preparing download...");
 
-    connect(&mLoader, &CodeLoader::downloadProgress, [this](qint64 bytesReceived, qint64 bytesTotal) {
+    auto conn = connect(&mLoader, &CodeLoader::downloadProgress, [this](qint64 bytesReceived, qint64 bytesTotal) {
         ui->displayDl->setText("Downloading...");
         ui->displayDl->setValue(100.0 * (double)bytesReceived / (double)bytesTotal);
     });
 
     bool ok = mLoader.downloadPackageArchive();
+    disconnect(conn);
 
     if (ok) {
         ui->displayDl->setText("Download Finished");

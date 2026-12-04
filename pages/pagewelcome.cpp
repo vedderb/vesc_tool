@@ -29,6 +29,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QPushButton>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QQmlEngine>
 #include <QQmlContext>
@@ -181,7 +182,7 @@ void PageWelcome::showDirSetup()
     DirSetup *setup = new DirSetup;
     setup->setVesc(mVesc);
     setup->setMinimumSize(560, 420);
-    setup->scanVescs();
+    QTimer::singleShot(0, setup, [setup]() { setup->scanVescs(); });
     showTool(setup, tr("Direction Setup"), this);
 }
 

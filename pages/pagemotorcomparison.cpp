@@ -1266,9 +1266,9 @@ void PageMotorComparison::on_qmlRunButton_clicked()
     }
 
     QTimer::singleShot(500, [this]() {
-        connect(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+        connect(getQmlComp(),
                 SIGNAL(testChanged()), this, SLOT(qmlTestChanged()));
-        connect(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+        connect(getQmlComp(),
                 SIGNAL(namesUpdated()), this, SLOT(qmlNamesUpdated()));
         setQmlMotorParams();
         on_testRunButton_clicked();
@@ -1303,10 +1303,16 @@ void PageMotorComparison::qmlNamesUpdated()
     });
 }
 
+QObject *PageMotorComparison::getQmlComp()
+{
+    QQuickItem *root = ui->qmlWidget->rootObject();
+    return root ? root->findChild<QObject*>("idComp") : nullptr;
+}
+
 PageMotorComparison::QmlParams PageMotorComparison::getQmlParam(double progress)
 {
     QVariant returnedValue;
-    bool ok = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    bool ok = QMetaObject::invokeMethod(getQmlComp(),
                                         "progressToParams",
                                         Q_RETURN_ARG(QVariant, returnedValue), Q_ARG(QVariant, QVariant(progress)));
 
@@ -1371,7 +1377,7 @@ bool PageMotorComparison::qmlUpdateNames()
 {
     QVariant returnedValue;
 
-    bool ok = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    bool ok = QMetaObject::invokeMethod(getQmlComp(),
                                    "extraNames",
                                    Q_RETURN_ARG(QVariant, returnedValue));
 
@@ -1425,7 +1431,7 @@ QString PageMotorComparison::getQmlXName()
     }
 
     QVariant returnedValue;
-    bool ok = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    bool ok = QMetaObject::invokeMethod(getQmlComp(),
                                         "xAxisName",
                                         Q_RETURN_ARG(QVariant, returnedValue));
 
@@ -1449,7 +1455,7 @@ double PageMotorComparison::getQmlXMin()
     }
 
     QVariant returnedValue;
-    bool ok = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    bool ok = QMetaObject::invokeMethod(getQmlComp(),
                                         "xAxisMin",
                                         Q_RETURN_ARG(QVariant, returnedValue));
 
@@ -1473,7 +1479,7 @@ double PageMotorComparison::getQmlXMax()
     }
 
     QVariant returnedValue;
-    bool ok = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    bool ok = QMetaObject::invokeMethod(getQmlComp(),
                                         "xAxisMax",
                                         Q_RETURN_ARG(QVariant, returnedValue));
 
@@ -1496,7 +1502,7 @@ void PageMotorComparison::setQmlProgressSelected(double progress)
         return;
     }
 
-    mQmlProgressOk = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    mQmlProgressOk = QMetaObject::invokeMethod(getQmlComp(),
                                                "progressSelected",
                                                Q_ARG(QVariant, progress));
 }
@@ -1507,7 +1513,7 @@ void PageMotorComparison::setQmlMotorParams()
         return;
     }
 
-    mQmlMotorParamsOk = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    mQmlMotorParamsOk = QMetaObject::invokeMethod(getQmlComp(),
                                                   "motorDataUpdated",
                                                   Q_ARG(QVariant, QVariant::fromValue(MotorData(&mM1Config, getParamsUi(1)))),
                                                   Q_ARG(QVariant, QVariant::fromValue(MotorData(&mM2Config, getParamsUi(2)))));

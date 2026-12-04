@@ -455,6 +455,7 @@ private:
     bool reloadConfigs();
     void updateDataAndPlot(double posx, double yMin, double yMax);
     MotorDataParams getParamsUi(int motor);
+    QObject *getQmlComp();
     QmlParams getQmlParam(double progress);
     bool qmlUpdateNames();
     QString getQmlXName();
@@ -475,11 +476,11 @@ private:
     QTimer *mSettingUpdateTimer;
     bool mSettingUpdateRequired;
 
-    bool mQmlXNameOk;
-    bool mQmlXMinOk;
-    bool mQmlXMaxOk;
-    bool mQmlProgressOk;
-    bool mQmlMotorParamsOk;
+    bool mQmlXNameOk = false;
+    bool mQmlXMinOk = false;
+    bool mQmlXMaxOk = false;
+    bool mQmlProgressOk = false;
+    bool mQmlMotorParamsOk = false;
     bool mQmlReadNamesDone;
     bool mCompact = false;
 };

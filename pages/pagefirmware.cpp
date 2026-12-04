@@ -750,8 +750,8 @@ void PageFirmware::uploadFw(bool allOverCan)
         };
 
         if (reply == QMessageBox::Yes) {
-            if (!fileBl.fileName().isEmpty()) {
-                uploadFw(&fileBl, true, allOverCan);
+            if (!fileBl.fileName().isEmpty() && !uploadFw(&fileBl, true, allOverCan)) {
+                return;
             }
 
             if (!file.fileName().isEmpty()) {

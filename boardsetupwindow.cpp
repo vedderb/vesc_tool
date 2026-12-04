@@ -404,9 +404,11 @@ void BoardSetupWindow::on_stopButton_clicked()
 void BoardSetupWindow::on_toolButton_clicked()
 {
     saveSettings();
+#ifndef Q_OS_IOS
     QString program = qApp->arguments()[0];
     qApp->quit();
     QProcess::startDetached(program, QStringList());
+#endif
 }
 
 void BoardSetupWindow::loadMotorFile(QString path)

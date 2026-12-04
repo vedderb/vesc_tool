@@ -2169,16 +2169,21 @@ void PageLogAnalysis::on_vescSaveAsButton_clicked()
                 QFileInfo fi(fileName);
                 mLastSaveAsPath = fi.canonicalPath();
 
+                setFileButtonsEnabled(false);
+                auto data = mVesc->commands()->fileBlockRead(mVescLastPath + "/" + fe.name);
+                setFileButtonsEnabled(true);
+
+                if (data.isEmpty()) {
+                    mVesc->emitStatusMessage("Could not read " + fe.name, false);
+                    return;
+                }
+
                 QFile file(fileName);
 
                 if (!file.open(QIODevice::WriteOnly)) {
                     mVesc->emitMessageDialog("Save File", "Cannot open destination", false);
                     return;
                 }
-
-                setFileButtonsEnabled(false);
-                auto data = mVesc->commands()->fileBlockRead(mVescLastPath + "/" + fe.name);
-                setFileButtonsEnabled(true);
 
                 file.write(data);
                 file.close();
@@ -2203,10 +2208,10 @@ void PageLogAnalysis::on_vescSaveAsButton_clicked()
                     if (it->data(Qt::UserRole).canConvert<FILE_LIST_ENTRY>()) {
                         fe = it->data(Qt::UserRole).value<FILE_LIST_ENTRY>();
                         if (!fe.isDir) {
+                            auto data = mVesc->commands()->fileBlockRead(mVescLastPath + "/" + fe.name);
+                            didCancel = mVesc->commands()->fileBlockDidCancel();
                             QFile file(path + "/" + fe.name);
-                            if (file.open(QIODevice::WriteOnly)) {
-                                auto data = mVesc->commands()->fileBlockRead(mVescLastPath + "/" + fe.name);
-                                didCancel = mVesc->commands()->fileBlockDidCancel();
+                            if (!data.isEmpty() && file.open(QIODevice::WriteOnly)) {
                                 file.write(data);
                                 file.close();
                             }

@@ -3623,7 +3623,7 @@ void VescInterface::timerSlot()
                                       true, false);
                 }
             } else {
-                emit fwUploadStatus(fwStatus, 0.0, false);
+                emit fwUploadStatus(fwStatus, fwStatus == "Upload done" ? 1.0 : 0.0, false);
             }
         }
         mIsUploadingFw = false;

@@ -114,6 +114,16 @@ ScrollView {
             }
 
             var p = VescIf.getLastFwRxParams()
+            // Another device may be selected on CAN, its readings and configuration are read again
+            vin = 0
+            battery = -1
+            fault = ""
+            if (p.hwTypeStr() !== "VESC") {
+                canId = ""
+                focFacts = []
+                inputFacts = []
+                imuFacts = []
+            }
             hwName = p.hw
             fwVersion = p.major + "." + ("0" + p.minor).slice(-2)
             uuid = Utility.uuid2Str(p.uuid, true)

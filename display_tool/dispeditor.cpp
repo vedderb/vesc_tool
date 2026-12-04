@@ -211,6 +211,10 @@ void DispEditor::on_saveCButton_clicked()
                     }
                 }
             }
+
+            if (bitCnt > 0) {
+                imgArr.vbAppendUint8(pixNow << (8 - bitCnt));
+            }
         } else {
             for (int j = 0;j < img.height();j++) {
                 for (int i = 0;i < img.width();i++) {
@@ -265,7 +269,7 @@ void DispEditor::on_loadCButton_clicked()
         int h = data.vbPopFrontInt16();
         int bits = data.vbPopFrontUint8();
 
-        if (((w * h * bits) / 8) != data.size()) {
+        if (data.size() < ((w * h * bits) / 8) || data.size() > ((w * h * bits + 7) / 8)) {
             qWarning() << "Invalid binary image file";
             return;
         }

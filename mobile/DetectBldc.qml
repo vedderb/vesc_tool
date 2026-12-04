@@ -78,7 +78,7 @@ Item {
             mMcConf.updateParamDouble("sl_cycle_int_limit", intLim)
 
             if (hallRes == 0) {
-                for(var i = 0;i < 7;i++) {
+                for(var i = 0;i < 8;i++) {
                     mMcConf.updateParamInt("hall_table__" + i, hallTable[i])
                 }
             }

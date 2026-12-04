@@ -60,7 +60,7 @@ Item {
         acceptEnabled: table.length == 8
 
         onAccepted: {
-            for(var i = 0;i < 7;i++) {
+            for(var i = 0;i < 8;i++) {
                 mMcConf.updateParamInt("foc_hall_table__" + i, table[i])
             }
 

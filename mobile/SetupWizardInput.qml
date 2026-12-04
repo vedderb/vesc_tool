@@ -84,6 +84,14 @@ Item {
             mCanIdAtStart = mCommands.getCanSendId()
 
             if (mCommands.getSendCan()) {
+                // The selected CAN device can be a BMS or a VESC Express, which take no input
+                if (desktop && !Utility.isConnectedToHwVesc(VescIf)) {
+                    VescIf.emitMessageDialog(qsTr("Setup Input"),
+                                             qsTr("The selected CAN device is not an ESC. Select an ESC in the CAN list and run Setup Input again."),
+                                             false, false)
+                    return
+                }
+
                 canIdModel.append({"name": "This ESC (CAN FWD)",
                                       "canId": mCanIdAtStart,
                                       "isCan": true})

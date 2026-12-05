@@ -83,6 +83,7 @@ private slots:
     void on_openButton_clicked();
     void on_saveButton_clicked();
     void on_saveAsButton_clicked();
+    void on_pdfButton_clicked();
     void on_filterEdit_textChanged(const QString &filter);
     void on_msgAddButton_clicked();
     void on_msgRemoveButton_clicked();
@@ -110,6 +111,7 @@ private:
 
     DbcMessage *currentMessage();
     DbcSignal *currentSignal();
+    QList<int> shownMessages() const;
     void save(const QString &fileName);
     void setChanged(bool changed);
     void setView(int view);

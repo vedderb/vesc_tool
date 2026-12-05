@@ -73,6 +73,7 @@ public:
     void parse(const QString &text);
     QString toString() const;
     QString toLisp(const QList<int> &inds) const;
+    QString toHtml(const QList<int> &inds, const QString &title) const;
     void updateOther(const DbcMessage &msg, const QString &sig, const QString &to);
 
     QVector<DbcMessage> messages;

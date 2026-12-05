@@ -26,10 +26,12 @@
 #include <QHelpEvent>
 #include <QLocale>
 #include <QPainter>
+#include <QPdfWriter>
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QSet>
 #include <QSettings>
+#include <QTextDocument>
 #include <QToolTip>
 
 namespace {
@@ -244,6 +246,7 @@ DbcEditor::DbcEditor(QWidget *parent) :
     ui->openButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
     ui->saveButton->setIcon(Utility::getIcon("icons/Save-96.png"));
     ui->saveAsButton->setIcon(Utility::getIcon("icons/Save as-96.png"));
+    ui->pdfButton->setIcon(Utility::getIcon("icons/Download-96.png"));
     ui->msgAddButton->setIcon(Utility::getIcon("icons/Plus Math-96.png"));
     ui->sigAddButton->setIcon(Utility::getIcon("icons/Plus Math-96.png"));
     ui->msgRemoveButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
@@ -351,6 +354,20 @@ void DbcEditor::open(const QString &fileName)
     updateMessages(0);
 }
 
+// The messages that the filter shows
+QList<int> DbcEditor::shownMessages() const
+{
+    QList<int> inds;
+
+    for (int i = 0;i < mDbc.messages.size();i++) {
+        if (!ui->msgTable->isRowHidden(i)) {
+            inds.append(i);
+        }
+    }
+
+    return inds;
+}
+
 void DbcEditor::save(const QString &fileName)
 {
     applyText();
@@ -405,13 +422,7 @@ void DbcEditor::updateText()
         ui->textEdit->setPlainText(mDbc.toString().remove('\r'));
         ui->textEdit->verticalScrollBar()->setValue(pos);
     } else if (ui->viewStack->currentWidget() == ui->lispPage) {
-        QList<int> inds;
-        for (int i = 0;i < mDbc.messages.size();i++) {
-            if (!ui->msgTable->isRowHidden(i)) {
-                inds.append(i);
-            }
-        }
-        ui->lispEdit->codeEditor()->setPlainText(mDbc.toLisp(inds));
+        ui->lispEdit->codeEditor()->setPlainText(mDbc.toLisp(shownMessages()));
     }
 }
 
@@ -530,6 +541,31 @@ void DbcEditor::on_saveAsButton_clicked()
     if (!fileName.isEmpty()) {
         save(fileName.endsWith(".dbc", Qt::CaseInsensitive) ? fileName : fileName + ".dbc");
     }
+}
+
+// A document about the messages that the filter shows
+void DbcEditor::on_pdfButton_clicked()
+{
+    QFileInfo file(mFileName);
+    QString title = mFileName.isEmpty() ? tr("CAN Messages") : file.completeBaseName();
+    QString fileName = QFileDialog::getSaveFileName(this,
+                                                    tr("Export PDF"),
+                                                    (mFileName.isEmpty() ? QString() : file.path() + "/") + title + ".pdf",
+                                                    tr("PDF files (*.pdf *.PDF)"));
+
+    if (fileName.isEmpty()) {
+        return;
+    }
+
+    applyText();
+
+    QPdfWriter pdf(fileName.endsWith(".pdf", Qt::CaseInsensitive) ? fileName : fileName + ".pdf");
+    pdf.setTitle(title);
+
+    QTextDocument doc;
+    doc.setDefaultFont(QFont(font().family(), 9));
+    doc.setHtml(mDbc.toHtml(shownMessages(), title));
+    doc.print(&pdf);
 }
 
 // A message is shown when the text is in its ID, name, sender or comment or in the name of one of its signals.

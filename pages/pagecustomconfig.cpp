@@ -122,11 +122,6 @@ void PageCustomConfig::on_writeButton_clicked()
 
 void PageCustomConfig::on_saveXmlButton_clicked()
 {
-    ConfigParams *params = mVesc->customConfig(mConfNum);
-    if (!params) {
-        return;
-    }
-
     QString path;
     path = QFileDialog::getSaveFileName(this,
                                         tr("Choose where to save the configuration XML file"),
@@ -139,6 +134,11 @@ void PageCustomConfig::on_saveXmlButton_clicked()
 
     if (!path.toLower().endsWith(".xml")) {
         path += ".xml";
+    }
+
+    ConfigParams *params = mVesc->customConfig(mConfNum);
+    if (!params) {
+        return;
     }
 
     bool res = params->saveXml(path, "CustomConfiguration");
@@ -155,11 +155,6 @@ void PageCustomConfig::on_saveXmlButton_clicked()
 
 void PageCustomConfig::on_loadXmlButton_clicked()
 {
-    ConfigParams *params = mVesc->customConfig(mConfNum);
-    if (!params) {
-        return;
-    }
-
     QString path;
     path = QFileDialog::getOpenFileName(this,
                                         tr("Choose custom configuration file to load"),
@@ -167,6 +162,11 @@ void PageCustomConfig::on_loadXmlButton_clicked()
                                         tr("Xml files (*.xml)"));
 
     if (path.isNull()) {
+        return;
+    }
+
+    ConfigParams *params = mVesc->customConfig(mConfNum);
+    if (!params) {
         return;
     }
 

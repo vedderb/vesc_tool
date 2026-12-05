@@ -36,69 +36,12 @@ if [[ "$1" == "windows" || -z "$1" ]]; then
     cd "$PROJECT_DIR"
 fi
 
-# Android
+# Android (Docker)
 if [[ "$1" == "android" || -z "$1" ]]; then
-  export ANDROID_HOME=~/Android/Sdk
-  export ANDROID_NDK_HOST=linux-x86_64
-  export ANDROID_NDK_PLATFORM=android-28
-  export ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018
-  export ANDROID_SDK_ROOT=$ANDROID_HOME
-  export JAVA_HOME=/usr/lib/jvm/java-1.21.0-openjdk-amd64
-
-  export JAVA_HOME=/usr/lib/jvm/java-1.21.0-openjdk-amd64
-  export PATH=$PATH:$ANDROID_HOME/Sdk/tools:/usr/bin:$JAVA_HOME/bin
-
-  BUILD_ROOT="$PROJECT_DIR/build/android"
-  STAGING_DIR="$BUILD_ROOT/android-build"
-  JSON_FILE="$BUILD_ROOT/arm64/android-vesc_tool-deployment-settings.json"
-
-  rm -rf "$BUILD_ROOT"
-  mkdir -p "$BUILD_ROOT/arm64" "$BUILD_ROOT/armv7" "$STAGING_DIR"
-
-  # 1. Build arm64-v8a
-  cd "$BUILD_ROOT/arm64"
-  /opt/Qt/6.12.0/android_arm64_v8a/bin/qmake "$PROJECT_DIR/vesc_tool.pro" \
-    "CONFIG+=release" \
-    "CONFIG-=qml_debug" \
-    "CONFIG+=qtquickcompiler" \
-    "CONFIG-=separate_debug_info" \
-    "ANDROID_ABIS=arm64-v8a" \
-    "ANDROID_ABIS+=armeabi-v7a"
-  make -j$(nproc)
-  make install INSTALL_ROOT="$STAGING_DIR"
-
-  # 2. Build armeabi-v7a
-  cd "$BUILD_ROOT/armv7"
-  /opt/Qt/6.12.0/android_armv7/bin/qmake "$PROJECT_DIR/vesc_tool.pro" \
-    "CONFIG+=release" \
-    "CONFIG-=qml_debug" \
-    "CONFIG+=qtquickcompiler" \
-    "CONFIG-=separate_debug_info" \
-    "ANDROID_ABIS=armeabi-v7a"
-  make -j$(nproc)
-  make install INSTALL_ROOT="$STAGING_DIR"
-
-  # 3. Map per-ABI Qt paths in the deployment JSON
-  sed -i 's|"qt": "/opt/Qt/6.12.0/android_arm64_v8a"|"qt": {"arm64-v8a": "/opt/Qt/6.12.0/android_arm64_v8a", "armeabi-v7a": "/opt/Qt/6.12.0/android_armv7"}|' "$JSON_FILE"
-
-  # 4. Package both ABIs into a single unsigned apk and .aab
-  # Latest android requires a signed apk to install, so we use
-  # the dummy key in the repository.
-  cd "$BUILD_ROOT/arm64"
-  /opt/Qt/6.12.0/gcc_64/bin/androiddeployqt \
-    --input "$JSON_FILE" \
-    --output "$STAGING_DIR" \
-    --gradle \
-    --release \
-    --aab \
-    --sign "$PROJECT_DIR/vesc_not_play_key.keystore" vesc_key2 \
-    --storepass abc123456
-
-  # Note that the aab is not used for the test versions
-  cd "$PROJECT_DIR"
-  #cp "$STAGING_DIR/build/outputs/bundle/release/android-build-release.aab" "build/test_all/android.aab"
-  cp "$STAGING_DIR/build/outputs/apk/release/android-build-release-signed.apk" "build/test_all/vesc_tool_test_android.apk"
-
-  rm -rf "$BUILD_ROOT"
+    cd "$PROJECT_DIR/docker_build_android"
+    ./build_android_docker.sh "$BRANCH"
+    mv "$PROJECT_DIR/docker_build_android/vesc_tool_${BRANCH}_android.apk" \
+        "$PROJECT_DIR/build/test_all/vesc_tool_test_android.apk"
+    cd "$PROJECT_DIR"
 fi
 

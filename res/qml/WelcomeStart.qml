@@ -780,7 +780,7 @@ ScrollView {
                             Btn {
                                 text: qsTr("Reconnect")
                                 primary: true
-                                // The connecting card for every connection type, like Connect in the list
+                                // The connecting dialog for every connection type, like Connect in the list
                                 onClicked: {
                                     connectScreen.disableDialog()
                                     // The device on the card: the last port of VescIf can be another one after a failed connection

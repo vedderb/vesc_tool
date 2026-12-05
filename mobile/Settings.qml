@@ -168,6 +168,13 @@ Item {
                     }
 
                     SettingSwitch {
+                        id: wrapTabsBox
+                        text: qsTr("Wrap parameter tabs")
+                        hint: qsTr("All tabs of a parameter group on several rows instead of one sliding row")
+                        checked: VescIf.wrapSubgroupTabs()
+                    }
+
+                    SettingSwitch {
                         id: screenOnBox
                         text: "Keep Screen On"
                         checked: VescIf.keepScreenOn()
@@ -288,6 +295,7 @@ Item {
         onOpened: {
             imperialBox.checked = VescIf.useImperialUnits()
             negativeSpeedBox.checked = VescIf.speedGaugeUseNegativeValues()
+            wrapTabsBox.checked = VescIf.wrapSubgroupTabs()
             screenOnBox.checked = VescIf.keepScreenOn()
             screenRotBox.checked = VescIf.getAllowScreenRotation()
             qmlUiBox.checked = VescIf.getLoadQmlUiOnConnect()
@@ -302,6 +310,7 @@ Item {
         onClosed: {
             VescIf.setUseImperialUnits(imperialBox.checked)
             VescIf.setSpeedGaugeUseNegativeValues(negativeSpeedBox.checked)
+            VescIf.setWrapSubgroupTabs(wrapTabsBox.checked)
             VescIf.setKeepScreenOn(screenOnBox.checked)
             VescIf.setAllowScreenRotation(screenRotBox.checked)
             VescIf.setLoadQmlUiOnConnect(qmlUiBox.checked)

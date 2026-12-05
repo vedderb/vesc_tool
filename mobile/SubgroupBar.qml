@@ -19,26 +19,26 @@
 
 import QtQuick
 import QtQuick.Layouts
+import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.configparams 1.0
 
-// Horizontal chips for the subgroups of a parameter group. A dot marks
-// subgroups with unwritten changes.
-ListView {
+// Chips for the subgroups of a parameter group, in one sliding row or wrapped
+// onto several rows. A dot marks subgroups with unwritten changes.
+Item {
     id: bar
     property ConfigParams params: null
     property string group: ""
+    property var model: []
+    property int currentIndex: 0
+    property bool wrap: VescIf.wrapSubgroupTabs()
+    readonly property int count: model.length
     readonly property var changedParams: params ? params.changedParams : []
     readonly property string currentText: currentIndex >= 0 && currentIndex < count ? model[currentIndex] : ""
 
-    implicitHeight: 44
-    // Keeps the pills in place, the chips reach 6 above and below them
-    Layout.topMargin: -6
-    Layout.bottomMargin: -6
-    orientation: ListView.Horizontal
-    spacing: 6
-    clip: true
-    boundsBehavior: Flickable.StopAtBounds
-    highlightMoveDuration: 200
+    implicitHeight: wrap ? flow.height : 44
+    // Keeps the pills in place, the chips reach above and below them
+    Layout.topMargin: wrap ? -2 : -6
+    Layout.bottomMargin: wrap ? -2 : -6
 
     function hasChanges(subgroup) {
         var names = params.getParamsFromSubgroup(group, subgroup)
@@ -47,10 +47,49 @@ ListView {
 
     onModelChanged: currentIndex = 0
 
-    delegate: Chip {
-        text: modelData
-        checked: index === bar.currentIndex
-        dot: bar.changedParams.length > 0 && bar.hasChanges(modelData)
-        onClicked: bar.currentIndex = index
+    Connections {
+        target: VescIf
+
+        function onWrapSubgroupTabsChanged(wrap) {
+            bar.wrap = wrap
+        }
+    }
+
+    Component {
+        id: chip
+
+        Chip {
+            // Wrapped rows stand closer than the touch targets of one row would
+            topInset: bar.wrap ? 2 : 6
+            text: modelData
+            checked: index === bar.currentIndex
+            dot: bar.changedParams.length > 0 && bar.hasChanges(modelData)
+            onClicked: bar.currentIndex = index
+        }
+    }
+
+    ListView {
+        anchors.fill: parent
+        visible: !bar.wrap
+        model: bar.model
+        currentIndex: bar.currentIndex
+        orientation: ListView.Horizontal
+        spacing: 6
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        highlightMoveDuration: 200
+        delegate: chip
+    }
+
+    Flow {
+        id: flow
+        width: parent.width
+        visible: bar.wrap
+        spacing: 6
+
+        Repeater {
+            model: bar.model
+            delegate: chip
+        }
     }
 }

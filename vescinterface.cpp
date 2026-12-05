@@ -4713,6 +4713,19 @@ void VescInterface::setShowFwUpdateAvailable(bool set)
     mSettings.setValue("showFwUpdateAvailable", set);
 }
 
+bool VescInterface::wrapSubgroupTabs() const
+{
+    return mSettings.value("wrapSubgroupTabs", false).toBool();
+}
+
+void VescInterface::setWrapSubgroupTabs(bool wrap)
+{
+    if (wrap != wrapSubgroupTabs()) {
+        mSettings.setValue("wrapSubgroupTabs", wrap);
+        emit wrapSubgroupTabsChanged(wrap);
+    }
+}
+
 bool VescInterface::ignoreCustomConfigs() const
 {
     return mIgnoreCustomConfigs;

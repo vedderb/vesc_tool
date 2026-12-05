@@ -268,7 +268,7 @@ Item {
                             clip: true
                             wrapMode: Text.WordWrap
                             textFormat: Text.RichText
-                            font.pointSize: 10
+                            font.pointSize: 11
                             color: Utility.getAppHexColor("normalText")
                             linkColor: Utility.getAppHexColor("lightAccent")
                             onLinkActivated: function(link) { Qt.openUrlExternally(link) }

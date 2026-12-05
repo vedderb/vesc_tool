@@ -14,7 +14,7 @@ mkdir -p "$PROJECT_DIR/build/test_all"
 # Clean old builds if running all
 if [[ -z "$1" ]]; then
     echo "Removing old builds"
-    rm -f "$PROJECT_DIR/build/test_all/vesc_tool_test"*
+    rm -f "$PROJECT_DIR/build/test_all/vesc_tool_"*
 fi
 
 # Linux (Docker)

@@ -39,6 +39,7 @@ public:
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
     void reloadParams();
+    void openDbc(QString fileName);
 
 private slots:
     void canFrameRx(QByteArray data, quint32 id, bool isExtended);

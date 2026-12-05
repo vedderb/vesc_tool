@@ -66,6 +66,7 @@ class DbcEditor : public QWidget
 public:
     explicit DbcEditor(QWidget *parent = nullptr);
     ~DbcEditor();
+    void open(const QString &fileName);
 
 signals:
     void canFrameTx(QByteArray data, quint32 id, bool isExtended);
@@ -109,7 +110,6 @@ private:
 
     DbcMessage *currentMessage();
     DbcSignal *currentSignal();
-    void open(const QString &fileName);
     void save(const QString &fileName);
     void setChanged(bool changed);
     void setView(int view);

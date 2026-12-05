@@ -89,6 +89,12 @@ void PageCanAnalyzer::setVesc(VescInterface *vesc)
     }
 }
 
+void PageCanAnalyzer::openDbc(QString fileName)
+{
+    ui->tabWidget->setCurrentWidget(ui->dbcEditor);
+    ui->dbcEditor->open(fileName);
+}
+
 void PageCanAnalyzer::reloadParams()
 {
     if (mVesc) {

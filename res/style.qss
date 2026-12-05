@@ -550,6 +550,16 @@ QTableView::item:selected {
     background: transparent;
 }
 
+/* The editor of a cell is in the place of its text. The selector is this long to come before the one for line
+   edits without a frame in a well. */
+DbcEditor QFrame[well="true"] QTableView QLineEdit[frame="false"] {
+    background: @wellBackground;
+    border: none;
+    border-radius: 0px;
+    padding: 0px;
+    min-height: 0px;
+}
+
 QHeaderView {
     background: transparent;
 }

@@ -336,6 +336,8 @@ DbcSignal *DbcEditor::currentSignal()
 
 void DbcEditor::open(const QString &fileName)
 {
+    mShown = true;
+
     DbcFile dbc;
     if (!dbc.load(fileName)) {
         ui->fileLabel->setText(tr("Could not open %1").arg(fileName));

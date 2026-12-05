@@ -1,74 +1,39 @@
 #!/bin/bash
-
 set -e
 
 if [[ -n "$1" && "$1" != "linux" && "$1" != "windows" && "$1" != "android" ]]; then
-  echo "Invalid option: $1. Use 'linux', 'windows', 'android', or leave blank."
-  exit 1
+    echo "Invalid option: $1. Use 'linux', 'windows', 'android', or leave blank."
+    exit 1
 fi
 
 PROJECT_DIR="$(dirname "$(readlink -f "$0")")"
+BRANCH="${2:-master}"
 
-# No argument, so build all. Remove old versions first
+mkdir -p "$PROJECT_DIR/build/test_all"
+
+# Clean old builds if running all
 if [[ -z "$1" ]]; then
-  echo "Removing old builds"
-  rm -f build/test_all/vesc_tool_test*
-else
-  echo "Not removing old builds as only" $1 is built
+    echo "Removing old builds"
+    rm -f "$PROJECT_DIR/build/test_all/vesc_tool_test"*
 fi
 
-# Linux
+# Linux (Docker)
 if [[ "$1" == "linux" || -z "$1" ]]; then
-  export PATH=/opt/Qt/6.12.0/gcc_64/bin:$PATH
-
-  rm -rf build/lin/*
-  mkdir -p build/lin
-
-  cd build/lin
-  qmake "$PROJECT_DIR/vesc_tool.pro" \
-    "CONFIG+=release" \
-    "CONFIG-=qml_debug" \
-    "CONFIG+=qtquickcompiler" \
-    "CONFIG-=separate_debug_info"
-  make -j$(nproc)
-
-  cd "$PROJECT_DIR/build_appimage"
-  ./build_appimage
-
-  cd "$PROJECT_DIR/"
-  mv build_appimage/VESC_Tool-x86_64.AppImage build/test_all/vesc_tool_test_linux
-  rm -rf build/lin/*
+    cd "$PROJECT_DIR/docker_build_linux"
+    ./build_linux_docker.sh "$BRANCH"
+    mv "$PROJECT_DIR/docker_build_linux/VESC_Tool-x86_64.AppImage" \
+       "$PROJECT_DIR/build/test_all/vesc_tool_test_linux"
+    cd "$PROJECT_DIR"
 fi
 
-# Windows
-
-# cd /opt
-# sudo mkdir mxe2
-# sudo chown $USER mxe2
-# git clone https://github.com/mxe/mxe.git mxe2
-# sudo apt-get install autoconf automake autopoint bash bison bzip2 flex gettext git g++ gperf intltool libffi-dev libgdk-pixbuf2.0-dev libtool libltdl-dev libssl-dev libxml-parser-perl make openssl p7zip-full patch perl pkg-config python ruby scons sed unzip wget xz-utils g++-multilib libc6-dev-i386 libtool-bin lzip python-mako
-# cd mxe2
-# make MXE_TARGETS="x86_64-w64-mingw32.static" qt6
-
+# Windows (Docker)
 if [[ "$1" == "windows" || -z "$1" ]]; then
-#  export PATH=/opt/mxe2/usr/bin/:$PATH
-
-#  rm -rf build/win/*
-#  mkdir -p build/win
-
-#  cd build/win
-
-#  /opt/mxe2/usr/bin/x86_64-w64-mingw32.static-qt6-qmake "$PROJECT_DIR/vesc_tool.pro" \
-#    "CONFIG+=release" \
-#    "CONFIG-=qml_debug" \
-#    "CONFIG+=qtquickcompiler" \
-#    "CONFIG-=separate_debug_info"
-#  make -j8
-
-#  cd "$PROJECT_DIR/"
-#  mv build/win/release/vesc_tool*.exe build/test_all/vesc_tool_test_windows.exe
-#  rm -rf build/win/*
-  cp vesc_tool_8.00_win64.exe build/test_all/vesc_tool_test_windows.exe
+    cd "$PROJECT_DIR/docker_build_win64"
+    ./build_win64_docker.sh "$BRANCH"
+    mv "$PROJECT_DIR/docker_build_win64/vesc_tool_"*"_win64.exe" \
+       "$PROJECT_DIR/build/test_all/vesc_tool_test_windows.exe"
+    rm -f "$PROJECT_DIR/docker_build_win64/vesc_tool_"*"_zip.zip"
+    cd "$PROJECT_DIR"
 fi
 
 # Android

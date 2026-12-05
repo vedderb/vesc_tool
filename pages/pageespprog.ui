@@ -386,9 +386,6 @@
         </item>
         <item row="1" column="0">
          <widget class="QSpinBox" name="partOffsetBox">
-          <property name="arrows" stdset="0">
-           <bool>false</bool>
-          </property>
           <property name="font">
            <font>
             <family>Roboto Mono</family>
@@ -410,9 +407,6 @@
         </item>
         <item row="1" column="1">
          <widget class="QSpinBox" name="appOffsetBox">
-          <property name="arrows" stdset="0">
-           <bool>false</bool>
-          </property>
           <property name="font">
            <font>
             <family>Roboto Mono</family>
@@ -454,9 +448,6 @@
         </item>
         <item row="3" column="0">
          <widget class="QSpinBox" name="lispOffsetBox">
-          <property name="arrows" stdset="0">
-           <bool>false</bool>
-          </property>
           <property name="font">
            <font>
             <family>Roboto Mono</family>
@@ -478,9 +469,6 @@
         </item>
         <item row="3" column="1">
          <widget class="QSpinBox" name="qmlOffsetBox">
-          <property name="arrows" stdset="0">
-           <bool>false</bool>
-          </property>
           <property name="font">
            <font>
             <family>Roboto Mono</family>

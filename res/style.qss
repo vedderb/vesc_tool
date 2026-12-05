@@ -30,7 +30,7 @@ QDialog, QWizard {
 QToolTip {
     background: @raisedBackground;
     color: @titleText;
-    border: 1px solid @lineStrong;
+    border: 1px solid @lineStrongSolid;
     border-radius: 6px;
     padding: 4px 7px;
 }
@@ -68,7 +68,7 @@ MainWindow[compact="true"] QStatusBar QLabel {
 
 #pageWidget {
     background: @darkBackground;
-    border: 1px solid @line;
+    border: 1px solid @lineFrame;
     border-radius: 12px;
     margin-top: 6px;
 }
@@ -147,7 +147,7 @@ QTabWidget #pageTitle[inset="true"], MainWindow[compact="true"] QTabWidget #page
 QPushButton {
     background: @raisedBackground;
     color: @titleText;
-    border: 1px solid @line;
+    border: 1px solid @lineKey;
     border-radius: 7px;
     padding: 4px 11px;
     min-height: 18px;
@@ -175,14 +175,12 @@ QPushButton:disabled {
 
 QPushButton:flat {
     background: transparent;
-    border-color: @lineStrong;
+    border-color: @lineStrongCard;
 }
 
-/* The primary button has a light top edge */
 QPushButton:default, QPushButton[primary="true"], #pageWriteButton {
     background: @accentFill;
     border-color: transparent;
-    border-top-color: rgba(255, 255, 255, 0.22);
     color: white;
 }
 
@@ -192,14 +190,14 @@ QPushButton:default:hover, QPushButton[primary="true"]:hover, #pageWriteButton:h
 
 QPushButton:default:disabled, QPushButton[primary="true"]:disabled {
     background: transparent;
-    border-color: @line;
+    border-color: @lineKey;
     color: @disabledText;
 }
 
 /* A default key that only declines, as the No before a firmware upload, looks like the other keys */
 QPushButton:default[plainDefault="true"] {
     background: @raisedBackground;
-    border-color: @line;
+    border-color: @lineKey;
     color: @titleText;
 }
 
@@ -237,7 +235,7 @@ QToolButton:disabled {
 QLineEdit, QAbstractSpinBox, QComboBox, QTextEdit, QPlainTextEdit {
     background: @wellBackground;
     color: @titleText;
-    border: 1px solid @line;
+    border: 1px solid @lineField;
     border-radius: 6px;
     selection-background-color: @midAccent;
     selection-color: white;
@@ -275,28 +273,13 @@ QAbstractSpinBox {
     padding-right: 4px;
 }
 
-/* The arrows show while the box is edited */
-QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
+/* No arrows: the wheel and the arrow keys step a value. The buttons are hidden here instead of with NoButtons, which
+   leaves no room for the text under a style sheet. */
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button, QAbstractSpinBox::up-arrow, QAbstractSpinBox::down-arrow {
     border: none;
     width: 0px;
-}
-
-QAbstractSpinBox::up-button:focus, QAbstractSpinBox::down-button:focus {
-    width: 14px;
-}
-
-QAbstractSpinBox::up-arrow, QAbstractSpinBox::down-arrow {
+    height: 0px;
     image: none;
-    width: 8px;
-    height: 8px;
-}
-
-QAbstractSpinBox::up-arrow:focus {
-    image: url("@icons/spin_up.png");
-}
-
-QAbstractSpinBox::down-arrow:focus {
-    image: url("@icons/spin_down.png");
 }
 
 /* The unit after a value */
@@ -305,11 +288,6 @@ QAbstractSpinBox QLabel#unit {
     font-size: 9pt;
     font-weight: 400;
     letter-spacing: 0px;
-}
-
-QAbstractSpinBox::up-arrow:disabled, QAbstractSpinBox::up-arrow:off,
-QAbstractSpinBox::down-arrow:disabled, QAbstractSpinBox::down-arrow:off {
-    image: none;
 }
 
 QComboBox::drop-down {
@@ -326,7 +304,7 @@ QComboBox::down-arrow {
 QComboBox QAbstractItemView, QMenu {
     background: @raisedBackground;
     color: @lightText;
-    border: 1px solid @lineStrong;
+    border: 1px solid @lineStrongSolid;
     border-radius: 8px;
     padding: 4px;
     outline: none;
@@ -408,7 +386,7 @@ QCheckBox:disabled, QRadioButton:disabled {
 QCheckBox::indicator, QRadioButton::indicator, QAbstractItemView::indicator {
     width: 14px;
     height: 14px;
-    border: 1px solid @lineStrong;
+    border: 1px solid @lineStrongCard;
     border-radius: 4px;
     background: transparent;
 }
@@ -683,14 +661,14 @@ QTextBrowser, QTextEdit[readOnly="true"], QPlainTextEdit[readOnly="true"] {
 /* A frame around a plot or another live view makes it a well with round corners */
 QFrame[well="true"] {
     background: @wellBackground;
-    border: 1px solid @line;
+    border: 1px solid @lineField;
     border-radius: 10px;
 }
 
 /* A plain frame is a card */
 QFrame[card="true"] {
     background: @cardBackground;
-    border: 1px solid @line;
+    border: 1px solid @lineCard;
     border-radius: 10px;
 }
 
@@ -743,14 +721,13 @@ QScrollArea, QScrollArea > QWidget > QWidget {
 
 QFrame[keys="true"] {
     background: @darkBackground;
-    border: 1px solid @line;
+    border: 1px solid @lineFrame;
     border-radius: 9px;
 }
 
 #rail QToolButton {
     background: @raisedBackground;
     border: 1px solid transparent;
-    border-top-color: @line;
     border-radius: 6px;
     padding: 0px;
     min-width: 24px;
@@ -824,7 +801,7 @@ MainWindow[compact="true"] #rail #liveKeys #actionCanFwdButton {
 
 QFrame[cell="true"] {
     background: @wellBackground;
-    border: 1px solid @line;
+    border: 1px solid @lineFrame;
     border-radius: 7px;
     min-width: 148px;
     max-width: 148px;
@@ -880,13 +857,13 @@ QFrame[cell="true"][running="true"] > QLabel {
 
 #gaugeFrame {
     background: @gaugeBackground;
-    border: 1px solid @line;
+    border: 1px solid @lineFrame;
     border-radius: 10px;
 }
 
 #fullBrakeButton {
     background: @raisedBackground;
-    border: 1px solid @line;
+    border: 1px solid @lineKey;
     border-radius: 9px;
     color: @lightText;
     padding: 7px 0px 5px 0px;
@@ -911,7 +888,6 @@ QFrame[cell="true"][running="true"] > QLabel {
 #deck #stopButton {
     background: @stop;
     border: 1px solid @stop;
-    border-top-color: rgba(255, 255, 255, 0.16);
     border-radius: 9px;
     color: white;
     /* STOP over its key, the ESC cap centred under it. The padding and border count on top of the height, which
@@ -930,7 +906,6 @@ QFrame[cell="true"][running="true"] > QLabel {
 #deck #stopButton:hover {
     background: @danger;
     border-color: @danger;
-    border-top-color: rgba(255, 255, 255, 0.16);
 }
 
 /* In compact the bottom bar is lower and narrower */
@@ -980,7 +955,7 @@ MainWindow[compact="true"] #deck #stopButton {
 /* The key that also stops, under the word on the stop key */
 #stopKeyLabel {
     color: #D9FFFFFF;
-    border: 1px solid #66FFFFFF;
+    border: 1px solid #DE8989;
     border-radius: 3px;
     padding: 0px 2px;
     font-size: 7pt;
@@ -1064,8 +1039,12 @@ MainWindow[compact="true"] QTabWidget > QLabel[chip="live"] {
 
 QFrame[seg="true"] {
     background: rgba(128, 128, 128, 0.10);
-    border: 1px solid @line;
+    border: 1px solid @lineKey;
     border-radius: 7px;
+}
+
+QFrame[well="true"] QFrame[seg="true"] {
+    border-color: @lineFrame;
 }
 
 QFrame[seg="true"] QToolButton, QFrame[seg="true"] QPushButton {
@@ -1140,13 +1119,13 @@ VTextBrowser {
 /* motor: detection steps and result tiles; a tile is neutral until it has a value (ok) or a measurement failed */
 QFrame[step="true"] {
     background: @raisedBackground;
-    border: 1px solid @line;
+    border: 1px solid @lineKey;
     border-radius: 9px;
 }
 
 QFrame[result="true"] {
     background: @wellBackground;
-    border: 1px solid @line;
+    border: 1px solid @lineField;
     border-radius: 8px;
 }
 
@@ -1171,20 +1150,6 @@ QFrame[result="true"] QAbstractSpinBox {
     qproperty-alignment: AlignLeft;
 }
 
-/* The buttons are hidden here instead of with NoButtons, which leaves no room for the text under a style sheet */
-QAbstractSpinBox[arrows="false"]::up-button, QAbstractSpinBox[arrows="false"]::down-button,
-QAbstractSpinBox[arrows="false"]::up-arrow, QAbstractSpinBox[arrows="false"]::down-arrow,
-QFrame[cell="true"] QAbstractSpinBox::up-button, QFrame[cell="true"] QAbstractSpinBox::down-button,
-QFrame[cell="true"] QAbstractSpinBox::up-arrow, QFrame[cell="true"] QAbstractSpinBox::down-arrow,
-QFrame[result="true"] QAbstractSpinBox::up-button, QFrame[result="true"] QAbstractSpinBox::down-button,
-QFrame[result="true"] QAbstractSpinBox::up-arrow, QFrame[result="true"] QAbstractSpinBox::down-arrow,
-QFrame[field="true"] QAbstractSpinBox::up-button, QFrame[field="true"] QAbstractSpinBox::down-button,
-QFrame[field="true"] QAbstractSpinBox::up-arrow, QFrame[field="true"] QAbstractSpinBox::down-arrow {
-    width: 0px;
-    height: 0px;
-    image: none;
-}
-
 QLabel[mark="true"] {
     min-width: 16px;
     max-width: 16px;
@@ -1195,7 +1160,7 @@ QLabel[mark="true"] {
 }
 
 QFrame[step="true"] QLabel[mark="true"] {
-    border: 1px solid @lineStrong;
+    border: 1px solid @lineStrongSolid;
     color: @lightText;
     font-size: 9pt;
 }
@@ -1209,6 +1174,7 @@ QFrame[ok="true"] QLabel[mark="true"] {
 
 QFrame[failed="true"] QLabel[mark="true"] {
     background: @danger;
+    border-color: transparent;
     image: url("@icons/cross.png");
 }
 
@@ -1356,7 +1322,7 @@ QFrame[bar="true"] {
 }
 
 QListView[grid="true"]::item {
-    border: 0px solid @line;
+    border: 0px solid @lineCard;
     border-right-width: 1px;
     border-bottom-width: 1px;
     min-width: 56px;
@@ -1378,7 +1344,7 @@ QFrame[well="true"] QLineEdit[frame="false"] {
 
 QPushButton[swatch="true"] {
     background: transparent;
-    border: 1px solid @lineStrong;
+    border: 1px solid @lineStrongWell;
     border-radius: 5px;
     padding: 0px;
     min-width: 28px;
@@ -1395,7 +1361,7 @@ QPushButton[swatch="true"]:checked {
    app maps and the NRF pairing), the next detection step, results not measured yet */
 QFrame[field="true"] {
     background: @wellBackground;
-    border: 1px solid @line;
+    border: 1px solid @lineField;
     border-radius: 6px;
     min-height: 28px;
 }
@@ -1451,7 +1417,7 @@ QListWidget[choices="true"] {
 
 QListWidget[choices="true"]::item {
     color: @titleText;
-    border: 1px solid @lineStrong;
+    border: 1px solid @lineStrongCard;
     border-radius: 10px;
     margin-bottom: 8px;
     padding: 9px 14px;
@@ -1523,7 +1489,7 @@ SearchBox QListView {
 
 #searchKey {
     color: @mutedText;
-    border: 1px solid @lineStrong;
+    border: 1px solid @lineStrongWell;
     border-radius: 4px;
     padding: 0px 4px;
     font-size: 9pt;

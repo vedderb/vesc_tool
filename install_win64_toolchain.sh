@@ -95,7 +95,7 @@ echo "=== 4. Downloading & Extracting MSVC CRT + Windows SDK to $XWIN_DIR ==="
 if [ ! -f "$XWIN_DIR/crt/include/type_traits" ] || [ ! -d "$XWIN_DIR/sdk" ]; then
   rm -rf "$XWIN_DIR" "$XWIN_CACHE_DIR"
   mkdir -p "$XWIN_DIR" "$XWIN_CACHE_DIR"
-  "$TOOLS_VENV/bin/xwin" --accept-license --cache-dir "$XWIN_CACHE_DIR" splat --output "$XWIN_DIR"
+  "$TOOLS_VENV/bin/xwin" --accept-license --manifest-version 17.10 --cache-dir "$XWIN_CACHE_DIR" splat --output "$XWIN_DIR"
   rm -rf "$XWIN_CACHE_DIR"
 else
   echo "Skipping xwin splat ($XWIN_DIR already exists)."

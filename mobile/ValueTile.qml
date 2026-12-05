@@ -26,7 +26,9 @@ Rectangle {
     property alias unit: unitText.text
     property alias titleFont: titleText.font
     property alias valueFont: valueText.font
+    property alias unitFont: unitText.font
     property alias valueColor: valueText.color
+    property real inset: 10
     property real level: -1
     property color levelColor: Utility.getAppHexColor("lightAccent")
 
@@ -41,8 +43,8 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: 10
-        anchors.rightMargin: 10
+        anchors.leftMargin: inset
+        anchors.rightMargin: inset
 
         Text {
             id: titleText

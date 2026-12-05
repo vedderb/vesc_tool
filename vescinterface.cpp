@@ -417,6 +417,7 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mLoadQmlUiOnConnect = mSettings.value("loadQmlUiOnConnect", true).toBool();
     mAllowScreenRotation = mSettings.value("allowScreenRotation", false).toBool();
     mSpeedGaugeUseNegativeValues =  mSettings.value("speedGaugeUseNegativeValues", true).toBool();
+    mRtDataLayout = mSettings.value("rtDataLayout", 0).toInt();
     mAskQmlLoad =  mSettings.value("askQmlLoad", true).toBool();
 
     mCommands->setAppConfig(mAppConfig);
@@ -893,6 +894,7 @@ void VescInterface::storeSettings()
     mSettings.setValue("darkMode", Utility::isDarkMode());
     mSettings.setValue("allowScreenRotation", mAllowScreenRotation);
     mSettings.setValue("speedGaugeUseNegativeValues", mSpeedGaugeUseNegativeValues);
+    mSettings.setValue("rtDataLayout", mRtDataLayout);
     mSettings.setValue("askQmlLoad", mAskQmlLoad);
     mSettings.sync();
 }
@@ -2342,6 +2344,19 @@ bool VescInterface::speedGaugeUseNegativeValues()
 void VescInterface::setSpeedGaugeUseNegativeValues(bool useNegativeValues)
 {
     mSpeedGaugeUseNegativeValues = useNegativeValues;
+}
+
+int VescInterface::rtDataLayout()
+{
+    return mRtDataLayout;
+}
+
+void VescInterface::setRtDataLayout(int layout)
+{
+    if (mRtDataLayout != layout) {
+        mRtDataLayout = layout;
+        emit rtDataLayoutChanged(layout);
+    }
 }
 
 bool VescInterface::askQmlLoad() const

@@ -446,6 +446,9 @@ void BoardSetupWindow::loadAppFile(QString path)
     int app = 0;
     mAppPath.clear();
 
+    QPair<int, int> latest = Utility::configLatestSupported();
+    mAppTarget->loadParamsXml(Utility::configPath(fwText(latest.first, latest.second) + "/parameters_appconf.xml"));
+
     if (path.isEmpty()) {
         note = tr("No app file");
     } else if (!mAppTarget->loadXml(path, "APPConfiguration")) {

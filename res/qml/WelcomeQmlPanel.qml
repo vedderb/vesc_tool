@@ -445,6 +445,8 @@ Item {
 
                                 RtDataModern {
                                     anchors.fill: parent
+                                    // Clear of the page dots
+                                    anchors.leftMargin: 16
                                 }
                             }
                         }

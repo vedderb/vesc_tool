@@ -1,6 +1,6 @@
 # Windows 64-bit Cross-Compilation & EV Signing Setup (Docker)
 
-This guide explains how to install the latest **Docker Engine** on any Ubuntu desktop host, optionally download **Certum SimplySign Desktop**, build the **Ubuntu 26.04** cross-compilation image, and compile/sign **VESC Tool for Windows (`win64`)**.
+This guide explains how to install the latest **Docker Engine** on any Ubuntu desktop host, optionally download **Certum SimplySign Desktop**, build the **Ubuntu 26.04** cross-compilation image, and compile/sign **VESC Tool for Windows (`win64`)** from any branch or tag.
 
 ---
 
@@ -77,7 +77,7 @@ docker build -t vesc-win64-builder:ready .
 ```
 
 * **Disk space required:** ~8.2 GB for the finished image (allow ~14 GB free during the build).
-* **Rebuild with latest Git commits:** If you push updates to `install_win64_toolchain.sh` or `vesc_tool` and want to rebuild from scratch:
+* **Rebuild from scratch:** If `install_win64_toolchain.sh` is updated upstream and you want to rebuild the toolchain layer:
   ```bash
   docker build --no-cache -t vesc-win64-builder:ready .
   ```
@@ -91,20 +91,30 @@ Make the launcher script executable once:
 chmod +x ./build_win64_docker.sh
 ```
 
-### Option A: Signed Build (With SimplySign Installed)
+### Usage
 ```bash
-./build_win64_docker.sh
+./build_win64_docker.sh [branch_or_tag] [--unsigned]
 ```
+
+* **Build & sign `master` (default):**
+  ```bash
+  ./build_win64_docker.sh
+  ```
+* **Build & sign a specific release branch or tag:**
+  ```bash
+  ./build_win64_docker.sh release_8_00
+  ```
+* **Build unsigned (headless / no SimplySign):**
+  ```bash
+  ./build_win64_docker.sh --unsigned
+  ./build_win64_docker.sh release_8_00 --unsigned
+  ```
+
+### Interactive Signing Flow (When SimplySign Is Installed)
 1. A small **`stalonetray`** window appears near the top-left of your desktop containing the **SimplySign** tray icon.
 2. Click the tray icon, select **Connect / Log in**, and authenticate with your Certum email and one-time password (OTP) from the SimplySign mobile app (or skip login to build unsigned).
 3. Return to the terminal and press **`[ENTER]`**.
-4. The container pulls the latest `vesc_tool` commits, runs `./build_win64.sh`, signs the executable with `osslsigncode`, and exports `vesc_tool_*_win64.exe` and `vesc_tool_*_win64.zip` into the script's directory.
-
-### Option B: Unsigned Build (Headless / No SimplySign)
-```bash
-./build_win64_docker.sh --unsigned
-```
-Skips X11/tray startup and immediately pulls, compiles, and packages the unsigned `.exe` and `.zip`.
+4. The container fetches the requested branch/tag, runs `./build_win64.sh`, signs the executable with `osslsigncode` (if logged in), and exports `vesc_tool_*_win64.exe` and `vesc_tool_*_win64.zip` into the script's directory.
 
 ---
 

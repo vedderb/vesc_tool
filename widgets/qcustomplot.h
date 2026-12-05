@@ -4747,7 +4747,10 @@ void QCPAbstractPlottable1D<DataType>::drawPolyline(QCPPainter *painter, const Q
         {
           QPointF x;
           x = QPointF(lineData.at(i-1).y()- lineData.at(i).y(), lineData.at(i).x() - lineData.at(i-1).x());
-          x = x / (scaling *sqrtf(x.dotProduct(x,x)));
+          float div = (scaling * sqrtf(x.dotProduct(x,x)));
+          if (div != 0) {
+            x = x / div;
+          }
           for(float j = -(extraLines - 1.0)/2.0; j < (extraLines - 1.0)/2.0 + 0.5; j = j + 1.0){
               painter->drawLine(lineData.at(i-1) + j*x, lineData.at(i) + j*x);
           }

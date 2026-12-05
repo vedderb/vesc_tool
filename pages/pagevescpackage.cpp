@@ -62,6 +62,12 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
     on_loadRefreshButton_clicked();
     on_outputRefreshButton_clicked();
 
+    // The applications are as high as their items, at most two thirds of the height, and the libraries get the rest.
+    // The sizes are weights; they stay above the smallest list size.
+    ui->applicationList->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+    ui->applicationBox->layout()->setSizeConstraint(QLayout::SetMaximumSize);
+    ui->splitter->setSizes({2000, 1000});
+
     reloadArchive();
 
     mDescriptionUpdated = true;
@@ -505,10 +511,6 @@ void PageVescPackage::reloadArchive()
             }
         }
     }
-
-    // The lists share the height by their number of items. The extra one stands for the title and keeps an empty
-    // list visible, and the factor keeps the sizes above the smallest size of a list.
-    ui->splitter->setSizes({(ui->applicationList->count() + 1) * 1000, (ui->libraryList->count() + 1) * 1000});
 
     mCurrentPkg.loadOk = false;
     ui->storeBrowser->clear();

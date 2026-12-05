@@ -101,14 +101,20 @@ QTabWidget #pageTitle {
     min-height: 39px;
 }
 
-/* Over a page without tabs, the name is as high as a row of tabs */
+/* Over a page without tabs, the name is as high as a row of tabs and stands as high in it as beside tabs */
 #pageTitle[row="true"] {
-    min-height: 38px;
+    min-height: 37px;
+    padding-bottom: 1px;
 }
 
 MainWindow[compact="true"] #pageTitle {
     font-size: 12pt;
     min-height: 30px;
+}
+
+MainWindow[compact="true"] #pageTitle[row="true"] {
+    min-height: 28px;
+    padding-bottom: 2px;
 }
 
 MainWindow[compact="true"] QTabWidget #pageTitle {

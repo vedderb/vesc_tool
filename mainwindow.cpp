@@ -1656,6 +1656,7 @@ void MainWindow::addPageItem(QString name, QString icon, QString groupIcon, bool
     QLabel *title = page->findChild<QLabel*>("pageTitle");
     QTabWidget *tabs = page->findChild<QTabWidget*>(QString(), Qt::FindDirectChildrenOnly);
     QVBoxLayout *layout = qobject_cast<QVBoxLayout*>(page->layout());
+    QLayout *titleRow = nullptr;
     if (!title && (tabs || layout)) {
         title = new QLabel;
         title->setObjectName("pageTitle");
@@ -1684,27 +1685,36 @@ void MainWindow::addPageItem(QString name, QString icon, QString groupIcon, bool
                 tabs->setCornerWidget(button, Qt::TopRightCorner);
             }
         } else {
-            // The row is as high as a row of tabs and has the same line under it, with the same room below: the
-            // spacing of the page is taken off it
-            title->setProperty("row", true);
             QHBoxLayout *row = new QHBoxLayout;
             row->addWidget(title);
             row->addStretch();
             if (button) {
                 row->addWidget(button);
             }
-            QFrame *rule = new QFrame;
-            rule->setObjectName("pageTitleRule");
-            rule->setFixedHeight(1);
-            QVBoxLayout *head = new QVBoxLayout;
-            head->setContentsMargins(0, 0, 0, 10);
-            head->setSpacing(0);
-            head->addLayout(row);
-            head->addWidget(rule);
-            layout->insertLayout(0, head);
-            layout->insertSpacing(1, -layout->spacing());
-            mPagePadding.insert(head, head->contentsMargins());
+            titleRow = row;
         }
+    } else if (title && layout && layout->itemAt(0)->layout()) {
+        // The row keeps the spacing it has in the page, which it may only inherit.
+        titleRow = layout->itemAt(0)->layout();
+        titleRow->setSpacing(titleRow->spacing());
+        layout->takeAt(0);
+    }
+    if (titleRow) {
+        // The row is as high as a row of tabs and has the same line under it, with the same room below: the
+        // spacing of the page is taken off it. A page that is all QML is not padded, so its row is.
+        title->setProperty("row", true);
+        QFrame *rule = new QFrame;
+        rule->setObjectName("pageTitleRule");
+        rule->setFixedHeight(1);
+        int side = page->findChild<QQuickWidget*>(QString(), Qt::FindDirectChildrenOnly) ? 12 : 0;
+        QVBoxLayout *head = new QVBoxLayout;
+        head->setContentsMargins(side, 0, side, 10);
+        head->setSpacing(0);
+        head->addLayout(titleRow);
+        head->addWidget(rule);
+        layout->insertLayout(0, head);
+        layout->insertSpacing(1, -layout->spacing());
+        mPagePadding.insert(head, head->contentsMargins());
     }
     if (title) {
         title->setText(write ? QString("<font color=\"%1\">%2 &nbsp;/&nbsp;</font> %3").
@@ -1723,7 +1733,7 @@ void MainWindow::addPageItem(QString name, QString icon, QString groupIcon, bool
     }
     for (QWidget *w: padded) {
         if (w->layout() && !w->findChild<QQuickWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
-            w->layout()->setContentsMargins(12, (w == page && title) ? 1 : 10, 12, 10);
+            w->layout()->setContentsMargins(12, (w == page && title) ? 0 : 10, 12, 10);
             mPagePadding.insert(w->layout(), w->layout()->contentsMargins());
         }
     }

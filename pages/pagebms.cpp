@@ -33,10 +33,14 @@ PageBms::PageBms(QWidget *parent) :
     mUtil = new Utility(this);
     mQml->setResizeMode(QQuickWidget::SizeRootObjectToView);
 
+    // The row with the name of the page goes over the QML at full width. The QML stays clear of the round corners
+    // of the page panel.
     auto layout = new QVBoxLayout(this);
-    // Clear of the round corners of the page panel
-    layout->setContentsMargins(4, 4, 4, 4);
-    layout->addWidget(mQml);
+    layout->setContentsMargins(0, 0, 0, 0);
+    auto inner = new QVBoxLayout;
+    inner->setContentsMargins(4, 0, 4, 4);
+    inner->addWidget(mQml);
+    layout->addLayout(inner);
 }
 
 VescInterface *PageBms::vesc() const

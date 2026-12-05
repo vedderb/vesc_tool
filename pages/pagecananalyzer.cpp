@@ -82,6 +82,10 @@ void PageCanAnalyzer::setVesc(VescInterface *vesc)
         reloadParams();
         connect(mVesc->commands(), SIGNAL(canFrameRx(QByteArray,quint32,bool)),
                 this, SLOT(canFrameRx(QByteArray,quint32,bool)));
+        connect(mVesc->commands(), SIGNAL(canFrameRx(QByteArray,quint32,bool)),
+                ui->dbcEditor, SLOT(canFrameRx(QByteArray,quint32,bool)));
+        connect(ui->dbcEditor, SIGNAL(canFrameTx(QByteArray,quint32,bool)),
+                mVesc->commands(), SLOT(forwardCanFrame(QByteArray,quint32,bool)));
     }
 }
 

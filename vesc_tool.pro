@@ -195,6 +195,7 @@ SOURCES += main.cpp\
     bleuartdummy.cpp \
     codeloader.cpp \
     datatypes.cpp \
+    dbcfile.cpp \
     mainwindow.cpp \
     boardsetupwindow.cpp \
     packet.cpp \
@@ -232,6 +233,7 @@ HEADERS  += mainwindow.h \
     vbytearray.h \
     commands.h \
     datatypes.h \
+    dbcfile.h \
     configparams.h \
     configparam.h \
     vescinterface.h \

@@ -58,9 +58,6 @@
             </property>
             <item>
              <widget class="QSpinBox" name="wBoxDisp">
-              <property name="arrows" stdset="0">
-               <bool>false</bool>
-              </property>
               <property name="prefix">
                <string>W: </string>
               </property>
@@ -74,9 +71,6 @@
             </item>
             <item>
              <widget class="QSpinBox" name="hBoxDisp">
-              <property name="arrows" stdset="0">
-               <bool>false</bool>
-              </property>
               <property name="prefix">
                <string>H: </string>
               </property>
@@ -669,9 +663,6 @@
           </property>
           <item>
            <widget class="QSpinBox" name="wBox">
-            <property name="arrows" stdset="0">
-             <bool>false</bool>
-            </property>
             <property name="prefix">
              <string>W: </string>
             </property>
@@ -685,9 +676,6 @@
           </item>
           <item>
            <widget class="QSpinBox" name="hBox">
-            <property name="arrows" stdset="0">
-             <bool>false</bool>
-            </property>
             <property name="prefix">
              <string>H: </string>
             </property>

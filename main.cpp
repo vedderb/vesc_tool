@@ -1815,9 +1815,21 @@ int main(int argc, char *argv[])
             Utility::setAppQColor("disabledText", isDark ? QColor(104,103,111) : QColor(154,154,163));
             Utility::setAppQColor("plot_graph5", isDark ? QColor(210,210,127) : QColor(170,160,40));
             Utility::setAppQColor("plot_graph11", isDark ? QColor(250,250,200) : QColor(51,51,58));
-            // lineStrong over raisedBackground, opaque so that the corners of a rounded border do not overlap darker
-            Utility::setAppQColor("lineStrongSolid", isDark ? QColor(78,77,82) : QColor(192,192,195));
+            // Opaque, so that the corners of a rounded border do not overlap darker: accentEdge over raisedBackground,
+            // warningEdge over cardBackground
+            Utility::setAppQColor("accentEdge", isDark ? QColor(152,69,41) : QColor(235,152,123));
+            Utility::setAppQColor("warningEdge", isDark ? QColor(82,65,41) : QColor(242,225,196));
         }
+        // The same for the lines of the style sheet. A border lies half on its own surface and half on the one
+        // around it: line for a key or step on a card, a field on a card, a card on the page and the page on the
+        // frame, lineStrong on a raised surface, a card and a well
+        Utility::setAppQColor("lineKey", isDark ? QColor(55,54,58) : QColor(224,224,225));
+        Utility::setAppQColor("lineField", isDark ? QColor(43,42,46) : QColor(225,225,226));
+        Utility::setAppQColor("lineCard", isDark ? QColor(46,45,49) : QColor(229,229,229));
+        Utility::setAppQColor("lineFrame", isDark ? QColor(37,36,40) : QColor(219,219,221));
+        Utility::setAppQColor("lineStrongSolid", isDark ? QColor(78,77,82) : QColor(192,192,195));
+        Utility::setAppQColor("lineStrongCard", isDark ? QColor(69,68,72) : QColor(205,205,205));
+        Utility::setAppQColor("lineStrongWell", isDark ? QColor(55,54,58) : QColor(194,194,196));
         Utility::setAppQColor("gaugeBackground", isDark ? QColor(6,6,8) : Utility::getAppQColor("wellBackground"));
 
         // Style

@@ -949,9 +949,6 @@
              </item>
              <item>
               <widget class="QSpinBox" name="pollRateBox">
-               <property name="arrows" stdset="0">
-                <bool>false</bool>
-               </property>
                <property name="toolTip">
                 <string>Poll Rate</string>
                </property>

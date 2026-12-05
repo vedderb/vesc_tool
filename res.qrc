@@ -433,8 +433,6 @@
         <file>res/desktop/icons/rt_on.png</file>
         <file>res/desktop/icons/size_off.png</file>
         <file>res/desktop/icons/size_on.png</file>
-        <file>res/desktop/icons/spin_down.png</file>
-        <file>res/desktop/icons/spin_up.png</file>
         <file>res/+theme_light/desktop/icons/About-96.png</file>
         <file>res/+theme_light/desktop/icons/Anchor-96.png</file>
         <file>res/+theme_light/desktop/icons/Brake Warning-96.png</file>
@@ -497,8 +495,6 @@
         <file>res/+theme_light/desktop/icons/rt_on.png</file>
         <file>res/+theme_light/desktop/icons/size_off.png</file>
         <file>res/+theme_light/desktop/icons/size_on.png</file>
-        <file>res/+theme_light/desktop/icons/spin_down.png</file>
-        <file>res/+theme_light/desktop/icons/spin_up.png</file>
         <file>res/desktop/icons/Controller-96.png</file>
         <file>res/desktop/icons/Gyroscope-96.png</file>
         <file>res/desktop/icons/Lock-96.png</file>

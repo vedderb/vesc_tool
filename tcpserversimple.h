@@ -51,7 +51,6 @@ public slots:
     void newTcpConnection();
     void tcpInputDisconnected();
     void tcpInputDataAvailable();
-    void tcpInputError(QAbstractSocket::SocketError socketError);
     void dataToSend(QByteArray &data);
 
 private:

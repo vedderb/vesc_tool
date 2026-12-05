@@ -163,13 +163,6 @@ void TcpServerSimple::tcpInputDataAvailable()
     }
 }
 
-void TcpServerSimple::tcpInputError(QAbstractSocket::SocketError socketError)
-{
-    (void)socketError;
-    mTcpSocket->abort();
-    qDebug() << socketError;
-}
-
 void TcpServerSimple::dataToSend(QByteArray &data)
 {
     sendData(data);

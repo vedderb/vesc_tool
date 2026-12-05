@@ -28,16 +28,22 @@ RUN git clone --depth 1 https://github.com/vedderb/vesc_tool.git && \
 WORKDIR /home/builder/vesc_tool
 RUN sudo USER=builder ./install_win64_toolchain.sh
 
-# 4. Extract & install SimplySign Desktop unattended, then add libxml2 & CA cert
-COPY --chown=builder:builder SimplySignDesktop-2.9.16-9.4.5.0-x86_64-prod-ubuntu.bin /tmp/simplysign.bin
-RUN chmod +x /tmp/simplysign.bin && \
-    /tmp/simplysign.bin --noexec --target /tmp/ss-extract && \
-    cd /tmp/ss-extract && yes yes | sudo ./zz_install_en builder && \
-    cd /home/builder/vesc_tool && sudo rm -rf /tmp/simplysign.bin /tmp/ss-extract && \
-    sudo ln -sf /usr/lib/x86_64-linux-gnu/libxml2.so.16 /opt/SimplySignDesktop/libxml2.so.2 && \
-    sudo mkdir -p /opt/proCertumSmartSign && \
-    sudo curl -fsSL "http://repository.certum.pl/cevcsca2021.cer" | \
-    openssl x509 -inform DER -out /tmp/certum_ev_cs_2021_ca.pem && \
-    sudo mv /tmp/certum_ev_cs_2021_ca.pem /opt/proCertumSmartSign/certum_ev_cs_2021_ca.pem
+# 4. Install SimplySign Desktop ONLY if SimplySignDesktop-*.bin is present in build context
+COPY --chown=builder:builder SimplySignDesktop-*.bin* /tmp/
+RUN if ls /tmp/SimplySignDesktop-*.bin 1>/dev/null 2>&1; then \
+      BIN_FILE=$(ls /tmp/SimplySignDesktop-*.bin | head -n 1) && \
+      chmod +x "$BIN_FILE" && \
+      "$BIN_FILE" --noexec --target /tmp/ss-extract && \
+      cd /tmp/ss-extract && yes yes | sudo ./zz_install_en builder && \
+      cd /home/builder/vesc_tool && sudo rm -rf /tmp/SimplySignDesktop-*.bin /tmp/ss-extract && \
+      sudo ln -sf /usr/lib/x86_64-linux-gnu/libxml2.so.16 /opt/SimplySignDesktop/libxml2.so.2 && \
+      sudo mkdir -p /opt/proCertumSmartSign && \
+      CERT_HOST="repository.certum.pl" && CERT_FILE="cevcsca2021.cer" && \
+      sudo curl -fsSL "http://${CERT_HOST}/${CERT_FILE}" | \
+      openssl x509 -inform DER -out /tmp/certum_ev_cs_2021_ca.pem && \
+      sudo mv /tmp/certum_ev_cs_2021_ca.pem /opt/proCertumSmartSign/certum_ev_cs_2021_ca.pem; \
+    else \
+      echo "No SimplySignDesktop-*.bin found; skipping SimplySign installation (unsigned builds only)."; \
+    fi
 
 CMD ["/bin/bash"]

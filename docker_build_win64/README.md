@@ -1,6 +1,6 @@
 # Windows 64-bit Cross-Compilation & EV Signing Setup (Docker)
 
-This guide explains how to install the latest **Docker Engine** on any Ubuntu desktop host, download **Certum SimplySign Desktop**, build the **Ubuntu 26.04** cross-compilation image, and compile/sign **VESC Tool for Windows (`win64`)**.
+This guide explains how to install the latest **Docker Engine** on any Ubuntu desktop host, optionally download **Certum SimplySign Desktop**, build the **Ubuntu 26.04** cross-compilation image, and compile/sign **VESC Tool for Windows (`win64`)**.
 
 ---
 
@@ -56,47 +56,55 @@ docker ps
 
 ---
 
-## 2. Download Certum SimplySign Desktop for Linux
+## 2. Download Certum SimplySign Desktop (Optional — Only Needed for Signed Releases)
 
+If you only want **unsigned** Windows builds, skip straight to **Section 3**.
+
+To produce **EV code-signed** `.exe` releases:
 1. Open [Certum's Software Download Page](https://certum.eu) in your browser.
-2. Locate **SimplySign Desktop** (or **proCertum SmartSign**) for **Linux (Ubuntu / Debian 64-bit)** and download the `.bin` installer:
+2. Download **SimplySign Desktop** (or **proCertum SmartSign**) for **Linux (Ubuntu / Debian 64-bit)**:
    * Example filename: `SimplySignDesktop-2.9.16-9.4.5.0-x86_64-prod-ubuntu.bin`
-3. Place the downloaded `.bin` file into the same directory as your `Dockerfile` and `build-vesc-win64.sh`.
-
-*(If you download a newer version of SimplySign Desktop with a different version number in the filename, update the `COPY` filename in `Dockerfile` to match.)*
+3. Place the downloaded `SimplySignDesktop-*.bin` file into the same directory as `Dockerfile` and `build_win64_docker.sh` **before** running `docker build`.
 
 ---
 
 ## 3. Build the Docker Image (`vesc-win64-builder:ready`)
 
-From the directory containing `Dockerfile` and `SimplySignDesktop-*.bin`, run:
+From the directory containing `Dockerfile` (and optionally `SimplySignDesktop-*.bin`), run:
 
 ```bash
 docker build -t vesc-win64-builder:ready .
 ```
 
 * **Disk space required:** ~8.2 GB for the finished image (allow ~14 GB free during the build).
-* **Rebuild with latest Git commits:** If you push updates to `install_win64_toolchain.sh` or `vesc_tool` and want to rebuild the image from the `git clone` step onward:
+* **Rebuild with latest Git commits:** If you push updates to `install_win64_toolchain.sh` or `vesc_tool` and want to rebuild from scratch:
   ```bash
   docker build --no-cache -t vesc-win64-builder:ready .
   ```
 
 ---
 
-## 4. Compile & Sign Windows 64-bit Builds
+## 4. Compile & Package Windows 64-bit Builds
 
-Run the launcher script from the same directory:
-
+Make the launcher script executable once:
 ```bash
-chmod +x ./build-vesc-win64.sh
-./build-vesc-win64.sh
+chmod +x ./build_win64_docker.sh
 ```
 
-### Build Workflow
+### Option A: Signed Build (With SimplySign Installed)
+```bash
+./build_win64_docker.sh
+```
 1. A small **`stalonetray`** window appears near the top-left of your desktop containing the **SimplySign** tray icon.
-2. Click the tray icon, select **Connect / Log in**, and authenticate with your Certum email and one-time password (OTP) from the SimplySign mobile app.
+2. Click the tray icon, select **Connect / Log in**, and authenticate with your Certum email and one-time password (OTP) from the SimplySign mobile app (or skip login to build unsigned).
 3. Return to the terminal and press **`[ENTER]`**.
 4. The container pulls the latest `vesc_tool` commits, runs `./build_win64.sh`, signs the executable with `osslsigncode`, and exports `vesc_tool_*_win64.exe` and `vesc_tool_*_win64.zip` into the script's directory.
+
+### Option B: Unsigned Build (Headless / No SimplySign)
+```bash
+./build_win64_docker.sh --unsigned
+```
+Skips X11/tray startup and immediately pulls, compiles, and packages the unsigned `.exe` and `.zip`.
 
 ---
 
@@ -110,4 +118,3 @@ osslsigncode verify -CAfile /etc/ssl/certs/ca-certificates.crt -in ./vesc_tool_*
 ```
 
 Look for **`Succeeded`** at the bottom of the output.
-

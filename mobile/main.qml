@@ -188,7 +188,7 @@ ApplicationWindow {
     function writeReady(conf) {
         var ready = writableConfigs.includes(conf) && fwCanId === (mCommands.getSendCan() ? mCommands.getCanSendId() : -1)
         if (!ready) {
-            showToast(qsTr("Not ready to write"), qsTr("Wait until the configuration is read from the VESC."), "warn")
+            showToast(qsTr("Not ready to write"), qsTr("Wait until the configuration is read from the device."), "warn")
         }
         return ready
     }
@@ -1668,7 +1668,7 @@ ApplicationWindow {
         }
 
         function onQmlLoadDone() {
-            // The QML on the Virtual ESC is from VESC Tool or uploaded by the user
+            // The QML on the Virtual VESC is from VESC Tool or uploaded by the user
             if (VescIf.askQmlLoad() && !VescIf.isVirtualConnected()) {
                 qmlLoadDialog.open()
             } else {
@@ -2084,7 +2084,7 @@ ApplicationWindow {
         id: disconnectTimer
         interval: 5000
         property var pending: []
-        onRunningChanged: if (running) showToast(qsTr("Writing changes..."), qsTr("Disconnecting when the VESC confirms."), "ok")
+        onRunningChanged: if (running) showToast(qsTr("Writing changes..."), qsTr("Disconnecting when the device confirms."), "ok")
 
         function confirm(conf) {
             if (!running || !pending.includes(conf)) return

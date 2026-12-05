@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copies the parts of LispBM that the Virtual ESC builds into lispBM/ and the color extensions of the Express
+# Copies the parts of LispBM that the Virtual VESC builds into lispBM/ and the color extensions of the Express
 # into express/, and regenerates lbm_rename.h. Takes a LispBM branch, tag or commit, master by default.
 # Needs git, a C compiler and nm. On Windows run it in Git Bash with a compiler in the PATH, such as the
 # MinGW of Qt (C:/Qt/Tools/mingw*/bin). Commit the result after checking it with git status.
@@ -27,10 +27,10 @@ git clone -q --depth 1 https://github.com/vedderb/vesc_express.git $tmp/express
 cp $tmp/express/main/lbm_color_extensions.c express/
 
 {
-    echo "lispBM/ has the parts of https://github.com/svenssonjoel/lispBM that the Virtual ESC builds, commit $(git -C $tmp/lispbm log -1 --format='%h (%cs)')."
+    echo "lispBM/ has the parts of https://github.com/svenssonjoel/lispBM that the Virtual VESC builds, commit $(git -C $tmp/lispbm log -1 --format='%h (%cs)')."
     echo "express/lbm_color_extensions.c from https://github.com/vedderb/vesc_express, commit $(git -C $tmp/express log -1 --format='%h (%cs)')."
     echo
-    echo "Run update.sh to update them. vl_node.c is the Virtual ESC runtime, compiled once per simulated device."
+    echo "Run update.sh to update them. vl_node.c is the Virtual VESC runtime, compiled once per simulated device."
 } > README.md
 
 # Every runtime is a separate copy with prefixed symbols, see vl_node.c

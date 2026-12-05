@@ -577,7 +577,7 @@ QStringList ConfigParams::getParamOrder() const
 QStringList ConfigParams::getChangedParams()
 {
     // Fresh while an update is pending, the cached list is replaced and notified with it
-    return mChangedUpdatePending ? checkDifference(mReference) : mChangedParams;
+    return mChangedUpdatePending ? checkDifference(mReference, true) : mChangedParams;
 }
 
 /**
@@ -684,7 +684,7 @@ void ConfigParams::scheduleChangedUpdate()
 void ConfigParams::updateChangedParams()
 {
     mChangedUpdatePending = false;
-    QStringList changed = checkDifference(mReference);
+    QStringList changed = checkDifference(mReference, true);
     if (changed != mChangedParams) {
         mChangedParams = changed;
         emit changedParamsChanged();
@@ -983,7 +983,9 @@ void ConfigParams::updateParamString(QString name, QString param, QObject *src)
     if (mParams.contains(name)) {
         ConfigParam &p = mParams[name];
         if (p.type == CFG_T_QSTRING) {
-            param.truncate(p.maxLen);
+            if (p.maxLen > 0) {
+                param.truncate(p.maxLen);
+            }
             if (p.valString != param) {
                 p.valString = param;
                 emit paramChangedQString(src, name, param);
@@ -1308,11 +1310,21 @@ bool ConfigParams::loadXml(QString fileName, QString configName)
         return false;
     }
 
-    QXmlStreamReader stream(&file);
-    bool res = setXML(stream, configName);
+    QByteArray data = file.readAll();
     file.close();
 
-    return res;
+    QXmlStreamReader check(data);
+    while (!check.atEnd()) {
+        check.readNext();
+    }
+
+    if (check.hasError()) {
+        mXmlStatus = tr("XML error on line %1: %2").arg(check.lineNumber()).arg(check.errorString());
+        return false;
+    }
+
+    QXmlStreamReader stream(data);
+    return setXML(stream, configName);
 }
 
 QString ConfigParams::xmlStatus()
@@ -1770,10 +1782,14 @@ bool ConfigParams::saveCDefines(const QString &fileName, bool wrapIfdef)
  * @param config
  * The configuration to check against.
  *
+ * @param editorSteps
+ * Numbers differ when they are at least half a step of their editor apart, which finds every edit however
+ * small the value is. Otherwise the tolerance covers what is lost when a number is sent to the VESC and back.
+ *
  * @return
  * A list with parameters that differ.
  */
-QStringList ConfigParams::checkDifference(ConfigParams *config)
+QStringList ConfigParams::checkDifference(ConfigParams *config, bool editorSteps)
 {
     QStringList res;
 
@@ -1794,6 +1810,14 @@ QStringList ConfigParams::checkDifference(ConfigParams *config)
                     break;
 
                 case CFG_T_DOUBLE: {
+                    if (editorSteps) {
+                        double step = pow(10.0, -thisParam->editorDecimalsDouble) / thisParam->editorScale;
+                        if (fabs(thisParam->valDouble - otherParam->valDouble) > 0.5 * step) {
+                            res.append(p);
+                        }
+                        break;
+                    }
+
                     float eps = 0.0001;
 
                     if (thisParam->vTx == VESC_TX_DOUBLE16) {

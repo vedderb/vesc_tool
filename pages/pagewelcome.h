@@ -22,7 +22,6 @@
 
 #include <QWidget>
 #include "vescinterface.h"
-#include "mobile/qmlui.h"
 #include "utility.h"
 
 namespace Ui {
@@ -45,20 +44,21 @@ public slots:
     void startSetupWizardFocQml();
     void startSetupWizardMotor();
     void startSetupWizardApp();
+    void autoConnect();
+    void triggerWindowAction(const QString &name);
+    void showDirSetup();
+    void showNrfPair();
+
+signals:
+    void wizardOpenChanged(bool open);
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
-
-private slots:
-    void on_autoConnectButton_clicked();
-    void on_nrfPairButton_clicked();
-    void on_setupBluetoothButton_clicked();
-    void on_wizardIMUButton_clicked();
+    void changeEvent(QEvent *event) override;
 
 private:
     Ui::PageWelcome *ui;
     VescInterface *mVesc;
-    QmlUi mQmlUi;
     Utility *mUtil;
 
 };

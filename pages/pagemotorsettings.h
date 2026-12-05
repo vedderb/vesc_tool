@@ -37,10 +37,12 @@ public:
 
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
-    void reloadParams();
 
 signals:
     void startFocWizard();
+
+protected:
+    void changeEvent(QEvent *event) override;
 
 private slots:
     void on_motorSetupWizardButton_clicked();

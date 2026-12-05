@@ -72,6 +72,32 @@ void NrfPair::startPairing()
     }
 }
 
+// A compact window has no title over the buttons
+void NrfPair::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+
+    if (event->type() == QEvent::StyleChange) {
+        ui->groupBox->setTitle(window()->property("compact").toBool() ? "" : tr("NRF Pairing"));
+        fitHint();
+    }
+}
+
+void NrfPair::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    fitHint();
+}
+
+// The hint is left out in a compact window and where it would wrap into a narrow column
+void NrfPair::fitHint()
+{
+    ui->hintLabel->hide();
+    int room = ui->groupBox->width() - ui->horizontalLayout->sizeHint().width();
+    ui->hintLabel->setVisible(!window()->property("compact").toBool() &&
+                              room > ui->hintLabel->fontMetrics().horizontalAdvance(ui->hintLabel->text()) / 2);
+}
+
 void NrfPair::nrfPairingRes(int res)
 {
     if (!mRunning) {
@@ -81,14 +107,14 @@ void NrfPair::nrfPairingRes(int res)
     switch (res) {
     case NRF_PAIR_STARTED:
         mPairCnt = ui->timeBox->value();
-        ui->countLabel->setText(tr("%1").arg(mPairCnt, 0, 'f', 1));
+        ui->countBox->setValue(mPairCnt);
         ui->startButton->setEnabled(false);
         break;
 
     case NRF_PAIR_OK:
         ui->startButton->setEnabled(true);
         mPairCnt = 0.0;
-        ui->countLabel->setText(tr("%1").arg(mPairCnt, 0, 'f', 1));
+        ui->countBox->setValue(mPairCnt);
         mVesc->emitStatusMessage("Pairing NRF Sucessful", true);
         QMessageBox::information(this,
                                  tr("NRF Pairing"),
@@ -99,7 +125,7 @@ void NrfPair::nrfPairingRes(int res)
     case NRF_PAIR_FAIL:
         ui->startButton->setEnabled(true);
         mPairCnt = 0.0;
-        ui->countLabel->setText(tr("%1").arg(mPairCnt, 0, 'f', 1));
+        ui->countBox->setValue(mPairCnt);
         mVesc->emitStatusMessage("Pairing NRF Timed Out", false);
         mRunning = false;
 
@@ -136,7 +162,7 @@ void NrfPair::timerSlot()
             mPairCnt = 0.0;
         }
 
-        ui->countLabel->setText(tr("%1").arg(mPairCnt, 0, 'f', 1));
+        ui->countBox->setValue(mPairCnt);
     }
 }
 

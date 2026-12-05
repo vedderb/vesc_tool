@@ -35,11 +35,45 @@ DetectFocHall::DetectFocHall(QWidget *parent) :
 
     layout()->setContentsMargins(0, 0, 0, 0);
     mVesc = nullptr;
+    mDetected = false;
 }
 
 DetectFocHall::~DetectFocHall()
 {
     delete ui;
+}
+
+void DetectFocHall::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::StyleChange) {
+        updateNames();
+    }
+}
+
+void DetectFocHall::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    updateNames();
+}
+
+// A compact window has no room for "Table" in the names of the results, nor has a narrow one that shows the plot
+void DetectFocHall::updateNames()
+{
+    bool compact = window()->property("compact").toBool();
+    QFontMetrics fm = ui->hall0Label->fontMetrics();
+    QMargins m = ui->groupLayout->contentsMargins();
+    int room = ui->groupBox->contentsRect().width() - m.left() - m.right() - ui->hallPlot->sizeHint().width() -
+            8 * ui->hall0Tile->sizeHint().width() - 7 * ui->resultLayout->spacing();
+    bool plot = 8 * (ui->hall0Box->fontMetrics().horizontalAdvance("255") + 4) <= room;
+    QString name = compact || (plot && 8 * fm.horizontalAdvance("Table [0]") > room) ? "[%1]" : "Table [%1]";
+    ui->hallPlot->setVisible(plot);
+
+    int i = 0;
+    for (auto *l: {ui->hall0Label, ui->hall1Label, ui->hall2Label, ui->hall3Label,
+         ui->hall4Label, ui->hall5Label, ui->hall6Label, ui->hall7Label}) {
+        l->setText(name.arg(i++));
+    }
 }
 
 void DetectFocHall::on_helpButton_clicked()
@@ -68,6 +102,12 @@ void DetectFocHall::on_startButton_clicked()
 void DetectFocHall::on_applyButton_clicked()
 {
     if (mVesc) {
+        // Before a detection has worked the boxes hold zeros, not a hall table
+        if (!mDetected) {
+            mVesc->emitStatusMessage(tr("Run detection first"), false);
+            return;
+        }
+
         mVesc->mcConfig()->updateParamInt("foc_hall_table__0", ui->hall0Box->value());
         mVesc->mcConfig()->updateParamInt("foc_hall_table__1", ui->hall1Box->value());
         mVesc->mcConfig()->updateParamInt("foc_hall_table__2", ui->hall2Box->value());
@@ -77,6 +117,9 @@ void DetectFocHall::on_applyButton_clicked()
         mVesc->mcConfig()->updateParamInt("foc_hall_table__6", ui->hall6Box->value());
         mVesc->mcConfig()->updateParamInt("foc_hall_table__7", ui->hall7Box->value());
         mVesc->emitStatusMessage(tr("Hall Sensor Parameters Applied"), true);
+        Utility::setStyleProperty(ui->applyStep, "ok", true);
+        Utility::setStyleProperty(ui->applyButton, "primary", false);
+        Utility::setStyleProperty(ui->applyStep, "next", false);
     }
 }
 
@@ -97,9 +140,22 @@ void DetectFocHall::setVesc(VescInterface *vesc)
 
 void DetectFocHall::focHallTableReceived(QVector<int> hall_table, int res)
 {
+    // The tiles show whether the last detection worked, and Apply is the next step after a good one
+    for (auto *t: {ui->hall0Tile, ui->hall1Tile, ui->hall2Tile, ui->hall3Tile,
+         ui->hall4Tile, ui->hall5Tile, ui->hall6Tile, ui->hall7Tile}) {
+        Utility::setStyleProperty(t, "ok", res == 0);
+        Utility::setStyleProperty(t, "failed", res != 0);
+    }
+    Utility::setStyleProperty(ui->detectStep, "ok", res == 0);
+    Utility::setStyleProperty(ui->detectStep, "failed", res != 0);
+    Utility::setStyleProperty(ui->applyStep, "ok", false);
+    Utility::setStyleProperty(ui->applyButton, "primary", res == 0);
+    Utility::setStyleProperty(ui->applyStep, "next", res == 0);
+
     if (res != 0) {
         mVesc->emitStatusMessage(tr("Bad FOC Hall Detection Result Received"), false);
     } else {
+        mDetected = true;
         mVesc->emitStatusMessage(tr("FOC Hall Result Received"), true);
         ui->hall0Box->setValue(hall_table.at(0));
         ui->hall1Box->setValue(hall_table.at(1));
@@ -109,5 +165,6 @@ void DetectFocHall::focHallTableReceived(QVector<int> hall_table, int res)
         ui->hall5Box->setValue(hall_table.at(5));
         ui->hall6Box->setValue(hall_table.at(6));
         ui->hall7Box->setValue(hall_table.at(7));
+        ui->hallPlot->setTable(hall_table);
     }
 }

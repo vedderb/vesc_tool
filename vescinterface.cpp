@@ -297,9 +297,14 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mTimerBroadcast->start();
     connect(mTimerBroadcast, &QTimer::timeout, [this]() {
         if (mTcpServer->isServerRunning() && isPortConnected()) {
+            QVariantList addresses = Utility::getNetworkAddresses();
+            if (addresses.isEmpty()) {
+                return;
+            }
+
             QString dgram = QString("%1::%2::%3").
                     arg(getLastFwRxParams().hw).
-                    arg(Utility::getNetworkAddresses().first().toString()).
+                    arg(addresses.first().toString()).
                     arg(mTcpServer->lastPort());
             mBroadcastSocket->writeDatagram(dgram.toLocal8Bit().data(), dgram.size(), QHostAddress::Broadcast, 65109);
         }
@@ -1054,15 +1059,15 @@ bool VescInterface::addPairedUuid(QString uuid)
 
     QRegularExpressionMatch match = hexMatcher.match(uuid);
     if (!match.hasMatch()) {
-        emitMessageDialog("Add VESC",
+        emitMessageDialog("Add Device",
                           "The UUID must consist of 24 hexadecimal characters.",
                           false, false);
         return false;
     }
 
     if (hasPairedUuid(uuid)) {
-        emitMessageDialog("Add VESC",
-                          "This VESC already is in your paired UUID list.",
+        emitMessageDialog("Add Device",
+                          "This device already is in your paired UUID list.",
                           true, false);
     } else {
         mPairedUuids.append(uuid);
@@ -1382,7 +1387,7 @@ bool VescInterface::swdReboot()
 
     mCommands->bmReboot();
     int res = waitBmReboot();
-    if (res == -10) {
+    if (res != 1) {
         QString msg = "Reboot: Unknown failure";
 
         if (res == -10) {
@@ -1518,7 +1523,7 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
             if (mCommands->getSendCan()) {
                 emitMessageDialog("Firmware Upload",
                                   "CAN forwarding must be disabled when uploading firmware to "
-                                  "all VESCs at the same time.", false, false);
+                                  "all devices at the same time.", false, false);
                 mFwUploadStatus = "CAN check failed";
                 mFwUploadProgress = -1.0;
                 emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, false);
@@ -1527,7 +1532,15 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
 
             mFwUploadStatus = "Scanning CAN bus...";
             emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, true);
-            auto devs = scanCan();
+            bool scanOk = false;
+            auto devs = scanCan(&scanOk);
+            if (!scanOk) {
+                emitMessageDialog("Firmware Upload", "Could not scan the CAN bus", false, false);
+                mFwUploadStatus = "CAN check failed";
+                mFwUploadProgress = -1.0;
+                emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, false);
+                return false;
+            }
 
             bool ignoreBefore = mIgnoreCanChange;
             mIgnoreCanChange = true;
@@ -1538,7 +1551,7 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
                 Utility::getFwVersionBlocking(this, &fwParamsCan);
                 if (fwParamsCan.hwType == HW_TYPE_VESC && fwParamsLocal.hw != fwParamsCan.hw) {
                     emitMessageDialog("Firmware Upload",
-                                      "All VESCs on the CAN-bus must have the same hardware version to upload "
+                                      "All devices on the CAN-bus must have the same hardware version to upload "
                                       "firmware to all of them at the same time. You must update them individually.",
                                       false, false);
                     mCommands->setSendCan(false);
@@ -1667,6 +1680,9 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
             emitMessageDialog(tr("Firmware too big"),
                               tr("The firmware you are trying to upload is too large for the "
                                  "bootloader even after compression."), false);
+            mFwUploadProgress = -1.0;
+            mFwUploadStatus = "Firmware too big";
+            emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, false);
             return false;
         }
     }
@@ -1675,6 +1691,9 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
         emitMessageDialog(tr("Firmware too big"),
                           tr("The firmware you are trying to upload is unreasonably "
                              "large, most likely it is an invalid file"), false);
+        mFwUploadProgress = -1.0;
+        mFwUploadStatus = "Firmware too big";
+        emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, false);
         return false;
     }
 
@@ -1909,7 +1928,7 @@ bool VescInterface::openRtLogFile(QString outDirectory)
                            arg(d.time().minute(), 2, 10, QChar('0')).
                            arg(d.time().second(), 2, 10, QChar('0'));
 
-        mRtLogFile.setFileName(dir.filePath(fileName));
+        mRtLogFile.setFileName(fileName);
 #ifdef Q_OS_ANDROID
     }
 #endif
@@ -2075,12 +2094,17 @@ bool VescInterface::loadRtLogFile(QString file)
 
 bool VescInterface::loadRtLogFile(QByteArray data)
 {
-    bool res = false;
+    mRtLogData = parseRtLogFile(data);
+    return true;
+}
+
+QVector<LOG_DATA> VescInterface::parseRtLogFile(QByteArray data)
+{
+    QVector<LOG_DATA> res;
 
     QTextStream in(&data);
     int lineNum = 0;
 
-    mRtLogData.clear();
     while (!in.atEnd()) {
         QStringList tokens = in.readLine().split(";");
 
@@ -2156,13 +2180,11 @@ bool VescInterface::loadRtLogFile(QByteArray data)
                 d.vAcc = tokens.at(54).toDouble();
             }
 
-            mRtLogData.append(d);
+            res.append(d);
         }
 
         lineNum++;
     }
-
-    res = true;
 
     emitStatusMessage(QString("Loaded %1 log entries").arg(lineNum - 1), true);
 
@@ -2690,7 +2712,7 @@ QString VescInterface::getConnectedPortName()
     }
 
     if (mVirtualConnected) {
-        res = tr("Connected to Virtual ESC");
+        res = tr("Connected to Virtual VESC");
         connected = true;
     }
 
@@ -2718,20 +2740,32 @@ bool VescInterface::connectSerial(QString port, int baudrate)
 {
 #ifdef HAS_SERIALPORT
     bool found = false;
+    QString match;
     for (auto ser: listSerialPorts()) {
         VSerialInfo_t info = ser.value<VSerialInfo_t>();
 
-        //Allow for partial matches (otherwise on WIN we must specify a strange port path, eg. '\\.\COM4')
-        if (info.systemPath.contains(port, Qt::CaseInsensitive)) {
+        if (info.systemPath.compare(port, Qt::CaseInsensitive) == 0) {
             found = true;
-            port = info.systemPath;
+            match = info.systemPath;
             break;
+        }
+
+        //Allow for partial matches (otherwise on WIN we must specify a strange port path, eg. '\\.\COM4')
+        if (!found && info.systemPath.contains(port, Qt::CaseInsensitive)) {
+            found = true;
+            match = info.systemPath;
         }
     }
 
     if (!found) {
         emit statusMessage(tr("Invalid serial port: %1").arg(port), false);
         return false;
+    }
+
+    port = match;
+
+    if (mSerialPort->isOpen() && (port != mLastSerialPort || baudrate != mLastSerialBaud)) {
+        disconnectPort();
     }
 
     if(!mSerialPort->isOpen()) {
@@ -2746,6 +2780,10 @@ bool VescInterface::connectSerial(QString port, int baudrate)
             }
         }
 #endif
+
+        if (isPortConnected()) {
+            disconnectPort();
+        }
 
         mSerialPort->setPortName(port);
         mSerialPort->open(QIODevice::ReadWrite);
@@ -2847,7 +2885,7 @@ bool VescInterface::connectCANbus(QString backend, QString ifName, int bitrate)
     mCANbusScanning = false;
     mCanDevice = QCanBus::instance()->createDevice(backend, ifName, &errorString);
     if (!mCanDevice) {
-        QString msg = tr("Error creating device '%1' using backend '%2', reason: '%3'").arg(mLastCanDeviceInterface).arg(mLastCanBackend).arg(errorString);
+        QString msg = tr("Error creating device '%1' using backend '%2', reason: '%3'").arg(ifName).arg(backend).arg(errorString);
         emit statusMessage(msg, false);
         qWarning() << msg;
         return false;
@@ -2938,6 +2976,10 @@ void VescInterface::connectTcp(QString server, int port)
         }
     }
 
+    if (isPortConnected()) {
+        disconnectPort();
+    }
+
     mTcpSocket->abort();
     mTcpSocket->connectToHost(host,port);
 }
@@ -2961,6 +3003,10 @@ void VescInterface::connectTcpHub(QString server, int port, QString id, QString 
         }
     }
 
+    if (isPortConnected()) {
+        disconnectPort();
+    }
+
     mTcpSocket->abort();
     mTcpSocket->connectToHost(host,port);
 }
@@ -2981,6 +3027,10 @@ void VescInterface::connectUdp(QString server, int port)
 
     if(host.isNull()) // Can't lookup
         return;
+
+    if (isPortConnected()) {
+        disconnectPort();
+    }
 
     mUdpConnected = true;
     mLastUdpServer = host;
@@ -3016,6 +3066,9 @@ void VescInterface::connectBle(QString address)
 {
 #ifdef HAS_BLUETOOTH
     stopBleReconnect();
+    if (isPortConnected()) {
+        disconnectPort();
+    }
     mBleUart->startConnect(address);
     mLastBleAddr = address;
 #else
@@ -3070,9 +3123,13 @@ void VescInterface::scanCANbus()
     return;
 }
 
-QVector<int> VescInterface::scanCan()
+QVector<int> VescInterface::scanCan(bool *ok)
 {
     QVector<int> canDevs;
+
+    if (ok) {
+        *ok = false;
+    }
 
     if (!isPortConnected()) {
         return canDevs;
@@ -3099,6 +3156,8 @@ QVector<int> VescInterface::scanCan()
 
     if (timeout) {
         canDevs.clear();
+    } else if (ok) {
+        *ok = true;
     }
 
     canTmpOverrideEnd();
@@ -3542,7 +3601,7 @@ void VescInterface::timerSlot()
                         emit statusMessage(tr("No firmware read response"), false);
                         emit messageDialog(tr("Read Firmware Version"),
                                            tr("Could not read firmware version. Make sure that "
-                                              "the selected port really belongs to the VESC. If "
+                                              "the selected port really belongs to the device. If "
                                               "you are using UART, make sure that the port is enabled, "
                                               "connected correctly (rx to tx and tx to rx) and uses "
                                               "the correct baudrate"),
@@ -3575,17 +3634,17 @@ void VescInterface::timerSlot()
                 if (mIsLastFwBootloader) {
                     emitMessageDialog("Bootloader Upload",
                                       "Bootloader upload finished! You can now upload new firmware "
-                                      "to the VESC.",
+                                      "to the device.",
                                       true, false);
                 } else {
                     disconnectPort();
                     emitMessageDialog("Firmware Upload",
-                                      "Firmware upload finished! Give the VESC around 10 "
+                                      "Firmware upload finished! Give the device around 10 "
                                       "seconds to apply the firmware and reboot, then reconnect.",
                                       true, false);
                 }
             } else {
-                emit fwUploadStatus(fwStatus, 0.0, false);
+                emit fwUploadStatus(fwStatus, fwStatus == "Upload done" ? 1.0 : 0.0, false);
             }
         }
         mIsUploadingFw = false;
@@ -3684,7 +3743,7 @@ void VescInterface::packetDataToSend(QByteArray &data)
 
                 end_a = i + 7;
 
-                payload[0] = char(i);
+                payload.append(char(i));
                 payload.append(data.left(7));
                 data.remove(0,7);
                 frame.setPayload(payload);
@@ -3698,8 +3757,8 @@ void VescInterface::packetDataToSend(QByteArray &data)
             }
 
             for (int i = end_a;i < len;i += 6) {
-                payload[0] = char(i >> 8);
-                payload[1] = char(i & 0xFF);
+                payload.append(char(i >> 8));
+                payload.append(char(i & 0xFF));
 
                 payload.append(data.left(6));
                 data.remove(0,6);
@@ -3713,12 +3772,12 @@ void VescInterface::packetDataToSend(QByteArray &data)
                 payload.clear();
             }
 
-            payload[0] = char(254); // vesc tool node ID
-            payload[1] = char(0); // process
-            payload[2] = char(len >> 8);
-            payload[3] = char(len & 0xFF);
-            payload[4] = char(crc >> 8);
-            payload[5] = char(crc & 0xFF);
+            payload.append(char(254)); // vesc tool node ID
+            payload.append(char(0)); // process
+            payload.append(char(len >> 8));
+            payload.append(char(len & 0xFF));
+            payload.append(char(crc >> 8));
+            payload.append(char(crc & 0xFF));
             frame.setPayload(payload);
             frame.setFrameId(uint32_t(target_id) |
                              uint32_t(CAN_PACKET_PROCESS_RX_BUFFER << 8));
@@ -3782,7 +3841,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
 
         auto pair = mLastFwUuids[mUuidStrLocal];
 
-        // The Virtual ESC opens on the main VESC, which has the Sim page
+        // The Virtual VESC opens on the main VESC, which has the Sim page
         if (pair.second >= 0 && pair.first != mUuidStr && !mFwSwapDone && !mBlockFwSwap && !mVirtualConnected) {
             FW_RX_PARAMS pRx;
             bool ok = Utility::getFwVersionBlockingCan(this, &pRx, pair.second, 1500);
@@ -3811,7 +3870,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
             emitMessageDialog("Pairing",
                               "This device is not paired to your local version of VESC Tool. You can either "
                               "add the UUID to the pairing list manually, or connect over USB and set the app "
-                              "pairing flag to false for this VESC. Then you can pair to this version of VESC "
+                              "pairing flag to false for this device. Then you can pair to this version of VESC "
                               "tool, or leave the device unpaired.",
                               false, false);
             return;
@@ -4110,7 +4169,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 } else {
                     if (params.hwType == HW_TYPE_VESC) {
                         emit messageDialog(tr("Warning"), tr("The connected VESC-based ESC has too old firmware. Since the "
-                                                             "connected VESC has firmware with bootloader support, it can be "
+                                                             "connected ESC has firmware with bootloader support, it can be "
                                                              "updated from the Firmware page. "
                                                              "Until then, limited communication mode will be used."), false, false);
                     }
@@ -4216,11 +4275,11 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 QFile f(confCacheFile);
                 if (f.exists() && f.open(QIODevice::ReadOnly)) {
                     mCustomConfigs.append(new ConfigParams(this));
-                    connect(mCustomConfigs.last(), &ConfigParams::updateRequested, [this]() {
-                        mCommands->customConfigGet(mCustomConfigs.size() - 1, false);
+                    connect(mCustomConfigs.last(), &ConfigParams::updateRequested, [this, i]() {
+                        mCommands->customConfigGet(i, false);
                     });
-                    connect(mCustomConfigs.last(), &ConfigParams::updateRequestDefault, [this]() {
-                        mCommands->customConfigGet(mCustomConfigs.size() - 1, true);
+                    connect(mCustomConfigs.last(), &ConfigParams::updateRequestDefault, [this, i]() {
+                        mCommands->customConfigGet(i, true);
                     });
 
                     auto confData = f.readAll();
@@ -4273,11 +4332,11 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
 
                 if (configData.size() == lenConfLast) {
                     mCustomConfigs.append(new ConfigParams(this));
-                    connect(mCustomConfigs.last(), &ConfigParams::updateRequested, [this]() {
-                        mCommands->customConfigGet(mCustomConfigs.size() - 1, false);
+                    connect(mCustomConfigs.last(), &ConfigParams::updateRequested, [this, i]() {
+                        mCommands->customConfigGet(i, false);
                     });
-                    connect(mCustomConfigs.last(), &ConfigParams::updateRequestDefault, [this]() {
-                        mCommands->customConfigGet(mCustomConfigs.size() - 1, true);
+                    connect(mCustomConfigs.last(), &ConfigParams::updateRequestDefault, [this, i]() {
+                        mCommands->customConfigGet(i, true);
                     });
 
                     if (!mCustomConfigs.last()->loadCompressedParamsXml(configData)) {
@@ -4765,6 +4824,7 @@ bool VescInterface::downloadFwLatest()
 
         QNetworkAccessManager manager;
         QNetworkRequest request(url);
+        request.setTransferTimeout(30000);
         QNetworkReply *reply = manager.get(request);
 
         QFile file(path);
@@ -4915,7 +4975,7 @@ bool VescInterface::getFwSupportsConfiguration() const
 bool VescInterface::confStoreBackup(bool can, QString name)
 {
     if (!isPortConnected()) {
-        emitMessageDialog("Backup Configuration", "The VESC must be connected to perform this operation.", false, false);
+        emitMessageDialog("Backup Configuration", "The device must be connected to perform this operation.", false, false);
         return false;
     }
 
@@ -4958,6 +5018,8 @@ bool VescInterface::confStoreBackup(bool can, QString name)
 
             if (rxCustom) {
                 cfg.customconf_xml_compressed = pCustom->saveCompressed("customconf");
+            } else {
+                cfg.customconf_xml_compressed = mConfigurationBackups.value(uuid).customconf_xml_compressed;
             }
 
             mConfigurationBackups.insert(uuid, cfg);
@@ -4977,7 +5039,12 @@ bool VescInterface::confStoreBackup(bool can, QString name)
     QVector<int> canDevs;
 
     if (can) {
-        canDevs = scanCan();
+        bool scanOk = false;
+        canDevs = scanCan(&scanOk);
+        if (!scanOk) {
+            emitMessageDialog("Backup Configuration", "Could not scan the CAN bus", false, false);
+            return false;
+        }
         ignoreCanChange(true);
         commands()->setSendCan(false);
     }
@@ -5028,7 +5095,7 @@ bool VescInterface::confStoreBackup(bool can, QString name)
         }
 
         emitMessageDialog("Backup Configuration",
-                          "Configuration backup successful for the following VESC UUIDs:\n" + uuidsStr,
+                          "Configuration backup successful for the following device UUIDs:\n" + uuidsStr,
                           true, false);
     }
 
@@ -5038,7 +5105,7 @@ bool VescInterface::confStoreBackup(bool can, QString name)
 bool VescInterface::confRestoreBackup(bool can)
 {
     if (!isPortConnected()) {
-        emitMessageDialog("Restore Configuration", "The VESC must be connected to perform this operation.", false, false);
+        emitMessageDialog("Restore Configuration", "The device must be connected to perform this operation.", false, false);
         return false;
     }
 
@@ -5090,7 +5157,7 @@ bool VescInterface::confRestoreBackup(bool can)
 
                     if (rxCustom) {
                         commands()->customConfigSet(0, pCustom);
-                        txCustom = Utility::waitSignal(commands(), SIGNAL(ackReceived(QString)), 2000);
+                        txCustom = Utility::waitSignal(commands(), SIGNAL(customConfigAckReceived(int)), 2000);
                     }
 
                     if (txApp && txMc && txCustom) {
@@ -5115,7 +5182,7 @@ bool VescInterface::confRestoreBackup(bool can)
                                       "No response when writing " + pCustom->getLongName("hw_name") + " configuration to " + uuid + ".", false, false);
                 }
 
-                return txMc && txApp;
+                return txMc && txApp && txCustom;
             } else {
                 missingConfigs.append(uuid);
             }
@@ -5186,7 +5253,7 @@ bool VescInterface::confRestoreBackup(bool can)
             }
 
             emitMessageDialog("Restore Configuration",
-                              "Configuration restoration successful for the following VESC UUIDs:\n" + uuidsStr,
+                              "Configuration restoration successful for the following device UUIDs:\n" + uuidsStr,
                               true, false);
         }
 
@@ -5265,6 +5332,15 @@ bool VescInterface::loadCachedConfigs()
 
     bool res1 = mMcConfig->loadXml(confPathMc, "MCConfiguration");
     bool res2 = mAppConfig->loadXml(confPathApp, "APPConfiguration");
+
+    // The cache is what the device had when it was last read or written, so it is not a change
+    if (res1) {
+        mMcConfig->storeReference();
+    }
+
+    if (res2) {
+        mAppConfig->storeReference();
+    }
 
     if (res1 && res2) {
         emitStatusMessage("Loaded Cached McConf and AppConf", true);

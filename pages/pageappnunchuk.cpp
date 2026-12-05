@@ -28,16 +28,10 @@ PageAppNunchuk::PageAppNunchuk(QWidget *parent) :
     ui->setupUi(this);
     layout()->setContentsMargins(0, 0, 0, 0);
     mVesc = nullptr;
-    ui->display->setDual(true);
+    ui->display->setChannel(tr("Position"), "", 2, -1.0, 1.0);
+    ui->display->setCentered(true);
 
-    Utility::setPlotColors(ui->throttlePlot);
-    ui->throttlePlot->addGraph();
-    ui->throttlePlot->graph()->setName("Throttle Curve");
-    ui->throttlePlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph1")));
-    ui->throttlePlot->xAxis->setLabel("Throttle Value");
-    ui->throttlePlot->yAxis->setLabel("Output Value");
-    ui->throttlePlot->legend->setVisible(true);
-    ui->throttlePlot->axisRect()->insetLayout()->setInsetAlignment(0, Qt::AlignRight|Qt::AlignBottom);
+    Utility::setupThrottlePlot(ui->throttlePlot);
 }
 
 PageAppNunchuk::~PageAppNunchuk()
@@ -83,10 +77,7 @@ void PageAppNunchuk::reloadParams()
 
 void PageAppNunchuk::decodedChukReceived(double value)
 {
-    double p = value * 100.0;
-    ui->display->setValue(p);
-    ui->display->setText(tr("%1 %").
-                         arg(p, 0, 'f', 1));
+    ui->display->setValues(value, value * 100.0);
 }
 
 void PageAppNunchuk::paramChangedDouble(QObject *src, QString name, double newParam)
@@ -107,7 +98,6 @@ void PageAppNunchuk::paramChangedDouble(QObject *src, QString name, double newPa
             y.append(val);
         }
         ui->throttlePlot->graph()->setData(x, y);
-        ui->throttlePlot->rescaleAxes();
         ui->throttlePlot->replotWhenVisible();
     }
 }

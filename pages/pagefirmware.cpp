@@ -23,6 +23,7 @@
 #include "utility.h"
 #include "hexfile.h"
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QFileDialog>
 #include <QDirIterator>
 
@@ -47,6 +48,11 @@ PageFirmware::PageFirmware(QWidget *parent) :
     ui->uploadAllButton->setIcon(Utility::getIcon("icons/Download-96.png"));
     ui->readVersionButton->setIcon(Utility::getIcon("icons/Upload-96.png"));
     ui->dlArchiveButton->setIcon(Utility::getIcon("icons/Download-96.png"));
+    ui->dlFwButton->setIcon(Utility::getIcon("icons/Download-96.png"));
+
+    // The download progress shows once a download starts
+    ui->displayDlFw->setVisible(false);
+    ui->displayDl->setVisible(false);
 
     mTimer = new QTimer(this);
     mTimer->start(500);
@@ -110,6 +116,8 @@ void PageFirmware::setVesc(VescInterface *vesc)
                 this, SLOT(fwRxChanged(bool,bool)));
 
         connect(mVesc, &VescInterface::fwArchiveDlProgress, [this](QString msg, double prog) {
+            ui->displayDl->setVisible(true);
+            ui->displayDlFw->setVisible(true);
             ui->displayDl->setText(msg);
             ui->displayDl->setValue(100.0 * prog);
             ui->displayDlFw->setText(msg);
@@ -121,16 +129,33 @@ void PageFirmware::setVesc(VescInterface *vesc)
 void PageFirmware::reloadParams()
 {
     if (mVesc) {
-        QStringList fws = mVesc->getSupportedFirmwares();
-        QString str;
-        for (int i = 0;i < fws.size();i++) {
-            str.append(fws.at(i));
-            if (i < (fws.size() - 1)) {
-                str.append(", ");
-            }
+        QLayoutItem *item;
+        while ((item = ui->supportedLayout->takeAt(0))) {
+            delete item->widget();
+            delete item;
         }
-        ui->supportedLabel->setText(str);
+
+        for (const auto &fw: mVesc->getSupportedFirmwares()) {
+            auto chip = new QLabel(fw);
+            chip->setProperty("chip", "plain");
+            ui->supportedLayout->addWidget(chip);
+        }
+        ui->supportedLayout->addStretch();
     }
+}
+
+// In a compact window the check boxes and the download keys are stacked and the tabs go without the page name
+void PageFirmware::changeEvent(QEvent *event)
+{
+    if (event->type() == QEvent::StyleChange) {
+        bool compact = window()->property("compact").toBool();
+        ui->optionsLayout->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        ui->archOptionsLayout->setDirection(ui->optionsLayout->direction());
+        if (QWidget *title = ui->fwTabWidget->cornerWidget(Qt::TopLeftCorner)) {
+            title->setVisible(!compact);
+        }
+    }
+    QWidget::changeEvent(event);
 }
 
 void PageFirmware::timerSlot()
@@ -142,7 +167,7 @@ void PageFirmware::timerSlot()
         }
 
         if (!mVesc->isPortConnected()) {
-            ui->currentLabel->clear();
+            setDeviceRows({});
         }
     }
 }
@@ -173,53 +198,66 @@ void PageFirmware::fwRxChanged(bool rx, bool limited)
 
     FW_RX_PARAMS params = mVesc->getLastFwRxParams();
 
-    QString fwStr;
-    QString strUuid = Utility::uuid2Str(params.uuid, true);
-
-    if (!strUuid.isEmpty()) {
-        fwStr += ", UUID: " + strUuid;
-    }
-
+    QList<QPair<QString, QString>> rows;
     if (params.major >= 0) {
-        fwStr = QString("Fw: v%1.%2").arg(params.major).arg(params.minor, 2, 10, QLatin1Char('0'));
+        QString fw = QString("%1.%2").arg(params.major).arg(params.minor, 2, 10, QLatin1Char('0'));
         if (!params.fwName.isEmpty()) {
-            fwStr += " (" + params.fwName + ")";
+            fw += " (" + params.fwName + ")";
         }
+        rows.append({tr("Firmware"), fw});
 
         if (!params.hw.isEmpty()) {
-            fwStr += ", Hw: " + params.hw;
-        }
-
-        if (!strUuid.isEmpty()) {
-            fwStr += "\n" + strUuid;
+            rows.append({tr("Hardware"), params.hw});
         }
     }
 
-    fwStr += "\n" + QString("Paired: %1, Status: ").
-            arg(params.isPaired ? "true" : "false");
-    if (params.isTestFw > 0) {
-        fwStr += QString("BETA %1").arg(params.isTestFw);
-    } else {
-        fwStr += "STABLE";
+    QString strUuid = Utility::uuid2Str(params.uuid, true);
+    if (!strUuid.isEmpty()) {
+        rows.append({tr("UUID"), strUuid});
     }
 
-    fwStr += "\nHW Type: " + params.hwTypeStr();
-
+    // The rows above take the width of the card, the short ones below share a row in pairs
+    int wideRows = rows.size();
+    rows.append({tr("Status"), params.isTestFw > 0 ? tr("Beta %1").arg(params.isTestFw) : tr("Stable")});
+    rows.append({tr("Paired"), params.isPaired ? tr("Yes") : tr("No")});
+    rows.append({tr("HW type"), params.hwTypeStr()});
     if (params.hwType == HW_TYPE_VESC) {
-        fwStr += ", Phase Filters: ";
-        fwStr += params.hasPhaseFilters ? "Yes" : "No";
+        rows.append({tr("Phase filters"), params.hasPhaseFilters ? tr("Yes") : tr("No")});
     }
+    rows.append({tr("NRF name"), params.nrfNameSupported ? tr("Yes") : tr("No")});
+    rows.append({tr("NRF pin"), params.nrfPinSupported ? tr("Yes") : tr("No")});
 
-    fwStr += "\nNRF Name: ";
-    fwStr += (params.nrfNameSupported ? "Yes" : "No");
-    fwStr += ", Pin: ";
-    fwStr += (params.nrfPinSupported ? "Yes" : "No");
-
-    ui->currentLabel->setText(fwStr);
+    setDeviceRows(rows, wideRows);
     updateHwList(params);
     updateBlList(params);
     updateArchFwList();
     update();
+}
+
+void PageFirmware::setDeviceRows(const QList<QPair<QString, QString>> &rows, int wideRows)
+{
+    QLayoutItem *item;
+    while ((item = ui->currentLayout->takeAt(0))) {
+        delete item->widget();
+        delete item;
+    }
+
+    for (int i = 0;i < rows.size();i++) {
+        bool wide = i < wideRows;
+        int row = wide ? i : (i + wideRows) / 2;
+        int col = wide ? 0 : (i - wideRows) % 2 * 3;
+        auto key = new QLabel(rows.at(i).first);
+        auto value = new QLabel(rows.at(i).second);
+        key->setProperty("muted", true);
+        value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        value->setWordWrap(true);
+        for (auto l: {key, value}) {
+            l->setProperty("kv", row == 0 ? "first" : "row");
+        }
+        ui->currentLayout->addWidget(key, row, col);
+        ui->currentLayout->addWidget(value, row, col + 1, 1, wide ? 4 : 1);
+    }
+    ui->currentLayout->setColumnMinimumWidth(2, 16);
 }
 
 void PageFirmware::updateHwList(FW_RX_PARAMS params)
@@ -631,35 +669,44 @@ void PageFirmware::uploadFw(bool allOverCan)
 
         QMessageBox::StandardButton reply;
 
+        // A firmware upload clears the settings, so the question also offers to back them up first, for this VESC
+        // and the ones on the CAN-bus. The upload does not start when the backup fails. Enter answers No, and no key
+        // stands out.
+        auto askUpload = [this](QString text, bool offerBackup) {
+            QMessageBox box(QMessageBox::Warning, tr("Warning"), text, QMessageBox::Yes | QMessageBox::No, this);
+            box.setDefaultButton(QMessageBox::No);
+            Utility::setStyleProperty(box.button(QMessageBox::No), "plainDefault", true);
+            QAbstractButton *backup = nullptr;
+            if (offerBackup && mVesc->getLastFwRxParams().hwType == HW_TYPE_VESC) {
+                backup = box.addButton(tr("Back Up and Upload"), QMessageBox::YesRole);
+            }
+            box.exec();
+            if (backup && box.clickedButton() == backup) {
+                QProgressDialog dialog(tr("Backing up configurations..."), QString(), 0, 0, this);
+                dialog.setWindowModality(Qt::WindowModal);
+                dialog.show();
+                return mVesc->confStoreBackup(true) ? QMessageBox::Yes : QMessageBox::No;
+            }
+            return box.standardButton(box.clickedButton());
+        };
+
         if ((ui->fwTabWidget->currentIndex() == 0 && ui->hwList->count() == 1) || ui->fwTabWidget->currentIndex() == 3) {
-            reply = QMessageBox::warning(this,
-                                         tr("Warning"),
-                                         tr("Uploading new firmware will clear all settings in the VESC firmware "
-                                            "and you have to do the configuration again. Do you want to "
-                                            "continue?"),
-                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+            reply = askUpload(tr("Uploading new firmware will clear all settings in the VESC firmware "
+                                 "and you have to do the configuration again. Do you want to "
+                                 "continue?"), true);
         } else if ((ui->fwTabWidget->currentIndex() == 0 && ui->hwList->count() > 1) || ui->fwTabWidget->currentIndex() == 1) {
-            reply = QMessageBox::warning(this,
-                                         tr("Warning"),
-                                         tr("Uploading firmware for the wrong hardware version "
-                                            "WILL damage the hardware. Are you sure that you have "
-                                            "chosen the correct hardware version?"),
-                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+            reply = askUpload(tr("Uploading firmware for the wrong hardware version "
+                                 "WILL damage the hardware. Are you sure that you have "
+                                 "chosen the correct hardware version?"), true);
         } else if (ui->fwTabWidget->currentIndex() == 2) {
             if (mVesc->commands()->getLimitedSupportsEraseBootloader()) {
-                reply = QMessageBox::warning(this,
-                                             tr("Warning"),
-                                             tr("This will attempt to upload a bootloader to the connected device. "
-                                                "Do you want to continue?"),
-                                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+                reply = askUpload(tr("This will attempt to upload a bootloader to the connected device. "
+                                     "Do you want to continue?"), false);
             } else {
-                reply = QMessageBox::warning(this,
-                                             tr("Warning"),
-                                             tr("This will attempt to upload a bootloader to the connected device. "
-                                                "If the connected device already has a bootloader this will destroy "
-                                                "the bootloader and firmware updates cannot be done anymore. Do "
-                                                "you want to continue?"),
-                                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+                reply = askUpload(tr("This will attempt to upload a bootloader to the connected device. "
+                                     "If the connected device already has a bootloader this will destroy "
+                                     "the bootloader and firmware updates cannot be done anymore. Do "
+                                     "you want to continue?"), false);
             }
         } else {
             reply = QMessageBox::No;
@@ -704,8 +751,8 @@ void PageFirmware::uploadFw(bool allOverCan)
         };
 
         if (reply == QMessageBox::Yes) {
-            if (!fileBl.fileName().isEmpty()) {
-                uploadFw(&fileBl, true, allOverCan);
+            if (!fileBl.fileName().isEmpty() && !uploadFw(&fileBl, true, allOverCan)) {
+                return;
             }
 
             if (!file.fileName().isEmpty()) {
@@ -781,6 +828,7 @@ void PageFirmware::reloadLatest(bool download)
 void PageFirmware::on_dlArchiveButton_clicked()
 {
     ui->dlArchiveButton->setEnabled(false);
+    ui->displayDl->setVisible(true);
     ui->displayDl->setText("Preparing download...");
     reloadArchive(true);
     ui->dlArchiveButton->setEnabled(true);
@@ -789,6 +837,7 @@ void PageFirmware::on_dlArchiveButton_clicked()
 void PageFirmware::on_dlFwButton_clicked()
 {
     ui->dlFwButton->setEnabled(false);
+    ui->displayDlFw->setVisible(true);
     ui->displayDlFw->setText("Preparing download...");
 
     if (mVesc) {

@@ -23,6 +23,7 @@
 #include <QObject>
 #include <QMetaEnum>
 #include <cstdint>
+#include <functional>
 #include <QQuickWindow>
 #include <QtGui/qpa/qplatformwindow.h>
 #include "vescinterface.h"
@@ -37,6 +38,10 @@
 
 #define STR1(x)         #x
 #define STR(x)          STR1(x)
+
+class VTextBrowser;
+class QTabWidget;
+class QWizard;
 
 class Utility : public QObject
 {
@@ -139,6 +144,19 @@ public:
     Q_INVOKABLE static QString getThemePath();
 
     static void setPlotColors(QCustomPlot* plot);
+    static QString plotCsv(QCustomPlot *plot);
+    static void setPlotLegendRow(QCustomPlot *plot, std::function<int()> reserved = nullptr);
+    static void fitPlotLegend(QCustomPlot *plot, int reserved);
+    static void setPlotLegendToggle(QCustomPlot *plot, QSet<QString> *hidden);
+    static QString plotLegendName(QString name, double value, int decimals, QString unit = "");
+    static void setupThrottlePlot(QCustomPlot *plot);
+    static void placeOnTabs(QTabWidget *tabs, QWidget *tools, QWidget *bottom = nullptr);
+    static void drawSectionHeader(QPainter *painter, const QRect &rect, const QString &text);
+    static void setStyleProperty(QWidget *widget, const char *name, const QVariant &value);
+    static QPixmap tinted(QPixmap pm, const QColor &color);
+    static void setUpWizardFrame(QWizard *wizard);
+    static void setSpinUnit(QAbstractSpinBox *box);
+    static void setToolDescription(VTextBrowser *edit, const QString &name);
     static void plotSavePdf(QCustomPlot* plot, int width = 1280, int height = 720, QString title = "");
     static void plotSavePng(QCustomPlot* plot, int width = 1280, int height = 720, QString title = "");
 
@@ -160,7 +178,6 @@ public:
     static QString waitForLine(QTcpSocket *socket, int timeoutMs);
 
     static QPixmap getIcon(QString path);
-    static QPixmap getIconWithDot(QString path);
     static QPixmap getChangedDot();
 
     Q_INVOKABLE static bool downloadUrlEventloop(QString path, QString dest);

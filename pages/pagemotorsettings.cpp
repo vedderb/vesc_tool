@@ -32,6 +32,7 @@ PageMotorSettings::PageMotorSettings(QWidget *parent) :
     mVesc = nullptr;
 
     ui->motorSetupWizardButton->setIcon(Utility::getIcon("icons/Wizard-96.png"));
+    Utility::setToolDescription(ui->textEdit, "motor_setting_description");
 }
 
 PageMotorSettings::~PageMotorSettings()
@@ -47,42 +48,19 @@ VescInterface *PageMotorSettings::vesc() const
 void PageMotorSettings::setVesc(VescInterface *vesc)
 {
     mVesc = vesc;
-
-    if (mVesc) {
-        reloadParams();
-    }
-}
-
-void PageMotorSettings::reloadParams()
-{
-    if (mVesc) {
-        ConfigParam *p = mVesc->infoConfig()->getParam("motor_setting_description");
-        if (p != nullptr) {
-            QRegularExpression rx("(<img src=)|( width=)");
-            QStringList htmls = p->description.split(rx);
-            QStringList imgs = {"motor_up", "motor_default" , "motor_down","Upload-96","Data Backup-96","Help-96"};
-            QString theme = "<img src=\"" + Utility::getThemePath() + "icons/";
-            QString out;
-            if(imgs.length() > htmls.length()/2 - 1)
-            {
-                for(int i =0; i < htmls.length()-1; i+=2){
-                    out.append(htmls[i] + theme + imgs[i/2]);
-                    out.append(".png\" width=");
-                }
-                out.append(htmls.last());
-                ui->textEdit->setHtml(out);
-            }
-            else
-            {
-                ui->textEdit->setHtml(p->description);
-            }
-        } else {
-            ui->textEdit->setText("Motor Setting Description not found.");
-        }
-    }
 }
 
 void PageMotorSettings::on_motorSetupWizardButton_clicked()
 {
     emit startFocWizard();
+}
+
+// A compact window has a narrower margin around the text
+void PageMotorSettings::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+
+    if (event->type() == QEvent::StyleChange) {
+        ui->textEdit->document()->setDocumentMargin(window()->property("compact").toBool() ? 8 : 24);
+    }
 }

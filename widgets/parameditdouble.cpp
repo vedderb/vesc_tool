@@ -42,14 +42,15 @@ ParamEditDouble::ParamEditDouble(QWidget *parent) :
     mPercentageBox = new QSpinBox(this);
 
     mPercentageBox->setSuffix(" %");
+    Utility::setSpinUnit(mPercentageBox);
 
-    ui->mainLayout->insertWidget(0, mDisplay);
-    ui->mainLayout->insertWidget(0, mDoubleBox);
-    ui->mainLayout->insertWidget(0, mPercentageBox);
-
-    ui->mainLayout->setStretchFactor(mDoubleBox, 1);
-    ui->mainLayout->setStretchFactor(mPercentageBox, 1);
-    ui->mainLayout->setStretchFactor(mDisplay, 10);
+    QVBoxLayout *boxLayout = new QVBoxLayout;
+    boxLayout->setSpacing(0);
+    boxLayout->addWidget(mPercentageBox);
+    boxLayout->addWidget(mDoubleBox);
+    mDisplay->setFixedHeight(2);
+    mDisplay->setAttribute(Qt::WA_TransparentForMouseEvents);
+    ui->mainLayout->insertLayout(0, boxLayout, 1);
 
     mPercentageBox->setVisible(false);
     mDisplay->setVisible(false);
@@ -80,21 +81,20 @@ void ParamEditDouble::setConfig(ConfigParams *config)
         mMaxVal = fabs(mParam.maxDouble) > fabs(mParam.minDouble) ?
                     fabs(mParam.maxDouble) : fabs(mParam.minDouble);
 
+        // Showing the value must not write a rounded value back to the config
+        QSignalBlocker doubleBlocker(mDoubleBox);
+        QSignalBlocker percentageBlocker(mPercentageBox);
         mDoubleBox->setMaximum(mParam.maxDouble * mParam.editorScale);
         mDoubleBox->setMinimum(mParam.minDouble * mParam.editorScale);
         mDoubleBox->setSingleStep(mParam.stepDouble);
         mDoubleBox->setValue(mParam.valDouble * mParam.editorScale);
 
-        int p = (mParam.valDouble * 100.0) / mMaxVal;
+        int p = round((mParam.valDouble * 100.0) / mMaxVal);
         mPercentageBox->setMaximum((100.0 * mParam.maxDouble) / mMaxVal);
         mPercentageBox->setMinimum((100.0 * mParam.minDouble) / mMaxVal);
         mPercentageBox->setValue(p);
         mDisplay->setDual(mParam.minDouble < 0.0 && mParam.maxDouble > 0.0);
-
-        // Rounding...
-        if (!mParam.editAsPercentage) {
-            updateDisplay(mParam.valDouble);
-        }
+        updateDisplay(mParam.valDouble);
     }
 
     connect(mConfig, SIGNAL(paramChangedDouble(QObject*,QString,double)),
@@ -114,6 +114,7 @@ void ParamEditDouble::setName(const QString &name)
 void ParamEditDouble::setSuffix(const QString &suffix)
 {
     mDoubleBox->setSuffix(suffix);
+    Utility::setSpinUnit(mDoubleBox);
 }
 
 void ParamEditDouble::setDecimals(int decimals)
@@ -127,14 +128,24 @@ void ParamEditDouble::setShowAsPercentage(bool showAsPercentage)
     mPercentageBox->setVisible(showAsPercentage);
 }
 
+// The level is a line along the bottom edge inside the box that is shown
 void ParamEditDouble::showDisplay(bool show)
 {
+    QWidget *box = mDoubleBox->isHidden() ? static_cast<QWidget*>(mPercentageBox) : mDoubleBox;
+    if (!box->layout()) {
+        QVBoxLayout *layout = new QVBoxLayout(box);
+        layout->setContentsMargins(4, 0, 10, 1);
+        layout->addStretch();
+        layout->addWidget(mDisplay);
+    }
     mDisplay->setVisible(show);
 }
 
 void ParamEditDouble::paramChangedDouble(QObject *src, QString name, double newParam)
 {
     if (src != this && name == mName) {
+        QSignalBlocker doubleBlocker(mDoubleBox);
+        QSignalBlocker percentageBlocker(mPercentageBox);
         mPercentageBox->setValue(round((100.0 * newParam) / mMaxVal));
         mDoubleBox->setValue(newParam * mParam.editorScale);
         updateDisplay(newParam);

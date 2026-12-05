@@ -32,6 +32,7 @@
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QScopeGuard>
+#include <QSaveFile>
 
 CodeLoader::CodeLoader(QObject *parent) : QObject(parent)
 {
@@ -122,7 +123,10 @@ QString CodeLoader::reduceLispFile(QString fileData)
 
         // Find the earliest unquoted semicolon
         for (int i = 0; i < line.length(); ++i) {
-            if (line[i] == '"') {
+            if (line[i] == '\\') {
+                // Skip escaped character, or the character of a \# literal
+                i += (!insideString && i + 1 < line.length() && line[i + 1] == '#') ? 2 : 1;
+            } else if (line[i] == '"') {
                 insideString = !insideString;
             } else if (line[i] == ';' && !insideString) {
                 indComment = i;
@@ -175,9 +179,9 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
     VByteArray vb;
     vb.vbAppendUint16(0); // Flags: 0
     if (reduceLisp) {
-        vb.append(reduceLispFile(codeStr).toLocal8Bit());
+        vb.append(reduceLispFile(codeStr).toUtf8());
     } else {
-        vb.append(codeStr.toLocal8Bit());
+        vb.append(codeStr.toUtf8());
     }
 
     if (vb.at(vb.size() - 1) != '\0') {
@@ -258,7 +262,7 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
                             auto imports = lispUnpackImports(pkg.lispData);
 
                             if (pkgImportName.isEmpty()) {
-                                auto importData = imports.first.toLocal8Bit();
+                                auto importData = imports.first.toUtf8();
                                 importData.append('\0'); // Pad with 0 in case it is a text file
                                 files.append(qMakePair(tag, importData));
                             } else {
@@ -274,10 +278,10 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
                                 }
 
                                 if (!found) {
-                                    mVesc->emitMessageDialog(tr("Append Imports"),
-                                                             tr("Tag %1 not found in package %2. %3").
-                                                             arg(pkgImportName).arg(path).arg(pkgErrorMsg),
-                                                             false);
+                                    dbg(tr("Append Imports"),
+                                        tr("Tag %1 not found in package %2. %3").
+                                        arg(pkgImportName).arg(path).arg(pkgErrorMsg),
+                                        false);
                                     return QByteArray();
                                 }
                             }
@@ -368,7 +372,7 @@ QPair<QString, QList<QPair<QString, QByteArray> > > CodeLoader::lispUnpackImport
         data = data.left(end);
     }
 
-    return qMakePair(QString::fromLocal8Bit(data), imports);
+    return qMakePair(QString::fromUtf8(data), imports);
 }
 
 bool CodeLoader::lispUpload(VByteArray vb)
@@ -379,17 +383,7 @@ bool CodeLoader::lispUpload(VByteArray vb)
     data.vbAppendUint16(crc);
     data.append(vb);
 
-    // Some ESP32s have very large partition sizes. The STM32
-    // has one 128k flash page. Subtract 6 bytes for fw size and crc.
-    // TODO: Implement a proper size check.
-    auto fwParams = mVesc->getLastFwRxParams();
-    int max_size = 1024 * 1024 * 8 - 6;
-    if (fwParams.hwType == HW_TYPE_VESC) {
-        max_size = 1024 * 128 - 6;
-    }
-
-    if (data.size() > max_size) {
-        mVesc->emitMessageDialog(tr("Upload Code"), tr("Not enough space"), false);
+    if (!lispCheckSize(vb.size())) {
         return false;
     }
 
@@ -461,6 +455,25 @@ bool CodeLoader::lispUpload(VByteArray vb)
     return ok;
 }
 
+bool CodeLoader::lispCheckSize(int size)
+{
+    // Some ESP32s have very large partition sizes. The STM32
+    // has one 128k flash page. Subtract 6 bytes for fw size and crc.
+    // TODO: Implement a proper size check.
+    auto fwParams = mVesc->getLastFwRxParams();
+    int max_size = 1024 * 1024 * 8 - 6;
+    if (fwParams.hwType == HW_TYPE_VESC) {
+        max_size = 1024 * 128 - 6;
+    }
+
+    if (size + 6 > max_size) {
+        mVesc->emitMessageDialog(tr("Upload Code"), tr("Not enough space"), false);
+        return false;
+    }
+
+    return true;
+}
+
 bool CodeLoader::lispUploadString(QString codeStr, QString editorPath, bool reduceLisp)
 {
     VByteArray vb = lispPackImports(codeStr, editorPath, reduceLisp);
@@ -480,7 +493,7 @@ bool CodeLoader::lispUploadFromPath(QString path, bool reduceLisp)
         VByteArray lispData = lispPackImports(f.readAll(), fi.canonicalPath(), reduceLisp);
         f.close();
 
-        if (!lispData.isEmpty()) {
+        if (!lispData.isEmpty() && lispCheckSize(lispData.size())) {
             bool ok = lispErase(lispData.size() + 100);
             if (ok) {
                 return lispUpload(lispData);
@@ -751,6 +764,17 @@ QByteArray CodeLoader::qmlCompress(QString script)
     return qCompress(script.toUtf8(), 9);
 }
 
+bool CodeLoader::qmlCheckSize(int size)
+{
+    // Add 2 bytes for the flags and 6 bytes for size and crc
+    if (size + 8 > (1024 * 120)) {
+        mVesc->emitMessageDialog(tr("Upload Qml"), tr("Not enough space"), false);
+        return false;
+    }
+
+    return true;
+}
+
 bool CodeLoader::qmlUpload(QByteArray script, bool isFullscreen)
 {
     auto waitWriteRes = [this](quint32 expectedOffset) {
@@ -799,8 +823,7 @@ bool CodeLoader::qmlUpload(QByteArray script, bool isFullscreen)
     data.vbAppendUint16(crc);
     data.append(vb);
 
-    if (data.size() > (1024 * 120)) {
-        mVesc->emitMessageDialog(tr("Upload Qml"), tr("Not enough space"), false);
+    if (!qmlCheckSize(script.size())) {
         return false;
     }
 
@@ -1037,6 +1060,10 @@ bool CodeLoader::installVescPackage(VescPackage pkg)
     qint64 qmlSize  = qmlData.size();
     qint64 totalBytes = lispSize + qmlSize;
 
+    if ((qmlSize > 0 && !qmlCheckSize(qmlSize)) || (lispSize > 0 && !lispCheckSize(lispSize))) {
+        return false;
+    }
+
     emit pkgInstallProgress(0, totalBytes);
 
     auto connQml = connect(this, &CodeLoader::qmlUploadProgress,
@@ -1182,8 +1209,7 @@ bool CodeLoader::downloadPackageArchive()
         QDir().mkpath(appDataLoc);
     }
     QString path = appDataLoc + "/vesc_pkg_all.rcc";
-    QResource::unregisterResource(path);
-    QFile file(path);
+    QSaveFile file(path);
 
     if (file.open(QIODevice::WriteOnly)) {
         QUrl url("http://home.vedder.se/vesc_pkg/vesc_pkg_all.rcc");
@@ -1212,9 +1238,9 @@ bool CodeLoader::downloadPackageArchive()
         reply->abort();
         reply->deleteLater();
 
-        file.close();
-
         if (res) {
+            QResource::unregisterResource(path);
+            res = file.commit();
             QResource::registerResource(path);
         }
     }

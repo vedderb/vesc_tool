@@ -19,46 +19,196 @@
      <property name="title">
       <string>Detect BLDC Parameters</string>
      </property>
-     <layout class="QHBoxLayout" name="horizontalLayout">
+     <layout class="QVBoxLayout" name="groupLayout">
+      <property name="spacing">
+       <number>10</number>
+      </property>
       <item>
-       <layout class="QGridLayout" name="gridLayout">
+       <layout class="QHBoxLayout" name="stepLayout" stretch="1,1">
         <property name="spacing">
-         <number>3</number>
+         <number>8</number>
         </property>
-        <item row="2" column="1">
-         <widget class="QDoubleSpinBox" name="dutyBox">
-          <property name="font">
-           <font>
-            <family>DejaVu Sans Mono</family>
-           </font>
+        <item>
+         <widget class="QFrame" name="detectStep">
+          <property name="step" stdset="0">
+           <bool>true</bool>
           </property>
-          <property name="toolTip">
-           <string>Duty cycle to measure BEMF coupling at</string>
-          </property>
-          <property name="prefix">
-           <string>D: </string>
-          </property>
-          <property name="suffix">
-           <string/>
-          </property>
-          <property name="maximum">
-           <double>1.000000000000000</double>
-          </property>
-          <property name="singleStep">
-           <double>0.010000000000000</double>
-          </property>
-          <property name="value">
-           <double>0.050000000000000</double>
-          </property>
+          <layout class="QHBoxLayout" name="detectStepLayout" stretch="0,1,0">
+           <property name="spacing">
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>8</number>
+           </property>
+           <property name="topMargin">
+            <number>1</number>
+           </property>
+           <property name="rightMargin">
+            <number>3</number>
+           </property>
+           <property name="bottomMargin">
+            <number>1</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="detectMark">
+             <property name="text">
+              <string notr="true">1</string>
+             </property>
+             <property name="alignment">
+              <set>Qt::AlignCenter</set>
+             </property>
+             <property name="mark" stdset="0">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <layout class="QVBoxLayout" name="detectTextLayout">
+             <property name="spacing">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="detectTitle">
+               <property name="sizePolicy">
+                <sizepolicy hsizetype="Ignored" vsizetype="Preferred">
+                 <horstretch>0</horstretch>
+                 <verstretch>0</verstretch>
+                </sizepolicy>
+               </property>
+               <property name="text">
+                <string>Detect</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="detectHint">
+               <property name="sizePolicy">
+                <sizepolicy hsizetype="Ignored" vsizetype="Preferred">
+                 <horstretch>0</horstretch>
+                 <verstretch>0</verstretch>
+                </sizepolicy>
+               </property>
+               <property name="text">
+                <string>Motor spins up</string>
+               </property>
+               <property name="muted" stdset="0">
+                <bool>true</bool>
+               </property>
+               <property name="bonus" stdset="0">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <widget class="QPushButton" name="runButton">
+             <property name="toolTip">
+              <string>Start detection</string>
+             </property>
+             <property name="text">
+              <string/>
+             </property>
+            </widget>
+           </item>
+          </layout>
          </widget>
         </item>
-        <item row="0" column="1">
-         <widget class="QDoubleSpinBox" name="currentBox">
-          <property name="font">
-           <font>
-            <family>DejaVu Sans Mono</family>
-           </font>
+        <item>
+         <widget class="QFrame" name="applyStep">
+          <property name="step" stdset="0">
+           <bool>true</bool>
           </property>
+          <layout class="QHBoxLayout" name="applyStepLayout" stretch="0,1,0">
+           <property name="spacing">
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>8</number>
+           </property>
+           <property name="topMargin">
+            <number>1</number>
+           </property>
+           <property name="rightMargin">
+            <number>3</number>
+           </property>
+           <property name="bottomMargin">
+            <number>1</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="applyMark">
+             <property name="text">
+              <string notr="true">2</string>
+             </property>
+             <property name="alignment">
+              <set>Qt::AlignCenter</set>
+             </property>
+             <property name="mark" stdset="0">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <layout class="QVBoxLayout" name="applyTextLayout">
+             <property name="spacing">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="applyTitle">
+               <property name="sizePolicy">
+                <sizepolicy hsizetype="Ignored" vsizetype="Preferred">
+                 <horstretch>0</horstretch>
+                 <verstretch>0</verstretch>
+                </sizepolicy>
+               </property>
+               <property name="text">
+                <string>Apply</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="applyHint">
+               <property name="text">
+                <string>Result goes to the sensorless and hall sensor parameters</string>
+               </property>
+               <property name="muted" stdset="0">
+                <bool>true</bool>
+               </property>
+               <property name="bonus" stdset="0">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <widget class="QPushButton" name="applyButton">
+             <property name="toolTip">
+              <string>Apply detection results</string>
+             </property>
+             <property name="text">
+              <string/>
+             </property>
+             <property name="iconSize">
+              <size>
+               <width>45</width>
+               <height>16</height>
+              </size>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="inputLayout">
+        <property name="spacing">
+         <number>8</number>
+        </property>
+        <item>
+         <widget class="QDoubleSpinBox" name="currentBox">
           <property name="toolTip">
            <string>Current to use for spinning up the motor</string>
           </property>
@@ -76,29 +226,8 @@
           </property>
          </widget>
         </item>
-        <item row="2" column="0">
-         <widget class="QPushButton" name="applyButton">
-          <property name="toolTip">
-           <string>Apply detection results</string>
-          </property>
-          <property name="text">
-           <string/>
-          </property>
-          <property name="iconSize">
-           <size>
-            <width>45</width>
-            <height>16</height>
-           </size>
-          </property>
-         </widget>
-        </item>
-        <item row="1" column="1">
+        <item>
          <widget class="QDoubleSpinBox" name="erpmBox">
-          <property name="font">
-           <font>
-            <family>DejaVu Sans Mono</family>
-           </font>
-          </property>
           <property name="toolTip">
            <string>Min ERPM setting for delay commutation mode to use</string>
           </property>
@@ -119,7 +248,29 @@
           </property>
          </widget>
         </item>
-        <item row="0" column="0">
+        <item>
+         <widget class="QDoubleSpinBox" name="dutyBox">
+          <property name="toolTip">
+           <string>Duty cycle to measure BEMF coupling at</string>
+          </property>
+          <property name="prefix">
+           <string>D: </string>
+          </property>
+          <property name="suffix">
+           <string/>
+          </property>
+          <property name="maximum">
+           <double>1.000000000000000</double>
+          </property>
+          <property name="singleStep">
+           <double>0.010000000000000</double>
+          </property>
+          <property name="value">
+           <double>0.050000000000000</double>
+          </property>
+         </widget>
+        </item>
+        <item>
          <widget class="QPushButton" name="helpButton">
           <property name="toolTip">
            <string>Show help</string>
@@ -129,15 +280,18 @@
           </property>
          </widget>
         </item>
-        <item row="1" column="0">
-         <widget class="QPushButton" name="runButton">
-          <property name="toolTip">
-           <string>Start detection</string>
+        <item>
+         <spacer name="inputSpacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
           </property>
-          <property name="text">
-           <string/>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>0</width>
+            <height>0</height>
+           </size>
           </property>
-         </widget>
+         </spacer>
         </item>
        </layout>
       </item>
@@ -146,7 +300,7 @@
         <property name="maximumSize">
          <size>
           <width>16777215</width>
-          <height>70</height>
+          <height>120</height>
          </size>
         </property>
        </widget>

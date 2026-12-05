@@ -37,9 +37,10 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
     ui->qmlWidget->setClearColor(Utility::getAppQColor("normalBackground"));
 
     ui->testRunButton->setIcon(Utility::getIcon("icons/Process-96.png"));
-    ui->rescaleButton->setIcon(Utility::getIcon("icons/expand_off.png"));
+    ui->rescaleButton->setIcon(Utility::getIcon("icons/size_off.png"));
     ui->qmlChooseButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
     ui->qmlRunButton->setIcon(Utility::getIcon("icons/Circled Play-96.png"));
+    ui->qmlStopButton->setIcon(Utility::getIcon("icons/stop.png"));
     ui->savePlotPdfButton->setIcon(Utility::getIcon("icons/Line Chart-96.png"));
     ui->savePlotPngButton->setIcon(Utility::getIcon("icons/Line Chart-96.png"));
 
@@ -51,20 +52,17 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
     ui->m2LoadConfButton->setIcon(Utility::getIcon("icons/motor_up.png"));
     ui->m2ConfChooseButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
 
-    QIcon mycon = QIcon(Utility::getIcon("icons/expand_off.png"));
-    mycon.addPixmap(Utility::getIcon("icons/expand_on.png"), QIcon::Normal, QIcon::On);
-    mycon.addPixmap(Utility::getIcon("icons/expand_off.png"), QIcon::Normal, QIcon::Off);
-    ui->zoomHButton->setIcon(mycon);
+    // The settings of a motor are a column as wide as their widest field, which scrolls when the box is low
+    for (QScrollArea *scroll: {ui->m1SettingsScroll, ui->m2SettingsScroll}) {
+        scroll->widget()->installEventFilter(this);
+    }
 
-    mycon = QIcon(Utility::getIcon("icons/expand_v_off.png"));
-    mycon.addPixmap(Utility::getIcon("icons/expand_v_on.png"), QIcon::Normal, QIcon::On);
-    mycon.addPixmap(Utility::getIcon("icons/expand_v_off.png"), QIcon::Normal, QIcon::Off);
-    ui->zoomVButton->setIcon(mycon);
+    // The size hint of the QML view is the size it last had, which would hold the width of the test box at its largest
+    ui->qmlWidget->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
-    mycon = QIcon(Utility::getIcon("icons/size_off.png"));
-    mycon.addPixmap(Utility::getIcon("icons/size_on.png"), QIcon::Normal, QIcon::On);
-    mycon.addPixmap(Utility::getIcon("icons/size_off.png"), QIcon::Normal, QIcon::Off);
-    ui->autoscaleButton->setIcon(mycon);
+    // The checked state shows as a raised button, so the icons stay the same
+    ui->zoomHButton->setIcon(Utility::getIcon("icons/expand_off.png"));
+    ui->zoomVButton->setIcon(Utility::getIcon("icons/expand_v_off.png"));
 
 
     mVesc = nullptr;
@@ -80,18 +78,15 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
     mVerticalLine->setPen(QPen(Utility::getAppQColor("normalText")));
     mVerticalLinePosLast = -1.0;
 
-    ui->m1PlotTable->setColumnWidth(0, 140);
-    ui->m1PlotTable->setColumnWidth(1, 120);
-    ui->m2PlotTable->setColumnWidth(0, 140);
-    ui->m2PlotTable->setColumnWidth(1, 120);
+    for (QTableWidget *table: {ui->m1PlotTable, ui->m2PlotTable}) {
+        table->verticalHeader()->hide();
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        // The names and values are never cut, the plot scale takes the room they leave
+        table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+        table->horizontalHeader()->setMinimumSectionSize(60);
+    }
 
-    QFont legendFont = font();
-    legendFont.setPointSize(9);
-
-    Utility::setPlotColors(ui->plot);
-    ui->plot->legend->setVisible(true);
-    ui->plot->legend->setFont(legendFont);
-    ui->plot->axisRect()->insetLayout()->setInsetAlignment(0, Qt::AlignBottom | Qt::AlignRight);
+    Utility::setPlotLegendRow(ui->plot);
     ui->plot->xAxis->setLabel("Torque (Nm)");
 
     auto updateZoom = [&]() {
@@ -290,6 +285,8 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
         }
     });
 
+    // The right button moves the marker of this plot, so it has no right-click menu
+    ui->plot->setContextMenuPolicy(Qt::PreventContextMenu);
     auto updateMouse = [this](QMouseEvent *event) {
         if (event->buttons() & Qt::RightButton) {
             double vx = ui->plot->xAxis->pixelToCoord(event->x());
@@ -315,6 +312,8 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
             sb->setSingleStep(scaleStep);
             sb->setValue(scale);
             sb->setMaximum(9999);
+            // Not as wide as the column where the table has room to spare
+            sb->setMaximumWidth(sb->sizeHint().width());
             // Prevent mouse wheel focus to avoid changing the selection
             sb->setFocusPolicy(Qt::StrongFocus);
             table->setCellWidget(table->rowCount() - 1, 2, sb);
@@ -404,12 +403,48 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
     addDataItemBoth("KV Noload (BLDC)", false);
 
     ui->splitter->setSizes(QList<int>({100, 6000}));
+    // Room for all the settings of a motor in a window of the default size
+    ui->splitter_2->setSizes(QList<int>({6100, 3900}));
 }
 
 PageMotorComparison::~PageMotorComparison()
 {
     saveStateToSettings();
     delete ui;
+}
+
+// A compact window has the number of points and the scatter box in a row of their own, under the names
+void PageMotorComparison::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+
+    if (event->type() != QEvent::StyleChange || window()->property("compact").toBool() == mCompact) {
+        return;
+    }
+
+    mCompact = !mCompact;
+
+    // The plot points go to the header, so that the name fields get the first row to themselves
+    if (mCompact) {
+        ui->headerLayout->insertWidget(2, ui->pointsBox);
+    } else {
+        ui->horizontalLayout_4->addWidget(ui->pointsBox, 0, 3);
+    }
+    ui->horizontalLayout_4->addWidget(ui->scatterPlotBox, mCompact ? 1 : 0, mCompact ? 0 : 4);
+    ui->horizontalLayout_4->addWidget(ui->buttonFrame, mCompact ? 1 : 0, mCompact ? 1 : 5, 1, mCompact ? 2 : 1,
+                                      mCompact ? Qt::AlignRight : Qt::Alignment());
+}
+
+// The settings column follows the width of its fields, plus the room of the scroll bar
+bool PageMotorComparison::eventFilter(QObject *object, QEvent *event)
+{
+    for (QScrollArea *scroll: {ui->m1SettingsScroll, ui->m2SettingsScroll}) {
+        if (object == scroll->widget() && event->type() == QEvent::Resize) {
+            scroll->setFixedWidth(scroll->widget()->width() + scroll->verticalScrollBar()->sizeHint().width());
+        }
+    }
+
+    return QWidget::eventFilter(object, event);
 }
 
 void PageMotorComparison::saveStateToSettings()
@@ -1233,9 +1268,9 @@ void PageMotorComparison::on_qmlRunButton_clicked()
     }
 
     QTimer::singleShot(500, [this]() {
-        connect(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+        connect(getQmlComp(),
                 SIGNAL(testChanged()), this, SLOT(qmlTestChanged()));
-        connect(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+        connect(getQmlComp(),
                 SIGNAL(namesUpdated()), this, SLOT(qmlNamesUpdated()));
         setQmlMotorParams();
         on_testRunButton_clicked();
@@ -1270,10 +1305,16 @@ void PageMotorComparison::qmlNamesUpdated()
     });
 }
 
+QObject *PageMotorComparison::getQmlComp()
+{
+    QQuickItem *root = ui->qmlWidget->rootObject();
+    return root ? root->findChild<QObject*>("idComp") : nullptr;
+}
+
 PageMotorComparison::QmlParams PageMotorComparison::getQmlParam(double progress)
 {
     QVariant returnedValue;
-    bool ok = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    bool ok = QMetaObject::invokeMethod(getQmlComp(),
                                         "progressToParams",
                                         Q_RETURN_ARG(QVariant, returnedValue), Q_ARG(QVariant, QVariant(progress)));
 
@@ -1338,7 +1379,7 @@ bool PageMotorComparison::qmlUpdateNames()
 {
     QVariant returnedValue;
 
-    bool ok = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    bool ok = QMetaObject::invokeMethod(getQmlComp(),
                                    "extraNames",
                                    Q_RETURN_ARG(QVariant, returnedValue));
 
@@ -1350,35 +1391,35 @@ bool PageMotorComparison::qmlUpdateNames()
         auto list = returnedValue.toList();
 
         if (list.size() >= 1 && list.at(0).canConvert(QMetaType::QString)) {
-            ui->m1PlotTable->item(18, 0)->setText(list.at(0).toString());
+            ui->m1PlotTable->item(19, 0)->setText(list.at(0).toString());
         }
 
         if (list.size() >= 2 && list.at(1).canConvert(QMetaType::QString)) {
-            ui->m1PlotTable->item(19, 0)->setText(list.at(1).toString());
+            ui->m1PlotTable->item(20, 0)->setText(list.at(1).toString());
         }
 
         if (list.size() >= 3 && list.at(2).canConvert(QMetaType::QString)) {
-            ui->m1PlotTable->item(20, 0)->setText(list.at(2).toString());
+            ui->m1PlotTable->item(21, 0)->setText(list.at(2).toString());
         }
 
         if (list.size() >= 4 && list.at(3).canConvert(QMetaType::QString)) {
-            ui->m1PlotTable->item(21, 0)->setText(list.at(3).toString());
+            ui->m1PlotTable->item(22, 0)->setText(list.at(3).toString());
         }
 
         if (list.size() >= 5 && list.at(4).canConvert(QMetaType::QString)) {
-            ui->m2PlotTable->item(18, 0)->setText(list.at(4).toString());
+            ui->m2PlotTable->item(19, 0)->setText(list.at(4).toString());
         }
 
         if (list.size() >= 6 && list.at(5).canConvert(QMetaType::QString)) {
-            ui->m2PlotTable->item(19, 0)->setText(list.at(5).toString());
+            ui->m2PlotTable->item(20, 0)->setText(list.at(5).toString());
         }
 
         if (list.size() >= 7 && list.at(6).canConvert(QMetaType::QString)) {
-            ui->m2PlotTable->item(20, 0)->setText(list.at(6).toString());
+            ui->m2PlotTable->item(21, 0)->setText(list.at(6).toString());
         }
 
         if (list.size() >= 8 && list.at(7).canConvert(QMetaType::QString)) {
-            ui->m2PlotTable->item(21, 0)->setText(list.at(7).toString());
+            ui->m2PlotTable->item(22, 0)->setText(list.at(7).toString());
         }
     }
 
@@ -1392,7 +1433,7 @@ QString PageMotorComparison::getQmlXName()
     }
 
     QVariant returnedValue;
-    bool ok = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    bool ok = QMetaObject::invokeMethod(getQmlComp(),
                                         "xAxisName",
                                         Q_RETURN_ARG(QVariant, returnedValue));
 
@@ -1416,7 +1457,7 @@ double PageMotorComparison::getQmlXMin()
     }
 
     QVariant returnedValue;
-    bool ok = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    bool ok = QMetaObject::invokeMethod(getQmlComp(),
                                         "xAxisMin",
                                         Q_RETURN_ARG(QVariant, returnedValue));
 
@@ -1440,7 +1481,7 @@ double PageMotorComparison::getQmlXMax()
     }
 
     QVariant returnedValue;
-    bool ok = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    bool ok = QMetaObject::invokeMethod(getQmlComp(),
                                         "xAxisMax",
                                         Q_RETURN_ARG(QVariant, returnedValue));
 
@@ -1463,7 +1504,7 @@ void PageMotorComparison::setQmlProgressSelected(double progress)
         return;
     }
 
-    mQmlProgressOk = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    mQmlProgressOk = QMetaObject::invokeMethod(getQmlComp(),
                                                "progressSelected",
                                                Q_ARG(QVariant, progress));
 }
@@ -1474,7 +1515,7 @@ void PageMotorComparison::setQmlMotorParams()
         return;
     }
 
-    mQmlMotorParamsOk = QMetaObject::invokeMethod(ui->qmlWidget->rootObject()->findChild<QObject*>("idComp"),
+    mQmlMotorParamsOk = QMetaObject::invokeMethod(getQmlComp(),
                                                   "motorDataUpdated",
                                                   Q_ARG(QVariant, QVariant::fromValue(MotorData(&mM1Config, getParamsUi(1)))),
                                                   Q_ARG(QVariant, QVariant::fromValue(MotorData(&mM2Config, getParamsUi(2)))));

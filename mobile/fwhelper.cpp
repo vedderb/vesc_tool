@@ -257,9 +257,9 @@ bool FwHelper::uploadFirmware(QString filename, VescInterface *vesc,
 bool FwHelper::uploadFirmwareSingleShotTimer(QString filename, VescInterface *vesc,
                               bool isBootloader, bool checkName, bool fwdCan, QString BLfilename)
 {
-    bool res;
-    QTimer::singleShot(10, [this, &res, filename, vesc, isBootloader, checkName, fwdCan, BLfilename]() {
+    QTimer::singleShot(10, [this, filename, vesc, isBootloader, checkName, fwdCan, BLfilename]() {
         qDebug() << filename;
+        bool res;
         if(BLfilename.isEmpty()) {
             res = uploadFirmware(filename, vesc, isBootloader, checkName, fwdCan);
         } else {

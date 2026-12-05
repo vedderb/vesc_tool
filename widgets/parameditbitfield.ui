@@ -31,6 +31,15 @@
    </property>
    <item>
     <layout class="QGridLayout" name="gridLayout">
+     <property name="rightMargin">
+      <number>10</number>
+     </property>
+     <property name="horizontalSpacing">
+      <number>12</number>
+     </property>
+     <property name="verticalSpacing">
+      <number>4</number>
+     </property>
      <item row="0" column="0">
       <widget class="QCheckBox" name="b0Box">
        <property name="text">

@@ -47,8 +47,14 @@ signals:
 
 public slots:
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+    bool event(QEvent *event) override;
+
 private:
+    QString mName;
     QLabel *mIconLabel;
+    QString mIconPath;
     QLabel *mNameLabel;
     QLabel *mIdLabel;
     int ID;

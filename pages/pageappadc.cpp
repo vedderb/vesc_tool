@@ -29,14 +29,7 @@ PageAppAdc::PageAppAdc(QWidget *parent) :
     layout()->setContentsMargins(0, 0, 0, 0);
     mVesc = nullptr;
 
-    Utility::setPlotColors(ui->throttlePlot);
-    ui->throttlePlot->addGraph();
-    ui->throttlePlot->graph()->setName("Throttle Curve");
-    ui->throttlePlot->graph()->setPen(QPen(Utility::getAppQColor("plot_graph1")));
-    ui->throttlePlot->xAxis->setLabel("Throttle Value");
-    ui->throttlePlot->yAxis->setLabel("Output Value");
-    ui->throttlePlot->legend->setVisible(true);
-    ui->throttlePlot->axisRect()->insetLayout()->setInsetAlignment(0, Qt::AlignRight|Qt::AlignBottom);
+    Utility::setupThrottlePlot(ui->throttlePlot);
 }
 
 PageAppAdc::~PageAppAdc()
@@ -98,7 +91,6 @@ void PageAppAdc::paramChangedDouble(QObject *src, QString name, double newParam)
             y.append(val);
         }
         ui->throttlePlot->graph()->setData(x, y);
-        ui->throttlePlot->rescaleAxes();
         ui->throttlePlot->replot();
     }
 }

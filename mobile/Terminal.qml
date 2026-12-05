@@ -203,7 +203,7 @@ Item {
                         anchors.fill: parent
                         color: Utility.getAppHexColor("lightText")
                         wrapMode: Text.WordWrap
-                        text: "This is going to reboot the VESC. Continue?"
+                        text: "This is going to reboot the device. Continue?"
                     }
                 }
             }

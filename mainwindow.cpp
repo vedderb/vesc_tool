@@ -20,6 +20,8 @@
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
 #include <QMessageBox>
+#include <QScrollBar>
+#include <QQuickWidget>
 #include <QDebug>
 #include <QInputDialog>
 #include <QFileDialog>
@@ -36,6 +38,7 @@
 #include "utility.h"
 #include "widgets/paramdialog.h"
 #include "widgets/paramtable.h"
+#include "widgets/searchbox.h"
 
 namespace {
 void stepTowards(double &value, double goal, double step) {
@@ -179,6 +182,8 @@ MainWindow::MainWindow(QWidget *parent) :
     ui->actionReadMcconf->setIcon(Utility::getIcon("icons/motor_up.png"));
     ui->actionReadMcconfDefault->setIcon(Utility::getIcon("icons/motor_default.png"));
     ui->actionWriteMcconf->setIcon(Utility::getIcon("icons/motor_down.png"));
+    ui->actionWriteMcconf->setIconText(tr("Write"));
+    ui->actionWriteAppconf->setIconText(tr("Write"));
     ui->actionReadAppconf->setIcon(Utility::getIcon("icons/app_up.png"));
     ui->actionReadAppconfDefault->setIcon(Utility::getIcon("icons/app_default.png"));
     ui->actionWriteAppconf->setIcon(Utility::getIcon("icons/app_down.png"));
@@ -232,8 +237,12 @@ MainWindow::MainWindow(QWidget *parent) :
     ui->statusBar->addPermanentWidget(mStatusLabel);
     mDebugTimer = new QTimer(this);
     mTimer = new QTimer(this);
+    mPolishTimer = new QTimer(this);
+    mPolishTimer->setSingleShot(true);
+    connect(mPolishTimer, &QTimer::timeout, this, &MainWindow::polishPages);
     mKeyLeft = false;
     mKeyRight = false;
+    mKeyCurrent = false;
 
     connect(mDebugTimer, SIGNAL(timeout()),
             this, SLOT(timerSlotDebugMsg()));
@@ -261,8 +270,59 @@ MainWindow::MainWindow(QWidget *parent) :
     ui->dispDuty->setUnit(" %");
     ui->dispDuty->setDecimals(1);
 
-    // Remove the menu with the option to hide the toolbar
-    ui->mainToolBar->setContextMenuPolicy(Qt::PreventContextMenu);
+    for (QAbstractSpinBox *box: ui->deck->findChildren<QAbstractSpinBox*>()) {
+        Utility::setSpinUnit(box);
+    }
+
+    // Every key of the toolbar is named after its action
+    for (QToolButton *key: ui->rail->findChildren<QToolButton*>()) {
+        key->setDefaultAction(findChild<QAction*>(key->objectName().chopped(6)));
+    }
+    ui->stopKeyLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+
+    // The ends of the page list fade out while there are more pages above or below them
+    QWidget *pageFade[2];
+    for (int i = 0;i < 2;i++) {
+        pageFade[i] = new QWidget(ui->pageList);
+        QColor fadeColor = Utility::getAppQColor("frameBackground");
+        QLinearGradient fade(0, 0, 0, 40);
+        fade.setColorAt(i == 0 ? 0.0 : 1.0, fadeColor);
+        fadeColor.setAlpha(0);
+        fade.setColorAt(i == 0 ? 1.0 : 0.0, fadeColor);
+        QPalette fadePalette;
+        fadePalette.setBrush(QPalette::Window, fade);
+        pageFade[i]->setPalette(fadePalette);
+        pageFade[i]->setAutoFillBackground(true);
+        pageFade[i]->setAttribute(Qt::WA_TransparentForMouseEvents);
+    }
+    auto placeFade = [this, pageFade]() {
+        QScrollBar *bar = ui->pageList->verticalScrollBar();
+        pageFade[0]->setGeometry(0, 0, ui->pageList->width() - 8, 40);
+        pageFade[0]->setVisible(bar->value() > bar->minimum());
+        pageFade[1]->setGeometry(0, ui->pageList->height() - 40, ui->pageList->width() - 8, 40);
+        pageFade[1]->setVisible(bar->value() < bar->maximum());
+    };
+    connect(ui->pageList->verticalScrollBar(), &QScrollBar::valueChanged, this, placeFade);
+    connect(ui->pageList->verticalScrollBar(), &QScrollBar::rangeChanged, this, placeFade);
+    // The current page is kept clear of the fades
+    auto showCurrent = [this]() {
+        QRect rect = ui->pageList->visualItemRect(ui->pageList->currentItem());
+        if (rect.isValid() && (rect.top() < 40 || rect.bottom() > ui->pageList->viewport()->height() - 40)) {
+            ui->pageList->scrollToItem(ui->pageList->currentItem(), QAbstractItemView::PositionAtCenter);
+        }
+    };
+    connect(ui->pageList, &QListWidget::currentRowChanged, this, showCurrent);
+    connect(ui->pageList->verticalScrollBar(), &QScrollBar::rangeChanged, this, showCurrent);
+
+    new SearchBox(ui->searchEdit, ui->pageList, ui->pageWidget, ui->canList, mVesc, this);
+    connect(ui->pageWidget, &QStackedWidget::currentChanged, this, [this](int index) {
+        polishPage(ui->pageWidget->widget(index));
+    });
+    connect(ui->actionSendAlive, &QAction::toggled, this, [this](bool on) {
+        if (!on) {
+            setRunning(nullptr);
+        }
+    });
 
     mVesc->fwConfig()->loadParamsXml(Utility::configPath("fw.xml"));
     Utility::configLoadLatest(mVesc);
@@ -436,7 +496,6 @@ MainWindow::MainWindow(QWidget *parent) :
         mAppConfRead = false;
         mConfReadFailed = false;
 
-        mPageMotorSettings->reloadParams();
         mPageMotor->reloadParams();
         mPageBldc->reloadParams();
         mPageDc->reloadParams();
@@ -444,7 +503,6 @@ MainWindow::MainWindow(QWidget *parent) :
         mPageGpd->reloadParams();
         mPageControllers->reloadParams();
         mPageMotorInfo->reloadParams();
-        mPageAppSettings->reloadParams();
         mPageAppGeneral->reloadParams();
         mPageAppPpm->reloadParams();
         mPageAppAdc->reloadParams();
@@ -507,6 +565,13 @@ MainWindow::MainWindow(QWidget *parent) :
         for (int i = 0;i < mVesc->customConfigNum();i++) {
             connect(mVesc->customConfig(i), &ConfigParams::changedParamsChanged,
                     this, &MainWindow::updateConfigChanges, Qt::UniqueConnection);
+
+            // The page is named after its configuration as well
+            QString page = QString("app_custom_config_%1").arg(i);
+            QLabel *title = mPageNameIdList.contains(page) ? ui->pageWidget->widget(mPageNameIdList.value(page))->findChild<QLabel*>("pageTitle") : nullptr;
+            if (title) {
+                title->setText(mVesc->customConfig(i)->getParam("hw_name")->longName);
+            }
         }
         updateConfigChanges();
     });
@@ -629,9 +694,17 @@ MainWindow::~MainWindow()
 
 bool MainWindow::eventFilter(QObject *object, QEvent *e)
 {
-    (void)object;
+    // The scrim leaves out the QML panel that shows the wizard and the bottom deck
+    if ((object == mScrim || object == ui->deck) && (e->type() == QEvent::Resize || e->type() == QEvent::Show)) {
+        QWidget *panel = mPageWelcome->findChild<QQuickWidget*>();
+        mScrim->setMask(QRegion(mScrim->rect()) - QRect(panel->mapTo(ui->centralWidget, QPoint()), panel->size()) -
+                        ui->deck->geometry());
+    }
 
     if (!mVesc->isPortConnected()) {
+        mKeyLeft = false;
+        mKeyRight = false;
+        mKeyCurrent = false;
         return false;
     }
 
@@ -644,12 +717,18 @@ bool MainWindow::eventFilter(QObject *object, QEvent *e)
         }
     }
 
+    if (e->type() == QEvent::ApplicationDeactivate) {
+        releaseKeys();
+    }
+
     if (!ui->actionKeyboardControl->isChecked()) {
+        releaseKeys();
         return false;
     }
 
     if (qApp->focusWidget() && QString(qApp->focusWidget()->metaObject()->className()).contains("edit",Qt::CaseInsensitive)) {
         ui->actionKeyboardControl->setEnabled(false);
+        releaseKeys();
         return false;
     }
     ui->actionKeyboardControl->setEnabled(true);
@@ -675,9 +754,11 @@ bool MainWindow::eventFilter(QObject *object, QEvent *e)
 
         switch(keyEvent->key()) {
         case Qt::Key_Up:
+            mKeyCurrent = isPress;
             if (isPress) {
                 mVesc->commands()->setCurrent(ui->currentBox->value());
                 ui->actionSendAlive->setChecked(true);
+                setRunning(ui->currentCell);
             } else {
                 mVesc->commands()->setCurrent(0.0);
                 ui->actionSendAlive->setChecked(false);
@@ -685,9 +766,11 @@ bool MainWindow::eventFilter(QObject *object, QEvent *e)
             break;
 
         case Qt::Key_Down:
+            mKeyCurrent = isPress;
             if (isPress) {
                 mVesc->commands()->setCurrent(-ui->currentBox->value());
                 ui->actionSendAlive->setChecked(true);
+                setRunning(ui->currentCell);
             } else {
                 mVesc->commands()->setCurrent(0.0);
                 ui->actionSendAlive->setChecked(false);
@@ -711,9 +794,11 @@ bool MainWindow::eventFilter(QObject *object, QEvent *e)
             break;
 
         case Qt::Key_PageDown:
+            mKeyCurrent = isPress;
             if (isPress) {
                 mVesc->commands()->setCurrentBrake(-ui->currentBox->value());
                 ui->actionSendAlive->setChecked(true);
+                setRunning(ui->currentCell);
             } else {
                 mVesc->commands()->setCurrent(0.0);
                 ui->actionSendAlive->setChecked(false);
@@ -728,6 +813,18 @@ bool MainWindow::eventFilter(QObject *object, QEvent *e)
     }
 
     return false;
+}
+
+// A key release is lost when keyboard control is turned off, an edit takes the focus or the application is deactivated
+void MainWindow::releaseKeys()
+{
+    mKeyLeft = false;
+    mKeyRight = false;
+    if (mKeyCurrent) {
+        mKeyCurrent = false;
+        mVesc->commands()->setCurrent(0.0);
+        ui->actionSendAlive->setChecked(false);
+    }
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
@@ -762,6 +859,116 @@ void MainWindow::closeEvent(QCloseEvent *event)
         }
     } else {
         event->accept();
+    }
+}
+
+// Shows or hides the bonus widgets and restyles the widgets for a compact or a normal window. The bonus widgets come
+// first: showing one lays out the window at once, and that takes long after the styles around it have changed.
+static void restyle(const QList<QWidget*> &widgets, bool compact)
+{
+    for (QWidget *w: widgets) {
+        if (w->property("bonus").toBool()) {
+            w->setVisible(!compact);
+        }
+    }
+    for (QWidget *w: widgets) {
+        w->style()->polish(w);
+        QEvent change(QEvent::StyleChange);
+        QCoreApplication::sendEvent(w, &change);
+        w->updateGeometry();
+    }
+}
+
+// A small window is compact: the style sheet has tighter rules for it (MainWindow[compact="true"]) and the widgets
+// with the property "bonus" are hidden.
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+
+    // The other pages are restyled once the window has stopped changing size, so that dragging stays smooth
+    mPolishTimer->start(150);
+
+    // Below 1200 x 640 and at the smallest size of the normal state, which larger fonts make larger, the window is
+    // compact, so that shrinking it always gets there. The limit has some play, so that a window near it does not
+    // switch back and forth and is not made larger by the normal state.
+    if (!property("compact").toBool()) {
+        mNormalMin = mNormalMin.expandedTo(minimumSize());
+    }
+    QSize limit = QSize(1200, 640).expandedTo(mNormalMin + QSize(4, 4)) + (property("compact").toBool() ? QSize(30, 20) : QSize(0, 0));
+    bool compact = width() < limit.width() || height() < limit.height();
+    if (compact != property("compact").toBool()) {
+        // Restyling every widget at once takes long: the frame and the open page are restyled now, the other pages
+        // later, one in each turn of the event loop. Cached sizes are dropped, as a hidden page does not redo its
+        // layout by itself.
+        setProperty("compact", compact);
+        QList<QWidget*> frame({this});
+        for (QWidget *w: findChildren<QWidget*>()) {
+            if (w->window() == this && !ui->pageWidget->isAncestorOf(w)) {
+                frame.append(w);
+            }
+        }
+        restyle(frame, compact);
+        polishPage(ui->pageWidget->currentWidget());
+
+        // The keys of the toolbar are in one column, where the drawing of the CAN forward key is too wide. The page
+        // list is narrower with lower rows and there is less room around the pages and the bottom bar.
+        for (QBoxLayout *keys: {ui->linkKeysLayout, ui->configKeysLayout, ui->liveKeysColumns}) {
+            keys->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        }
+        for (QLayout *keys: ui->rail->findChildren<QLayout*>()) {
+            keys->setSpacing(keys == ui->railLayout ? 5 : compact ? 2 : 3);
+        }
+        QIcon can(compact ? QPixmap(Utility::getThemePath() + "icons/can_off.png") : Utility::getIcon("icons/can_off.png"));
+        can.addPixmap(compact ? QPixmap(Utility::getThemePath() + "icons/can_on.png") : Utility::getIcon("icons/can_on.png"), QIcon::Normal, QIcon::On);
+        ui->actionCanFwd->setIcon(can);
+        QFontMetrics fm(font());
+        int listWidth = fm.horizontalAdvance("Welcome & Wizards++++++++++++") * (compact ? 0.9 : 1.0);
+        ui->pageList->setFixedWidth(listWidth);
+        ui->canList->setFixedWidth(listWidth);
+        ui->searchEdit->setFixedWidth(listWidth);
+        ui->leftSplitter->setFixedWidth(listWidth);
+        ui->pageList->setGridSize(QSize(0.85 * listWidth, fm.height() * (compact ? 1.4 : 1.6)));
+        ui->railLayout->setContentsMargins(3, compact ? 4 : 10, 4, compact ? 2 : 6);
+        ui->deckLayout->setContentsMargins(compact ? 8 : 12, compact ? 3 : 6, 0, compact ? 3 : 6);
+        ui->deckLayout->setSpacing(compact ? 6 : 10);
+        for (auto i = mPagePadding.begin();i != mPagePadding.end();i++) {
+            i.key()->setContentsMargins(compact ? i.value() * 0.6 : i.value());
+        }
+        mDevToolsText->document()->setDocumentMargin(compact ? 8 : 24);
+        for (QLayout *l: findChildren<QLayout*>()) {
+            if (!ui->pageWidget->isAncestorOf(l->parentWidget())) {
+                l->invalidate();
+            }
+        }
+        // The counts on the write keys move with them
+        QTimer::singleShot(0, this, &MainWindow::updateConfigChanges);
+    }
+}
+
+// Restyles a page for the state of the window, if it is not styled for it yet, and drops its cached sizes
+void MainWindow::polishPage(QWidget *page)
+{
+    bool compact = property("compact").toBool();
+    if (page && page->property("compactStyle").toBool() != compact) {
+        page->setProperty("compactStyle", compact);
+        restyle(QList<QWidget*>({page}) + page->findChildren<QWidget*>(), compact);
+        for (QLayout *l: page->findChildren<QLayout*>()) {
+            l->invalidate();
+        }
+        ui->pageWidget->updateGeometry();
+    }
+}
+
+// Restyles the next page that is not styled for the state of the window, and comes back for the one after it
+void MainWindow::polishPages()
+{
+    for (int i = 0;i < ui->pageWidget->count();i++) {
+        QWidget *page = ui->pageWidget->widget(i);
+        if (page->property("compactStyle").toBool() != property("compact").toBool()) {
+            polishPage(page);
+            mPolishTimer->start(0);
+            return;
+        }
     }
 }
 
@@ -844,7 +1051,7 @@ void MainWindow::timerSlot()
     if (mStatusInfoTime) {
         mStatusInfoTime--;
         if (!mStatusInfoTime) {
-            mStatusLabel->setStyleSheet(qApp->styleSheet());
+            Utility::setStyleProperty(mStatusLabel, "state", "");
         }
     } else {
         QString str = mVesc->getConnectedPortName();
@@ -1005,6 +1212,7 @@ void MainWindow::timerSlot()
         lastKeyPower = keyPower;
         mVesc->commands()->setDutyCycle(keyPower);
         ui->actionSendAlive->setChecked(true);
+        setRunning(keyPower != 0.0 ? ui->dutyCell : nullptr);
     }
 
     // Run startup checks
@@ -1044,10 +1252,10 @@ void MainWindow::timerSlot()
 void MainWindow::showStatusInfo(QString info, bool isGood)
 {
     if (isGood) {
-        mStatusLabel->setStyleSheet("QLabel { background-color : lightgreen; color : black; }");
+        Utility::setStyleProperty(mStatusLabel, "state", "ok");
         mPageDebugPrint->printConsole("Status: " + info + "<br>");
     } else {
-        mStatusLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
+        Utility::setStyleProperty(mStatusLabel, "state", "bad");
         mPageDebugPrint->printConsole("<font color=\"#00A1E4\">Status: " + info + "</font><br>");
     }
 
@@ -1133,6 +1341,7 @@ void MainWindow::serialPortNotWritable(const QString &port)
 void MainWindow::valuesReceived(MC_VALUES values, unsigned int mask)
 {
     (void)mask;
+    ui->dispCurrent->setBraking(values.current_motor * values.duty_now < 0.0);
     ui->dispCurrent->setVal(values.current_motor);
     ui->dispDuty->setVal(values.duty_now * 100.0);
 }
@@ -1142,6 +1351,8 @@ void MainWindow::paramChangedDouble(QObject *src, QString name, double newParam)
     (void)src;
     if (name == "l_current_max") {
         ui->dispCurrent->setRange(fabs(newParam));
+    } else if (name == "l_current_min") {
+        ui->dispCurrent->setRangeNeg(fabs(newParam));
     }
 }
 
@@ -1193,6 +1404,7 @@ void MainWindow::on_fullBrakeButton_clicked()
 {
     mVesc->commands()->setDutyCycle(0);
     ui->actionSendAlive->setChecked(true);
+    setRunning(ui->fullBrakeButton);
 }
 
 void MainWindow::on_actionReadMcconf_triggered()
@@ -1374,36 +1586,51 @@ void MainWindow::on_dutyButton_clicked()
 {
     mVesc->commands()->setDutyCycle(ui->dutyBox->value());
     ui->actionSendAlive->setChecked(true);
+    setRunning(ui->dutyCell);
 }
 
 void MainWindow::on_currentButton_clicked()
 {
     mVesc->commands()->setCurrent(ui->currentBox->value());
     ui->actionSendAlive->setChecked(true);
+    setRunning(ui->currentCell);
 }
 
 void MainWindow::on_speedButton_clicked()
 {
     mVesc->commands()->setRpm(int(ui->speedBox->value()));
     ui->actionSendAlive->setChecked(true);
+    setRunning(ui->speedCell);
 }
 
 void MainWindow::on_posButton_clicked()
 {
     mVesc->commands()->setPos(ui->posBox->value());
     ui->actionSendAlive->setChecked(true);
+    setRunning(ui->posCell);
 }
 
 void MainWindow::on_brakeCurrentButton_clicked()
 {
     mVesc->commands()->setCurrentBrake(ui->brakeCurrentBox->value());
     ui->actionSendAlive->setChecked(true);
+    setRunning(ui->brakeCurrentCell);
 }
 
 void MainWindow::on_handbrakeButton_clicked()
 {
     mVesc->commands()->setHandbrake(ui->handbrakeBox->value());
     ui->actionSendAlive->setChecked(true);
+    setRunning(ui->handbrakeCell);
+}
+
+// Marks the cell or the brake key of the command that was sent last, until the commands are no longer kept alive
+void MainWindow::setRunning(QWidget *cell)
+{
+    for (QFrame *c: ui->deck->findChildren<QFrame*>(QString(), Qt::FindDirectChildrenOnly)) {
+        Utility::setStyleProperty(c, "running", c == cell);
+    }
+    Utility::setStyleProperty(ui->fullBrakeButton, "running", cell == ui->fullBrakeButton);
 }
 
 void MainWindow::addPageItem(QString name, QString icon, QString groupIcon, bool bold, bool indented)
@@ -1414,10 +1641,115 @@ void MainWindow::addPageItem(QString name, QString icon, QString groupIcon, bool
     QListWidgetItem *item = new QListWidgetItem();
     item->setSizeHint(QSize(width,height));
     ui->pageList->addItem(item);
-    PageListItem *li = new PageListItem(name, icon, groupIcon, this);
+    PageListItem *li = new PageListItem(name, icon, this);
     li->setBold(bold);
     li->setIndented(indented);
     ui->pageList->setItemWidget(item, li);
+    // The search places an indented page under the page before it that is not indented
+    item->setData(Qt::UserRole, indented);
+
+    // The name of the page goes to the left of its tabs, or in a row above the page when it has none. The pages
+    // of the motor and app configuration are named after it and get a write button.
+    QWidget *page = ui->pageWidget->widget(ui->pageList->count() - 1);
+    QAction *write = groupIcon.contains("mcconf") ? ui->actionWriteMcconf :
+                     groupIcon.contains("appconf") ? ui->actionWriteAppconf : nullptr;
+    QLabel *title = page->findChild<QLabel*>("pageTitle");
+    QTabWidget *tabs = page->findChild<QTabWidget*>(QString(), Qt::FindDirectChildrenOnly);
+    QVBoxLayout *layout = qobject_cast<QVBoxLayout*>(page->layout());
+    QLayout *titleRow = nullptr;
+    if (!title && (tabs || layout)) {
+        title = new QLabel;
+        title->setObjectName("pageTitle");
+        title->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        QToolButton *button = nullptr;
+        if (write) {
+            button = new QToolButton;
+            button->setDefaultAction(write);
+            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            button->setObjectName("pageWriteButton");
+        }
+
+        if (tabs && (!layout || layout->indexOf(tabs) == 0)) {
+            // The name ends with a short line before the tabs
+            QWidget *corner = new QWidget;
+            QHBoxLayout *cornerLayout = new QHBoxLayout(corner);
+            cornerLayout->setContentsMargins(0, 0, 11, 0);
+            cornerLayout->setSpacing(0);
+            QFrame *rule = new QFrame;
+            rule->setObjectName("pageTitleRule");
+            rule->setFixedSize(1, 18);
+            cornerLayout->addWidget(title);
+            cornerLayout->addWidget(rule);
+            tabs->setCornerWidget(corner, Qt::TopLeftCorner);
+            if (button) {
+                tabs->setCornerWidget(button, Qt::TopRightCorner);
+            }
+        } else {
+            QHBoxLayout *row = new QHBoxLayout;
+            row->addWidget(title);
+            row->addStretch();
+            if (button) {
+                row->addWidget(button);
+            }
+            titleRow = row;
+        }
+    } else if (title && layout && layout->itemAt(0)->layout()) {
+        // The row keeps the spacing it has in the page, which it may only inherit.
+        titleRow = layout->itemAt(0)->layout();
+        titleRow->setSpacing(titleRow->spacing());
+        layout->takeAt(0);
+    }
+    if (titleRow) {
+        // The row is as high as a row of tabs and has the same line under it, with the same room below: the
+        // spacing of the page is taken off it. A page that is all QML is not padded, so its row is.
+        title->setProperty("row", true);
+        QFrame *rule = new QFrame;
+        rule->setObjectName("pageTitleRule");
+        rule->setFixedHeight(1);
+        int side = page->findChild<QQuickWidget*>(QString(), Qt::FindDirectChildrenOnly) ? 12 : 0;
+        QVBoxLayout *head = new QVBoxLayout;
+        head->setContentsMargins(side, 0, side, 10);
+        head->setSpacing(0);
+        head->addLayout(titleRow);
+        head->addWidget(rule);
+        layout->insertLayout(0, head);
+        layout->insertSpacing(1, -layout->spacing());
+        mPagePadding.insert(head, head->contentsMargins());
+    }
+    if (title) {
+        title->setText(write ? QString("<font color=\"%1\">%2 &nbsp;/&nbsp;</font> %3").
+                               arg(Utility::getAppHexColor("mutedText"), write == ui->actionWriteMcconf ? tr("Motor") : tr("App"), name) : name);
+    }
+    page->setProperty("writeAction", QVariant::fromValue<QObject*>(write));
+
+    // The same room around the content of every page, or of each of its tabs. Not around a page that is all QML.
+    // The name of the page is at the top, as high as on the pages where the room is inside the tabs.
+    QList<QWidget*> padded = {page};
+    if (tabs && layout && layout->count() == 1) {
+        padded.clear();
+        for (int i = 0;i < tabs->count();i++) {
+            padded.append(tabs->widget(i));
+        }
+    }
+    for (QWidget *w: padded) {
+        if (w->layout() && !w->findChild<QQuickWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+            w->layout()->setContentsMargins(12, (w == page && title) ? 0 : 10, 12, 10);
+            mPagePadding.insert(w->layout(), w->layout()->contentsMargins());
+        }
+    }
+    // Where the tabs share the page, the room at the sides is around the page: the name lines up with the names of
+    // the other pages and every tab starts its content at the same height
+    if (tabs && padded.first() == page) {
+        if (title && title->parentWidget() != page) {
+            title->setProperty("inset", true);
+        }
+        for (int i = 0;i < tabs->count();i++) {
+            if (tabs->widget(i)->layout()) {
+                tabs->widget(i)->layout()->setContentsMargins(0, 10, 0, 0);
+                mPagePadding.insert(tabs->widget(i)->layout(), tabs->widget(i)->layout()->contentsMargins());
+            }
+        }
+    }
 }
 
 void MainWindow::saveParamFileDialog(QString conf, bool wrapIfdef)
@@ -1474,14 +1806,52 @@ void MainWindow::updateConfigChanges()
     int mcChanges = motorConfs ? mVesc->mcConfig()->getChangedParams().size() : 0;
     int appChanges = motorConfs ? mVesc->appConfig()->getChangedParams().size() : 0;
 
-    ui->actionWriteMcconf->setIcon(mcChanges > 0 ? Utility::getIconWithDot("icons/motor_down.png") :
-                                                   Utility::getIcon("icons/motor_down.png"));
-    ui->actionWriteMcconf->setToolTip(mcChanges > 0 ? tr("Write motor configuration (%n unwritten change(s))", "", mcChanges) :
-                                                      tr("Write motor configuration"));
-    ui->actionWriteAppconf->setIcon(appChanges > 0 ? Utility::getIconWithDot("icons/app_down.png") :
-                                                     Utility::getIcon("icons/app_down.png"));
-    ui->actionWriteAppconf->setToolTip(appChanges > 0 ? tr("Write app configuration (%n unwritten change(s))", "", appChanges) :
-                                                        tr("Write app configuration"));
+    // The tool tip of a write key lists what it would write: the value on the VESC and the new one
+    auto changes = [](ConfigParams *conf, int count) {
+        QString list;
+        QStringList changed = conf->getChangedParams();
+        for (int i = 0;i < qMin(count, 12);i++) {
+            list += QString("\n%1: %2 \u2192 %3").arg(conf->getLongName(changed.at(i)),
+                                                      conf->getReference()->getParamValueString(changed.at(i)),
+                                                      conf->getParamValueString(changed.at(i)));
+        }
+        return count > 12 ? list + "\n" + tr("and %n more", "", count - 12) : list;
+    };
+    ui->actionWriteMcconf->setToolTip(mcChanges > 0 ? tr("Write motor configuration (%n unwritten change(s))", "", mcChanges) +
+                                                      changes(mVesc->mcConfig(), mcChanges) : tr("Write motor configuration"));
+    ui->actionWriteAppconf->setToolTip(appChanges > 0 ? tr("Write app configuration (%n unwritten change(s))", "", appChanges) +
+                                                        changes(mVesc->appConfig(), appChanges) : tr("Write app configuration"));
+
+    // The write keys of the toolbar and the write buttons of the pages count the changes
+    for (auto write: {qMakePair(ui->actionWriteMcconf, mcChanges), qMakePair(ui->actionWriteAppconf, appChanges)}) {
+        for (QObject *object: write.first->associatedObjects()) {
+            QToolButton *button = qobject_cast<QToolButton*>(object);
+            if (!button) {
+                continue;
+            }
+
+            // The count is a small disc. On a key of the toolbar it hangs over the top right corner, so it
+            // belongs to the toolbar and not to the key, which would cut it off.
+            bool key = ui->rail->isAncestorOf(button);
+            QWidget *owner = key ? ui->rail : button;
+            QLabel *badge = owner->findChild<QLabel*>(button->objectName() + "Badge", Qt::FindDirectChildrenOnly);
+            if (!badge) {
+                badge = new QLabel(owner);
+                badge->setObjectName(button->objectName() + "Badge");
+                badge->setProperty("badge", true);
+                badge->setAlignment(Qt::AlignCenter);
+                badge->setAttribute(Qt::WA_TransparentForMouseEvents);
+            }
+            badge->setNum(write.second);
+            badge->adjustSize();
+            QPoint corner = button->mapTo(owner, QPoint(button->width(), 0));
+            badge->move(corner.x() - badge->width() + (key ? 5 : -21), key ? corner.y() - 5 : (button->height() - badge->height()) / 2);
+            badge->raise();
+            badge->setVisible(write.second > 0);
+            Utility::setStyleProperty(button, "changed", write.second > 0);
+            button->setVisible(key || write.second > 0);
+        }
+    }
 
     for (int i = 0;i < ui->pageList->count();i++) {
         PageListItem *item = dynamic_cast<PageListItem*>(ui->pageList->itemWidget(ui->pageList->item(i)));
@@ -1530,14 +1900,32 @@ void MainWindow::reloadPages()
     ui->pageWidget->addWidget(mPageWelcome);
     QString theme = Utility::getThemePath();
     addPageItem(tr("Welcome & Wizards"),  theme + "icons/Home-96.png", "", true);
-    connect(ui->actionAutoSetupFOC, SIGNAL(triggered(bool)),
-            mPageWelcome, SLOT(startSetupWizardFocQml()));
+    // The motor and input wizards open on the welcome page, from wherever they are started
+    auto startFocWizard = [this]() {
+        ui->pageList->setCurrentRow(ui->pageWidget->indexOf(mPageWelcome));
+        mPageWelcome->startSetupWizardFocQml();
+    };
+    auto startAppWizard = [this]() {
+        ui->pageList->setCurrentRow(ui->pageWidget->indexOf(mPageWelcome));
+        mPageWelcome->startSetupWizardApp();
+    };
+    connect(ui->actionAutoSetupFOC, &QAction::triggered, this, startFocWizard);
     connect(ui->actionMotorSetupWizard, SIGNAL(triggered(bool)),
             mPageWelcome, SLOT(startSetupWizardMotor()));
-    connect(ui->actionAppSetupWizard, SIGNAL(triggered(bool)),
-            mPageWelcome, SLOT(startSetupWizardApp()));
+    connect(ui->actionAppSetupWizard, &QAction::triggered, this, startAppWizard);
     connect(ui->actionSetupMotorsFOCQuick, SIGNAL(triggered(bool)),
             mPageWelcome, SLOT(startSetupWizardFocSimple()));
+    // A wizard on the Welcome page is modal: the window except the bottom deck is dimmed and takes no input
+    mScrim = new QWidget(ui->centralWidget);
+    mScrim->setAutoFillBackground(true);
+    mScrim->setPalette(Utility::getAppQColor("overlay"));
+    mScrim->hide();
+    mScrim->installEventFilter(this);
+    ui->gridLayout->addWidget(mScrim, 0, 0, ui->gridLayout->rowCount(), ui->gridLayout->columnCount());
+    connect(mPageWelcome, &PageWelcome::wizardOpenChanged, [this](bool open) {
+        menuBar()->setEnabled(!open);
+        mScrim->setVisible(open);
+    });
 
     mPageConnection = new PageConnection(this);
     mPageConnection->setVesc(mVesc);
@@ -1559,8 +1947,7 @@ void MainWindow::reloadPages()
     ui->pageWidget->addWidget(mPageMotorSettings);
     addPageItem(tr("Motor Settings"),  theme + "icons/motor.png", "", true);
     mPageNameIdList.insert("motor", ui->pageList->count() - 1);
-    connect(mPageMotorSettings, SIGNAL(startFocWizard()),
-            mPageWelcome, SLOT(startSetupWizardFocQml()));
+    connect(mPageMotorSettings, &PageMotorSettings::startFocWizard, this, startFocWizard);
 
     mPageMotor = new PageMotor(this);
     mPageMotor->setVesc(mVesc);
@@ -1623,6 +2010,7 @@ void MainWindow::reloadPages()
     ui->pageWidget->addWidget(mPageAppSettings);
     addPageItem(tr("App Settings"),  theme + "icons/Outgoing Data-96.png", "", true);
     mPageNameIdList.insert("app", ui->pageList->count() - 1);
+    connect(mPageAppSettings, &PageAppSettings::startAppWizard, this, startAppWizard);
 
     mPageAppGeneral = new PageAppGeneral(this);
     mPageAppGeneral->setVesc(mVesc);
@@ -1750,12 +2138,11 @@ void MainWindow::reloadPages()
     addPageItem(tr("Motor Analysis"),  theme + "icons/motor.png", "", false, true);
     mPageNameIdList.insert("motor_comparison", ui->pageList->count() - 1);
 
-    VTextBrowser *vt = new VTextBrowser(this);
-    ConfigParam *p = mVesc->infoConfig()->getParam("dev_tools_description");
-    if (p) {
-        vt->setText(p->description);
-    }
-    ui->pageWidget->addWidget(vt);
+    QWidget *devTools = new QWidget(this);
+    mDevToolsText = new VTextBrowser;
+    Utility::setToolDescription(mDevToolsText, "dev_tools_description");
+    (new QVBoxLayout(devTools))->addWidget(mDevToolsText);
+    ui->pageWidget->addWidget(devTools);
     addPageItem(tr("VESC Dev Tools"),  theme + "icons/v_icon-96.png", "", true);
 
     mPageTerminal = new PageTerminal(this);
@@ -1830,7 +2217,7 @@ void MainWindow::reloadPages()
     // Adjust sizes
     QFontMetrics fm(this->font());
     int width = fm.horizontalAdvance("Welcome & Wizards++++++++++++");
-    int height = fm.height()*1.25;
+    int height = fm.height()*1.6;
 
     for(int i = 0; i < ui->pageList->count(); i++) {
         QListWidgetItem *item = ui->pageList->item(i);
@@ -1841,19 +2228,11 @@ void MainWindow::reloadPages()
     ui->pageList->setMaximumWidth(width);
     ui->canList->setMinimumWidth(width);
     ui->canList->setMaximumWidth(width);
-    ui->pageLabel->setMaximumWidth(width);
-    ui->pageLabel->setMaximumHeight((460 * width) / 1550);
     ui->scanCanButton->setMaximumWidth(width);
 
     ui->pageList->setCurrentRow(0);
     ui->pageList->setGridSize(QSize(0.85*width , height));
     ui->pageWidget->setCurrentIndex(0);
-
-    // Adjust palette for pageList
-    QPalette menuPalette = ui->pageList->palette();
-    menuPalette.setColor(QPalette::Active,QPalette::Highlight,Utility::getAppQColor("brightHighlightActive"));
-    menuPalette.setColor(QPalette::Inactive,QPalette::Highlight,Utility::getAppQColor("brightHighlightInactive"));
-    ui->pageList->setPalette(menuPalette);
 }
 
 void MainWindow::checkUdev()
@@ -1869,8 +2248,8 @@ void MainWindow::checkUdev()
                                              tr("Modemmanager"),
                                              tr("It looks like modemmanager is installed on your system, and that "
                                                 "there are no VESC udev rules installed. This will cause a delay "
-                                                "from when you plug in the VESC until you can use it. Would you like "
-                                                "to add a udev rule to prevent modemmanager from grabbing the VESC?"),
+                                                "from when you plug in the device until you can use it. Would you like "
+                                                "to add a udev rule to prevent modemmanager from grabbing the device?"),
                                              QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
 
             if (reply == QMessageBox::Yes) {
@@ -1989,6 +2368,18 @@ void MainWindow::on_pageList_currentRowChanged(int currentRow)
     if (currentRow >= 0) {
         ui->pageWidget->setCurrentIndex(currentRow);
     }
+
+    for (int i = 0;i < ui->pageList->count();i++) {
+        PageListItem *item = dynamic_cast<PageListItem*>(ui->pageList->itemWidget(ui->pageList->item(i)));
+        if (item) {
+            item->setSelected(i == currentRow);
+        }
+    }
+
+    // The column of toolbar keys that reads and writes what is on this page
+    QObject *write = ui->pageWidget->currentWidget() ? ui->pageWidget->currentWidget()->property("writeAction").value<QObject*>() : nullptr;
+    Utility::setStyleProperty(ui->motorKeysLabel, "current", write == ui->actionWriteMcconf);
+    Utility::setStyleProperty(ui->appKeysLabel, "current", write == ui->actionWriteAppconf);
 }
 
 void MainWindow::on_actionParameterEditorMcconf_triggered()
@@ -2259,7 +2650,8 @@ void MainWindow::pingCanRx(QVector<int> devs, bool isTimeout)
     for (int dev: devs) {
         ok = Utility::getFwVersionBlockingCan(mVesc, &params, dev);
         item = new QListWidgetItem();
-        item->setSizeHint(QSize(width,height));
+        // No width of its own, so that the row is as wide as the list and the ID at its right is not cut off
+        item->setSizeHint(QSize(1, height));
         ui->canList->addItem(item);
         CANListItem *li = new CANListItem(params, dev, ok, ui->canList);
         ui->canList->setItemWidget(item, li);
@@ -2269,7 +2661,7 @@ void MainWindow::pingCanRx(QVector<int> devs, bool isTimeout)
     // Read local firmware version last so that firmware pages show the correct info.
     ok = Utility::getFwVersionBlockingCan(mVesc, &params, -1);
     item = new QListWidgetItem();
-    item->setSizeHint(QSize(width,height));
+    item->setSizeHint(QSize(1, height));
     ui->canList->insertItem(0, item);
     CANListItem *li = new CANListItem(params, -1, ok, ui->canList);
     ui->canList->setItemWidget(item, li);
@@ -2283,6 +2675,10 @@ void MainWindow::pingCanRx(QVector<int> devs, bool isTimeout)
 
 void MainWindow::on_canList_currentRowChanged(int currentRow)
 {
+    for (int i = 0;i < ui->canList->count();i++) {
+        Utility::setStyleProperty(ui->canList->itemWidget(ui->canList->item(i)), "selected", i == currentRow);
+    }
+
     if (!ui->canList->isEnabled()) {
         return;
     }
@@ -2294,6 +2690,7 @@ void MainWindow::on_canList_currentRowChanged(int currentRow)
         if (currentRow == 0) {
             if (mVesc->commands()->getSendCan()) {
                 mVesc->commands()->setSendCan(false);
+                mPageLogAnalysis->clearVescLogList();
             }
         } else {
             QWidget *current = ui->canList->itemWidget(ui->canList->currentItem());
@@ -2302,6 +2699,7 @@ void MainWindow::on_canList_currentRowChanged(int currentRow)
             if (id >= 0 && id < 255  && ok) {
                 if (!mVesc->commands()->getSendCan() || mVesc->commands()->getCanSendId() != id) {
                     mVesc->commands()->setSendCan(true, quint32(id));
+                    mPageLogAnalysis->clearVescLogList();
                 }
             }
         }

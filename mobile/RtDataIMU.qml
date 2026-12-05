@@ -10,6 +10,8 @@ import Vedder.vesc.utility 1.0
 Item {
     id: root
     property var tileValues: []
+    // Desktop tile look and type sizes
+    property bool desktop: false
     height: grid.implicitHeight + 16
 
     function updateText(values) {
@@ -32,7 +34,10 @@ Item {
             ValueTile {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                implicitHeight: 46
+                implicitHeight: root.desktop ? 50 : 46
+                radius: root.desktop ? 10 : 12
+                border.color: Utility.getAppHexColor(root.desktop ? "line" : "raisedBackground")
+                valueFont.pointSize: root.desktop ? 14 : 15
                 title: modelData
                 value: tileValues[index] || "0.000"
                 unit: index < 3 ? "\u00B0" : index < 6 ? "g" : "\u00B0/s"

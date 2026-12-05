@@ -92,8 +92,7 @@ void PageCustomConfig::updateWriteButton()
 {
     ConfigParams *p = mVesc ? mVesc->customConfig(mConfNum) : nullptr;
     int changes = p ? p->getChangedParams().size() : 0;
-    ui->writeButton->setIcon(changes > 0 ? Utility::getIconWithDot("/icons/Download-96.png") :
-                                           Utility::getIcon("/icons/Download-96.png"));
+    Utility::setStyleProperty(ui->writeButton, "primary", changes > 0);
     ui->writeButton->setToolTip(changes > 0 ? tr("%n unwritten change(s)", "", changes) : QString());
 }
 
@@ -137,14 +136,19 @@ void PageCustomConfig::on_saveXmlButton_clicked()
         path += ".xml";
     }
 
-    bool res = mVesc->customConfig(mConfNum)->saveXml(path, "CustomConfiguration");
+    ConfigParams *params = mVesc->customConfig(mConfNum);
+    if (!params) {
+        return;
+    }
+
+    bool res = params->saveXml(path, "CustomConfiguration");
 
     if (res) {
         mVesc->emitStatusMessage("Saved custom configuration", true);
     } else {
         mVesc->emitMessageDialog(tr("Save custom configuration"),
                                  tr("Could not save custom configuration:<BR>"
-                                    "%1").arg(mVesc->mcConfig()->xmlStatus()),
+                                    "%1").arg(params->xmlStatus()),
                                  false, false);
     }
 }
@@ -161,14 +165,19 @@ void PageCustomConfig::on_loadXmlButton_clicked()
         return;
     }
 
-    bool res = mVesc->customConfig(mConfNum)->loadXml(path, "CustomConfiguration");
+    ConfigParams *params = mVesc->customConfig(mConfNum);
+    if (!params) {
+        return;
+    }
+
+    bool res = params->loadXml(path, "CustomConfiguration");
 
     if (res) {
         mVesc->emitStatusMessage("Loaded custom configuration", true);
     } else {
         mVesc->emitMessageDialog(tr("Load custom configuration"),
                                  tr("Could not load custom configuration:<BR>"
-                                    "%1").arg(mVesc->mcConfig()->xmlStatus()),
+                                    "%1").arg(params->xmlStatus()),
                                  false, false);
     }
 }

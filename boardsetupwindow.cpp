@@ -1,22 +1,59 @@
 #include "boardsetupwindow.h"
 #include "ui_boardsetupwindow.h"
-#include <QMessageBox>
-#include <QDebug>
-#include <QThread>
+#include <QCloseEvent>
+#include <QDateTime>
+#include <QDir>
 #include <QFileDialog>
-#include <QListWidgetItem>
-#include <QScrollBar>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QTextDocumentFragment>
 #include <cmath>
-#include <QEventLoop>
-#include <QDirIterator>
-#include <QDesktopServices>
-#include <QProgressDialog>
-#include "parametereditor.h"
-#include "startupwizard.h"
-#include "widgets/helpdialog.h"
 #include "utility.h"
-#include "widgets/paramdialog.h"
-#include "widgets/detectallfocdialog.h"
+
+namespace {
+// The values a run sets, which are read back and compared at its end
+const QStringList mcVerify = {"l_current_max", "l_current_min", "l_abs_current_max", "l_in_current_max",
+                              "l_in_current_min", "foc_temp_comp", "foc_motor_r", "foc_motor_l",
+                              "foc_motor_flux_linkage", "foc_current_kp", "foc_current_ki", "foc_observer_gain",
+                              "foc_sensor_mode", "m_invert_direction"};
+const QStringList appVerify = {"app_to_use", "controller_id", "can_baud_rate", "can_status_msgs_r1",
+                               "app_ppm_conf.multi_esc", "app_adc_conf.multi_esc", "app_chuk_conf.multi_esc"};
+
+QString fwText(int major, int minor)
+{
+    return QString("%1.%2").arg(major).arg(minor, 2, 10, QLatin1Char('0'));
+}
+
+QString fwText(const FW_RX_PARAMS &fw)
+{
+    return fwText(fw.major, fw.minor) + (fw.isTestFw > 0 ? QObject::tr(" beta %1").arg(fw.isTestFw) : QString());
+}
+
+QVector<double> paramValues(ConfigParams *conf, const QStringList &names)
+{
+    QVector<double> res;
+    for (const QString &name: names) {
+        ConfigParam *p = conf->getParam(name);
+        res.append(p->type == CFG_T_DOUBLE ? p->valDouble : p->valInt);
+    }
+    return res;
+}
+
+QString counted(int n, const QString &one, const QString &many)
+{
+    return QString("%1 %2").arg(n).arg(n == 1 ? one : many);
+}
+
+// The second motor of a dual controller answers on the next id, with the last byte of the UUID one higher
+bool sameMcu(const FW_RX_PARAMS &a, const FW_RX_PARAMS &b)
+{
+    QByteArray second = a.uuid;
+    if (!second.isEmpty()) {
+        second[second.size() - 1] = second.at(second.size() - 1) + 1;
+    }
+    return a.hw == b.hw && (a.uuid == b.uuid || second == b.uuid);
+}
+}
 
 BoardSetupWindow::BoardSetupWindow(QWidget *parent) :
     QMainWindow(parent),
@@ -24,1186 +61,1437 @@ BoardSetupWindow::BoardSetupWindow(QWidget *parent) :
 {
     ui->setupUi(this);
 
-    mVersion = QString::number(VT_VERSION, 'f', 2);
-    mVesc = new VescInterface(this);
-
+    mStep = 0;
+    mRunning = false;
+    mStop = false;
     mStatusInfoTime = 0;
+
+    // The run decides which device it talks to, and does not use the configurations of packages
+    mVesc = new VescInterface(this);
+    mVesc->setBlockFwSwap(true);
+    mVesc->setIgnoreCustomConfigs(true);
+    mVesc->fwConfig()->loadParamsXml(Utility::configPath("fw.xml"));
+    Utility::configLoadLatest(mVesc);
+
+    // The files are read as configurations of the firmware of this VESC Tool
+    QPair<int, int> latest = Utility::configLatestSupported();
+    QString fw = fwText(latest.first, latest.second);
+    mMcTarget = new ConfigParams(this);
+    mAppTarget = new ConfigParams(this);
+    mMcTarget->loadParamsXml(Utility::configPath(fw + "/parameters_mcconf.xml"));
+    mAppTarget->loadParamsXml(Utility::configPath(fw + "/parameters_appconf.xml"));
+
+    ui->refreshButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
+    ui->scanButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
+    ui->downloadButton->setIcon(Utility::getIcon("icons/Download-96.png"));
+    ui->motorFileButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
+    ui->appFileButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
+    ui->reportButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
+    ui->versionLabel->setText(tr("VESC Tool %1").arg(QString::number(VT_VERSION, 'f', 2)));
+    Utility::setSpinUnit(ui->tcBox);
+
     mStatusLabel = new QLabel(this);
     ui->statusBar->addPermanentWidget(mStatusLabel);
-    mTimer = new QTimer(this);
-    mKeyLeft = false;
-    mKeyRight = false;
 
+    const QStringList names = {tr("Connect"), tr("Scan CAN bus"), tr("Firmware"), tr("Motor configuration"),
+                               tr("Motor detection"), tr("Motor direction"), tr("Input"), tr("Store and verify")};
+    for (int i = 0;i < names.size();i++) {
+        Step s;
+        s.frame = new QFrame;
+        s.frame->setObjectName(QString("step%1").arg(i + 1));
+        s.frame->setProperty("step", true);
+        s.frame->setProperty("slim", true);
+        s.frame->setFixedHeight(26);
+        s.mark = new QLabel(QString::number(i + 1));
+        s.mark->setAlignment(Qt::AlignCenter);
+        s.mark->setProperty("mark", true);
+        s.status = new QLabel;
+        s.status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        s.status->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        s.status->setProperty("muted", true);
+        s.bar = new QProgressBar;
+        s.bar->setRange(0, 1000);
+        s.bar->setFixedSize(130, 14);
+        s.bar->hide();
 
-    connect(mTimer, SIGNAL(timeout()),
-            this, SLOT(timerSlot()));
+        QHBoxLayout *l = new QHBoxLayout(s.frame);
+        l->setContentsMargins(6, 0, 10, 0);
+        l->setSpacing(8);
+        l->addWidget(s.mark);
+        l->addWidget(new QLabel(names.at(i)));
+        l->addWidget(s.status, 1);
+        l->addWidget(s.bar);
+        ui->stepsLayout->addWidget(s.frame);
+        mSteps.append(s);
+    }
+
     connect(mVesc, SIGNAL(statusMessage(QString,bool)),
             this, SLOT(showStatusInfo(QString,bool)));
     connect(mVesc, SIGNAL(messageDialog(QString,QString,bool,bool)),
             this, SLOT(showMessageDialog(QString,QString,bool,bool)));
-    connect(mVesc->commands(), SIGNAL(pingCanRx(QVector<int>,bool)),
-            this, SLOT(pingCanRx(QVector<int>,bool)));
     connect(mVesc, SIGNAL(fwUploadStatus(QString,double,bool)),
             this, SLOT(fwUploadStatus(QString,double,bool)));
-    connect(mVesc->commands(), SIGNAL(valuesReceived(MC_VALUES,unsigned int)),
-            this, SLOT(valuesReceived(MC_VALUES,unsigned int)));
+    connect(mVesc, SIGNAL(fwArchiveDlProgress(QString,double)),
+            this, SLOT(fwArchiveDlProgress(QString,double)));
 
+    mTimer = new QTimer(this);
+    connect(mTimer, SIGNAL(timeout()),
+            this, SLOT(timerSlot()));
     mTimer->start(20);
 
-    // Restore size and position
-    if (mSettings.contains("boardsetupwindow/size")) {
-        resize(mSettings.value("boardsetupwindow/size").toSize());
+    for (QGroupBox *box: {ui->firmwareBox, ui->motorsBox, ui->inputBox}) {
+        connect(box, &QGroupBox::toggled, this, &BoardSetupWindow::updateSteps);
     }
 
-    if (mSettings.contains("boardsetupwindow/position")) {
-        move(mSettings.value("boardsetupwindow/position").toPoint());
-    }
+    loadSettings();
+    updateSteps();
+    updatePack();
+    clearDevices();
+    setResult(tr("Ready"), false, false);
 
-    if (mSettings.contains("boardsetupwindow/maximized")) {
-        bool maximized = mSettings.value("boardsetupwindow/maximized").toBool();
-        if (maximized) {
-            showMaximized();
-        }
-    }
-
-    mVesc->fwConfig()->loadParamsXml(Utility::configPath("fw.xml"));
-    Utility::configLoadLatest(mVesc);
-
-    mMcConfig_Target = new ConfigParams(this);
-    mAppConfig_Target = new ConfigParams(this);
-    QPair<int, int> latestSupported = Utility::configLatestSupported();
-    QString FW_Ver =  QString::number(latestSupported.first) + "." + QStringLiteral("%1").arg(latestSupported.second, 2, 10, QLatin1Char('0'));
-    mMcConfig_Target->loadParamsXml(Utility::configPath(FW_Ver + "/parameters_mcconf.xml"));
-    mAppConfig_Target->loadParamsXml(Utility::configPath(FW_Ver + "/parameters_appconf.xml"));
-
-
-    QDirIterator dir(QDir::currentPath(),QStringList() << "app_settings*.xml", QDir::NoFilter ,QDirIterator::Subdirectories);
-    if(dir.hasNext()){
-        loadAppConfXML(dir.next());
-    }
-    QDirIterator dir2(QDir::currentPath(),QStringList() << "motor_settings*.xml", QDir::NoFilter ,QDirIterator::Subdirectories);
-    if(dir2.hasNext()){
-        loadMotorConfXML(dir2.next());
-    }
-    on_serialRefreshButton_clicked();
+    QTimer::singleShot(0, this, [this]() { Utility::checkVersion(mVesc); });
 }
 
 BoardSetupWindow::~BoardSetupWindow()
 {
+    delete ui;
+}
 
-    // Save settings
-    mSettings.setValue("version", mVersion);
-    mSettings.setValue("introVersion", VT_INTRO_VERSION);
-    mSettings.setValue("boardsetupwindow/position", pos());
-    mSettings.setValue("boardsetupwindow/maximized", isMaximized());
-
-    if (!isMaximized()) {
-        mSettings.setValue("boardsetupwindow/size", size());
+// The window is not deleted when the application ends, so the settings are stored here
+void BoardSetupWindow::closeEvent(QCloseEvent *event)
+{
+    if (mRunning) {
+        on_stopButton_clicked();
+        event->ignore();
+        return;
     }
 
-    delete ui;
+    saveSettings();
+    event->accept();
+}
+
+void BoardSetupWindow::loadSettings()
+{
+    restoreGeometry(mSettings.value("boardsetup/geometry").toByteArray());
+
+    on_refreshButton_clicked();
+    ui->portBox->setCurrentIndex(qMax(0, ui->portBox->findData(mSettings.value("boardsetup/port"))));
+
+    // Files in the working directory come first, so that a folder with the tool and its files is a complete setup
+    QStringList motorFiles = QDir::current().entryList({"motor_settings*.xml"}, QDir::Files);
+    QStringList appFiles = QDir::current().entryList({"app_settings*.xml"}, QDir::Files);
+    loadMotorFile(motorFiles.isEmpty() ? mSettings.value("boardsetup/motorFile").toString() :
+                                         QDir::current().absoluteFilePath(motorFiles.first()));
+    loadAppFile(appFiles.isEmpty() ? mSettings.value("boardsetup/appFile").toString() :
+                                     QDir::current().absoluteFilePath(appFiles.first()));
+
+    ui->firmwareBox->setChecked(mSettings.value("boardsetup/firmware", true).toBool());
+    ui->skipBox->setChecked(mSettings.value("boardsetup/skipCurrent", true).toBool());
+    ui->bootloaderBox->setChecked(mSettings.value("boardsetup/bootloader", true).toBool());
+    ui->motorsBox->setChecked(mSettings.value("boardsetup/motors", true).toBool());
+    ui->tolSlider->setValue(mSettings.value("boardsetup/tolerance", 10).toInt());
+    ui->tcBox->setValue(mSettings.value("boardsetup/currentTc", 1000).toInt());
+    ui->gainBox->setCurrentIndex(mSettings.value("boardsetup/observerGain", 0).toInt());
+    ui->dirBox->setCurrentIndex(mSettings.value("boardsetup/direction", 0).toInt());
+    ui->inputBox->setChecked(mSettings.value("boardsetup/input", true).toBool());
+    ui->reportBox->setChecked(mSettings.value("boardsetup/report", false).toBool());
+    ui->reportEdit->setText(mSettings.value("boardsetup/reportDir", QStandardPaths::writableLocation(
+                                                QStandardPaths::DocumentsLocation)).toString());
+
+    int inverted = mSettings.value("boardsetup/inverted", 0).toInt();
+    QList<QPushButton*> inv = ui->invFrame->findChildren<QPushButton*>();
+    for (int i = 0;i < inv.size();i++) {
+        inv.at(i)->setChecked(inverted & (1 << i));
+    }
+
+    on_tolSlider_valueChanged(ui->tolSlider->value());
+    on_dirBox_currentIndexChanged(ui->dirBox->currentIndex());
+}
+
+void BoardSetupWindow::saveSettings()
+{
+    int inverted = 0;
+    QList<QPushButton*> inv = ui->invFrame->findChildren<QPushButton*>();
+    for (int i = 0;i < inv.size();i++) {
+        inverted |= inv.at(i)->isChecked() << i;
+    }
+
+    mSettings.setValue("boardsetup/geometry", saveGeometry());
+    mSettings.setValue("boardsetup/port", ui->portBox->currentData());
+    mSettings.setValue("boardsetup/motorFile", ui->motorFileEdit->toolTip());
+    mSettings.setValue("boardsetup/appFile", ui->appFileEdit->toolTip());
+    mSettings.setValue("boardsetup/firmware", ui->firmwareBox->isChecked());
+    mSettings.setValue("boardsetup/skipCurrent", ui->skipBox->isChecked());
+    mSettings.setValue("boardsetup/bootloader", ui->bootloaderBox->isChecked());
+    mSettings.setValue("boardsetup/tolerance", ui->tolSlider->value());
+    mSettings.setValue("boardsetup/currentTc", ui->tcBox->value());
+    mSettings.setValue("boardsetup/observerGain", ui->gainBox->currentIndex());
+    mSettings.setValue("boardsetup/direction", ui->dirBox->currentIndex());
+    mSettings.setValue("boardsetup/inverted", inverted);
+    mSettings.setValue("boardsetup/report", ui->reportBox->isChecked());
+    mSettings.setValue("boardsetup/reportDir", ui->reportEdit->text());
+
+    // A step that is off for want of a file comes back on with the file
+    if (!mMotorPath.isEmpty()) {
+        mSettings.setValue("boardsetup/motors", ui->motorsBox->isChecked());
+    }
+    if (!mAppPath.isEmpty()) {
+        mSettings.setValue("boardsetup/input", ui->inputBox->isChecked());
+    }
 }
 
 void BoardSetupWindow::timerSlot()
 {
-    // Update status label
     if (mStatusInfoTime) {
         mStatusInfoTime--;
         if (!mStatusInfoTime) {
-            mStatusLabel->setStyleSheet(qApp->styleSheet());
+            Utility::setStyleProperty(mStatusLabel, "state", "");
         }
     } else {
         QString str = mVesc->getConnectedPortName();
         if (str != mStatusLabel->text()) {
-            mStatusLabel->setText(mVesc->getConnectedPortName());
-            static QString statusLast = "";
-            if (str != statusLast) {
-                // mPageDebugPrint->printConsole("Status: " + str + "<br>");
-                statusLast = str;
-            }
+            mStatusLabel->setText(str);
         }
     }
 
-
-    // RT data
-    bool getRtData = false;
-    bool sendAlive = false;
-    if ( getRtData) {
-        mVesc->commands()->getValues();
-        if (mVesc->isRtLogOpen()) {
-            mVesc->commands()->getValuesSetup();
+    if (mRunning) {
+        int s = mRunTime.elapsed() / 1000;
+        QString text = tr("Running · %1:%2").arg(s / 60).arg(s % 60, 2, 10, QLatin1Char('0'));
+        if (text != ui->resultLabel->text()) {
+            ui->resultLabel->setText(text);
         }
-    }
-
-    // APP RT data
-    if (getRtData) {
-        mVesc->commands()->getDecodedAdc();
-        mVesc->commands()->getDecodedChuk();
-        mVesc->commands()->getDecodedPpm();
-    }
-
-    // IMU Data
-    if (getRtData) {
-        mVesc->commands()->getImuData(0xFFFF);
-    }
-
-    // Send alive command once every 10 iterations
-    if (sendAlive) {
-        static int alive_cnt = 0;
-        alive_cnt++;
-        if (alive_cnt >= 10) {
-            alive_cnt = 0;
-            mVesc->commands()->sendAlive();
-        }
-    }
-
-    // Read configurations if they haven't been read since starting VESC Tool
-
-
-
-    // Disable all data streaming when uploading firmware
-    if (mVesc->getFwUploadProgress() > 0.1) {
-        //       ui->actionSendAlive->setChecked(false);
-        //        ui->actionRtData->setChecked(false);
-        //        ui->actionRtDataApp->setChecked(false);
-        //        ui->actionIMU->setChecked(false);
-        //       ui->actionKeyboardControl->setChecked(false);
-    }
-
-
-    // Run startup checks
-    static bool has_run_start_checks = false;
-    if (!has_run_start_checks) {
-
-        // put code when opening tool here
-
-        has_run_start_checks = true;
-        Utility::checkVersion(mVesc);
     }
 }
-
-void BoardSetupWindow::on_startButton_clicked()
-{
-    ui->appConfigButton->setEnabled(false);
-    ui->motorConfigButton->setEnabled(false);
-    ui->appConfigEdit->setEnabled(false);
-    ui->motorConfigEdit->setEnabled(false);
-    ui->motorTolSlider->setEnabled(false);
-    ui->startButton->setEnabled(false);
-    ui->serialRefreshButton->setEnabled(false);
-    ui->serialPortBox->setEnabled(false);
-    ui->bleFirmwareButton->setEnabled(false);
-    ui->bleFirmwareEdit->setEnabled(false);
-    ui->bootloaderCheckBox->setEnabled(false);
-    ui->bleCheckBox->setEnabled(false);
-    ui->appCheckBox->setEnabled(false);
-    ui->motorDetectionCheckBox->setEnabled(false);
-
-
-    if(ui->motorDetectionCheckBox->isChecked()){
-        QMessageBox::StandardButton reply;
-        reply = QMessageBox::information(this,
-                                         tr("Board Setup Started"),
-                                         tr("You have begun the board setup process with motor calibration enabled.") +
-                                         tr(" Please ensure the motors and wheels are able to free-spin without") +
-                                         tr(" interference before pressing OK."),
-                                         QMessageBox::Ok|QMessageBox::Cancel);
-        if(reply!=QMessageBox::Ok){
-            return;
-        }
-    }
-    ui->startButton->setEnabled(false);
-    bool res;
-    res = trySerialConnect();
-    if(!res){
-        resetRoutine();
-        return;
-    }
-    res = tryCANScan();
-    if(!res){
-        return;
-    }
-    if(ui->bootloaderCheckBox->isChecked()){
-        res = tryBootloaderUpload();
-        if(!res){
-            resetRoutine();
-            return;
-        }
-        res = tryFirmwareUpload();
-        if(!res){
-            resetRoutine();
-            return;
-        }
-        res = tryCANScan();
-        if(!res){
-            return;
-        }
-    }
-
-    if(ui->bleCheckBox->isChecked()){
-        res = tryBleFirmwareUpload();
-        if(!res){
-            resetRoutine();
-            return;
-        }
-
-    }
-
-    if(ui->motorDetectionCheckBox->isChecked()){
-        res = tryFOCCalibration();
-        if(!res){
-            resetRoutine();
-            return;
-        }
-        res = tryMotorDirection();
-        if(!res){
-            resetRoutine();
-            return;
-        }
-
-        res = tryTestMotorParameters();
-        if(!res){
-            resetRoutine();
-            return;
-        }
-    }
-
-    if(ui->appCheckBox->isChecked()){
-        if(num_VESCs>1){
-            res = tryApplySlaveAppSettings();
-            if(!res){
-                resetRoutine();
-                return;
-            }
-        }
-        res = tryApplyMasterAppSettings();
-        if(!res){
-            resetRoutine();
-            return;
-        }
-        res = tryRemoteTest();
-        if(!res){
-            resetRoutine();
-            return;
-        }
-    }
-    res = tryFinalDiagnostics();
-    if(!res){
-        resetRoutine();
-        return;
-    }
-    testResultMsg = "Setup completed succesfully. Your board should now be ready to ride.";
-    testResult = true;
-    resetRoutine();
-}
-
-void BoardSetupWindow::resetRoutine(){
-    //showMessageDialog(tr("Test Results"),
-    //                  tr(testResultMsg.toUtf8()),
-    //                 testResult, false);
-    QMessageBox::StandardButton reply;
-    reply = QMessageBox::information(this,
-                                     tr("Test Results:"),
-                                     tr(testResultMsg.toUtf8()),
-                                     QMessageBox::Ok);
-    mVesc->disconnectPort();
-    ui->startButton->setEnabled(true);
-    ui->usbConnectLabel->setStyleSheet("");
-
-    is_Dual = false;
-    num_VESCs = 0;
-    HW_Name = "";
-
-    ui->appConfigButton->setEnabled(true);
-    ui->motorConfigButton->setEnabled(true);
-    ui->motorTolSlider->setEnabled(true);
-    ui->appConfigEdit->setEnabled(true);
-    ui->motorConfigEdit->setEnabled(true);
-    ui->startButton->setEnabled(true);
-    ui->serialRefreshButton->setEnabled(true);
-    ui->serialPortBox->setEnabled(true);
-    ui->bleFirmwareButton->setEnabled(true);
-    ui->bleFirmwareEdit->setEnabled(true);
-    ui->bootloaderCheckBox->setEnabled(true);
-    ui->bleCheckBox->setEnabled(true);
-    ui->appCheckBox->setEnabled(true);
-    ui->motorDetectionCheckBox->setEnabled(true);
-
-    ui->CANScanLabel->setStyleSheet("");
-    ui->bootloaderLabel->setStyleSheet("");
-    ui->firmwareLabel->setStyleSheet("");
-    ui->bleFirmwareLabel->setStyleSheet("");
-    ui->motorDetectionLabel->setStyleSheet("");
-    ui->motorDirectionLabel->setStyleSheet("");
-    ui->motorTestLabel->setStyleSheet("");
-    ui->appSetupLabel->setStyleSheet("");
-    ui->remoteTestLabel->setStyleSheet("");
-
-    ui->usbConnectLabel->setText("Connect USB Port");
-    ui->CANScanLabel->setText("CAN Bus Scan");
-    ui->bootloaderLabel->setText("Bootloader Upload");
-    ui->firmwareLabel->setText("Firmware Upload");
-    ui->bleFirmwareLabel->setText("BLE Firmware Upload");
-    ui->motorDetectionLabel->setText("Motor FOC Detection");
-    ui->motorDirectionLabel->setText("Motor Direction Calibration");
-    ui->motorTestLabel->setText("Motor Test");
-    ui->appSetupLabel->setText("App Setup");
-    ui->remoteTestLabel->setText("App Test");
-
-}
-
-bool BoardSetupWindow::trySerialConnect(){
-    bool res;
-    mVesc->commands()->setSendCan(false);
-    res = mVesc->connectSerial(ui->serialPortBox->currentData().toString(), 115200);
-    if(res){
-        Utility::waitSignal(mVesc, SIGNAL(fwRxChanged(bool, bool)), 5000);
-    }
-    if(mVesc->isPortConnected()){
-        ui->usbConnectLabel->setStyleSheet("QLabel { background-color : lightGreen; color : black; }");
-    }else{
-        ui->usbConnectLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "Could not connect USB. Make sure the unit is powered on, connected to the computer, and the correct Serial port is selected.";
-        testResult = false;
-    }
-    return mVesc->isPortConnected();
-}
-
-bool BoardSetupWindow::tryCANScan(){
-    bool res = false;
-    if(mVesc->isPortConnected()){
-        mVesc->commands()->pingCan();
-        Utility::waitSignal(mVesc->commands(), SIGNAL(pingCanRx(QVector<int>, bool)), 10000);
-    }
-    if(CAN_Timeout){
-        res = false;
-        ui->CANScanLabel->setStyleSheet("QLabel { background-color : lightGreen; color : black; }");
-        testResultMsg = "Could not connect USB. Make sure the unit is powered on, connected to the computer, and the correct Serial port is selected.";
-        testResult = false;
-    }else{
-        res = true;
-        mVesc->commands()->setSendCan(false);
-        mVesc->commands()->getAppConf();
-        if(!Utility::waitSignal(mVesc->appConfig(), SIGNAL(updated()), 5000)){
-            ui->CANScanLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "Failed to read app config during CAN Scan.";
-            return false;
-        }
-        int this_ID = mVesc->appConfig()->getParamInt("controller_id");
-        QString canTxt("CAN IDs: " + QString::number(this_ID));
-        for(int i = 0; i < CAN_IDs.size(); i++){
-            canTxt = canTxt + ", " + QString::number(CAN_IDs.at(i));
-        }
-        canTxt = canTxt + " (" + QString::number(CAN_IDs.size() + 1) + " motors total)";
-        ui->CANScanLabel->setText(canTxt);
-        ui->CANScanLabel->setStyleSheet("QLabel { background-color : lightGreen; color : black; }");
-    }
-    HW_Name = mVesc->getFirmwareNow().split("Hw: ").last();
-    HW_Name = HW_Name.split("\n").first();
-    if(HW_Name.contains("STORMCORE")|| HW_Name.contains("UNITY")){
-        is_Dual = true;
-        num_VESCs = (CAN_IDs.size() + 1)/2;
-        qDebug() << "num vescs" << num_VESCs;
-    }else{
-        is_Dual = false;
-        num_VESCs = CAN_IDs.size() + 1;
-    }
-    return res;
-}
-
-bool BoardSetupWindow::tryBootloaderUpload(){   
-    QString FW_Path;
-    QFile file;
-    file.setFileName("://res/bootloaders/generic.bin");
-    is_Bootloader = true;
-    if (!file.open(QIODevice::ReadOnly)) {
-        QMessageBox::critical(this,
-                              tr("Upload Error"),
-                              tr("Could not open file. Make sure that the path is valid."));
-        testResultMsg = "Something is wrong with the included bootloader file in this software.";
-        testResult = false;
-        return false;
-    }
-    if (file.size() > 400000) {
-        QMessageBox::critical(this,
-                              tr("Upload Error"),
-                              tr("The selected file is too large to be a firmware."));
-        testResultMsg = "The included bootloader file is too large.";
-        testResult = false;
-        return false;
-    }
-    QByteArray data = file.readAll();
-
-    bool fwRes = mVesc->fwUpload(data, is_Bootloader, num_VESCs > 1);
-    if(fwRes){
-        ui->bootloaderLabel->setStyleSheet("QLabel { background-color : lightGreen; color : black; }");
-    }else{
-        ui->bootloaderLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "The bootloader upload timed out. Please try the routine again, you may need to update the firmware first seperatley from the VESC tool.";
-        testResult = false;
-    }
-    return fwRes;
-}
-
-bool BoardSetupWindow::tryFirmwareUpload(){
-    QString FW_Path;
-    QDirIterator it("://res/firmwares");
-    while (it.hasNext()) {
-        QFileInfo fi(it.next());
-        QStringList names = fi.fileName().split("_o_");
-        if (fi.isDir() && (HW_Name.isEmpty() || names.contains(HW_Name, Qt::CaseInsensitive))) {
-            FW_Path = fi.absoluteFilePath() +  "/VESC_default.bin";
-        }
-    }
-    bool fwRes = false;
-    is_Bootloader = false;
-    QFile file;
-    if(!FW_Path.isEmpty()){
-        file.setFileName(FW_Path);
-        if (!file.open(QIODevice::ReadOnly)) {
-            QMessageBox::critical(this,
-                                  tr("Upload Error"),
-                                  tr("Could not open file. Make sure that the path is valid."));
-            testResultMsg = "Something is wrong with the included firmware file for your hardware in this software.";
-            testResult = false;
-            return false;
-        }
-
-        QByteArray data = file.readAll();
-
-        fwRes = mVesc->fwUpload(data, is_Bootloader, num_VESCs > 1);
-        if(!fwRes){
-            ui->firmwareLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "The firmware upload timed out. Please try the routine again, you may need to update the firmware first seperatley from the VESC tool.";
-            return false;
-        }
-    }else{
-        // Didn't find any supported default firmwares
-        ui->bootloaderLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "The firmware file path is non-existent.";
-        return false;
-    }
-    for(int j = 25; j >= 0; j--){
-        ui->firmwareLabel->setText("Waiting for Reboot: " + QString::number(j)  + " s");
-        Utility::sleepWithEventLoop(1000);
-
-        if (j < 20 && mVesc->lastPortAvailable()) {
-            Utility::sleepWithEventLoop(1000);
-            break;
-        }
-    }
-    bool reconnected = trySerialConnect();
-    if(reconnected){
-        ui->firmwareLabel->setText("Firmware Uploaded Succesfully and Reconnected");
-        ui->firmwareLabel->setStyleSheet("QLabel { background-color : lightGreen; color : black; }");
-    }else{
-        ui->firmwareLabel->setText("Unit did not reconnect after firmware upload.");
-        ui->firmwareLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResult = false;
-    }
-    return reconnected;
-}
-
-bool BoardSetupWindow::tryBleFirmwareUpload(){
-    return true;
-}
-
-
-bool BoardSetupWindow::tryFOCCalibration(){    
-    mVesc->commands()->setSendCan(false);
-    mVesc->ignoreCanChange(true);
-    mVesc->commands()->getAppConf();
-    if(!Utility::waitSignal(mVesc->appConfig(), SIGNAL(updated()), 5000)){
-        ui->motorDetectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "Failed to read app config during motor setup routine.";
-        return false;
-    }
-    app_enum_old = mVesc->appConfig()->getParamEnum("app_to_use");
-    mVesc->appConfig()->updateParamEnum("app_to_use",0); // set to use no app
-    Utility::sleepWithEventLoop(100);
-    mVesc->commands()->setAppConf();
-    if(!Utility::waitSignal(mVesc->commands(), SIGNAL(ackReceived(QString)), 2000)){
-        ui->appSetupLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "Failed to write app config during motor routine.";
-        return false;
-    }
-
-
-
-
-
-    bool xml_res = mVesc->mcConfig()->loadXml(mcXmlPath, "MCConfiguration");
-    if(!xml_res){
-        ui->motorDetectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "motor XML read failed during FOC calibration";
-        return false;
-    }
-    mVesc->ignoreCanChange(true);
-    ui->motorDetectionLabel->setText("Writing Default Configs");
-    mVesc->commands()->setSendCan(false);
-    mVesc->commands()->setMcconf(false);
-    Utility::waitSignal(mVesc->commands(), SIGNAL(ackReceived(QString)), 2000);
-
-    for(int i = 0; i < CAN_IDs.size(); i++){
-        mVesc->commands()->setSendCan(true, CAN_IDs.at(i));
-        mVesc->commands()->setMcconf();
-        Utility::waitSignal(mVesc->commands(), SIGNAL(ackReceived(QString)), 2000);
-    }
-    mVesc->ignoreCanChange(false);
-    mVesc->commands()->setSendCan(false);
-
-    Utility::sleepWithEventLoop(1000);
-    ui->motorDetectionLabel->setText("Running FOC Detection");
-    double max_loss = pow(mMcConfig_Target->getParamDouble("l_current_max"),2.0) * mMcConfig_Target->getParamDouble("foc_motor_r");
-    qDebug() << "max loss" << max_loss;
-    mVesc->mcConfig();
-    QString res = Utility::detectAllFoc(mVesc, true,
-                                        max_loss,
-                                        mMcConfig_Target->getParamDouble("l_in_current_min"),
-                                        mMcConfig_Target->getParamDouble("l_in_current_max"),
-                                        mMcConfig_Target->getParamDouble("foc_openloop_rpm"),
-                                        mMcConfig_Target->getParamDouble("foc_sl_erpm"));
-    if(!res.startsWith("Success!")){
-        ui->motorDetectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        return false;
-    }
-    ui->motorDetectionLabel->setText("Checking Detected Values for Accuracy");
-    mVesc->ignoreCanChange(true);
-    float tolerance = (float) ui->motorTolSlider->value();
-    if(ui->motorTolSlider->value() < 100){
-        tolerance /= 100.0;
-    }else{
-        tolerance *= 100.0;
-    }
-
-    for(int i = -1; i < CAN_IDs.size(); i++){
-        QString canid;
-        if(i == -1){
-            canid = "Master";
-            mVesc->commands()->setSendCan(false);
-        }  else{
-            canid = QString::number(CAN_IDs.at(i));
-            mVesc->commands()->setSendCan(true, CAN_IDs.at(i));
-        }
-        mVesc->commands()->getMcconf();
-        Utility::waitSignal(mVesc->mcConfig(), SIGNAL(updated()), 5000);
-
-        if(mcConfigOutsideParamBounds("foc_motor_r",tolerance )){
-            ui->motorDetectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "Motor Resistance of CAN ID " + canid + " is outside the tolerance for the target value." +
-                    " Check your motors and winding connections. The measured resistance was " +
-                    QString::number(mVesc->mcConfig()->getParamDouble("foc_motor_r")*1.0e3)+" mOhm";
-            return false;
-        }
-
-        if(mcConfigOutsideParamBounds("foc_motor_l",tolerance )){
-            ui->motorDetectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "Motor Inductance of CAN ID " + canid + " is outside the tolerance for the target value." +
-                    " Check your motors and winding connections. The measured inductance was " +
-                    QString::number(mVesc->mcConfig()->getParamDouble("foc_motor_l")*1.0e6)+" uH";
-            return false;
-        }
-
-        if(mcConfigOutsideParamBounds("foc_motor_flux_linkage",tolerance)){
-            ui->motorDetectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "Motor Flux Linkage of CAN ID " + canid + " is outside the tolerance for the target value." +
-                    " Check your motors and winding connections and ensure the motors are able to spin freely. The measured flux linkage was " +
-                    QString::number(mVesc->mcConfig()->getParamDouble("foc_motor_flux_linkage")*1.0e3)+" mWb";
-            return false;
-        }
-        if(mVesc->mcConfig()->getParamEnum("foc_sensor_mode") != mMcConfig_Target->getParamEnum("foc_sensor_mode")){
-            ui->motorDetectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "Motor Sensors of CAN ID " + canid + " does not match the target setting." +
-                    " Ensure that the sensors are plugged in and wired correctly.";
-            return false;
-        }
-    }
-    mVesc->ignoreCanChange(false);
-    mVesc->commands()->setSendCan(false);
-    ui->motorDetectionLabel->setText("Detection Completed Succesfully");
-    ui->motorDetectionLabel->setStyleSheet("QLabel { background-color : lightGreen; color : black; }");
-    return true;
-}
-
-bool BoardSetupWindow::tryMotorDirection(){
-    int tach_start[16];
-    int tach_end[16];
-    QString directionStatus;
-    directionStatus = tr("Spin each motor in the forward direction to continue.\n");
-    mVesc->ignoreCanChange(true);
-    QVector<int> CAN_IDs_VESC;
-    FW_RX_PARAMS params;
-    for(int i = -1; i < CAN_IDs.size(); i++){
-        if(i<0){
-            mVesc->commands()->setSendCan(false);
-        }else{
-            mVesc->commands()->setSendCan(true, CAN_IDs.at(i));
-        }
-        bool res = Utility::getFwVersionBlocking(mVesc, &params);
-        if(i > 0 &&res && params.hwType == HW_TYPE_VESC){
-            CAN_IDs_VESC.append(CAN_IDs.at(i));
-        }
-    }
-    for(int i = -1; i < CAN_IDs_VESC.size(); i++){
-        if(i<0){
-            mVesc->commands()->setSendCan(false);
-        }else{
-            mVesc->commands()->setSendCan(true, CAN_IDs_VESC.at(i));
-        }
-
-        mVesc->commands()->getValues();
-        if(!Utility::waitSignal(mVesc->commands(), SIGNAL(valuesReceived(MC_VALUES, unsigned int)), 2000)){
-            ui->motorDirectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "Failed to read tachometer value during motor direction routine.";
-            return false;
-        }
-        tach_start[i+1] = values_now.tachometer;
-        directionStatus += "  0% ";
-    }
-    bool allHaveTurned = false;
-
-    QMessageBox* msgBox = new QMessageBox( this );
-    msgBox->setWindowTitle( tr("Spin Motors") );
-    msgBox->setText(directionStatus);
-    msgBox->addButton(QMessageBox::Cancel);
-    msgBox->setModal( true );
-    msgBox->open(this, SLOT(msgBoxClosed(QAbstractButton*)));
-    mVesc->ignoreCanChange(true);
-    while(!allHaveTurned){
-        directionStatus = tr("Spin each motor in the forward direction to continue.\n");
-        bool turned = true;
-        for(int i = -1; i < CAN_IDs_VESC.size(); i++){
-
-            if(i<0){
-                mVesc->commands()->setSendCan(false);
-            }else{
-                mVesc->commands()->setSendCan(true, CAN_IDs_VESC.at(i));
-            }
-            Utility::sleepWithEventLoop(10);
-            mVesc->commands()->getValues();
-            if(Utility::waitSignal(mVesc->commands(), SIGNAL(valuesReceived(MC_VALUES, unsigned int)), 100)){
-                tach_end[i+1] = values_now.tachometer;
-            }
-            int tachDiff = tach_start[i+1] - tach_end[i+1];
-            turned &= (abs(tachDiff) >= 50);
-            int percent = abs(2*tachDiff);
-            percent = percent>100?100:percent;
-            QString number = "motor " + QString::number(i+2) + ": " +
-                    QStringLiteral("%1").arg(percent, 3, 10, QLatin1Char(' '))+ "% ";
-            // number = QString::number(tach_end[i+1]) +" " + QString::number(tach_start[i+1]) + " ";
-            directionStatus += number;
-        }
-
-        msgBox->setText(directionStatus);
-        if(!msgBox->isVisible()){
-            ui->motorDirectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "Direction routine canceled by the user.";
-            return false;
-        }
-        if(!mVesc->isPortConnected()){
-            ui->motorDirectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "Disconnected during direction calibration.";
-            msgBox->close();
-            msgBox->deleteLater();
-            return false;
-        }
-        allHaveTurned = turned;
-    }
-    mVesc->ignoreCanChange(true);
-    msgBox->close();
-    msgBox->deleteLater();
-    double motor_current_min = mMcConfig_Target->getParamDouble("l_current_min");
-    double motor_current_max = mMcConfig_Target->getParamDouble("l_current_max");
-    double motor_current_in_min = mMcConfig_Target->getParamDouble("l_in_current_min");
-    double motor_current_in_max = mMcConfig_Target->getParamDouble("l_in_current_max");
-    for(int i = -1; i < CAN_IDs_VESC.size(); i++){
-        if(i<0){
-            mVesc->commands()->setSendCan(false);
-        }else{
-            mVesc->commands()->setSendCan(true, CAN_IDs_VESC.at(i));
-        }
-        Utility::sleepWithEventLoop(100);
-        mVesc->commands()->getMcconf();
-        if(!Utility::waitSignal(mVesc->mcConfig(), SIGNAL(updated()), 5000)){
-            ui->motorDirectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "Failed to read config during motor direction routine.";
-            return false;
-        }
-
-        bool invert_motor = ((tach_start[i+1] - tach_end[i+1]) > 0);
-        mVesc->mcConfig()->updateParamBool("m_invert_direction", invert_motor);
-        mVesc->mcConfig()->updateParamDouble("l_current_min", motor_current_min);
-        mVesc->mcConfig()->updateParamDouble("l_current_max", motor_current_max);
-        mVesc->mcConfig()->updateParamDouble("l_in_current_min", motor_current_in_min);
-        mVesc->mcConfig()->updateParamDouble("l_in_current_max", motor_current_in_max);
-        mVesc->commands()->setMcconf(false);
-
-        if(!Utility::waitSignal(mVesc->commands(), SIGNAL(ackReceived(QString)), 2000)){
-            ui->motorDirectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "Failed to write config during during motor direction routine.";
-            return false;
-        }
-    }
-
-    ui->motorDirectionLabel->setStyleSheet("QLabel { background-color : lightGreen; color : black; }");
-    ui->motorDirectionLabel->setText("Motor Directions Set");
-
-
-    return true;
-}
-
-bool BoardSetupWindow::tryTestMotorParameters(){   
-
-
-
-    if(!ui->appCheckBox->isChecked()){
-        mVesc->commands()->setSendCan(false);
-        mVesc->commands()->getAppConf();
-        if(!Utility::waitSignal(mVesc->appConfig(), SIGNAL(updated()), 5000)){
-            ui->motorDetectionLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "Failed to read app config after motor setup routine.";
-            return false;
-        }
-        mVesc->appConfig()->updateParamEnum("app_to_use",app_enum_old); // set to use no app
-        mVesc->commands()->setAppConf();
-        if(!Utility::waitSignal(mVesc->commands(), SIGNAL(ackReceived(QString)), 2000)){
-            ui->appSetupLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-            testResultMsg = "Failed to write app config after motor routine.";
-            return false;
-        }
-    }
-    return true;
-}
-
-bool BoardSetupWindow::tryApplySlaveAppSettings(){
-
-    // I wrote this little bit to determine if it was the second or motor or not for dual drivers and then
-    // realized it didn't really matter since it's ok to double write app config.
-    //
-    int master_ID = 0;
-    mVesc->commands()->setSendCan(false);
-    mVesc->commands()->getAppConf();
-    if(!Utility::waitSignal(mVesc->appConfig(), SIGNAL(updated()), 5000)){
-        ui->appSetupLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "Failed to read app config during slave setup routine.";
-        return false;
-    }
-    master_ID = mVesc->appConfig()->getParamInt("controller_id");   
-    mVesc->appConfig()->updateParamEnum("app_to_use",0); // set to use uart
-    mVesc->commands()->setAppConf();
-    if(!Utility::waitSignal(mVesc->commands(), SIGNAL(ackReceived(QString)), 5000)){
-        ui->appSetupLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "Failed to write master config during slave app routine.";
-        return false;
-    }
-
-    bool xml_res = mVesc->appConfig()->loadXml(appXmlPath, "APPConfiguration");
-    if(!xml_res){
-        ui->appSetupLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "app XML read failed during App Setup";
-        return false;
-    }
-
-
-    mVesc->appConfig()->updateParamEnum("app_to_use",3); // set to use uart
-    mVesc->appConfig()->updateParamEnum("can_mode",0); // set to use vesc CAN
-    mVesc->appConfig()->updateParamEnum("can_baud_rate",2); // 500K baud
-    mVesc->appConfig()->updateParamEnum("send_can_status",5); // send all CAN status'
-    mVesc->appConfig()->updateParamInt("send_can_status_rate_hz",50); // 50 Hz
-    mVesc->appConfig()->updateParamEnum("shutdown_mode",1); // set slaves to always on so they don't time out seperatley and master controls shutdown
-
-
-    //    for(int i = 0; i < CAN_IDs.size(); i = i + 1){
-    //
-    //        is_second_motor_id |= ((master_ID + 1) == CAN_IDs.at(i));
-    //        if(i>0){
-    //            is_second_motor_id |= ((CAN_IDs.at(i) - CAN_IDs.at(i - 1) + 256) % 256 == 1);
-    //        }
-    //        is_second_motor_id &= is_Dual;
-    //        is_second_motor_id = false;
-    //        if(!is_second_motor_id){
-    //        }
-
-    mVesc->ignoreCanChange(true);
-    for(int i = 0; i < CAN_IDs.size(); i = i + 1){
-        bool is_second_master_id = is_Dual && ((master_ID + 1) == CAN_IDs.at(i));
-        if(!is_second_master_id)
-        {
-            mVesc->commands()->setSendCan(true, CAN_IDs.at(i));
-            mVesc->appConfig()->updateParamInt("controller_id", CAN_IDs.at(i));
-            Utility::sleepWithEventLoop(100);
-            mVesc->commands()->setAppConf();
-            if(!Utility::waitSignal(mVesc->commands(), SIGNAL(ackReceived(QString)), 2000)){
-                ui->appSetupLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-                testResultMsg = "Failed to write config during slave app routine.";
-                return false;
-            }
-        }
-    }
-    mVesc->commands()->setSendCan(false);
-    mVesc->ignoreCanChange(false);
-    return true;
-}
-
-bool BoardSetupWindow::tryApplyMasterAppSettings(){
-    int master_ID = 0;
-    mVesc->commands()->setSendCan(false);
-    mVesc->commands()->getAppConf();
-    if(!Utility::waitSignal(mVesc->appConfig(), SIGNAL(updated()), 5000)){
-        ui->appSetupLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "Failed to read app config during slave setup routine.";
-        return false;
-    }
-    master_ID = mVesc->appConfig()->getParamInt("controller_id");
-
-    bool xml_res = mVesc->appConfig()->loadXml(appXmlPath, "APPConfiguration");
-    if(!xml_res){
-        ui->appSetupLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "app XML read failed during App Setup";
-        return false;
-    }
-    mVesc->appConfig()->updateParamEnum("send_can_status",0); // don't send CAN status on master
-    mVesc->appConfig()->updateParamInt("controller_id",master_ID); // don't send CAN status on master
-
-    QString success_msg = "";
-
-    switch(mAppConfig_Target->getParamEnum("app_to_use")){
-    case 4: //ppm and uart
-
-    case 1: //ppm
-        mVesc->appConfig()->updateParamBool("app_ppm_conf.multi_esc",true);
-        success_msg = "PPM Remote Config Applied";
-        break;
-    case 3: //uart
-        // if uart only on master assume a uart based chuk remote
-        mVesc->appConfig()->updateParamBool("app_chuk_conf.multi_esc",true);
-        success_msg = "UART Remote Config Applied";
-        break;
-    case 2: //adc
-        mVesc->appConfig()->updateParamBool("app_adc_conf.multi_esc",true);
-        success_msg = "ADC Config Applied";
-        break;
-    default:
-        ui->appSetupLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "Your app type is not compatible with this setup tool currently.";
-        return false;
-    }
-
-    mVesc->commands()->setSendCan(false);
-    mVesc->commands()->setAppConf();
-    if(!Utility::waitSignal(mVesc->commands(), SIGNAL(ackReceived(QString)), 2000)){
-        ui->appSetupLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        testResultMsg = "Failed to write config during master app routine.";
-        return false;
-    }
-
-    ui->appSetupLabel->setStyleSheet("QLabel { background-color : lightGreen; color : black; }");
-    ui->appSetupLabel->setText(success_msg);
-    return true;
-}
-
-bool BoardSetupWindow::tryRemoteTest(){
-
-    return true;
-}
-
-bool BoardSetupWindow::tryFinalDiagnostics(){
-    return true;
-}
-
-bool BoardSetupWindow::mcConfigOutsideParamBounds(QString paramName, double tolerance) {
-    qDebug() << "tolerance" << tolerance;
-    double detectedParam = mVesc->mcConfig()->getParamDouble(paramName);
-    double targetParam = mMcConfig_Target->getParamDouble(paramName);
-    return abs(detectedParam - targetParam) > tolerance*targetParam;
-}
-
-void BoardSetupWindow::mcConfigCheckResult(QStringList paramsNotSet)
-{
-    if (!paramsNotSet.isEmpty()) {
-        ParamDialog::showParams(tr("Parameters truncated"),
-                                tr("The following parameters were truncated because they were set outside "
-                                   "of their allowed limits."),
-                                mVesc->mcConfig(),
-                                paramsNotSet,
-                                this);
-    }
-}
-
-
-
-void BoardSetupWindow::on_motorConfigButton_clicked()
-{
-    QString path;
-    path = QFileDialog::getOpenFileName(this,
-                                        tr("Choose motor configuration file to load"),
-                                        ".",
-                                        tr("Xml files (*.xml)"));
-
-    loadMotorConfXML(path);
-
-
-}
-
-void BoardSetupWindow::on_appConfigButton_clicked()
-{
-    QString path;
-    path = QFileDialog::getOpenFileName(this,
-                                        tr("Choose app configuration file to load"),
-                                        ".",
-                                        tr("Xml files (*.xml)"));
-    loadAppConfXML(path);
-}
-
-void BoardSetupWindow::on_bleFirmwareButton_clicked()
-{
-    QString filename = QFileDialog::getOpenFileName(this,
-                                                    tr("Choose Firmware File"), ".",
-                                                    tr("Binary files (*.bin)"));
-
-    if (filename.isNull()) {
-        return;
-    }
-
-    ui->bleFirmwareEdit->setText(filename);
-
-}
-
-void BoardSetupWindow::on_serialRefreshButton_clicked()
-{
-    if (mVesc) {
-        ui->serialPortBox->clear();
-        auto ports = mVesc->listSerialPorts();
-        foreach(auto &info, ports) {
-            auto port = info.value<VSerialInfo_t>();
-            ui->serialPortBox->addItem(port.name, port.systemPath);
-        }
-        ui->serialPortBox->setCurrentIndex(0);
-    }
-}
-
-void BoardSetupWindow::on_bootloaderCheckBox_stateChanged(){
-    ui->bootloaderLabel->setEnabled(ui->bootloaderCheckBox->isChecked());
-    ui->firmwareLabel->setEnabled(ui->bootloaderCheckBox->isChecked());
-}
-
-void BoardSetupWindow::on_bleCheckBox_stateChanged(){
-    ui->bleFirmwareLabel->setEnabled(ui->bleCheckBox->isChecked());
-}
-
-void BoardSetupWindow::on_motorDetectionCheckBox_stateChanged(){
-    ui->motorTolLabel->setEnabled(ui->motorDetectionCheckBox->isChecked());
-    ui->motorTolLabel_2->setEnabled(ui->motorDetectionCheckBox->isChecked());
-    ui->motorTolSlider->setEnabled(ui->motorDetectionCheckBox->isChecked());
-    ui->motorDetectionLabel->setEnabled(ui->motorDetectionCheckBox->isChecked());
-    ui->motorDirectionLabel->setEnabled(ui->motorDetectionCheckBox->isChecked());
-    ui->motorTestLabel->setEnabled(ui->motorDetectionCheckBox->isChecked());
-}
-
-void BoardSetupWindow::on_appCheckBox_stateChanged(){
-    ui->appSetupLabel->setEnabled(ui->appCheckBox->isChecked());
-    ui->remoteTestLabel->setEnabled(ui->appCheckBox->isChecked());
-}
-
-void BoardSetupWindow::on_motorTolSlider_valueChanged(int value){
-    if(value < 100){
-        ui->motorTolLabel_2->setText(QString::number(value).rightJustified(3, ' ') + "%");
-    }else{
-        ui->motorTolLabel_2->setText(" INF ");
-    }
-}
-
-
 
 void BoardSetupWindow::showStatusInfo(QString info, bool isGood)
 {
-    if (isGood) {
-        mStatusLabel->setStyleSheet("QLabel { background-color : lightgreen; color : black; }");
-        // mPageDebugPrint->printConsole("Status: " + info + "<br>");
-    } else {
-        mStatusLabel->setStyleSheet("QLabel { background-color : red; color : black; }");
-        // mPageDebugPrint->printConsole("<font color=\"red\">Status: " + info + "</font><br>");
-    }
-
+    Utility::setStyleProperty(mStatusLabel, "state", isGood ? "ok" : "bad");
     mStatusInfoTime = 80;
     mStatusLabel->setText(info);
 }
 
-
+// What the interface would say in a dialog is a line of the log here, so that nothing has to be clicked away
 void BoardSetupWindow::showMessageDialog(const QString &title, const QString &msg, bool isGood, bool richText)
 {
     (void)richText;
 
-    if (isGood) {
-        QMessageBox::information(this, title, msg);
-    } else {
-        QMessageBox::warning(this, title, msg);
-    }
-}
-
-void BoardSetupWindow::loadAppConfXML(QString path){
-    if (path.isNull()) {
-        return;
-    }
-
-    bool res = mAppConfig_Target->loadXml(path, "APPConfiguration");
-
-    if (res) {
-        ui->appTab->clearParams();
-
-        switch(mAppConfig_Target->getParamEnum("app_to_use")){
-        case 4: //ppm and uart
-            ui->appTab->addParamRow(mAppConfig_Target, "app_uart_baudrate");
-            [[clang::fallthrough]];
-        case 1: //ppm
-            ui->appTab->addParamRow(mAppConfig_Target, "app_ppm_conf.ctrl_type");
-            ui->appTab->addParamRow(mAppConfig_Target, "app_ppm_conf.pulse_start");
-            ui->appTab->addParamRow(mAppConfig_Target, "app_ppm_conf.pulse_center");
-            ui->appTab->addParamRow(mAppConfig_Target, "app_ppm_conf.hyst");
-            ui->appTab->addParamRow(mAppConfig_Target, "app_ppm_conf.ramp_time_pos");
-            ui->appTab->addParamRow(mAppConfig_Target, "app_ppm_conf.ramp_time_neg");
-            if(mAppConfig_Target->getParamBool("app_ppm_conf.tc")){
-                ui->appTab->addParamRow(mAppConfig_Target, "app_ppm_conf.tc");
-                ui->appTab->addParamRow(mAppConfig_Target, "app_ppm_conf.tc_max_diff");
-            }
-            if(mAppConfig_Target->getParamEnum("app_ppm_conf.ctrl_type") == 9){
-                ui->appTab->addParamRow(mAppConfig_Target, "app_ppm_conf.smart_rev_max_duty");
-                ui->appTab->addParamRow(mAppConfig_Target, "app_ppm_conf.smart_rev_ramp_time");
-            }
-            break;
-        case 2: //adc
-            break;
-        case 3: //uart
-            ui->appTab->addParamRow(mAppConfig_Target, "app_uart_baudrate");
-            ui->appTab->addParamRow(mAppConfig_Target, "app_chuk_conf.ctrl_type");
-            ui->appTab->addParamRow(mAppConfig_Target, "app_chuk_conf.hyst");
-            ui->appTab->addParamRow(mAppConfig_Target, "app_chuk_conf.ramp_time_pos");
-            ui->appTab->addParamRow(mAppConfig_Target, "app_chuk_conf.ramp_time_neg");
-            if(mAppConfig_Target->getParamBool("app_chuk_conf.tc")){
-                ui->appTab->addParamRow(mAppConfig_Target, "app_chuk_conf.tc");
-                ui->appTab->addParamRow(mAppConfig_Target, "app_chuk_conf.tc_max_diff");
-            }
-            if(mAppConfig_Target->getParamBool("app_chuk_conf.use_smart_rev")){
-                ui->appTab->addParamRow(mAppConfig_Target, "app_chuk_conf.smart_rev_max_duty");
-                ui->appTab->addParamRow(mAppConfig_Target, "app_chuk_conf.smart_rev_ramp_time");
-            }
-            break;
-        default:
-            QMessageBox::StandardButton reply;
-            reply = QMessageBox::warning(this,
-                                         tr("App Type Not Supported"),
-                                         tr("This tool currently only supports a subset of app types.") +
-                                         tr(" The app config loaded is of a different type and is not compatible."),
-                                         QMessageBox::Ok);
-            ui->appCheckBox->setCheckable(false);
-            ui->appCheckBox->setCheckState(Qt::Unchecked);
-            return;
-        }
-
-        appXmlPath = path;
-        ui->appConfigEdit->setText(path);
-        showStatusInfo("Loaded app configuration", true);
-        QString str;
-
-        ui->appTab->addParamRow(mAppConfig_Target, "app_to_use");
-        foreach(QObject *p, ui->appTab->children().at(0)->children()){
-            p->setProperty("enabled",false);
-        }
-        ui->appCheckBox->setCheckable(true);
-        ui->appCheckBox->setCheckState(Qt::Checked);
-
-    } else {
-        showMessageDialog(tr("Load app configuration"),
-                          tr("Could not load app configuration:<BR>"
-                             "%1").arg(mAppConfig_Target->xmlStatus()),
-                          false, false);
-    }
-}
-void BoardSetupWindow::loadMotorConfXML(QString path){
-
-
-    if (path.isNull()) {
-        return;
-    }
-
-
-
-    bool res = mMcConfig_Target->loadXml(path, "MCConfiguration");
-
-    if (res) {
-        ui->motorTab->clearParams();
-        if(mMcConfig_Target->getParamEnum("motor_type") != 2){
-            QMessageBox::StandardButton reply;
-            reply = QMessageBox::warning(this,
-                                         tr("Motor Type Not Supported"),
-                                         tr("This tool currently only supports FOC motor calibration.") +
-                                         tr(" The config loaded is of a different motor type and is not compatible."),
-                                         QMessageBox::Ok);
-            ui->motorDetectionCheckBox->setCheckable(false);
-            ui->motorDetectionCheckBox->setCheckState(Qt::Unchecked);
-            return;
-        }
-        mcXmlPath = path;
-        showStatusInfo("Loaded motor configuration", true);
-        QString str;
-        ui->motorTab->addParamRow(mMcConfig_Target, "foc_motor_r");
-        ui->motorTab->addParamRow(mMcConfig_Target, "foc_motor_l");
-        ui->motorTab->addParamRow(mMcConfig_Target, "foc_motor_flux_linkage");
-        ui->motorTab->addParamRow(mMcConfig_Target, "foc_sensor_mode");
-        ui->motorTab->addParamRow(mMcConfig_Target, "l_current_max");
-        ui->motorTab->addParamRow(mMcConfig_Target, "l_current_min");
-        ui->motorTab->addParamRow(mMcConfig_Target, "l_in_current_max");
-        ui->motorTab->addParamRow(mMcConfig_Target, "l_in_current_min");
-        ui->motorTab->addParamRow(mMcConfig_Target, "l_battery_cut_start");
-        ui->motorTab->addParamRow(mMcConfig_Target, "l_battery_cut_end");
-        ui->motorConfigEdit->setText(path);
-
-        foreach(QObject *p, ui->motorTab->children().at(0)->children()){
-            p->setProperty("enabled",false);
-        }
-        ui->motorDetectionCheckBox->setCheckable(true);
-        ui->motorDetectionCheckBox->setCheckState(Qt::Checked);
-    } else {
-        showMessageDialog(tr("Load motor configuration"),
-                          tr("Could not load motor configuration:<BR>"
-                             "%1").arg(mVesc->mcConfig()->xmlStatus()),
-                          false, false);
-    }
-
-}
-
-void BoardSetupWindow::pingCanRx(QVector<int> devs, bool isTimeout)
-{
-    CAN_Timeout = isTimeout;
-    if(!isTimeout){
-        CAN_IDs = devs;
+    // Said once when every motor brings the same message
+    QString text = title + ": " + QTextDocumentFragment::fromHtml(msg).toPlainText().simplified();
+    if (mLog.isEmpty() || !mLog.last().endsWith(text)) {
+        log(text, !isGood);
     }
 }
 
 void BoardSetupWindow::fwUploadStatus(const QString &status, double progress, bool isOngoing)
 {
-    if(is_Bootloader){
-        if (isOngoing) {
-            ui->bootloaderLabel->setText(tr("%1 (%2 %)").
-                                         arg(status).
-                                         arg(progress * 100, 0, 'f', 1));
-        } else {
-            ui->bootloaderLabel->setText("Bootloader " + status);
+    Step &s = mSteps[mStep];
+    if (isOngoing && s.bar->isVisible()) {
+        s.bar->setValue(progress * 1000.0);
+        s.status->setText(status);
+    }
+}
+
+void BoardSetupWindow::fwArchiveDlProgress(QString msg, double prog)
+{
+    int value = std::isfinite(prog) ? qBound(0.0, prog, 1.0) * 1000.0 : 0;
+    ui->packLabel->setText(msg);
+    ui->packBar->setValue(value);
+    if (mRunning) {
+        mSteps[mStep].bar->setValue(value);
+    }
+}
+
+void BoardSetupWindow::on_refreshButton_clicked()
+{
+    QVariant last = ui->portBox->currentData();
+    ui->portBox->clear();
+    ui->portBox->addItem(tr("Auto"), "");
+    foreach (auto &info, mVesc->listSerialPorts()) {
+        auto port = info.value<VSerialInfo_t>();
+        ui->portBox->addItem(port.name, port.systemPath);
+    }
+    ui->portBox->addItem(tr("Virtual VESC"), "virtual");
+    ui->portBox->setCurrentIndex(qMax(0, ui->portBox->findData(last)));
+}
+
+void BoardSetupWindow::on_motorFileButton_clicked()
+{
+    QString path = QFileDialog::getOpenFileName(this, tr("Choose the motor configuration file"),
+                                                QFileInfo(ui->motorFileEdit->toolTip()).path(),
+                                                tr("Xml files (*.xml)"));
+    if (!path.isNull()) {
+        loadMotorFile(path);
+    }
+}
+
+void BoardSetupWindow::on_appFileButton_clicked()
+{
+    QString path = QFileDialog::getOpenFileName(this, tr("Choose the app configuration file"),
+                                                QFileInfo(ui->appFileEdit->toolTip()).path(),
+                                                tr("Xml files (*.xml)"));
+    if (!path.isNull()) {
+        loadAppFile(path);
+    }
+}
+
+void BoardSetupWindow::on_reportButton_clicked()
+{
+    QString path = QFileDialog::getExistingDirectory(this, tr("Choose the folder for the reports"),
+                                                     ui->reportEdit->text());
+    if (!path.isNull()) {
+        ui->reportEdit->setText(path);
+    }
+}
+
+void BoardSetupWindow::on_downloadButton_clicked()
+{
+    setLocked(true);
+    if (!downloadPack()) {
+        showStatusInfo(tr("The firmware could not be downloaded"), false);
+    }
+    setLocked(false);
+}
+
+// The motor steps need a motor file and the input step an app file
+void BoardSetupWindow::on_motorsBox_toggled(bool checked)
+{
+    if (checked && mMotorPath.isEmpty()) {
+        ui->motorsBox->setChecked(false);
+    }
+    ui->spinNote->setVisible(ui->motorsBox->isChecked());
+}
+
+void BoardSetupWindow::on_inputBox_toggled(bool checked)
+{
+    if (checked && mAppPath.isEmpty()) {
+        ui->inputBox->setChecked(false);
+    }
+}
+
+void BoardSetupWindow::on_tolSlider_valueChanged(int value)
+{
+    ui->tolLabel->setText(value < 100 ? QString("%1 %").arg(value) : tr("Off"));
+}
+
+void BoardSetupWindow::on_dirBox_currentIndexChanged(int index)
+{
+    ui->invTitle->setVisible(index == 1);
+    ui->invFrame->setVisible(index == 1);
+}
+
+void BoardSetupWindow::on_scanButton_clicked()
+{
+    run(true);
+}
+
+void BoardSetupWindow::on_startButton_clicked()
+{
+    if (!mRunning && ui->startButton->isEnabled()) {
+        run(false);
+    }
+}
+
+// Every wait of a run ends at once without a port, except an upload, which ends at its next packet
+void BoardSetupWindow::on_stopButton_clicked()
+{
+    fail(tr("Stopped"));
+    mStop = true;
+    ui->stopButton->setEnabled(false);
+    mVesc->fwUploadCancel();
+    if (mVesc->getFwUploadProgress() < 0.0) {
+        mVesc->disconnectPort();
+    }
+}
+
+void BoardSetupWindow::on_toolButton_clicked()
+{
+    saveSettings();
+#ifndef Q_OS_IOS
+    QString program = qApp->arguments()[0];
+    qApp->quit();
+    QProcess::startDetached(program, QStringList());
+#endif
+}
+
+void BoardSetupWindow::loadMotorFile(QString path)
+{
+    QString note;
+    mMotorPath.clear();
+
+    // What the file leaves out is the default, not what an earlier file had
+    QPair<int, int> latest = Utility::configLatestSupported();
+    mMcTarget->loadParamsXml(Utility::configPath(fwText(latest.first, latest.second) + "/parameters_mcconf.xml"));
+
+    if (path.isEmpty()) {
+        note = tr("No motor file");
+    } else if (!mMcTarget->loadXml(path, "MCConfiguration")) {
+        note = tr("%1 is not a motor configuration").arg(QFileInfo(path).fileName());
+    } else if (mMcTarget->getParamEnum("motor_type") != 2) {
+        note = tr("%1 is not for a FOC motor, which is the only type that is detected").arg(QFileInfo(path).fileName());
+    } else {
+        mMotorPath = path;
+    }
+
+    ui->motorFileEdit->setText(QFileInfo(path).fileName());
+    ui->motorFileEdit->setToolTip(path);
+    ui->motorsNote->setText(note);
+    ui->motorsNote->setVisible(!note.isEmpty());
+    ui->motorsBox->setChecked(!mMotorPath.isEmpty());
+    updateSummary();
+}
+
+void BoardSetupWindow::loadAppFile(QString path)
+{
+    QString note = tr("Writes the app file to the board");
+    int app = 0;
+    mAppPath.clear();
+
+    QPair<int, int> latest = Utility::configLatestSupported();
+    mAppTarget->loadParamsXml(Utility::configPath(fwText(latest.first, latest.second) + "/parameters_appconf.xml"));
+
+    if (path.isEmpty()) {
+        note = tr("No app file");
+    } else if (!mAppTarget->loadXml(path, "APPConfiguration")) {
+        note = tr("%1 is not an app configuration").arg(QFileInfo(path).fileName());
+    } else if ((app = mAppTarget->getParamEnum("app_to_use")) < 1 || app > 4) {
+        note = tr("%1 uses the app %2. PPM, ADC and UART are supported.").
+                arg(QFileInfo(path).fileName(), mAppTarget->getParamValueString("app_to_use"));
+    } else {
+        mAppPath = path;
+    }
+
+    ui->appFileEdit->setText(QFileInfo(path).fileName());
+    ui->appFileEdit->setToolTip(path);
+    ui->inputNote->setText(note);
+    ui->inputBox->setChecked(!mAppPath.isEmpty());
+    updateSummary();
+}
+
+// The values of the files that matter for a board, as rows of name and value. Values that belong together share
+// a row.
+void BoardSetupWindow::updateSummary()
+{
+    QLayoutItem *item;
+    while ((item = ui->summaryLayout->takeAt(0))) {
+        delete item->widget();
+        delete item;
+    }
+
+    int row = 0;
+    auto addRow = [this, &row](ConfigParams *conf, QString title, QStringList names) {
+        QStringList values;
+        for (const QString &name: names) {
+            values.append(conf->getParamValueString(name));
         }
-    }else{
-        if (isOngoing) {
-            ui->firmwareLabel->setText(tr("%1 (%2 %)").
-                                       arg(status).
-                                       arg(progress * 100, 0, 'f', 1));
-        } else {
-            ui->firmwareLabel->setText("Firmware " + status);
+
+        QLabel *key = new QLabel(title.isEmpty() ? conf->getLongName(names.first()) : title);
+        QLabel *value = new QLabel(values.join(" · "));
+        key->setProperty("muted", true);
+        value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        for (auto l: {key, value}) {
+            l->setProperty("kv", row == 0 ? "first" : "row");
+        }
+        ui->summaryLayout->addWidget(key, row, 0);
+        ui->summaryLayout->addWidget(value, row, 1);
+        row++;
+    };
+
+    if (!mMotorPath.isEmpty()) {
+        addRow(mMcTarget, tr("Motor R, L, λ"), {"foc_motor_r", "foc_motor_l", "foc_motor_flux_linkage"});
+        addRow(mMcTarget, "", {"foc_sensor_mode"});
+        addRow(mMcTarget, tr("Motor Current"), {"l_current_max", "l_current_min"});
+        addRow(mMcTarget, tr("Battery Current"), {"l_in_current_max", "l_in_current_min"});
+        addRow(mMcTarget, tr("Battery Cutoff"), {"l_battery_cut_start", "l_battery_cut_end"});
+    }
+
+    if (!mAppPath.isEmpty()) {
+        int app = mAppTarget->getParamEnum("app_to_use");
+        addRow(mAppTarget, "", {"app_to_use"});
+
+        if (app == 3 || app == 4) {
+            addRow(mAppTarget, "", {"app_uart_baudrate"});
+        }
+
+        if (app == 1 || app == 4) {
+            addRow(mAppTarget, "", {"app_ppm_conf.ctrl_type"});
+            addRow(mAppTarget, tr("Pulselength Start, Center"), {"app_ppm_conf.pulse_start", "app_ppm_conf.pulse_center"});
+            addRow(mAppTarget, "", {"app_ppm_conf.hyst"});
+            addRow(mAppTarget, tr("Ramping Time"), {"app_ppm_conf.ramp_time_pos", "app_ppm_conf.ramp_time_neg"});
+            if (mAppTarget->getParamBool("app_ppm_conf.tc")) {
+                addRow(mAppTarget, "", {"app_ppm_conf.tc_max_diff"});
+            }
+            if (mAppTarget->getParamEnum("app_ppm_conf.ctrl_type") == 9) {
+                addRow(mAppTarget, tr("Smart Reverse"), {"app_ppm_conf.smart_rev_max_duty", "app_ppm_conf.smart_rev_ramp_time"});
+            }
+        } else if (app == 3) {
+            addRow(mAppTarget, "", {"app_chuk_conf.ctrl_type"});
+            addRow(mAppTarget, "", {"app_chuk_conf.hyst"});
+            addRow(mAppTarget, tr("Ramping Time"), {"app_chuk_conf.ramp_time_pos", "app_chuk_conf.ramp_time_neg"});
+            if (mAppTarget->getParamBool("app_chuk_conf.tc")) {
+                addRow(mAppTarget, "", {"app_chuk_conf.tc_max_diff"});
+            }
+            if (mAppTarget->getParamBool("app_chuk_conf.use_smart_rev")) {
+                addRow(mAppTarget, tr("Smart Reverse"), {"app_chuk_conf.smart_rev_max_duty", "app_chuk_conf.smart_rev_ramp_time"});
+            }
         }
     }
 }
 
-void BoardSetupWindow::valuesReceived(MC_VALUES values, unsigned int mask)
+// Whether the firmware of this VESC Tool is there, for motor controllers and for the Express
+bool BoardSetupWindow::updatePack()
 {
-    (void)mask;
-    values_now = values;
+    QPair<int, int> latest = Utility::configLatestSupported();
+    bool ok = !QDir("://res/firmwares").entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty() &&
+            !QDir("://res/firmwares_esp").entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty();
+    setLed(ui->packLed, ok ? "ok" : "off");
+    ui->packLabel->setText(ok ? tr("Firmware %1 downloaded").arg(fwText(latest.first, latest.second)) :
+                                tr("Not downloaded"));
+    ui->packBar->hide();
+    return ok;
 }
 
+bool BoardSetupWindow::downloadPack()
+{
+    ui->packBar->setValue(0);
+    ui->packBar->show();
+    mVesc->downloadFwLatest();
+    return updatePack();
+}
+
+// The steps that a run leaves out are dimmed
+void BoardSetupWindow::updateSteps()
+{
+    bool motors = ui->motorsBox->isChecked();
+    const bool on[] = {true, true, ui->firmwareBox->isChecked(), motors, motors, motors, ui->inputBox->isChecked(), true};
+    for (int i = 0;i < mSteps.size();i++) {
+        mSteps[i].frame->setEnabled(on[i]);
+    }
+}
+
+void BoardSetupWindow::setLocked(bool locked)
+{
+    ui->recipeWidget->setEnabled(!locked);
+    ui->scanButton->setEnabled(!locked);
+    ui->startButton->setEnabled(!locked);
+    ui->toolButton->setEnabled(!locked);
+    ui->stopButton->setEnabled(locked && mRunning);
+}
+
+void BoardSetupWindow::setLed(QLabel *led, const QString &state)
+{
+    led->setPixmap(QIcon(Utility::getIcon(QString("icons/led_%1.png").arg(state))).pixmap(14, 14));
+}
+
+void BoardSetupWindow::setResult(const QString &text, bool ok, bool failed)
+{
+    ui->resultLabel->setText(text);
+    ui->resultLabel->setToolTip(failed ? text : QString());
+    Utility::setStyleProperty(ui->resultFrame, "ok", ok);
+    Utility::setStyleProperty(ui->resultFrame, "failed", failed);
+}
+
+void BoardSetupWindow::log(const QString &text, bool bad)
+{
+    QString time = QTime::currentTime().toString("hh:mm:ss");
+    mLog.append(time + "  " + text);
+    ui->logBrowser->queueConsoleText(QString("%1<font color=\"%2\">%3</font>&nbsp;&nbsp;<font color=\"%4\">%5</font>").
+                                     arg(mLog.size() > 1 ? "<br>" : "", Utility::getAppHexColor("mutedText"), time,
+                                         Utility::getAppHexColor(bad ? "dangerText" : "lightText"),
+                                         text.toHtmlEscaped().replace("  ", "&nbsp;&nbsp;")), true);
+}
+
+void BoardSetupWindow::stepStatus(const QString &text)
+{
+    mSteps[mStep].status->setText(text);
+}
+
+// The first reason is the one that ends the run
+bool BoardSetupWindow::fail(const QString &reason)
+{
+    if (mFailure.isEmpty()) {
+        mFailure = reason;
+        log(reason, true);
+    }
+    return false;
+}
+
+void BoardSetupWindow::run(bool scanOnly)
+{
+    saveSettings();
+
+    for (int i = 0;i < mSteps.size();i++) {
+        Step &s = mSteps[i];
+        s.mark->setText(QString::number(i + 1));
+        s.status->clear();
+        Utility::setStyleProperty(s.frame, "ok", false);
+        Utility::setStyleProperty(s.frame, "failed", false);
+    }
+
+    mStop = false;
+    mFailure.clear();
+    mLog.clear();
+    ui->logBrowser->clear();
+    clearDevices();
+    mRunning = true;
+    mRunTime.start();
+    setLocked(true);
+    setResult(tr("Running · 0:00"), false, false);
+
+    bool ok = true;
+    for (mStep = 0;mStep < mSteps.size() && ok;mStep++) {
+        Step &s = mSteps[mStep];
+        if (!s.frame->isEnabled() || (scanOnly && mStep > 1)) {
+            continue;
+        }
+
+        Utility::setStyleProperty(s.frame, "next", true);
+        switch (mStep) {
+        case 0: ok = stepConnect(); break;
+        case 1: ok = stepScan(); break;
+        case 2: ok = stepFirmware(); break;
+        case 3: ok = stepMotorConf(); break;
+        case 4: ok = stepDetect(); break;
+        case 5: ok = stepDirection(); break;
+        case 6: ok = stepInput(); break;
+        default: ok = stepVerify(); break;
+        }
+        ok = ok && !mStop;
+
+        s.bar->hide();
+        if (!ok) {
+            s.mark->clear();
+            s.status->clear();
+        }
+        Utility::setStyleProperty(s.frame, "next", false);
+        Utility::setStyleProperty(s.frame, ok ? "ok" : "failed", true);
+    }
+    mStep = 0;
+
+    // The port is free and the interface is as before, whatever happened
+    mVesc->commands()->setSendCan(false);
+    mVesc->ignoreCanChange(false);
+    mVesc->disconnectPort();
+    mRunning = false;
+    setLocked(false);
+
+    int s = mRunTime.elapsed() / 1000;
+    QString time = QString("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QLatin1Char('0'));
+    if (!ok) {
+        fail(tr("The run did not finish"));
+        setResult(tr("Failed · %1").arg(mFailure), false, true);
+    } else if (scanOnly) {
+        setResult(tr("Ready"), false, false);
+    } else {
+        log(tr("Passed in %1").arg(time));
+        setResult(tr("Passed · %1").arg(time), true, false);
+    }
+
+    if (!scanOnly && ui->reportBox->isChecked()) {
+        writeReport(ok);
+    }
+}
+
+void BoardSetupWindow::writeReport(bool ok)
+{
+    QString uuid = "unknown";
+    QStringList lines;
+    lines << tr("VESC Board Setup, VESC Tool %1").arg(QString::number(VT_VERSION, 'f', 2)) <<
+             QDateTime::currentDateTime().toString("yyyy-MM-dd hh:mm:ss") <<
+             (ok ? tr("PASS") : tr("FAIL: %1").arg(mFailure)) << "" << tr("Devices");
+
+    for (int i = mDevs.size() - 1;i >= 0;i--) {
+        const Device &d = mDevs.at(i);
+        if (d.motor > 0) {
+            uuid = Utility::uuid2Str(d.fw.uuid, false);
+        }
+        QString info = QTextDocumentFragment::fromHtml(d.info->text()).toPlainText();
+        lines.insert(5, QString("%1  %2  FW %3  UUID %4%5").
+                     arg(d.canId < 0 ? tr("local") : tr("CAN %1").arg(d.canId), d.name->text(),
+                         fwText(d.fw), Utility::uuid2Str(d.fw.uuid, false),
+                         info.startsWith(tr("FW")) ? QString() : "  " + info));
+    }
+
+    lines << "" << tr("Log") << mLog;
+
+    QDir().mkpath(ui->reportEdit->text());
+    QFile file(QString("%1/%2_%3_%4.txt").arg(ui->reportEdit->text(),
+                                               QDateTime::currentDateTime().toString("yyyy-MM-dd_HHmmss"),
+                                               uuid, ok ? "PASS" : "FAIL"));
+    if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        file.write(lines.join("\n").toUtf8() + "\n");
+        log(tr("Report: %1").arg(QFileInfo(file).fileName()));
+    } else {
+        log(tr("The report could not be written to %1").arg(file.fileName()), true);
+        ui->resultLabel->setText(ui->resultLabel->text() + " · " + tr("no report"));
+    }
+}
+
+// Auto is the first port of a VESC, or else the first one of an ESP32
+bool BoardSetupWindow::connectPort()
+{
+    QString port = ui->portBox->currentData().toString();
+    mVesc->commands()->setSendCan(false);
+
+    if (port == "virtual") {
+        mVesc->connectVirtual();
+        return true;
+    }
+
+    for (int esp = 0;esp < 2 && port.isEmpty();esp++) {
+        foreach (auto &info, mVesc->listSerialPorts()) {
+            auto p = info.value<VSerialInfo_t>();
+            if (port.isEmpty() && (esp ? p.isEsp : p.isVesc)) {
+                port = p.systemPath;
+            }
+        }
+    }
+
+    return !port.isEmpty() && mVesc->connectSerial(port, 115200);
+}
+
+// The interface has read the firmware of the device it talks to
+bool BoardSetupWindow::waitFw(int timeoutMs)
+{
+    QElapsedTimer time;
+    time.start();
+    while (!mVesc->fwRx() && mVesc->isPortConnected() && !mStop && time.elapsed() < timeoutMs) {
+        Utility::sleepWithEventLoop(20);
+    }
+    return mVesc->fwRx();
+}
+
+// Makes the connected device (canId < 0) or one on the CAN-bus the device of the interface, as selecting it in the
+// main tool does. The interface then knows its hardware, which an upload and the detection rely on.
+bool BoardSetupWindow::selectDevice(int canId)
+{
+    mVesc->ignoreCanChange(false);
+    mVesc->commands()->setSendCan(canId >= 0, canId);
+    mVesc->reloadFirmware();
+    return waitFw(6000);
+}
+
+bool BoardSetupWindow::stepConnect()
+{
+    Utility::configLoadLatest(mVesc);
+    mVesc->ignoreCanChange(false);
+
+    if (!connectPort()) {
+        return fail(ui->portBox->currentData().toString().isEmpty() ? tr("No VESC is plugged in") :
+                                                                      tr("%1 could not be opened").arg(ui->portBox->currentText()));
+    }
+
+    if (!waitFw(5000)) {
+        return fail(tr("No VESC answers on %1").arg(ui->portBox->currentText()));
+    }
+
+    FW_RX_PARAMS fw = mVesc->getLastFwRxParams();
+    stepStatus(tr("%1 · FW %2").arg(fw.hw, fwText(fw)));
+    log(tr("Connected to %1").arg(fw.hw));
+    return true;
+}
+
+bool BoardSetupWindow::stepScan()
+{
+    if (!scanBoard()) {
+        return false;
+    }
+
+    stepStatus(ui->boardHint->text());
+    return true;
+}
+
+void BoardSetupWindow::clearDevices()
+{
+    mDevs.clear();
+    ui->boardArea->setWidget(new QWidget);
+    ui->boardArea->hide();
+    ui->boardHint->setText(tr("The devices on the board are listed here"));
+}
+
+// Lists the connected device and then the ones on the CAN-bus in the order of their ids. Motors are numbered in
+// that order.
+bool BoardSetupWindow::scanBoard()
+{
+    clearDevices();
+
+    // No answer to the scan is not an empty CAN-bus
+    bool timeout = false;
+    auto conn = connect(mVesc->commands(), &Commands::pingCanRx, [&timeout](QVector<int> devs, bool isTimeout) {
+        (void)devs;
+        timeout = isTimeout;
+    });
+    QVector<int> ids = mVesc->scanCan();
+    disconnect(conn);
+    if (timeout) {
+        return fail(tr("The CAN-bus scan got no answer"));
+    }
+
+    std::sort(ids.begin(), ids.end());
+    ids.prepend(-1);
+    int motors = 0;
+    bool ok = true;
+
+    // The scroll area asks the list for its height once, when it gets it, so the list is complete by then
+    QWidget *list = new QWidget;
+    QVBoxLayout *rows = new QVBoxLayout(list);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setSpacing(0);
+
+    for (int id: ids) {
+        Device d;
+        d.canId = id;
+        if (mStop || !Utility::getFwVersionBlockingCan(mVesc, &d.fw, id)) {
+            ok = fail(id < 0 ? tr("The board does not answer") : tr("The device on CAN id %1 does not answer").arg(id));
+            break;
+        }
+
+        d.motor = d.fw.hwType == HW_TYPE_VESC ? ++motors : 0;
+        d.mcu = true;
+        for (const Device &other: mDevs) {
+            if (d.motor && other.motor && (sameMcu(other.fw, d.fw) || sameMcu(d.fw, other.fw))) {
+                d.mcu = false;
+            }
+        }
+
+        QString name = d.fw.hw.isEmpty() ? d.fw.hwTypeStr() : d.fw.hw;
+        QWidget *row = new QWidget;
+        d.led = new QLabel;
+        d.name = new QLabel(d.motor ? QString("%1 · M%2").arg(name).arg(d.motor) : name);
+        d.info = new QLabel(tr("FW %1").arg(fwText(d.fw)));
+        d.info->setProperty("muted", true);
+        d.info->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        QLabel *idLabel = new QLabel(id < 0 ? tr("local") : QString::number(id));
+        idLabel->setObjectName("canId");
+        idLabel->setAlignment(Qt::AlignCenter);
+        setLed(d.led, upToDate(d.fw) ? "ok" : "off");
+
+        QHBoxLayout *l = new QHBoxLayout(row);
+        l->setContentsMargins(2, 2, 2, 2);
+        l->setSpacing(8);
+        l->addWidget(d.led);
+        l->addWidget(d.name);
+        l->addWidget(idLabel);
+        l->addWidget(d.info, 1);
+
+        if (!mDevs.isEmpty()) {
+            QFrame *line = new QFrame;
+            line->setFixedHeight(1);
+            line->setProperty("divider", true);
+            rows->addWidget(line);
+        }
+        rows->addWidget(row);
+        mDevs.append(d);
+
+        log(QString("%1  %2  FW %3  UUID %4").arg(id < 0 ? tr("local") : tr("CAN %1").arg(id), d.name->text(),
+                                                   fwText(d.fw), Utility::uuid2Str(d.fw.uuid, false)));
+    }
+
+    ui->boardArea->setWidget(list);
+    ui->boardArea->updateGeometry();
+    ui->boardArea->setVisible(!mDevs.isEmpty());
+
+    if (ok && motors == 0) {
+        ok = fail(tr("No motor controller found on the board"));
+    }
+
+    if (ok) {
+        int others = mDevs.size() - motors;
+        ui->boardHint->setText(counted(motors, tr("motor"), tr("motors")) +
+                               (others ? " · " + counted(others, tr("other device"), tr("other devices")) : QString()));
+    }
+    return ok;
+}
+
+// The files are for the firmware of this VESC Tool, as are the configurations that are read and written
+bool BoardSetupWindow::checkFw()
+{
+    QPair<int, int> latest = Utility::configLatestSupported();
+    for (const Device &d: mDevs) {
+        if (d.motor && qMakePair(d.fw.major, d.fw.minor) != latest) {
+            return fail(tr("%1 runs firmware %2 and the files are for %3, the Firmware step updates it").
+                        arg(d.name->text(), fwText(d.fw), fwText(latest.first, latest.second)));
+        }
+    }
+    return true;
+}
+
+// A device with the release of the firmware of this VESC Tool is up to date. A beta is not, as its configurations
+// can be other ones. A device that is not a motor controller has versions of its own, and is also up to date with
+// the version it reported when its firmware file was written.
+bool BoardSetupWindow::upToDate(const FW_RX_PARAMS &fw)
+{
+    if (qMakePair(fw.major, fw.minor) == Utility::configLatestSupported() && fw.isTestFw == 0) {
+        return true;
+    }
+    return fw.hwType != HW_TYPE_VESC && mSettings.value("boardsetup/packFw/" + fw.hw).toString() == packFw(fw);
+}
+
+// The version of a device with the size of its firmware file, as a new download can bring another file
+QString BoardSetupWindow::packFw(const FW_RX_PARAMS &fw)
+{
+    return QString("%1 %2").arg(fwText(fw)).arg(QFileInfo(firmwareFile(fw)).size());
+}
+
+// The file for a hardware in the downloaded firmware, found like on the firmware page
+QString BoardSetupWindow::firmwareFile(const FW_RX_PARAMS &fw)
+{
+    QVariantMap hws = mFwHelper.getHardwares(fw, fw.hw);
+    if (fw.hw.isEmpty() || hws.isEmpty()) {
+        return QString();
+    }
+
+    QVariantMap fws = mFwHelper.getFirmwares(hws.first().toString());
+    return fws.isEmpty() ? QString() : fws.first().toString();
+}
+
+bool BoardSetupWindow::upload(const QString &path, bool bootloader, bool lzo, bool disconnect)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+
+    QByteArray data = file.readAll();
+    mSteps[mStep].bar->setValue(0);
+    mSteps[mStep].bar->show();
+    bool ok = mVesc->fwUpload(data, bootloader, false, lzo, disconnect);
+    mSteps[mStep].bar->hide();
+    return ok;
+}
+
+// Writes the bootloader and the firmware file to one MCU, waits for it to restart and checks what it runs then
+bool BoardSetupWindow::updateDevice(Device &d, const QString &file)
+{
+    QPair<int, int> latest = Utility::configLatestSupported();
+    QString name = d.fw.hw;
+    QString to = d.motor ? fwText(latest.first, latest.second) : tr("newest");
+    d.info->setText(tr("FW %1 → %2").arg(fwText(d.fw), to));
+    log(tr("%1: firmware %2 → %3").arg(name, fwText(d.fw), to));
+    setLed(d.led, "off");
+
+    if (!selectDevice(d.canId)) {
+        return fail(tr("%1 does not answer").arg(name));
+    }
+
+    // An ESP32 has its bootloader from the factory, and takes the firmware as it is
+    bool stm = d.fw.hwType == HW_TYPE_VESC;
+    if (stm && ui->bootloaderBox->isChecked() && mVesc->commands()->getLimitedSupportsEraseBootloader()) {
+        QVariantMap bls = mFwHelper.getBootloaders(d.fw, d.fw.hw);
+        if (!bls.isEmpty() && !upload(bls.first().toString(), true, true, false)) {
+            return fail(tr("%1: the bootloader was not written (%2)").arg(name, mVesc->getFwUploadStatus()));
+        }
+    }
+
+    if (!upload(file, false, stm, d.canId < 0)) {
+        return fail(tr("%1: the firmware was not written (%2)").arg(name, mVesc->getFwUploadStatus()));
+    }
+
+    if (d.canId >= 0) {
+        selectDevice(-1);
+    }
+
+    // The bootloader copies the firmware for some seconds. A device on the CAN-bus can come back on another id,
+    // as new firmware starts with default settings.
+    stepStatus(tr("%1 restarts").arg(name));
+    FW_RX_PARAMS fw;
+    bool back = false;
+    QElapsedTimer time;
+    time.start();
+    while (!back && !mStop && time.elapsed() < 60000) {
+        Utility::sleepWithEventLoop(1000);
+        if (time.elapsed() < 5000) {
+            continue;
+        }
+
+        if (d.canId < 0) {
+            back = connectPort() && waitFw(4000);
+            fw = mVesc->getLastFwRxParams();
+            // On Auto another plugged-in VESC can answer while this one restarts
+            if (back && fw.uuid != d.fw.uuid) {
+                back = false;
+                mVesc->disconnectPort();
+            }
+        } else {
+            QVector<int> ids = {d.canId};
+            if (time.elapsed() > 15000) {
+                ids = mVesc->scanCan();
+            }
+            for (int id: ids) {
+                back = back || (Utility::getFwVersionBlockingCan(mVesc, &fw, id, 1500) && fw.uuid == d.fw.uuid);
+            }
+        }
+    }
+
+    if (!back) {
+        return fail(tr("%1 did not come back after the update").arg(name));
+    }
+
+    // Only a motor controller has to report the version of this VESC Tool. Another device runs its file when it
+    // is back, and what it reports then is what tells that it is up to date.
+    if (d.motor && qMakePair(fw.major, fw.minor) != latest) {
+        return fail(tr("%1 still runs firmware %2 after the update").arg(name, fwText(fw)));
+    }
+
+    if (d.motor == 0) {
+        mSettings.setValue("boardsetup/packFw/" + name, packFw(fw));
+    }
+
+    d.info->setText(tr("FW %1").arg(fwText(fw)));
+    setLed(d.led, "ok");
+    log(tr("%1: runs firmware %2").arg(name, fwText(fw)));
+    return true;
+}
+
+bool BoardSetupWindow::stepFirmware()
+{
+    int updated = 0;
+
+    // The connected device forwards to the others and is done last. A BMS is left as it is.
+    for (int n = 1;n <= mDevs.size();n++) {
+        Device &d = mDevs[n % mDevs.size()];
+        if (!d.mcu || d.fw.hwType == HW_TYPE_VESC_BMS) {
+            continue;
+        }
+
+        if (ui->skipBox->isChecked() && upToDate(d.fw)) {
+            continue;
+        }
+
+        // The firmware is downloaded when the first device needs it
+        if (!updatePack()) {
+            stepStatus(tr("Downloading the firmware"));
+            mSteps[mStep].bar->show();
+            bool ok = downloadPack();
+            mSteps[mStep].bar->hide();
+            if (!ok) {
+                return fail(tr("The firmware could not be downloaded"));
+            }
+        }
+
+        // Only a motor controller has to run the firmware that the files are for
+        QString file = firmwareFile(d.fw);
+        if (file.isEmpty() && d.motor == 0) {
+            log(tr("%1: no firmware for this hardware, left as it is").arg(d.name->text()));
+            continue;
+        }
+
+        if (file.isEmpty()) {
+            return fail(tr("There is no firmware for the hardware %1").arg(d.fw.hw));
+        }
+
+        if (!updateDevice(d, file)) {
+            setLed(d.led, "bad");
+            return false;
+        }
+        updated++;
+    }
+
+    // Selecting a motor controller with old firmware loads the configurations of that firmware, and behind an
+    // Express nothing loads the ones of this VESC Tool again
+    Utility::configLoadLatest(mVesc);
+
+    if (updated > 0 && !scanBoard()) {
+        return false;
+    }
+
+    stepStatus(updated ? tr("%1 updated").arg(counted(updated, tr("device"), tr("devices"))) : tr("Up to date"));
+    log(mSteps.at(mStep).status->text());
+    return true;
+}
+
+bool BoardSetupWindow::readConf(const Device &d, bool motor)
+{
+    if (mStop || !mVesc->isPortConnected()) {
+        return false;
+    }
+
+    mVesc->canTmpOverride(d.canId >= 0, d.canId);
+    if (motor) {
+        mVesc->commands()->getMcconf();
+    } else {
+        mVesc->commands()->getAppConf();
+    }
+    bool ok = Utility::waitSignal(motor ? mVesc->mcConfig() : mVesc->appConfig(), SIGNAL(updated()), 4000);
+    mVesc->canTmpOverrideEnd();
+    return ok;
+}
+
+bool BoardSetupWindow::writeConf(const Device &d, bool motor)
+{
+    if (mStop || !mVesc->isPortConnected()) {
+        return false;
+    }
+
+    mVesc->canTmpOverride(d.canId >= 0, d.canId);
+    bool ok = Utility::writeConfigBlocking(mVesc, motor);
+    mVesc->canTmpOverrideEnd();
+    return ok;
+}
+
+bool BoardSetupWindow::stepMotorConf()
+{
+    if (!checkFw()) {
+        return false;
+    }
+
+    int motors = 0;
+    for (const Device &d: mDevs) {
+        if (d.motor == 0) {
+            continue;
+        }
+
+        // What the file does not have stays as it is on the motor controller
+        stepStatus(tr("Writing M%1").arg(d.motor));
+        if (!readConf(d, true) || !mVesc->mcConfig()->loadXml(mMotorPath, "MCConfiguration") || !writeConf(d, true)) {
+            return fail(tr("The motor file could not be written to %1").arg(d.name->text()));
+        }
+        motors++;
+    }
+
+    stepStatus(tr("Motor file written to %1").arg(counted(motors, tr("motor"), tr("motors"))));
+    log(mSteps.at(mStep).status->text());
+    return true;
+}
+
+bool BoardSetupWindow::stepDetect()
+{
+    // A motor controller runs the detection, for the others on the CAN-bus too. Behind an Express it is the
+    // first one, which is selected for that.
+    int first = -1;
+    for (const Device &d: mDevs) {
+        if (d.motor) {
+            first = d.canId;
+            break;
+        }
+    }
+
+    if (first >= 0 && !selectDevice(first)) {
+        return fail(tr("The motor controller on CAN id %1 does not answer").arg(first));
+    }
+
+    stepStatus(tr("The motors spin"));
+    double current = mMcTarget->getParamDouble("l_current_max");
+    QString res = Utility::detectAllFoc(mVesc, true,
+                                        current * current * mMcTarget->getParamDouble("foc_motor_r"),
+                                        mMcTarget->getParamDouble("l_in_current_min"),
+                                        mMcTarget->getParamDouble("l_in_current_max"),
+                                        mMcTarget->getParamDouble("foc_openloop_rpm"),
+                                        mMcTarget->getParamDouble("foc_sl_erpm"));
+
+    if (first >= 0) {
+        selectDevice(-1);
+    }
+
+    if (!res.startsWith("Success!")) {
+        return fail(res.simplified());
+    }
+
+    // Every motor is shown and logged before a motor out of tolerance ends the run
+    double tol = ui->tolSlider->value() / 100.0;
+    QString reason;
+    int motors = 0;
+
+    for (Device &d: mDevs) {
+        if (d.motor == 0) {
+            continue;
+        }
+
+        if (!readConf(d, true)) {
+            return fail(tr("The motor configuration of %1 could not be read").arg(d.name->text()));
+        }
+
+        ConfigParams *mc = mVesc->mcConfig();
+        QStringList texts;
+        QString problem;
+        for (QString name: {"foc_motor_r", "foc_motor_l", "foc_motor_flux_linkage", "foc_sensor_mode"}) {
+            bool sensor = name == "foc_sensor_mode";
+            double value = sensor ? mc->getParamEnum(name) : mc->getParamDouble(name);
+            double target = sensor ? mMcTarget->getParamEnum(name) : mMcTarget->getParamDouble(name);
+            bool bad = sensor ? value != target : (tol < 1.0 && fabs(value - target) > tol * fabs(target));
+            QString text = mc->getParamValueString(name).toHtmlEscaped();
+
+            if (bad && problem.isEmpty()) {
+                problem = tr("%1 of M%2 is %3, the motor file has %4").
+                        arg(mc->getLongName(name)).arg(d.motor).arg(mc->getParamValueString(name), mMcTarget->getParamValueString(name));
+            }
+            texts.append(bad ? QString("<font color=\"%1\">%2</font>").arg(Utility::getAppHexColor("dangerText"), text) : text);
+        }
+
+        d.info->setText(texts.join(" · "));
+        setLed(d.led, problem.isEmpty() ? "ok" : "bad");
+        log(QString("M%1  %2").arg(d.motor).arg(QTextDocumentFragment::fromHtml(d.info->text()).toPlainText()), !problem.isEmpty());
+        if (reason.isEmpty()) {
+            reason = problem;
+        }
+        motors++;
+    }
+
+    if (!reason.isEmpty()) {
+        return fail(reason);
+    }
+
+    stepStatus(counted(motors, tr("motor"), tr("motors")) + " " +
+               (tol < 1.0 ? tr("within %1 %").arg(ui->tolSlider->value()) : tr("detected")));
+    return true;
+}
+
+bool BoardSetupWindow::readTacho(const Device &d, int &tacho)
+{
+    if (mStop || !mVesc->isPortConnected()) {
+        return false;
+    }
+
+    auto conn = connect(mVesc->commands(), &Commands::valuesReceived, [&tacho](MC_VALUES values, unsigned int mask) {
+        (void)mask;
+        tacho = values.tachometer;
+    });
+    mVesc->canTmpOverride(d.canId >= 0, d.canId);
+    mVesc->commands()->getValues();
+    bool ok = Utility::waitSignal(mVesc->commands(), SIGNAL(valuesReceived(MC_VALUES, unsigned int)), 1000);
+    mVesc->canTmpOverrideEnd();
+    disconnect(conn);
+    return ok;
+}
+
+// Every wheel is turned forward by hand. The tachometer counts with the direction setting of the motor, so a
+// motor that counts down has the wrong setting, whatever it is.
+bool BoardSetupWindow::spinByHand(QVector<bool> &invert)
+{
+    QVector<int> start(mDevs.size(), 0);
+    QVector<int> last;
+    QVector<int> turned(mDevs.size(), 0);
+
+    for (int i = 0;i < mDevs.size();i++) {
+        if (mDevs.at(i).motor && !readConf(mDevs.at(i), true)) {
+            return fail(tr("%1 does not answer").arg(mDevs.at(i).name->text()));
+        }
+        invert[i] = mDevs.at(i).motor && mVesc->mcConfig()->getParamBool("m_invert_direction");
+    }
+
+    // A wheel that still turns after the detection is not turned by hand. Without sensors the count is not
+    // quite steady when it stands.
+    stepStatus(tr("Waiting for the wheels to stand still"));
+    QElapsedTimer time;
+    time.start();
+    bool still = false;
+    for (int n = 0;!still;n++) {
+        if (n > 0) {
+            Utility::sleepWithEventLoop(300);
+        }
+
+        last = start;
+        still = n > 0;
+        for (int i = 0;i < mDevs.size();i++) {
+            if (mDevs.at(i).motor == 0) {
+                continue;
+            }
+
+            if (!readTacho(mDevs.at(i), start[i])) {
+                return fail(tr("%1 does not answer").arg(mDevs.at(i).name->text()));
+            }
+            still = still && abs(start.at(i) - last.at(i)) < 3;
+        }
+
+        if (!still && time.elapsed() > 20000) {
+            return fail(tr("The wheels do not stand still"));
+        }
+    }
+
+    time.start();
+    bool done = false;
+    while (!done) {
+        if (mStop || !mVesc->isPortConnected()) {
+            return fail(tr("The board disconnected"));
+        }
+
+        if (time.elapsed() > 120000) {
+            return fail(tr("The wheels were not turned within two minutes"));
+        }
+
+        QStringList texts;
+        done = true;
+        for (int i = 0;i < mDevs.size();i++) {
+            if (mDevs.at(i).motor == 0) {
+                continue;
+            }
+
+            int tacho = 0;
+            if (readTacho(mDevs.at(i), tacho)) {
+                turned[i] = tacho - start.at(i);
+            }
+            done = done && abs(turned.at(i)) >= 50;
+            texts.append(QString("M%1 %2 %").arg(mDevs.at(i).motor).arg(qMin(100, abs(turned.at(i)) * 2)));
+        }
+
+        stepStatus(tr("Turn each wheel forward") + " · " + texts.join(" · "));
+        Utility::sleepWithEventLoop(50);
+    }
+
+    for (int i = 0;i < mDevs.size();i++) {
+        if (turned.at(i) < 0) {
+            invert[i] = !invert.at(i);
+        }
+    }
+    return true;
+}
+
+bool BoardSetupWindow::stepDirection()
+{
+    QVector<bool> invert(mDevs.size(), mMcTarget->getParamBool("m_invert_direction"));
+    QList<QPushButton*> inv = ui->invFrame->findChildren<QPushButton*>();
+
+    if (ui->dirBox->currentIndex() == 1) {
+        for (int i = 0;i < mDevs.size();i++) {
+            if (mDevs.at(i).motor > 0 && mDevs.at(i).motor <= inv.size()) {
+                invert[i] = inv.at(mDevs.at(i).motor - 1)->isChecked();
+            }
+        }
+    } else if (ui->dirBox->currentIndex() == 2 && !spinByHand(invert)) {
+        return false;
+    }
+
+    double tc = ui->tcBox->value() * 1e-6;
+    QStringList inverted;
+
+    for (int i = 0;i < mDevs.size();i++) {
+        Device &d = mDevs[i];
+        if (d.motor == 0) {
+            continue;
+        }
+
+        stepStatus(tr("Writing M%1").arg(d.motor));
+        if (!readConf(d, true)) {
+            return fail(tr("The motor configuration of %1 could not be read").arg(d.name->text()));
+        }
+
+        // The detection sets current limits of its own and the temperature compensation, and calculates the
+        // current controller for 1000 µs
+        ConfigParams *mc = mVesc->mcConfig();
+        for (auto name: {"l_current_max", "l_current_min", "l_abs_current_max", "l_in_current_max", "l_in_current_min"}) {
+            mc->updateParamDouble(name, mMcTarget->getParamDouble(name));
+        }
+        mc->updateParamBool("foc_temp_comp", mMcTarget->getParamBool("foc_temp_comp"));
+        mc->updateParamDouble("foc_current_kp", mc->getParamDouble("foc_motor_l") / tc);
+        mc->updateParamDouble("foc_current_ki", mc->getParamDouble("foc_motor_r") / tc);
+        if (ui->gainBox->currentIndex() == 1) {
+            mc->updateParamDouble("foc_observer_gain", mMcTarget->getParamDouble("foc_observer_gain"));
+        }
+        mc->updateParamBool("m_invert_direction", invert.at(i));
+
+        if (!writeConf(d, true)) {
+            return fail(tr("The motor configuration of %1 could not be written").arg(d.name->text()));
+        }
+
+        d.mcSet = paramValues(mc, mcVerify);
+        if (invert.at(i)) {
+            inverted.append(QString("M%1").arg(d.motor));
+            d.info->setText(d.info->text() + " · " + tr("inverted"));
+        }
+    }
+
+    stepStatus(inverted.isEmpty() ? tr("No motor inverted") : tr("%1 inverted").arg(inverted.join(", ")));
+    log(mSteps.at(mStep).status->text());
+    return true;
+}
+
+bool BoardSetupWindow::stepInput()
+{
+    if (!checkFw()) {
+        return false;
+    }
+
+    // One app configuration per MCU. The first motor controller reads the input: the connected one, or the
+    // one with the lowest id behind an Express. The others follow it over CAN.
+    int motors = 0;
+    int master = -1;
+    for (int i = mDevs.size() - 1;i >= 0;i--) {
+        motors += mDevs.at(i).motor > 0;
+        if (mDevs.at(i).motor && mDevs.at(i).mcu) {
+            master = i;
+        }
+    }
+
+    int app = mAppTarget->getParamEnum("app_to_use");
+    QString multi = app == 2 ? "app_adc_conf.multi_esc" : (app == 3 ? "app_chuk_conf.multi_esc" : "app_ppm_conf.multi_esc");
+
+    for (int i = mDevs.size() - 1;i >= 0;i--) {
+        Device &d = mDevs[i];
+        if (d.motor == 0 || !d.mcu) {
+            continue;
+        }
+
+        stepStatus(tr("Writing %1").arg(d.name->text()));
+        if (!readConf(d, false)) {
+            return fail(tr("The app configuration of %1 could not be read").arg(d.name->text()));
+        }
+
+        // The file comes from another board. The place of this one on the CAN-bus stays as it is.
+        ConfigParams *ac = mVesc->appConfig();
+        int id = ac->getParamInt("controller_id");
+        int baud = ac->getParamEnum("can_baud_rate");
+        if (!ac->loadXml(mAppPath, "APPConfiguration")) {
+            return fail(tr("The app file could not be read"));
+        }
+        ac->updateParamInt("controller_id", id);
+        ac->updateParamEnum("can_baud_rate", baud);
+
+        if (i == master) {
+            ac->updateParamBool(multi, motors > 1);
+        } else {
+            // No input of its own, status messages for the master at 50 Hz, and on as long as the master is
+            ac->updateParamEnum("app_to_use", 3);
+            ac->updateParamEnum("can_mode", 0);
+            ac->updateParamInt("can_status_msgs_r1", 0x1F);
+            ac->updateParamInt("can_status_rate_1", 50);
+            ac->updateParamEnum("shutdown_mode", 1);
+        }
+
+        if (!writeConf(d, false)) {
+            return fail(tr("The app configuration of %1 could not be written").arg(d.name->text()));
+        }
+        d.appSet = paramValues(ac, appVerify);
+    }
+
+    stepStatus(tr("%1 on %2").arg(mAppTarget->getParamValueString("app_to_use"), mDevs.at(master).name->text()));
+    log(mSteps.at(mStep).status->text());
+    return true;
+}
+
+// A configuration is stored when it is written. What the run wrote last is read back and compared here.
+bool BoardSetupWindow::stepVerify()
+{
+    int verified = 0;
+
+    for (Device &d: mDevs) {
+        for (int motor = 1;motor >= 0;motor--) {
+            const QVector<double> &set = motor ? d.mcSet : d.appSet;
+            const QStringList &names = motor ? mcVerify : appVerify;
+            ConfigParams *conf = motor ? mVesc->mcConfig() : mVesc->appConfig();
+            if (set.isEmpty()) {
+                continue;
+            }
+
+            stepStatus(tr("Reading %1").arg(d.name->text()));
+            if (!readConf(d, motor)) {
+                return fail(tr("%1 could not be read back").arg(d.name->text()));
+            }
+
+            // A number comes back with the precision it is sent with
+            QVector<double> now = paramValues(conf, names);
+            for (int i = 0;i < names.size();i++) {
+                if (fabs(now.at(i) - set.at(i)) > fabs(set.at(i)) * 1e-4) {
+                    setLed(d.led, "bad");
+                    return fail(tr("%1 of %2 reads %3 after writing it").
+                                arg(conf->getLongName(names.at(i)), d.name->text(), conf->getParamValueString(names.at(i))));
+                }
+            }
+
+            log(tr("%1: %2 configuration verified").arg(d.name->text(), motor ? tr("motor") : tr("app")));
+            verified++;
+        }
+    }
+
+    stepStatus(verified ? tr("%1 verified").arg(counted(verified, tr("configuration"), tr("configurations"))) :
+                          tr("Nothing was written"));
+    return true;
+}

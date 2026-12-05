@@ -30,6 +30,8 @@ Item {
     property var dialogParent: Overlay.overlay
     // Wizard step title. When set, it and the hint go beside the list on landscape phones
     property string title: ""
+    // Size of the hint and the small labels
+    property real textPointSize: 11
 
     // TODO: This is not pretty...
     implicitHeight: text.implicitHeight +
@@ -55,14 +57,14 @@ Item {
     function setCanDevs(canDevs) {
         canIdModel.clear()
         if (!mCommands.getSendCan() && Utility.isConnectedToHwVesc(VescIf)) {
-            canIdModel.append({"name": "This VESC",
+            canIdModel.append({"name": "This ESC",
                                   "canId": mAppConf.getParamInt("controller_id"),
                                   "isCan": false,
                                   "isInv": Utility.getInvertDirection(VescIf, -1)})
         }
 
         for (var i = 0;i < canDevs.length;i++) {
-            canIdModel.append({"name": "VESC on CAN-bus",
+            canIdModel.append({"name": "ESC on CAN-bus",
                                   "canId": canDevs[i],
                                   "isCan": true,
                                   "isInv": Utility.getInvertDirection(VescIf, canDevs[i])})
@@ -96,7 +98,7 @@ Item {
                 Layout.fillWidth: true
                 color: Utility.getAppHexColor("normalText")
                 text: qsTr("Tap Forward to spin a motor briefly. If it turns the wrong way, flip the Inverted switch.")
-                font.pointSize: 11
+                font.pointSize: textPointSize
                 wrapMode: Text.WordWrap
             }
         }
@@ -160,13 +162,13 @@ Item {
                                     Layout.fillWidth: true
                                     text: qsTr("ID %1").arg(canId)
                                     color: Utility.getAppHexColor("normalText")
-                                    font.pointSize: 11
+                                    font.pointSize: textPointSize
                                 }
                             }
 
                             Text {
                                 color: Utility.getAppHexColor("normalText")
-                                font.pointSize: 11
+                                font.pointSize: textPointSize
                                 text: "Inverted"
                             }
 
@@ -198,27 +200,6 @@ Item {
                             Button {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
-                                text: qsTr("Forward")
-
-                                onClicked: {
-                                    disableDialog()
-                                    workaroundTimerFWD.start()
-                                }
-                                Timer {
-                                    id: workaroundTimerFWD
-                                    interval: 0
-                                    repeat: false
-                                    running: false
-                                    onTriggered: {
-                                        Utility.testDirection(VescIf, isCan ? canId : -1, 0.1, 2000)
-                                        enableDialog()
-                                    }
-                                }
-                            }
-
-                            Button {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
                                 text: qsTr("Reverse")
 
                                 onClicked: {
@@ -232,6 +213,27 @@ Item {
                                     running: false
                                     onTriggered: {
                                         Utility.testDirection(VescIf, isCan ? canId : -1, -0.1, 2000)
+                                        enableDialog()
+                                    }
+                                }
+                            }
+
+                            Button {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                text: qsTr("Forward")
+
+                                onClicked: {
+                                    disableDialog()
+                                    workaroundTimerFWD.start()
+                                }
+                                Timer {
+                                    id: workaroundTimerFWD
+                                    interval: 0
+                                    repeat: false
+                                    running: false
+                                    onTriggered: {
+                                        Utility.testDirection(VescIf, isCan ? canId : -1, 0.1, 2000)
                                         enableDialog()
                                     }
                                 }

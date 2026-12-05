@@ -24,7 +24,7 @@
 #include "configparams.h"
 
 /*
- * The hardware behind the Virtual ESC: a dual motor vehicle with a battery,
+ * The hardware behind the Virtual VESC: a dual motor vehicle with a battery,
  * hall sensors and a rider with a remote. The motor, battery and hall
  * sensors have "true" values that detection measures, adjustable with the
  * sim terminal command. The motor and app configurations act as the

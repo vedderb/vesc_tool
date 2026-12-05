@@ -38,7 +38,9 @@
 #include <QUrl>
 #include <QPlainTextEdit>
 #include <QMenu>
+#include <QPainter>
 #include <QDialog>
+#include <QResizeEvent>
 
 MRichTextEdit::MRichTextEdit(QWidget *parent) : QWidget(parent) {
     setupUi(this);
@@ -46,7 +48,7 @@ MRichTextEdit::MRichTextEdit(QWidget *parent) : QWidget(parent) {
     f_textedit->setTabStopDistance(40);
 
     f_undo->setIcon(Utility::getIcon("icons_textedit/Undo-96.png"));
-    f_redo->setIcon(Utility::getIcon("icons_textedit/Undo-96.png"));
+    f_redo->setIcon(Utility::getIcon("icons_textedit/Redo-96.png"));
     f_cut->setIcon(Utility::getIcon("icons_textedit/Cut-96.png"));
     f_copy->setIcon(Utility::getIcon("icons_textedit/Copy-96.png"));
     f_paste->setIcon(Utility::getIcon("icons_textedit/Paste-96.png"));
@@ -205,18 +207,30 @@ MRichTextEdit::MRichTextEdit(QWidget *parent) : QWidget(parent) {
 
     // text color
 
-    QPixmap pix(16, 16);
-    pix.fill(QApplication::palette().window().color());
-    f_bgcolor->setIcon(pix);
     connect(f_bgcolor, SIGNAL(clicked()), this, SLOT(textBgColor()));
 
-    QPixmap pix2(16, 16);
-    pix2.fill(QApplication::palette().windowText().color());
-    f_fgcolor->setIcon(pix2);
     connect(f_fgcolor, SIGNAL(clicked()), this, SLOT(textFgColor()));
 
     // images
     connect(f_image, SIGNAL(clicked()), this, SLOT(insertImage()));
+}
+
+// The format buttons get a row of their own when one row is too narrow for all buttons
+void MRichTextEdit::resizeEvent(QResizeEvent *event) {
+    bool oneRow = widget->parentWidget() == f_toolbar;
+    int need = f_toolbar->sizeHint().width();
+    if (!oneRow) {
+        need += line_8->sizeHint().width() + widget->sizeHint().width() + 2 * horizontalLayout->spacing();
+    }
+    if ((event->size().width() >= need) != oneRow) {
+        if (oneRow) {
+            verticalLayout->insertWidget(1, widget, 0, Qt::AlignLeft);
+        } else {
+            horizontalLayout->insertWidget(horizontalLayout->indexOf(line_8) + 1, widget);
+        }
+        line_8->setVisible(!oneRow);
+    }
+    QWidget::resizeEvent(event);
 }
 
 
@@ -634,25 +648,26 @@ void MRichTextEdit::fontChanged(const QFont &f) {
     }
 }
 
+// A colour button shows its symbol over a bar in the colour it applies
+static QIcon colorIcon(QString symbol, const QColor &c)
+{
+    QPixmap pix(96, 96);
+    pix.fill(Qt::transparent);
+    QPainter p(&pix);
+    p.drawPixmap(QRect(12, 0, 72, 72), Utility::getIcon(symbol));
+    p.fillRect(QRect(8, 80, 80, 16), c);
+    return QIcon(pix);
+}
+
 void MRichTextEdit::bgColorChanged(const QColor &c) {
-    QPixmap pix(16, 16);
-    if (c.isValid()) {
-        pix.fill(c);
-    } else {
-        pix.fill(QApplication::palette().window().color());
-    }
-    f_bgcolor->setIcon(pix);
+    f_bgcolor->setIcon(colorIcon("icons_textedit/Fill Color-96.png",
+                                 c.isValid() ? c : QApplication::palette().window().color()));
 }
 
 void MRichTextEdit::fgColorChanged(const QColor &c)
 {
-    QPixmap pix(16, 16);
-    if (c.isValid()) {
-        pix.fill(c);
-    } else {
-        pix.fill(QApplication::palette().windowText().color());
-    }
-    f_fgcolor->setIcon(pix);
+    f_fgcolor->setIcon(colorIcon("icons_textedit/Text Color-96.png",
+                                 c.isValid() ? c : QApplication::palette().windowText().color()));
 }
 
 void MRichTextEdit::slotCurrentCharFormatChanged(const QTextCharFormat &format) {

@@ -22,8 +22,11 @@
 
 #include <QWidget>
 #include <QVector>
+#include <QSet>
 #include <QTimer>
 #include "vescinterface.h"
+
+class QLabel;
 
 namespace Ui {
 class PageRtData;
@@ -40,6 +43,9 @@ public:
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private slots:
     void timerSlot();
     void valuesReceived(MC_VALUES values, unsigned int mask);
@@ -55,8 +61,6 @@ private slots:
     void on_posPidErrorButton_clicked();
     void on_posEncoderObserverErrorButton_clicked();
     void on_posStopButton_clicked();
-    void on_tempShowMosfetBox_toggled(bool checked);
-    void on_tempShowMotorBox_toggled(bool checked);
     void on_logRtButton_toggled(bool checked);
     void on_posHallObserverErrorButton_clicked();
 
@@ -64,6 +68,9 @@ private:
     Ui::PageRtData *ui;
     VescInterface *mVesc;
     QTimer *mTimer;
+    QLabel *mLiveChip;
+    int mRateCount;
+    qint64 mRateStart;
 
     QVector<double> mTempMosVec;
     QVector<double> mTempMos1Vec;
@@ -80,12 +87,15 @@ private:
     QVector<double> mSeconds;
     QVector<double> mVdVec;
     QVector<double> mVqVec;
+    QVector<double> mPowerVec;
 
     double mSecondCounter;
     qint64 mLastUpdateTime;
 
     bool mUpdateValPlot;
     bool mUpdatePosPlot;
+    bool mCompact = false;
+    QSet<QString> mHiddenTraces;
 
     void appendDoubleAndTrunc(QVector<double> *vec, double num, int maxSize);
     void updateZoom();

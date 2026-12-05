@@ -23,6 +23,7 @@
 #include <QScrollBar>
 #include <QDesktopServices>
 #include "utility.h"
+#include "widgets/helpdialog.h"
 
 StartupWizard::StartupWizard(VescInterface *vesc, QWidget *parent)
     : QWizard(parent)
@@ -35,31 +36,8 @@ StartupWizard::StartupWizard(VescInterface *vesc, QWidget *parent)
     setPage(Page_Conclusion, new StartupConclusionPage(vesc));
 
     setStartId(Page_Intro);
-    setWizardStyle(ModernStyle);
-    QPixmap icon_logo = QIcon(":/res/icon.svg").pixmap(QSize(this->devicePixelRatioF() * 48, this->devicePixelRatioF() * 48));
-    icon_logo.setDevicePixelRatio(this->devicePixelRatioF());
-    setPixmap(QWizard::LogoPixmap, icon_logo);
-    resize(800, 450);
-
+    Utility::setUpWizardFrame(this);
     setWindowTitle(tr("VESC Tool Introduction"));
-
-    mSideLabel = new AspectImgLabel(Qt::Vertical);
-    mSideLabel->setPixmap(Utility::getIcon("logo_vertical.png"));
-    mSideLabel->setScaledContents(true);
-    setSideWidget(mSideLabel);
-
-    connect(this, SIGNAL(currentIdChanged(int)),
-            this, SLOT(idChanged(int)));
-}
-
-void StartupWizard::idChanged(int id)
-{
-    if (id == Page_Intro || id == Page_Conclusion) {
-        setSideWidget(mSideLabel);
-        mSideLabel->setVisible(true);
-    } else {
-        setSideWidget(0);
-    }
 }
 
 StartupIntroPage::StartupIntroPage(VescInterface *vesc, QWidget *parent)
@@ -77,6 +55,8 @@ StartupIntroPage::StartupIntroPage(VescInterface *vesc, QWidget *parent)
         setTitle("Text not found.");
         mBrowser->setText("Text not found.");
     }
+
+    HelpDialog::setReadingSpacing(mBrowser);
 
     QVBoxLayout *layout = new QVBoxLayout;
     layout->addWidget(mBrowser);
@@ -111,6 +91,8 @@ StartupUsagePage::StartupUsagePage(VescInterface *vesc, QWidget *parent)
             this, SLOT(scrollValueChanged(int)));
     connect(mBrowser->verticalScrollBar(), SIGNAL(rangeChanged(int,int)),
             this, SLOT(scrollRangeChanged()));
+
+    HelpDialog::setReadingSpacing(mBrowser);
 
     QVBoxLayout *layout = new QVBoxLayout;
     layout->addWidget(mBrowser);
@@ -162,6 +144,8 @@ StartupWarrantyPage::StartupWarrantyPage(VescInterface *vesc, QWidget *parent)
     connect(mBrowser->verticalScrollBar(), SIGNAL(rangeChanged(int,int)),
             this, SLOT(scrollRangeChanged()));
 
+    HelpDialog::setReadingSpacing(mBrowser);
+
     QVBoxLayout *layout = new QVBoxLayout;
     layout->addWidget(mBrowser);
     layout->addWidget(mAcceptBox);
@@ -203,6 +187,8 @@ StartupConclusionPage::StartupConclusionPage(VescInterface *vesc, QWidget *paren
         setTitle("Text not found.");
         mBrowser->setText("Text not found.");
     }
+
+    HelpDialog::setReadingSpacing(mBrowser);
 
     QVBoxLayout *layout = new QVBoxLayout;
     layout->addWidget(mBrowser);

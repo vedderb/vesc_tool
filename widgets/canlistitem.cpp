@@ -29,6 +29,7 @@ CANListItem::CANListItem(FW_RX_PARAMS p,
     mIconLabel = new QLabel;
     mNameLabel = new QLabel;
     mIdLabel = new QLabel;
+    mIdLabel->setObjectName("canId");
     mSpaceStart = new QSpacerItem(6, 0);
 
     static QStringList vlDevs = {
@@ -66,7 +67,7 @@ CANListItem::CANListItem(FW_RX_PARAMS p,
 
     QString img = "";
     if (vlDevs.contains(p.hw, Qt::CaseInsensitive)) {
-        img = "<img src=\"" + theme + "icons/vesc-96.png\" height = 10/> ";
+        img = "<img src=\"" + theme + "icons/v_icon-96.png\" height = 11/> ";
     }
 
     if (ok) {
@@ -84,7 +85,7 @@ CANListItem::CANListItem(FW_RX_PARAMS p,
             }
         } else if (p.hwType == HW_TYPE_VESC_BMS) {
             icon = theme +"icons/icons8-battery-100.png";
-            name = img + "BMS (" + p.hw + "):";
+            name = img + "BMS (" + p.hw + ")";
         } else {
             icon = theme + "icons/Electronics-96.png";
             if (p.fwName.isEmpty()) {
@@ -95,7 +96,7 @@ CANListItem::CANListItem(FW_RX_PARAMS p,
         }
     } else {
         icon = theme +"icons/Help-96.png";
-        name = "Unknown: " ;
+        name = "Unknown";
     }
 
     mIconLabel->setScaledContents(true);
@@ -125,19 +126,20 @@ CANListItem::CANListItem(FW_RX_PARAMS p,
 
 void CANListItem::setName(const QString &name)
 {
+    mName = name;
     mNameLabel->setText(name);
     QFont f = mNameLabel->font();
-    f.setPointSize(this->font().pointSize()*0.9);
-    f.setBold(true);
     f.setStyleStrategy(QFont::PreferAntialias);
     mNameLabel->setAlignment(Qt::AlignCenter);
     mNameLabel->setFont(f);
 }
 
+// The icon is drawn in the muted text color, or in the accent color for the selected device
 void CANListItem::setIcon(const QString &path)
 {
+    mIconPath = path;
     if (!path.isEmpty()) {
-        mIconLabel->setPixmap(QPixmap(path));
+        mIconLabel->setPixmap(Utility::tinted(QPixmap(path), Utility::getAppQColor(property("selected").toBool() ? "accentText" : "mutedText")));
 
         QFontMetrics fm(this->font());
         int height = fm.height()*1.1;
@@ -151,21 +153,8 @@ void CANListItem::setIcon(const QString &path)
 void CANListItem::setID(int canID)
 {
     this->ID = canID;
-    QFont f = mIdLabel->font();
-
-    if (canID == -1) {
-        mIdLabel->setText("local");
-        f.setPointSize(this->font().pointSize() * 0.75);
-    } else {
-        mIdLabel->setText(QString::number(canID));
-        f.setPointSize(this->font().pointSize() * 0.9);
-    }
-
-    mIdLabel->setMinimumWidth(30);
-    mIdLabel->setFrameStyle(QFrame::Panel);
-    f.setBold(true);
+    mIdLabel->setText(canID == -1 ? "local" : QString::number(canID));
     mIdLabel->setAlignment(Qt::AlignCenter);
-    mIdLabel->setFont(f);
 }
 
 int CANListItem::getID()
@@ -175,7 +164,7 @@ int CANListItem::getID()
 
 QString CANListItem::name()
 {
-    return mNameLabel->text();
+    return mName;
 }
 
 void CANListItem::setBold(bool bold)
@@ -183,6 +172,32 @@ void CANListItem::setBold(bool bold)
     QFont f = mNameLabel->font();
     f.setBold(bold);
     mNameLabel->setFont(f);
+}
+
+// A name that does not fit ends with an ellipsis. The logo in front of it is an image in the text.
+void CANListItem::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    layout()->activate();
+    mNameLabel->setText(mName);
+    // Up to where the ID starts at its full width, so that the name gives way and not the ID
+    int idX = width() - 4 - mIdLabel->sizeHint().width();
+    int over = mNameLabel->sizeHint().width() - (idX - layout()->spacing() - mNameLabel->x());
+    if (over > 0) {
+        QString text = mName.section("/> ", -1);
+        QFontMetrics fm(mNameLabel->font());
+        mNameLabel->setText(mName.chopped(text.size()) + fm.elidedText(text, Qt::ElideRight, fm.horizontalAdvance(text) - over));
+    }
+}
+
+// The icon of the selected device is in the accent color
+bool CANListItem::event(QEvent *event)
+{
+    if (event->type() == QEvent::DynamicPropertyChange &&
+            static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "selected") {
+        setIcon(mIconPath);
+    }
+    return QWidget::event(event);
 }
 
 void CANListItem::setIndented(bool indented)

@@ -30,6 +30,7 @@
 #include "vescinterface.h"
 #include "widgets/pagelistitem.h"
 #include "widgets/canlistitem.h"
+#include "widgets/vtextbrowser.h"
 #include "mobile/qmlui.h"
 #include "preferences.h"
 
@@ -85,6 +86,7 @@ public:
     ~MainWindow();
     bool eventFilter(QObject *object, QEvent *e);
     void closeEvent(QCloseEvent *event);
+    void resizeEvent(QResizeEvent *event);
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event);
@@ -175,10 +177,16 @@ private:
     VescInterface *mVesc;
     QTimer *mDebugTimer;
     QTimer *mTimer;
+    QTimer *mPolishTimer;
+    // The largest minimum size the window has had in the normal state
+    QSize mNormalMin;
+    QWidget *mScrim;
     QLabel *mStatusLabel;
     int mStatusInfoTime;
     bool mKeyLeft;
     bool mKeyRight;
+    // Up, Down or PageDown is held and its current command is running
+    bool mKeyCurrent;
     bool mMcConfRead;
     bool mAppConfRead;
     // Device the configurations are read from (-1 is the local one, -2 not known yet), if they have been
@@ -187,6 +195,9 @@ private:
     bool mConfReadRequested;
     bool mConfReadFailed;
     QMap<QString, int> mPageNameIdList;
+    // The room around the content of the pages, less when the window is compact
+    QMap<QLayout*, QMargins> mPagePadding;
+    VTextBrowser *mDevToolsText;
     QString mLastParamParserCPath;
     QString mLastMCConfigXMLPath;
     QString mLastAppConfigXMLPath;
@@ -242,6 +253,10 @@ private:
     PageDisplayTool *mPageDisplayTool;
     Preferences *mPreferences;
 
+    void setRunning(QWidget *cell);
+    void releaseKeys();
+    void polishPage(QWidget *page);
+    void polishPages();
     void addPageItem(QString name,
                      QString icon = "",
                      QString groupIcon = "",

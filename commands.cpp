@@ -299,7 +299,7 @@ void Commands::processPacket(QByteArray data)
     } break;
 
     case COMM_PRINT:
-        emit printReceived(QString::fromLatin1(vb));
+        emit printReceived(QString::fromUtf8(vb));
         break;
 
     case COMM_SAMPLE_PRINT:
@@ -842,7 +842,7 @@ void Commands::processPacket(QByteArray data)
             val.can_id = id;
             val.soc = double(vb.vbPopFrontUint8()) / 255.0;
             val.soh = double(vb.vbPopFrontUint8()) / 255.0;
-            val.temp_cells_highest = double(vb.vbPopFrontUint8());
+            val.temp_cells_highest = double(vb.vbPopFrontInt8());
             val.updateTimeStamp();
         } break;
 
@@ -1038,7 +1038,7 @@ void Commands::processPacket(QByteArray data)
     } break;
 
     case COMM_LISP_PRINT:
-        emit lispPrintReceived(QString::fromLatin1(vb));
+        emit lispPrintReceived(QString::fromUtf8(vb));
         break;
 
     case COMM_LISP_GET_STATS: {
@@ -2332,7 +2332,8 @@ void Commands::lispSendReplCmd(QString str)
 {
     VByteArray vb;
     vb.vbAppendUint8(COMM_LISP_REPL_CMD);
-    vb.vbAppendString(str);
+    vb.append(str.toUtf8());
+    vb.append((char)0);
     emitData(vb);
 }
 

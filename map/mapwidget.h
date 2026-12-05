@@ -108,6 +108,7 @@ public:
     void setDrawOpenStreetmap(bool drawOpenStreetmap);
     void setEnuRef(double lat, double lon, double height);
     void getEnuRef(double *llh);
+    bool isEnuRefSet() const;
     double getOsmRes() const;
     void setOsmRes(double osmRes);
     double getInfoTraceTextZoom() const;
@@ -235,6 +236,7 @@ private:
     double mRefLat;
     double mRefLon;
     double mRefHeight;
+    bool mEnuRefSet;
     LocPoint mClosestInfo;
     bool mDrawGrid;
     int mRoutePointSelected;

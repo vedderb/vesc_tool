@@ -210,7 +210,7 @@ bool RideSession::start()
         mError = tr("Enable Live Activities for VESC Tool in iPhone Settings.");
 #endif
     } else if (!mVesc || !mVesc->isPortConnected() || !mVesc->fwRx()) {
-        mError = tr("Connect to a VESC before starting a ride.");
+        mError = tr("Connect to a device before starting a ride.");
     }
     if (!mError.isEmpty()) {
         emit changed();

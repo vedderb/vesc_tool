@@ -35,7 +35,7 @@
 #include <cmath>
 
 namespace {
-const char *VIRTUAL_HW_NAME = "60";
+const char *VIRTUAL_HW_NAME = "Classic";
 const char *VIRTUAL_FW_NAME = "VIRTUAL";
 const char VIRTUAL_UUID[12] = {'V', 'I', 'R', 'T', 'U', 'A', 'L', 'V', 'E', 'S', 'C', '1'};
 
@@ -126,8 +126,9 @@ VirtualVesc::VirtualVesc(VirtualVesc *main, int canId, HW_TYPE hwType, const QSt
     mSimTimer->setInterval(10);
     connect(mSimTimer, &QTimer::timeout, this, &VirtualVesc::simStep);
 
-    // The rest of the vehicle, on the CAN-bus
-    mCanNodes.append(new VirtualVesc(this, 1, HW_TYPE_VESC, VIRTUAL_HW_NAME, "VIRTUALVESC2", this));
+    // The rest of the vehicle, on the CAN-bus. The second controller is one of its own: its UUID is not the next
+    // one after the UUID of this controller, which is how the second motor of a dual controller answers.
+    mCanNodes.append(new VirtualVesc(this, 1, HW_TYPE_VESC, VIRTUAL_HW_NAME, "VIRTUALVESCB", this));
     mCanNodes.append(new VirtualVesc(this, 2, HW_TYPE_CUSTOM_MODULE, "Express", "VIRTUALEXPR1", this));
 #ifdef HAS_LISPBM
     mCanNodes.append(new VirtualVesc(this, 4, HW_TYPE_CUSTOM_MODULE, "VDisp 900", "VIRTUALDASH1", this)); // Dash 35B
@@ -276,7 +277,7 @@ void VirtualVesc::processPacket(QByteArray &data)
         reply.vbAppendUint8(0); // Test version
         reply.vbAppendUint8(mHwType);
         reply.vbAppendUint8((mLispRunning && !mCustomConfXml.isEmpty()) ? 1 : 0);
-        reply.vbAppendUint8(0); // Phase filters
+        reply.vbAppendUint8(mHwType == HW_TYPE_VESC ? 1 : 0); // Phase filters
         reply.vbAppendUint8(mMain ? 0 : 1); // QML HW, the Sim page on the main VESC
         reply.vbAppendUint8(qmlFlags); // QML APP
         reply.vbAppendUint8(0); // NRF flags
@@ -1257,6 +1258,15 @@ void VirtualVesc::loadMainConfigs()
                 mMcConfDefault.loadParamsXml(mcPath);
                 mAppConf.loadParamsXml(appPath);
                 mAppConfDefault.loadParamsXml(appPath);
+
+                // The defaults of the VESC Classic firmware
+                for (auto conf: {&mMcConf, &mMcConfDefault}) {
+                    conf->updateParamDouble("l_min_vin", 14.0);
+                    conf->updateParamDouble("l_max_vin", 94.0);
+                    conf->updateParamDouble("l_abs_current_max", 120.0);
+                    conf->updateParamDouble("l_in_current_max", 150.0);
+                    conf->updateParamDouble("l_in_current_min", -150.0);
+                }
 
                 // A set up 12S skateboard, the defaults stay as in the firmware
                 mMcConf.updateParamInt("si_battery_cells", 12);

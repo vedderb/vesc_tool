@@ -31,6 +31,8 @@ Item {
     property bool locked: false
     property string lockedText: qsTr("Connect to use")
     property bool badge: false
+    // Desktop card look
+    property bool desktop: false
     signal clicked()
 
     Button {
@@ -46,12 +48,12 @@ Item {
 
         background: Rectangle {
             anchors.fill: parent
-            radius: 12
+            radius: rootItem.desktop ? 10 : 12
             property color hoveredColor: {hoveredColor = Utility.getAppHexColor("lightBackground")}
             property color pressedColor: {pressedColor = Utility.getAppHexColor("darkAccent")}
             property color normalColor: {normalColor = Utility.getAppHexColor("cardBackground")}
             color: control.pressed ? pressedColor: control.hovered ? hoveredColor : normalColor
-            border.color: {border.color = Utility.getAppHexColor("raisedBackground")}
+            border.color: Utility.getAppHexColor(rootItem.desktop ? "line" : "raisedBackground")
             border.width: control.activeFocus ? 2 : 1
             opacity: rootItem.locked ? 0.45 : 1
             Behavior on color {

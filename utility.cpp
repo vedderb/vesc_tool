@@ -18,10 +18,12 @@
     */
 
 #include "utility.h"
+#include "widgets/vtextbrowser.h"
 #ifdef Q_OS_IOS
 #include "ios/src/setIosParameters.h"
 #endif
 #include <cmath>
+#include <QScrollBar>
 #include <QtMath>
 #include <QProgressDialog>
 #include <QEventLoop>
@@ -39,6 +41,16 @@
 #include <QDirIterator>
 #include <QPixmapCache>
 #include <QPainter>
+#include <QAbstractSpinBox>
+#include <QLineEdit>
+#include <QLabel>
+#include <QHBoxLayout>
+#include <QTabWidget>
+#include <QWizard>
+#include <QPushButton>
+#include <QMenu>
+#include <QClipboard>
+#include <QApplication>
 
 #include "maddy/parser.h"
 #include "heatshrink/heatshrinkif.h"
@@ -48,6 +60,95 @@
 #include <QJniObject>
 #include <QJniEnvironment>
 #endif
+
+namespace {
+// A dot at the newest point of each line of a plot
+class EndDots : public QCPLayerable
+{
+public:
+    EndDots(QCustomPlot *plot) : QCPLayerable(plot, "axes")
+    {
+        setObjectName("endDots");
+    }
+
+protected:
+    void applyDefaultAntialiasingHint(QCPPainter *painter) const override
+    {
+        painter->setAntialiasing(true);
+    }
+
+    void draw(QCPPainter *painter) override
+    {
+        painter->setPen(Qt::NoPen);
+        for (int i = 0;i < mParentPlot->graphCount();i++) {
+            QCPGraph *graph = mParentPlot->graph(i);
+            if (graph->realVisibility() && graph->lineStyle() != QCPGraph::lsNone && !graph->data()->isEmpty()) {
+                auto last = graph->data()->constEnd() - 1;
+                QPointF end = graph->coordsToPixels(last->key, last->value);
+                if (QRectF(graph->keyAxis()->axisRect()->rect()).adjusted(-1, -1, 1, 1).contains(end)) {
+                    painter->setBrush(graph->pen().color());
+                    painter->drawEllipse(end, 3, 3);
+                }
+            }
+        }
+    }
+};
+
+// Entry of a plot legend: a swatch in the color of the trace, which glows in the dark theme, and the name. What
+// follows three spaces in the name is a value and is brighter.
+class LegendEntry : public QCPPlottableLegendItem
+{
+public:
+    using QCPPlottableLegendItem::QCPPlottableLegendItem;
+
+protected:
+    void draw(QCPPainter *painter) override
+    {
+        bool shown = mPlottable->realVisibility();
+        QColor color = shown ? mPlottable->pen().color() : Utility::getAppQColor("disabledText");
+        QStringList text = mPlottable->name().split("   ");
+        QLineF swatch(mRect.left() + 9, mRect.center().y() + 0.5, mRect.left() + 18, mRect.center().y() + 0.5);
+
+        painter->setAntialiasing(true);
+        if (shown && Utility::isDarkMode()) {
+            // The halo is thin rings on top of each other, so that it fades out like a blur
+            for (double r = 7.0;r > 0.0;r -= 0.5) {
+                QColor glow = color;
+                glow.setAlphaF(0.55 * (exp(-r * r / 16.0) - exp(-(r + 0.5) * (r + 0.5) / 16.0)));
+                painter->setPen(QPen(glow, 3.0 + 2.0 * r, Qt::SolidLine, Qt::RoundCap));
+                painter->drawLine(swatch);
+            }
+        }
+        painter->setPen(QPen(color, 3, Qt::SolidLine, Qt::RoundCap));
+        painter->drawLine(swatch);
+
+        QFont font = getFont();
+        QRectF rect = mRect.adjusted(28, 0, 0, 0);
+        painter->setFont(font);
+        painter->setPen(Utility::getAppQColor(shown ? "lightText" : "disabledText"));
+        painter->drawText(rect, Qt::AlignLeft | Qt::AlignVCenter, text.first());
+        if (text.size() > 1) {
+            rect.setLeft(rect.left() + QFontMetrics(font).horizontalAdvance(text.first()) + 8);
+            font.setWeight(QFont::Medium);
+            painter->setFont(font);
+            painter->setPen(Utility::getAppQColor(shown ? "titleText" : "disabledText"));
+            painter->drawText(rect, Qt::AlignLeft | Qt::AlignVCenter, text.last());
+        }
+    }
+
+    QSize minimumOuterSizeHint() const override
+    {
+        QStringList text = mPlottable->name().split("   ");
+        QFont font = getFont();
+        int width = 28 + QFontMetrics(font).horizontalAdvance(text.first());
+        if (text.size() > 1) {
+            font.setWeight(QFont::Medium);
+            width += 8 + QFontMetrics(font).horizontalAdvance(text.last());
+        }
+        return QSize(width + mMargins.left() + mMargins.right(), 22);
+    }
+};
+}
 
 QMap<QString, QColor> Utility::mAppColors = {
     {"lightestBackground", QColor(80,80,80)},
@@ -164,7 +265,7 @@ bool Utility::autoconnectBlockingWithProgress(VescInterface *vesc, QWidget *pare
     if (!res) {
         vesc->emitMessageDialog(QObject::tr("Autoconnect"),
                                 QObject::tr("Could not autoconnect. Make sure that the USB cable is plugged in "
-                                            "and that the VESC is powered."),
+                                            "and that the device is powered."),
                                 false);
     }
 
@@ -180,6 +281,7 @@ void Utility::checkVersion(VescInterface *vesc)
     QNetworkReply *reply = manager.get(request);
     QEventLoop loop;
     QObject::connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
+    QTimer::singleShot(4000, &loop, &QEventLoop::quit);
     loop.exec();
 
     QString res = QString::fromUtf8(reply->readAll());
@@ -548,7 +650,7 @@ QString Utility::detectAllFoc(VescInterface *vesc,
     auto conn2 = connect(&pollTimer, &QTimer::timeout,
                         [&pollRes, &loop, &vesc]() {
         if (!vesc->isPortConnected()) {
-            pollRes = "VESC disconnected during detection.";
+            pollRes = "Device disconnected during detection.";
             loop.quit();
         }
     });
@@ -626,7 +728,7 @@ QString Utility::detectAllFoc(VescInterface *vesc,
                 vesc->commands()->setSendCan(true, id);
                 if (!checkFwCompatibility(vesc)) {
                     vesc->emitMessageDialog("FW Versions",
-                                            "All VESCs must have the latest firmware to perform this operation.",
+                                            "All ESCs must have the latest firmware to perform this operation.",
                                             false, false);
                     break;
                 }
@@ -784,7 +886,7 @@ bool Utility::resetInputCan(VescInterface *vesc, QVector<int> canIds)
         if (isConnectedToHwVesc(vesc)) {
             if (!checkFwCompatibility(vesc, true)) {
                 vesc->emitMessageDialog("FW Versions",
-                                        "All VESCs must have the latest firmware to perform this operation.",
+                                        "All ESCs must have the latest firmware to perform this operation.",
                                         false, false);
                 res = false;
                 qWarning() << "Incompatible firmware";
@@ -948,7 +1050,7 @@ bool Utility::setMcParamsFromCurrentConfigAllCan(VescInterface *vesc, QVector<in
     auto updateConf = [&vesc, &config, &paramVec]() {
         if (!checkFwCompatibility(vesc)) {
             vesc->emitMessageDialog("FW Versions",
-                                    "All VESCs must have the latest firmware to perform this operation.",
+                                    "All ESCs must have the latest firmware to perform this operation.",
                                     false, false);
             return false;
         }
@@ -1029,7 +1131,7 @@ bool Utility::setInvertDirection(VescInterface *vesc, int canId, bool inverted)
 
     if (!checkFwCompatibility(vesc, true)) {
         vesc->emitMessageDialog("FW Versions",
-                                "All VESCs must have the latest firmware to perform this operation.",
+                                "All ESCs must have the latest firmware to perform this operation.",
                                 false, false);
         res = false;
     }
@@ -1071,7 +1173,7 @@ bool Utility::getInvertDirection(VescInterface *vesc, int canId)
 
     if (!checkFwCompatibility(vesc, true)) {
         vesc->emitMessageDialog("FW Versions",
-                                "All VESCs must have the latest firmware to perform this operation.",
+                                "All ESCs must have the latest firmware to perform this operation.",
                                 false, false);
         vesc->commands()->setSendCan(canLastFwd, canLastId);
         vesc->ignoreCanChange(false);
@@ -1118,7 +1220,7 @@ QString Utility::testDirection(VescInterface *vesc, int canId, double duty, int 
     auto conn = connect(&pollTimer, &QTimer::timeout,
                         [&pollRes, &loop, &vesc, &duty, &ms, &timeoutTimer]() {
         if (!vesc->isPortConnected()) {
-            pollRes = "VESC disconnected.";
+            pollRes = "Device disconnected.";
             loop.quit();
         } else {
             double d = 2.0 * duty * (double)(ms - timeoutTimer.remainingTime()) / (double)ms;
@@ -1176,7 +1278,7 @@ bool Utility::restoreConfAll(VescInterface *vesc, bool can, bool mc, bool app)
 
         if (!checkFwCompatibility(vesc)) {
             vesc->emitMessageDialog("FW Versions",
-                                    "All VESCs must have the latest firmware to perform this operation.",
+                                    "All devices must have the latest firmware to perform this operation.",
                                     false, false);
             return false;
         }
@@ -2375,39 +2477,462 @@ QString Utility::getAppHexColor(QString colorName)
 
 void Utility::setPlotColors(QCustomPlot* plot)
 {
-    plot->setBackground(QBrush(Utility::getAppQColor("plotBackground")));
+    QColor text = getAppQColor("mutedText");
+    QPen axisPen(getAppQColor("lineStrong"));
+    QPen gridPen(getAppQColor("lineStrong"), 1, Qt::DotLine);
 
-    plot->xAxis->setLabelColor(Utility::getAppQColor("lightText"));
-    plot->xAxis->setBasePen(QPen(Utility::getAppQColor("lightText")));
-    plot->xAxis->setTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->xAxis->setSubTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->xAxis->setTickLabelColor(Utility::getAppQColor("lightText"));
+    plot->setBackground(QBrush(getAppQColor("plotBackground")));
 
-    plot->xAxis->setBasePen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis->setLabelColor(Utility::getAppQColor("lightText"));
-    plot->yAxis->setBasePen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis->setTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis->setSubTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis->setTickLabelColor(Utility::getAppQColor("lightText"));
-    plot->yAxis->setBasePen(QPen(Utility::getAppQColor("lightText")));
+    for (QCPAxis *axis: {plot->xAxis, plot->yAxis, plot->xAxis2, plot->yAxis2}) {
+        axis->setLabelColor(text);
+        axis->setTickLabelColor(text);
+        axis->setBasePen(axisPen);
+        axis->setTickPen(axisPen);
+        axis->setSubTickPen(axisPen);
+        axis->grid()->setPen(gridPen);
+        axis->grid()->setZeroLinePen(axisPen);
+    }
 
-    plot->xAxis2->setLabelColor(Utility::getAppQColor("lightText"));
-    plot->xAxis2->setBasePen(QPen(Utility::getAppQColor("lightText")));
-    plot->xAxis2->setTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->xAxis2->setSubTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->xAxis2->setTickLabelColor(Utility::getAppQColor("lightText"));
-    plot->xAxis2->setBasePen(QPen(Utility::getAppQColor("lightText")));
+    plot->legend->setBrush(getAppQColor("cardBackground"));
+    plot->legend->setTextColor(getAppQColor("lightText"));
+    plot->legend->setBorderPen(QPen(getAppQColor("lineStrong")));
 
-    plot->yAxis2->setLabelColor(Utility::getAppQColor("lightText"));
-    plot->yAxis2->setBasePen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis2->setTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis2->setSubTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis2->setTickLabelColor(Utility::getAppQColor("lightText"));
-    plot->yAxis2->setBasePen(QPen(Utility::getAppQColor("lightText")));
+    if (!plot->findChild<QObject*>("endDots", Qt::FindDirectChildrenOnly)) {
+        new EndDots(plot);
+        // A low plot has fewer numbers on its vertical axes, so that they do not run into each other. Its height is
+        // known once it is laid out, so it is drawn once more when the number changes.
+        QObject::connect(plot, &QCustomPlot::afterReplot, plot, [plot]() {
+            int count = qBound(2, (plot->axisRect()->height() + 15) / 35, 5);
+            if (plot->yAxis->ticker()->tickCount() != count) {
+                plot->yAxis->ticker()->setTickCount(count);
+                plot->yAxis2->ticker()->setTickCount(count);
+                plot->replot(QCustomPlot::rpQueuedReplot);
+            }
+        });
 
-    plot->legend->setBrush(Utility::getAppQColor("normalBackground"));
-    plot->legend->setTextColor(Utility::getAppQColor("lightText"));
-    plot->legend->setBorderPen(QPen(Utility::getAppQColor("darkBackground")));
+        // A right click offers to copy or save what the plot shows, and to fit it to its data
+        plot->setContextMenuPolicy(Qt::CustomContextMenu);
+        QObject::connect(plot, &QWidget::customContextMenuRequested, plot, [plot](const QPoint &pos) {
+            QMenu menu(plot);
+            menu.addAction(tr("Copy Image"), plot, [plot]() {
+                QApplication::clipboard()->setPixmap(plot->toPixmap());
+            });
+            menu.addAction(tr("Copy Data"), plot, [plot]() {
+                QApplication::clipboard()->setText(plotCsv(plot));
+            })->setEnabled(plot->graphCount() > 0);
+            menu.addAction(tr("Save Image..."), plot, [plot]() {
+                QString filter;
+                QString fileName = QFileDialog::getSaveFileName(plot, tr("Save Image"), "", tr("PNG Files (*.png);;PDF Files (*.pdf)"), &filter);
+                if (filter.contains("*.pdf") && !fileName.isEmpty() &&
+                        !fileName.endsWith(".pdf", Qt::CaseInsensitive) && !fileName.endsWith(".png", Qt::CaseInsensitive)) {
+                    fileName.append(".pdf");
+                }
+                if (fileName.endsWith(".pdf", Qt::CaseInsensitive)) {
+                    plot->savePdf(fileName);
+                } else if (!fileName.isEmpty()) {
+                    plot->savePng(fileName.endsWith(".png", Qt::CaseInsensitive) ? fileName : fileName + ".png", 0, 0, 2.0);
+                }
+            });
+            menu.addSeparator();
+            menu.addAction(tr("Fit to Data"), plot, [plot]() {
+                plot->rescaleAxes(true);
+                plot->replot();
+            });
+            menu.exec(plot->mapToGlobal(pos));
+        });
+    }
+}
+
+// The traces a plot shows, in the range it shows, as lines of comma separated values under a line of names
+QString Utility::plotCsv(QCustomPlot *plot)
+{
+    QList<QCPGraph*> graphs;
+    QStringList names = {plot->xAxis->label().isEmpty() ? "x" : plot->xAxis->label()};
+    for (int i = 0;i < plot->graphCount();i++) {
+        if (plot->graph(i)->visible() && !plot->graph(i)->data()->isEmpty()) {
+            graphs.append(plot->graph(i));
+            names.append(plot->graph(i)->name().split("   ").first());
+        }
+    }
+
+    QString csv = names.join(",") + "\n";
+    if (!graphs.isEmpty()) {
+        QCPRange range = plot->xAxis->range();
+        for (auto it = graphs.first()->data()->findBegin(range.lower, false);it != graphs.first()->data()->constEnd() && it->key <= range.upper;it++) {
+            csv += QString::number(it->key, 'g', 10);
+            for (QCPGraph *graph: graphs) {
+                auto point = graph->data()->findBegin(it->key, false);
+                csv += "," + (point != graph->data()->constEnd() && point->key == it->key ? QString::number(point->value, 'g', 10) : QString());
+            }
+            csv += "\n";
+        }
+    }
+    return csv;
+}
+
+// Puts the legend of a plot in a row above it, packed to the left, with as many columns as fit beside the width
+// that reserved gives. The legend never keeps the plot from getting narrower.
+void Utility::setPlotLegendRow(QCustomPlot *plot, std::function<int()> reserved)
+{
+    QCPLegend *legend = plot->legend;
+    legend->setFont(plot->font());
+    legend->setFillOrder(QCPLayoutGrid::foColumnsFirst);
+    legend->setColumnSpacing(18);
+    legend->setBrush(Qt::NoBrush);
+    legend->setBorderPen(Qt::NoPen);
+    QCPLayoutGrid *legendRow = new QCPLayoutGrid;
+    plot->plotLayout()->insertRow(0);
+    plot->plotLayout()->addElement(0, 0, legendRow);
+    plot->plotLayout()->setRowStretchFactor(0, 0.001);
+    legendRow->addElement(0, 0, legend);
+    legendRow->addElement(0, 1, new QCPLayoutElement(plot));
+    legendRow->setColumnStretchFactor(0, 0.001);
+    legendRow->setMinimumSize(1, 0);
+
+    // The plot adds plain entries with its traces, which are swapped for the ones above
+    QObject::connect(plot, &QCustomPlot::beforeReplot, legend, [plot, legend, reserved]() {
+        for (int i = 0;i < legend->elementCount();i++) {
+            QCPPlottableLegendItem *item = qobject_cast<QCPPlottableLegendItem*>(legend->elementAt(i));
+            if (item && !dynamic_cast<LegendEntry*>(item)) {
+                int row, column;
+                legend->indexToRowCol(i, row, column);
+                QCPAbstractPlottable *plottable = item->plottable();
+                legend->take(item);
+                delete item;
+                legend->addElement(row, column, new LegendEntry(legend, plottable));
+            }
+        }
+        // A plot that was never shown has no width yet
+        if (plot->isVisibleTo(plot->window())) {
+            fitPlotLegend(plot, reserved ? reserved() : 0);
+        }
+    });
+    legend->setVisible(true);
+}
+
+// Name of a trace with its latest value, for the legend
+QString Utility::plotLegendName(QString name, double value, int decimals, QString unit)
+{
+    return QString("%1   %2%3").arg(name).arg(value, 0, 'f', decimals).arg(unit);
+}
+
+// The throttle curve plot of the app pages, with both axes from -1 to 1
+void Utility::setupThrottlePlot(QCustomPlot *plot)
+{
+    setPlotColors(plot);
+    plot->addGraph();
+    plot->graph()->setName("Throttle Curve");
+    plot->graph()->setPen(QPen(getAppQColor("plot_graph1")));
+    plot->xAxis->setLabel("Throttle Value");
+    plot->yAxis->setLabel("Output Value");
+    for (QCPAxis *axis: {plot->xAxis, plot->yAxis}) {
+        axis->setRange(-1.0, 1.0);
+        axis->setNumberFormat("f");
+        axis->setNumberPrecision(1);
+    }
+}
+
+// The legend of a plot has as many columns as fit beside the width reserved at its right, one row where all fit
+void Utility::fitPlotLegend(QCustomPlot *plot, int reserved)
+{
+    QCPLegend *legend = plot->legend;
+    QVector<int> widths;
+    for (int i = 0;i < legend->elementCount();i++) {
+        if (legend->elementAt(i)) {
+            widths.append(legend->elementAt(i)->minimumOuterSizeHint().width());
+        }
+    }
+    std::sort(widths.begin(), widths.end(), std::greater<int>());
+
+    // The widest entries together are at least as wide as that many columns
+    int columns = 0, width = reserved + legend->margins().left() + legend->margins().right() - legend->columnSpacing();
+    while (columns < widths.size() && (columns == 0 || width + legend->columnSpacing() + widths.at(columns) <= plot->width())) {
+        width += legend->columnSpacing() + widths.at(columns++);
+    }
+    int wrap = columns == widths.size() ? 0 : columns;
+    if (legend->wrap() != wrap) {
+        legend->setWrap(wrap);
+        legend->setFillOrder(QCPLayoutGrid::foColumnsFirst, true);
+    }
+}
+
+// A press on a trace in the legend hides it, and shows it again. What is hidden is kept by name in hidden, for when
+// the traces are made anew.
+void Utility::setPlotLegendToggle(QCustomPlot *plot, QSet<QString> *hidden)
+{
+    auto entryAt = [plot](QPoint pos) {
+        for (int i = 0;i < plot->legend->itemCount();i++) {
+            QCPPlottableLegendItem *entry = qobject_cast<QCPPlottableLegendItem*>(plot->legend->item(i));
+            if (entry && entry->outerRect().contains(pos)) {
+                return entry;
+            }
+        }
+        return (QCPPlottableLegendItem*)nullptr;
+    };
+    QObject::connect(plot, &QCustomPlot::mouseMove, plot, [plot, entryAt](QMouseEvent *event) {
+        plot->setCursor(entryAt(event->pos()) ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    });
+    QObject::connect(plot, &QCustomPlot::mousePress, plot, [plot, hidden, entryAt](QMouseEvent *event) {
+        if (QCPPlottableLegendItem *entry = entryAt(event->pos())) {
+            QString name = entry->plottable()->name().split("   ").first();
+            if (!hidden->remove(name)) {
+                hidden->insert(name);
+            }
+            entry->plottable()->setVisible(!hidden->contains(name));
+            plot->rescaleAxes(true);
+            plot->replot();
+        }
+    });
+}
+
+// Keeps the plot tools over the top right of the well of the open tab, and the bottom widget under it if given
+void Utility::placeOnTabs(QTabWidget *tabs, QWidget *tools, QWidget *bottom)
+{
+    auto place = [tabs, tools, bottom]() {
+        QWidget *tab = tabs->currentWidget();
+        if (bottom) {
+            tab->layout()->addWidget(bottom);
+        }
+        QFrame *well = tab->findChild<QFrame*>(QString(), Qt::FindDirectChildrenOnly);
+        static_cast<QGridLayout*>(well->layout())->addWidget(tools, 0, 0, Qt::AlignTop | Qt::AlignRight);
+        tools->raise();
+    };
+    QObject::connect(tabs, &QTabWidget::currentChanged, tabs, place);
+    place();
+}
+
+// Sets a property that the style sheet selects on, for the widget and the widgets in it. A property that is not
+// set counts as false or empty.
+void Utility::setStyleProperty(QWidget *widget, const char *name, const QVariant &value)
+{
+    QVariant now = widget ? widget->property(name) : QVariant();
+    if (widget && now != value && (now.isValid() || value.toBool())) {
+        widget->setProperty(name, value);
+        for (QWidget *w: QList<QWidget*>({widget}) + widget->findChildren<QWidget*>()) {
+            w->style()->unpolish(w);
+            w->style()->polish(w);
+        }
+    }
+}
+
+// The pixmap with every pixel that is not transparent in the color, for line icons
+QPixmap Utility::tinted(QPixmap pm, const QColor &color)
+{
+    if (!pm.isNull()) {
+        QPainter painter(&pm);
+        painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        painter.fillRect(pm.rect(), color);
+    }
+    return pm;
+}
+
+// Gives a wizard its look: page title and subtitle on top, the steps of the run beside the page,
+// Cancel apart from Back and Next
+void Utility::setUpWizardFrame(QWizard *wizard)
+{
+    // The Mac style puts the title and subtitle above the page, on every platform. A transparent
+    // background replaces its default picture.
+    QPixmap background(1, 1);
+    background.fill(Qt::transparent);
+    wizard->setWizardStyle(QWizard::MacStyle);
+    wizard->setPixmap(QWizard::BackgroundPixmap, background);
+    wizard->setButtonLayout({QWizard::CancelButton, QWizard::Stretch, QWizard::BackButton,
+                             QWizard::NextButton, QWizard::CommitButton, QWizard::FinishButton});
+    wizard->setButtonText(QWizard::BackButton, QWizard::tr("Back"));
+    wizard->setButtonText(QWizard::NextButton, QWizard::tr("Next"));
+    wizard->resize(880, 560);
+
+    // Back and Next point the way they go, Cancel is a plain outline
+    wizard->button(QWizard::BackButton)->setIcon(getIcon("icons/chevron_l.png"));
+    wizard->button(QWizard::NextButton)->setIcon(getIcon("icons/chevron_r.png"));
+    wizard->button(QWizard::NextButton)->setLayoutDirection(Qt::RightToLeft);
+    qobject_cast<QPushButton*>(wizard->button(QWizard::CancelButton))->setFlat(true);
+
+    // The pages visited, the current one and those that follow from the choices made so far
+    QLabel *steps = new QLabel;
+    steps->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    steps->setFixedWidth(236);
+    steps->setProperty("steps", true);
+    wizard->setSideWidget(steps);
+
+    QObject::connect(wizard, &QWizard::currentIdChanged, steps, [wizard, steps](int id) {
+        if (!wizard->page(id)) {
+            return;
+        }
+
+        // The page sits on the dialog without a frame, its subtitle as a caption under the title
+        if (auto *frame = qobject_cast<QFrame*>(wizard->page(id)->parentWidget())) {
+            frame->setFrameShape(QFrame::NoFrame);
+            frame->setAutoFillBackground(false);
+            frame->layout()->setContentsMargins(0, 0, 0, 0);
+            for (QLabel *subTitle: frame->findChildren<QLabel*>(QString(), Qt::FindDirectChildrenOnly)) {
+                setStyleProperty(subTitle, "hint", true);
+            }
+        }
+
+        QList<int> ids = wizard->visitedIds();
+        if (!ids.contains(id)) {
+            ids.append(id);
+        }
+        for (int n = wizard->page(id)->nextId();wizard->page(n) && !ids.contains(n);n = wizard->page(n)->nextId()) {
+            ids.append(n);
+        }
+
+        // One row per page: a numbered circle, green with a tick when done, ringed when current, joined by lines
+        const int rowH = 38;
+        QPixmap pm(QSize(steps->width(), 16 + ids.size() * rowH) * steps->devicePixelRatioF());
+        pm.setDevicePixelRatio(steps->devicePixelRatioF());
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        QFont numberFont = steps->font();
+        numberFont.setPointSize(9);
+        numberFont.setWeight(QFont::Medium);
+        for (int i = 0;i < ids.size();i++) {
+            bool now = ids.at(i) == id;
+            bool done = !now && wizard->hasVisitedPage(ids.at(i));
+            QRectF circle(16.5, 16.5 + i * rowH + 9, 19, 19);
+            QRectF text(48, 16 + i * rowH, steps->width() - 56, rowH);
+
+            p.setBrush(Qt::NoBrush);
+            if (i > 0) {
+                p.setPen(getAppQColor("lineStrong"));
+                p.drawLine(QPointF(circle.center().x(), circle.top() - 15), QPointF(circle.center().x(), circle.top() - 3));
+            }
+            if (now) {
+                p.setPen(QPen(getAppQColor("accentDim"), 3));
+                p.drawEllipse(circle.adjusted(-2, -2, 2, 2));
+            }
+            p.setPen(done ? Qt::NoPen : QPen(getAppQColor(now ? "accent" : "lineStrong")));
+            p.setBrush(done ? QBrush(getAppQColor("positive")) : QBrush());
+            p.drawEllipse(circle);
+            if (done) {
+                p.setPen(QPen(Qt::white, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                QPointF c = circle.center();
+                p.drawPolyline(QPolygonF({c + QPointF(-4, 0), c + QPointF(-1.2, 2.8), c + QPointF(4, -2.6)}));
+            } else {
+                p.setFont(numberFont);
+                p.setPen(getAppQColor(now ? "accent" : "mutedText"));
+                p.drawText(circle, Qt::AlignCenter, QString::number(i + 1));
+            }
+
+            QFont titleFont = steps->font();
+            titleFont.setWeight(now ? QFont::Medium : QFont::Normal);
+            p.setFont(titleFont);
+            p.setPen(getAppQColor(now ? "titleText" : (done ? "lightText" : "mutedText")));
+            p.drawText(text, Qt::AlignLeft | Qt::AlignVCenter,
+                       QFontMetrics(titleFont).elidedText(wizard->page(ids.at(i))->title(), Qt::ElideRight, text.width()));
+        }
+        steps->setPixmap(pm);
+    });
+}
+
+// Moves the suffix of a spin box to a dimmed unit label at the right end of its field
+void Utility::setSpinUnit(QAbstractSpinBox *box)
+{
+    QString unit = box->property("suffix").toString().trimmed();
+    // A degree sign alone only reads as one right after the number, at its size
+    box->setProperty("suffix", unit == "°" ? unit : QString());
+    if (unit == "°") {
+        return;
+    }
+    QLineEdit *edit = box->findChild<QLineEdit*>();
+    QLabel *label = edit->findChild<QLabel*>("unit");
+    if (!label) {
+        label = new QLabel(edit);
+        label->setObjectName("unit");
+        label->setAttribute(Qt::WA_TransparentForMouseEvents);
+        QHBoxLayout *layout = new QHBoxLayout(edit);
+        layout->setContentsMargins(0, 0, 3, 0);
+        layout->addStretch();
+        layout->addWidget(label);
+    }
+    label->setText(unit);
+    label->ensurePolished();
+    edit->setTextMargins(0, 0, unit.isEmpty() ? 0 : label->sizeHint().width() + 7, 0);
+}
+
+// Shows a text about the tool from the info.xml of the newest config bundled with the tool. A downloaded config
+// is not used, so these texts always match the tool. Icons are written as
+// <img src="theme:icons/NAME.png" width="16" height="16"> and show the line icons of the theme.
+void Utility::setToolDescription(VTextBrowser *edit, const QString &name)
+{
+    static QHash<QString, QString> texts;
+    if (texts.isEmpty()) {
+        ConfigParams info;
+        auto fw = configLatestSupported();
+        info.loadParamsXml(QString("://res/config/%1.%2/info.xml").arg(fw.first).arg(fw.second, 2, 10, QChar('0')));
+        for (const auto &n: info.getParamOrder()) {
+            texts.insert(n, info.getParam(n)->description);
+        }
+    }
+
+    // The icon and name columns line up over all tables of a text. A table without icons starts with the name, and
+    // its text column lines up with the others.
+    QString html = texts.value(name, name + " not found.");
+    html.replace("<tr><td class=\"name\">", "<tr><td class=\"name\" width=\"152\">")
+            .replace("<td></td>", "<td width=\"30\"></td>")
+            .replace("<td class=\"name\">", "<td class=\"name\" width=\"120\">");
+    QTextDocument *doc = edit->document();
+    edit->ensurePolished();
+    doc->setDocumentMargin(24);
+    doc->setDefaultStyleSheet(QString(
+                "h3 { color: %1; font-family: Exan; font-size: medium; font-weight: normal; letter-spacing: 2px;"
+                " text-transform: uppercase; margin-top: 13px; margin-bottom: 8px; }"
+                "p { margin-top: 0px; margin-bottom: 8px; line-height: 135%; }"
+                "p.lead { color: %2; font-size: 14pt; }"
+                "a { color: %1; text-decoration: none; }"
+                ".warn { color: %3; }"
+                ".muted { color: %4; }"
+                "table { margin-bottom: 8px; }"
+                "td { padding: 2px 14px 2px 0px; vertical-align: top; line-height: 125%; }"
+                "td.name { color: %2; font-weight: bold; }")
+            .arg(getAppHexColor("lightAccent"), getAppHexColor("titleText"),
+                 getAppHexColor("warningText"), getAppHexColor("mutedText")));
+    edit->setMaxTextWidth(680);
+    edit->setHtml(html);
+    // The view has no size yet and has scrolled to show the cursor
+    edit->verticalScrollBar()->setValue(0);
+
+    // Icons are drawn at their size in device pixels, so that they stay sharp
+    const int size = 16;
+    qreal dpr = edit->devicePixelRatioF();
+    QRegularExpression rx("theme:(icons/[^\"]+)");
+    for (auto it = rx.globalMatch(html);it.hasNext();) {
+        auto m = it.next();
+        QPixmap pm = getIcon(m.captured(1)).scaled(qRound(size * dpr), qRound(size * dpr),
+                                                   Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        pm.setDevicePixelRatio(dpr);
+        doc->addResource(QTextDocument::ImageResource, QUrl(m.captured(0)), pm);
+    }
+}
+
+// Title of a block in the desktop UI: blue capitals with a line that fades out to the right edge
+void Utility::drawSectionHeader(QPainter *painter, const QRect &rect, const QString &text)
+{
+    QFont font("Exan");
+    font.setPointSize(12);
+    font.setLetterSpacing(QFont::AbsoluteSpacing, 2.0);
+
+    // The capital K and X of the font read as H, and it has no hyphen
+    QString title = text.toUpper().replace('K', 'k').replace('X', 'x').replace('-', ' ').remove('&');
+    QColor color = getAppQColor("lightAccent");
+    int lineY = rect.center().y();
+
+    painter->save();
+    painter->setFont(font);
+    painter->setPen(color);
+    title = painter->fontMetrics().elidedText(title, Qt::ElideRight, rect.width());
+    painter->drawText(rect, Qt::AlignLeft | Qt::AlignVCenter, title);
+    int lineX = rect.left() + painter->fontMetrics().horizontalAdvance(title) + 10;
+    QLinearGradient fade(lineX, 0, rect.right(), 0);
+    color.setAlphaF(0.4);
+    fade.setColorAt(0.0, color);
+    color.setAlphaF(0.08);
+    fade.setColorAt(1.0, color);
+    painter->setPen(QPen(QBrush(fade), 1));
+    painter->drawLine(lineX, lineY, rect.right(), lineY);
+    painter->restore();
 }
 
 void Utility::plotSavePdf(QCustomPlot *plot, int width, int height, QString title)
@@ -2512,20 +3037,6 @@ QString Utility::waitForLine(QTcpSocket *socket, int timeoutMs)
     return res;
 }
 
-// Icon with an accent dot in the top right corner, e.g. for unwritten changes
-QPixmap Utility::getIconWithDot(QString path)
-{
-    QPixmap pm = getIcon(path);
-    QPainter p(&pm);
-    p.setRenderHint(QPainter::Antialiasing);
-    qreal r = pm.width() * 0.17;
-    QPointF c(pm.width() - r - 1, r + 1);
-    p.setPen(QPen(getAppQColor("darkBackground"), r * 0.5));
-    p.setBrush(getAppQColor("accentText"));
-    p.drawEllipse(c, r, r);
-    return pm;
-}
-
 // Small accent dot that marks pages and tabs with unwritten changes
 QPixmap Utility::getChangedDot()
 {
@@ -2547,7 +3058,10 @@ QPixmap Utility::getIcon(QString path)
 
     QPixmap pm;
     if (!QPixmapCache::find(path, &pm)) {
-        pm.load(getThemePath() + path);
+        // The widgets of the desktop UI have their own drawings of some icons
+        if (!pm.load(getThemePath() + "desktop/" + path)) {
+            pm.load(getThemePath() + path);
+        }
         QPixmapCache::insert(path, pm);
     }
 

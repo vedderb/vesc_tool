@@ -28,7 +28,6 @@
 
 #include "vescinterface.h"
 #include "widgets/vtextbrowser.h"
-#include "widgets/aspectimglabel.h"
 
 class StartupWizard : public QWizard
 {
@@ -42,12 +41,6 @@ public:
     };
 
     explicit StartupWizard(VescInterface *vesc, QWidget *parent = 0);
-
-private slots:
-    void idChanged(int id);
-
-private:
-    AspectImgLabel *mSideLabel;
 };
 
 class StartupIntroPage : public QWizardPage

@@ -333,7 +333,8 @@ QString VByteArray::vbPopFrontString()
         return QString();
     }
 
-    QString str(data());
-    remove(0, str.size() + 1);
+    int len = int(qstrlen(constData()));
+    QString str = QString::fromUtf8(constData(), len);
+    remove(0, len + 1);
     return str;
 }

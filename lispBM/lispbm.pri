@@ -1,4 +1,4 @@
-# LispBM for the Virtual ESC, one copy per simulated device. The include
+# LispBM for the Virtual VESC, one copy per simulated device. The include
 # paths are for C only, so that the LispBM headers do not shadow others,
 # except the platform headers that platform_mutex.cpp needs.
 L = $$PWD/lispBM

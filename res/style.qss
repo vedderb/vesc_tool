@@ -1,0 +1,1656 @@
+/*
+    Style of the desktop UI. Names with an at sign are app colors and the path
+    of the theme icons, replaced in main.cpp.
+
+    The window is one dark frame with the page as a panel in it. Content is
+    grouped on cards, values are edited and plotted in wells that are darker
+    than the page, and actions are on buttons that are lighter. The accent
+    color marks the selection, the primary action and unwritten changes only.
+
+    Group boxes, progress bars and the splitter handles are drawn by the
+    application style in main.cpp, so they have no rules here.
+
+    Type has four sizes, and weight and color for the rest:
+    caption  9pt  small capitals, units, badges, hints, legends and keys
+    body    12pt  the app font: lists, names, values, buttons, tabs and fields
+    title   14pt  page, dialog and card titles
+    display 18pt  large readouts
+    Smaller only where nothing else fits (7pt): the labels of the full brake and stop keys, and in a compact
+    window the captions of the bottom bar and of the Realtime Data readings.
+*/
+
+QMainWindow, QStatusBar, QMenuBar {
+    background: @frameBackground;
+}
+
+QDialog, QWizard {
+    background: @cardBackground;
+}
+
+QToolTip {
+    background: @raisedBackground;
+    color: @titleText;
+    border: 1px solid @lineStrong;
+    border-radius: 6px;
+    padding: 4px 7px;
+}
+
+QStatusBar::item {
+    border: none;
+}
+
+QStatusBar QLabel {
+    color: @lightText;
+    padding: 1px 10px;
+    margin: 0px 6px 3px 0px;
+    border-radius: 6px;
+}
+
+/* A status message is tinted in its colour, as the other states of the tool */
+QStatusBar QLabel[state="ok"] {
+    background: @positiveDim;
+    color: @positiveText;
+}
+
+QStatusBar QLabel[state="bad"] {
+    background: @dangerDim;
+    color: @dangerText;
+}
+
+/* A small window is compact (MainWindow::resizeEvent): the frame is tighter, and tabs, rows, fields and buttons
+   are lower */
+MainWindow[compact="true"] QStatusBar QLabel {
+    padding: 0px 10px;
+    margin-bottom: 0px;
+}
+
+/* The page panel and its header */
+
+#pageWidget {
+    background: @darkBackground;
+    border: 1px solid @line;
+    border-radius: 12px;
+    margin-top: 6px;
+}
+
+MainWindow[compact="true"] #pageWidget {
+    margin-top: 4px;
+}
+
+#pageLabel {
+    max-width: 120px;
+    max-height: 36px;
+}
+
+MainWindow[compact="true"] #pageLabel {
+    max-width: 80px;
+    max-height: 24px;
+}
+
+#pageTitle {
+    color: @titleText;
+    font-size: 14pt;
+    font-weight: 500;
+    padding: 0px 18px 0px 2px;
+    min-height: 32px;
+}
+
+/* Beside tabs that start at the edge of the page, the name lines up with the content of the other pages */
+QTabWidget #pageTitle {
+    padding: 0px 18px 0px 14px;
+    min-height: 39px;
+}
+
+/* Over a page without tabs, the name is as high as a row of tabs and stands as high in it as beside tabs */
+#pageTitle[row="true"] {
+    min-height: 37px;
+    padding-bottom: 1px;
+}
+
+MainWindow[compact="true"] #pageTitle {
+    font-size: 12pt;
+    min-height: 30px;
+}
+
+MainWindow[compact="true"] #pageTitle[row="true"] {
+    min-height: 28px;
+    padding-bottom: 2px;
+}
+
+MainWindow[compact="true"] QTabWidget #pageTitle {
+    padding-left: 9px;
+}
+
+QTabWidget #pageTitle[inset="true"], MainWindow[compact="true"] QTabWidget #pageTitle[inset="true"] {
+    padding-left: 2px;
+}
+
+/* Beside the tabs of a page, the name ends with a short line */
+#pageTitleRule {
+    background: @lineStrong;
+}
+
+#pageWriteButton {
+    border-radius: 7px;
+    padding: 3px 28px 3px 8px;
+    margin-right: 14px;
+    font-weight: 500;
+}
+
+/* The CAN devices keep their look while a switch to another one is under way */
+#canList QLabel:disabled {
+    color: @lightText;
+}
+
+/* Buttons */
+
+QPushButton {
+    background: @raisedBackground;
+    color: @titleText;
+    border: 1px solid @line;
+    border-radius: 7px;
+    padding: 4px 11px;
+    min-height: 18px;
+    font-weight: 500;
+}
+
+MainWindow[compact="true"] QPushButton {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    min-height: 16px;
+}
+
+QPushButton:hover, QPushButton:checked {
+    background: @lightestBackground;
+}
+
+QPushButton:pressed {
+    background: @cardBackground;
+}
+
+QPushButton:disabled {
+    background: transparent;
+    color: @disabledText;
+}
+
+QPushButton:flat {
+    background: transparent;
+    border-color: @lineStrong;
+}
+
+/* The primary button has a light top edge */
+QPushButton:default, QPushButton[primary="true"], #pageWriteButton {
+    background: @accentFill;
+    border-color: transparent;
+    border-top-color: rgba(255, 255, 255, 0.22);
+    color: white;
+}
+
+QPushButton:default:hover, QPushButton[primary="true"]:hover, #pageWriteButton:hover {
+    background: @accent;
+}
+
+QPushButton:default:disabled, QPushButton[primary="true"]:disabled {
+    background: transparent;
+    border-color: @line;
+    color: @disabledText;
+}
+
+/* A default key that only declines, as the No before a firmware upload, looks like the other keys */
+QPushButton:default[plainDefault="true"] {
+    background: @raisedBackground;
+    border-color: @line;
+    color: @titleText;
+}
+
+QPushButton:default[plainDefault="true"]:hover {
+    background: @lightestBackground;
+}
+
+QPushButton::menu-indicator {
+    image: url("@icons/chevron.png");
+    width: 10px;
+    height: 10px;
+    subcontrol-position: right center;
+    right: 8px;
+}
+
+QToolButton {
+    background: transparent;
+    color: @lightText;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 3px;
+}
+
+QToolButton:hover, QToolButton:checked {
+    background: @raisedBackground;
+    color: @titleText;
+}
+
+QToolButton:disabled {
+    color: @disabledText;
+}
+
+/* Wells: everything that is typed into or picked from */
+
+QLineEdit, QAbstractSpinBox, QComboBox, QTextEdit, QPlainTextEdit {
+    background: @wellBackground;
+    color: @titleText;
+    border: 1px solid @line;
+    border-radius: 6px;
+    selection-background-color: @midAccent;
+    selection-color: white;
+}
+
+QLineEdit, QAbstractSpinBox, QComboBox {
+    padding: 3px 8px;
+    min-height: 18px;
+}
+
+MainWindow[compact="true"] QLineEdit, MainWindow[compact="true"] QAbstractSpinBox, MainWindow[compact="true"] QComboBox {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    min-height: 16px;
+}
+
+QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus, QTextEdit:focus, QPlainTextEdit:focus {
+    border-color: @accent;
+}
+
+QLineEdit:disabled, QAbstractSpinBox:disabled, QComboBox:disabled, QTextEdit:disabled, QPlainTextEdit:disabled {
+    color: @disabledText;
+}
+
+QLineEdit[readOnly="true"] {
+    color: @lightText;
+}
+
+QLineEdit[readOnly="true"]:disabled {
+    color: @disabledText;
+}
+
+QAbstractSpinBox {
+    qproperty-alignment: AlignRight;
+    padding-right: 4px;
+}
+
+/* The arrows show while the box is edited */
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
+    border: none;
+    width: 0px;
+}
+
+QAbstractSpinBox::up-button:focus, QAbstractSpinBox::down-button:focus {
+    width: 14px;
+}
+
+QAbstractSpinBox::up-arrow, QAbstractSpinBox::down-arrow {
+    image: none;
+    width: 8px;
+    height: 8px;
+}
+
+QAbstractSpinBox::up-arrow:focus {
+    image: url("@icons/spin_up.png");
+}
+
+QAbstractSpinBox::down-arrow:focus {
+    image: url("@icons/spin_down.png");
+}
+
+/* The unit after a value */
+QAbstractSpinBox QLabel#unit {
+    color: @mutedText;
+    font-size: 9pt;
+    font-weight: 400;
+    letter-spacing: 0px;
+}
+
+QAbstractSpinBox::up-arrow:disabled, QAbstractSpinBox::up-arrow:off,
+QAbstractSpinBox::down-arrow:disabled, QAbstractSpinBox::down-arrow:off {
+    image: none;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 22px;
+}
+
+QComboBox::down-arrow {
+    image: url("@icons/chevron.png");
+    width: 10px;
+    height: 10px;
+}
+
+QComboBox QAbstractItemView, QMenu {
+    background: @raisedBackground;
+    color: @lightText;
+    border: 1px solid @lineStrong;
+    border-radius: 8px;
+    padding: 4px;
+    outline: none;
+}
+
+QComboBox QAbstractItemView::item, QMenu::item {
+    padding: 5px 22px 5px 10px;
+    border-radius: 5px;
+    min-height: 16px;
+}
+
+QComboBox QAbstractItemView::item:selected, QMenu::item:selected {
+    background: @accentDim;
+    color: @titleText;
+}
+
+QComboBox QAbstractItemView {
+    selection-background-color: @accentDim;
+    selection-color: @titleText;
+}
+
+/* The window that holds the list of a combo box is see-through, so that only the rounded list shows */
+QComboBoxPrivateContainer {
+    background: transparent;
+    border: none;
+}
+
+QMenu::item:disabled {
+    color: @disabledText;
+}
+
+QMenu::separator {
+    height: 1px;
+    background: @line;
+    margin: 4px 6px;
+}
+
+QMenu::icon {
+    padding-left: 8px;
+}
+
+QMenuBar {
+    color: @lightText;
+    border-bottom: 1px solid @line;
+}
+
+QMenuBar::item {
+    background: transparent;
+    padding: 4px 9px;
+    border-radius: 5px;
+}
+
+QMenuBar::item:selected {
+    background: @raisedBackground;
+    color: @titleText;
+}
+
+/* Check boxes, radio buttons and sliders */
+
+QCheckBox, QRadioButton {
+    color: @lightText;
+    spacing: 8px;
+}
+
+/* A bit field has many check boxes in the width of one field, so they are smaller */
+ParamEditBitfield QCheckBox {
+    spacing: 5px;
+}
+
+ParamEditBitfield QCheckBox::indicator {
+    width: 13px;
+    height: 13px;
+}
+
+QCheckBox:disabled, QRadioButton:disabled {
+    color: @disabledText;
+}
+
+QCheckBox::indicator, QRadioButton::indicator, QAbstractItemView::indicator {
+    width: 14px;
+    height: 14px;
+    border: 1px solid @lineStrong;
+    border-radius: 4px;
+    background: transparent;
+}
+
+QRadioButton::indicator {
+    border-radius: 8px;
+}
+
+QCheckBox::indicator:checked, QAbstractItemView::indicator:checked {
+    background: @accentFill;
+    border-color: transparent;
+    image: url("@icons/check.png");
+}
+
+QRadioButton::indicator:checked {
+    border-color: @accent;
+    image: url("@icons/radio.png");
+}
+
+QSlider::groove:horizontal {
+    height: 3px;
+    border-radius: 1px;
+    background: @lineStrong;
+}
+
+QSlider::sub-page:horizontal {
+    border-radius: 1px;
+    background: @accent;
+}
+
+QSlider::handle:horizontal {
+    width: 14px;
+    margin: -6px 0px;
+    border-radius: 7px;
+    background: @titleText;
+}
+
+QSlider::groove:vertical {
+    width: 3px;
+    border-radius: 1px;
+    background: @lineStrong;
+}
+
+QSlider::handle:vertical {
+    height: 14px;
+    margin: 0px -6px;
+    border-radius: 7px;
+    background: @titleText;
+}
+
+/* Tabs */
+
+QTabWidget::pane {
+    border: none;
+    border-top: 1px solid @lineStrong;
+}
+
+QTabBar {
+    background: transparent;
+}
+
+/* Tabs are pills, as the filters of the device list: the open one has the accent */
+QTabBar::tab {
+    background: @cardBackground;
+    color: @lightText;
+    border: 1px solid @lightestBackground;
+    border-radius: 13px;
+    padding: 0px 11px;
+    margin: 6px 3px;
+    min-height: 24px;
+}
+
+QTabBar::tab:hover {
+    color: @titleText;
+}
+
+QTabBar::tab:selected {
+    background: @accentDim;
+    color: @accentText;
+    border-color: @accent;
+}
+
+QTabBar::tab:disabled {
+    color: @disabledText;
+}
+
+/* Tabs inside a page are lower */
+QTabWidget QTabWidget QTabBar::tab, QDialog QTabBar::tab, QSplitter QTabBar::tab {
+    border-radius: 11px;
+    padding: 0px 10px;
+    margin: 4px 2px;
+    min-height: 20px;
+}
+
+/* A row of tabs under another one has no line of its own: the one line between the rows parts them */
+QTabWidget QTabWidget::pane {
+    border-top: none;
+}
+
+MainWindow[compact="true"] QTabBar::tab {
+    border-radius: 11px;
+    padding: 0px 9px;
+    margin: 4px 2px;
+    min-height: 20px;
+}
+
+MainWindow[compact="true"] QTabWidget QTabWidget QTabBar::tab, MainWindow[compact="true"] QSplitter QTabBar::tab {
+    border-radius: 10px;
+    padding: 0px 8px;
+    margin: 2px 2px;
+    min-height: 18px;
+}
+
+QTabBar QToolButton {
+    background: @darkBackground;
+    border: none;
+}
+
+/* The close key of a file tab, clear of the round end of the pill. The tab gives up its own room at that end. */
+QTabBar QPushButton, QTabBar QPushButton:flat {
+    background: transparent;
+    border: none;
+    padding: 0px;
+    margin-right: 7px;
+    min-height: 0px;
+    qproperty-iconSize: 12px 12px;
+}
+
+#fileTabs QTabBar::tab {
+    padding-right: 2px;
+}
+
+/* Lists, tables and trees */
+
+QAbstractItemView {
+    background: @cardBackground;
+    color: @lightText;
+    border: none;
+    border-radius: 10px;
+    gridline-color: @line;
+    outline: none;
+}
+
+QAbstractItemView::item {
+    padding: 2px 6px;
+}
+
+QAbstractItemView::item:selected {
+    background: @accentDim;
+    color: @titleText;
+}
+
+/* A table also fills a selected cell with the selection color of its palette, under the item. So it gets the
+   tint from there alone, once, and selected rows look as in lists. */
+QTableView {
+    selection-background-color: @accentDim;
+    selection-color: @titleText;
+}
+
+QTableView::item:selected {
+    background: transparent;
+}
+
+QHeaderView {
+    background: transparent;
+}
+
+QHeaderView::section {
+    background: transparent;
+    color: @mutedText;
+    border: none;
+    border-bottom: 1px solid @lineStrong;
+    padding: 5px 8px;
+    font-size: 9pt;
+    font-weight: 500;
+}
+
+MainWindow[compact="true"] QHeaderView::section {
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+
+QTableCornerButton::section {
+    background: transparent;
+    border: none;
+}
+
+/* The parameter rows and their actions are on cards that the table draws */
+ParamTable, ParamTable::item {
+    background: transparent;
+}
+
+ParamTable {
+    selection-background-color: transparent;
+}
+
+ParamTable::item {
+    color: @lightText;
+    padding: 0px 4px 0px 14px;
+}
+
+ParamTable QPushButton {
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+    padding: 0px;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 26px;
+    qproperty-iconSize: 14px;
+}
+
+ParamTable QPushButton:hover {
+    background: @raisedBackground;
+}
+
+ParamTable QAbstractSpinBox, ParamTable QComboBox, ParamTable QLineEdit {
+    margin-right: 6px;
+}
+
+ParamTable QWidget[changed="true"] QAbstractSpinBox, ParamTable QWidget[changed="true"] QComboBox,
+ParamTable QWidget[changed="true"] QLineEdit {
+    border-color: @accent;
+}
+
+/* The page list and the CAN devices are on the frame */
+#pageList, #canList {
+    background: transparent;
+    border-radius: 0px;
+}
+
+#pageList::item, #pageList::item:selected {
+    background: transparent;
+    padding: 0px;
+}
+
+#canList::item {
+    border-radius: 6px;
+    padding: 0px;
+}
+
+#canList::item:selected {
+    background: @accentDim;
+}
+
+#canId {
+    background: @line;
+    color: @mutedText;
+    border-radius: 4px;
+    padding: 0px 5px;
+    min-width: 14px;
+    font-size: 9pt;
+    font-weight: 500;
+}
+
+#canList QWidget[selected="true"] #canId {
+    background: @accentFill;
+    color: white;
+}
+
+/* Long text and code are in a softer color than values */
+QTextEdit, QPlainTextEdit {
+    color: @lightText;
+    border-radius: 10px;
+}
+
+/* Text that is only read is on the card surface: wells are for what is typed into or watched live */
+QTextBrowser, QTextEdit[readOnly="true"], QPlainTextEdit[readOnly="true"] {
+    background: @cardBackground;
+}
+
+/* A frame around a plot or another live view makes it a well with round corners */
+QFrame[well="true"] {
+    background: @wellBackground;
+    border: 1px solid @line;
+    border-radius: 10px;
+}
+
+/* A plain frame is a card */
+QFrame[card="true"] {
+    background: @cardBackground;
+    border: 1px solid @line;
+    border-radius: 10px;
+}
+
+/* Scroll bars: a slim handle, no buttons */
+
+QScrollBar {
+    background: transparent;
+    border: none;
+}
+
+QScrollBar:vertical {
+    width: 9px;
+}
+
+QScrollBar:horizontal {
+    height: 9px;
+}
+
+QScrollBar::handle {
+    background: @lineStrong;
+    border-radius: 2px;
+    margin: 2px;
+}
+
+QScrollBar::handle:vertical {
+    min-height: 26px;
+}
+
+QScrollBar::handle:horizontal {
+    min-width: 26px;
+}
+
+QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {
+    background: transparent;
+    border: none;
+    width: 0px;
+    height: 0px;
+}
+
+QAbstractScrollArea::corner {
+    background: transparent;
+}
+
+QScrollArea, QScrollArea > QWidget > QWidget {
+    background: transparent;
+    border: none;
+}
+
+/* The keys of the toolbar: 26 px keys with 14 px drawings in three groups, each with its name under it */
+
+QFrame[keys="true"] {
+    background: @darkBackground;
+    border: 1px solid @line;
+    border-radius: 9px;
+}
+
+#rail QToolButton {
+    background: @raisedBackground;
+    border: 1px solid transparent;
+    border-top-color: @line;
+    border-radius: 6px;
+    padding: 0px;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 26px;
+    max-height: 26px;
+    qproperty-iconSize: 14px;
+}
+
+#rail #liveKeys QToolButton {
+    min-height: 30px;
+    max-height: 30px;
+    qproperty-iconSize: 26px;
+}
+
+#rail #liveKeys #actionCanFwdButton {
+    min-width: 53px;
+    max-width: 53px;
+    qproperty-iconSize: 52px 26px;
+}
+
+/* In compact the keys are in one column, without the names of the groups */
+MainWindow[compact="true"] #rail QToolButton {
+    min-height: 18px;
+    max-height: 18px;
+}
+
+MainWindow[compact="true"] #rail #liveKeys QToolButton {
+    min-height: 18px;
+    max-height: 18px;
+    qproperty-iconSize: 18px;
+}
+
+MainWindow[compact="true"] #rail #liveKeys #actionCanFwdButton {
+    min-width: 24px;
+    max-width: 24px;
+    qproperty-iconSize: 14px;
+}
+
+#rail QToolButton:hover {
+    background: @lightestBackground;
+}
+
+#rail QToolButton[changed="true"] {
+    background: @accent;
+}
+
+#rail QLabel {
+    color: @mutedText;
+    font-size: 9pt;
+    font-weight: 500;
+    letter-spacing: 1.2px;
+    margin-bottom: 7px;
+}
+
+#rail QFrame[keys="true"] QLabel {
+    font-size: 9pt;
+    font-weight: 700;
+    letter-spacing: 0px;
+    background: transparent;
+    border-bottom: 2px solid transparent;
+    margin: 0px 5px;
+}
+
+#rail QFrame[keys="true"] QLabel[current="true"] {
+    color: @titleText;
+    border-bottom-color: @accent;
+}
+
+/* The bottom bar: a cell for each command, the brake and stop keys and the housing of the two gauges */
+
+QFrame[cell="true"] {
+    background: @wellBackground;
+    border: 1px solid @line;
+    border-radius: 7px;
+    min-width: 148px;
+    max-width: 148px;
+    min-height: 25px;
+    max-height: 25px;
+}
+
+#brakeCurrentCell, #handbrakeCell {
+    min-width: 184px;
+    max-width: 184px;
+}
+
+QFrame[cell="true"][running="true"] {
+    border-color: @accent;
+}
+
+QFrame[cell="true"] QLabel {
+    color: @mutedText;
+    font-size: 9pt;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+}
+
+QFrame[cell="true"] QAbstractSpinBox {
+    background: transparent;
+    border: none;
+    padding: 0px 7px 0px 0px;
+    min-height: 0px;
+    font-weight: 500;
+}
+
+QFrame[cell="true"] QPushButton {
+    background: @raisedBackground;
+    border: none;
+    border-left: 1px solid @line;
+    border-radius: 0px;
+    border-top-right-radius: 6px;
+    border-bottom-right-radius: 6px;
+    padding: 0px;
+    min-width: 26px;
+    max-width: 26px;
+    min-height: 25px;
+    qproperty-iconSize: 11px;
+}
+
+QFrame[cell="true"][running="true"] QPushButton {
+    background: @accentFill;
+}
+
+QFrame[cell="true"][running="true"] > QLabel {
+    color: @accentText;
+}
+
+#gaugeFrame {
+    background: @gaugeBackground;
+    border: 1px solid @line;
+    border-radius: 10px;
+}
+
+#fullBrakeButton {
+    background: @raisedBackground;
+    border: 1px solid @line;
+    border-radius: 9px;
+    color: @lightText;
+    padding: 7px 0px 5px 0px;
+    font-size: 7pt;
+    font-weight: 500;
+    min-width: 64px;
+    max-width: 64px;
+    min-height: 44px;
+    max-height: 44px;
+    qproperty-iconSize: 25px;
+}
+
+#fullBrakeButton:hover {
+    background: @lightestBackground;
+}
+
+#fullBrakeButton[running="true"] {
+    border-color: @accent;
+    color: @accentText;
+}
+
+#deck #stopButton {
+    background: @stop;
+    border: 1px solid @stop;
+    border-top-color: rgba(255, 255, 255, 0.16);
+    border-radius: 9px;
+    color: white;
+    /* STOP over its key, the ESC cap centred under it. The padding and border count on top of the height, which
+       makes the key as tall as Full Brake: 58 px, 46 in a compact window. */
+    padding: 0px 0px 15px 0px;
+    font-size: 12pt;
+    font-weight: 700;
+    letter-spacing: 1.8px;
+    min-width: 90px;
+    max-width: 90px;
+    min-height: 41px;
+    max-height: 41px;
+    qproperty-iconSize: 17px;
+}
+
+#deck #stopButton:hover {
+    background: @danger;
+    border-color: @danger;
+    border-top-color: rgba(255, 255, 255, 0.16);
+}
+
+/* In compact the bottom bar is lower and narrower */
+/* In em, so that the values also fit with the larger fonts of Linux and Windows */
+MainWindow[compact="true"] QFrame[cell="true"] {
+    min-width: 10em;
+    max-width: 10em;
+    min-height: 18px;
+    max-height: 18px;
+}
+
+MainWindow[compact="true"] #brakeCurrentCell, MainWindow[compact="true"] #handbrakeCell {
+    min-width: 11em;
+    max-width: 11em;
+}
+
+MainWindow[compact="true"] QFrame[cell="true"] QLabel {
+    font-size: 7pt;
+}
+
+MainWindow[compact="true"] QFrame[cell="true"] QPushButton {
+    min-width: 20px;
+    max-width: 20px;
+    min-height: 18px;
+}
+
+MainWindow[compact="true"] #fullBrakeButton {
+    padding: 4px 0px 3px 0px;
+    min-width: 7.2em;
+    max-width: 7.2em;
+    min-height: 37px;
+    max-height: 37px;
+    qproperty-iconSize: 18px;
+}
+
+MainWindow[compact="true"] #deck #stopButton {
+    padding-bottom: 13px;
+    font-size: 9pt;
+    letter-spacing: 1px;
+    min-width: 64px;
+    max-width: 64px;
+    min-height: 31px;
+    max-height: 31px;
+    qproperty-iconSize: 14px;
+}
+
+/* The key that also stops, under the word on the stop key */
+#stopKeyLabel {
+    color: #D9FFFFFF;
+    border: 1px solid #66FFFFFF;
+    border-radius: 3px;
+    padding: 0px 2px;
+    font-size: 7pt;
+    font-weight: 500;
+    letter-spacing: 0.3px;
+}
+
+QLabel[badge="true"], #rail QLabel[badge="true"] {
+    background: white;
+    color: @accentFill;
+    border-radius: 7px;
+    padding: 0px 4px;
+    border: none;
+    margin: 0px;
+    min-width: 6px;
+    min-height: 14px;
+    max-height: 14px;
+    font-size: 9pt;
+    font-weight: 700;
+    letter-spacing: 0px;
+}
+
+#canList, #centralWidget > #searchEdit {
+    max-width: 196px;
+}
+
+#scanCanButton {
+    padding: 1px 8px;
+    min-height: 16px;
+    font-size: 9pt;
+}
+
+#canListLabel {
+    color: @mutedText;
+    font-size: 9pt;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+}
+
+/* Small parts used on many pages. A chip is a label with the chip property: plain, or live for the larger one in
+   a page header. */
+
+QLabel[chip] {
+    background: rgba(128, 128, 128, 0.14);
+    color: @lightText;
+    border-radius: 10px;
+    padding: 0px 8px;
+    min-height: 20px;
+    max-height: 20px;
+    font-size: 9pt;
+    font-weight: 500;
+}
+
+/* As high as the tabs it stands beside */
+QLabel[chip="live"] {
+    background: @positiveDim;
+    color: @positiveText;
+    border-radius: 13px;
+    padding: 0px 12px 0px 7px;
+    min-height: 26px;
+    max-height: 26px;
+}
+
+MainWindow[compact="true"] QLabel[chip="live"] {
+    border-radius: 11px;
+    padding: 0px 9px 0px 5px;
+    min-height: 22px;
+    max-height: 22px;
+}
+
+/* In the corner of a tab bar it keeps clear of the edge of the page panel */
+QTabWidget > QLabel[chip="live"] {
+    margin: 6px 14px 6px 0px;
+}
+
+MainWindow[compact="true"] QTabWidget > QLabel[chip="live"] {
+    margin: 4px 9px 4px 0px;
+}
+
+/* Buttons that belong together sit in a frame with the seg property; the checked ones are raised */
+
+QFrame[seg="true"] {
+    background: rgba(128, 128, 128, 0.10);
+    border: 1px solid @line;
+    border-radius: 7px;
+}
+
+QFrame[seg="true"] QToolButton, QFrame[seg="true"] QPushButton {
+    background: transparent;
+    color: @mutedText;
+    border: none;
+    border-radius: 5px;
+    padding: 0px 6px;
+    min-width: 12px;
+    min-height: 22px;
+    max-height: 22px;
+    font-size: 9pt;
+    font-weight: 500;
+}
+
+QFrame[seg="true"] QToolButton:hover, QFrame[seg="true"] QPushButton:hover,
+QFrame[seg="true"] QToolButton:checked, QFrame[seg="true"] QPushButton:checked {
+    background: @raisedBackground;
+    color: @titleText;
+}
+
+/* conn: status texts: muted captions, a large name, and a state that is green while it holds */
+QLabel[muted="true"], QLabel[hint="true"] {
+    color: @mutedText;
+}
+
+QLabel[headline="true"] {
+    color: @titleText;
+    font-size: 18pt;
+    font-weight: 600;
+}
+
+#statusStateLabel {
+    color: @mutedText;
+    font-size: 9pt;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+}
+
+#statusStateLabel[connected="true"] {
+    color: @positiveText;
+}
+
+QLabel[warning="true"] {
+    color: @warningText;
+    background: @warningDim;
+    border: 1px solid @warningEdge;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 9pt;
+}
+
+/* dev: text, code and lists in a well are drawn on the well, without their own frame */
+QFrame[well="true"] QTextEdit, QFrame[well="true"] QPlainTextEdit, QFrame[well="true"] QAbstractItemView {
+    background: transparent;
+    border: none;
+    border-radius: 0px;
+}
+
+QFrame[well="true"] QTabWidget::tab-bar {
+    left: 10px;
+}
+
+QFrame[well="true"] QPushButton:flat {
+    border-color: transparent;
+}
+
+VTextBrowser {
+    padding: 6px 8px;
+}
+
+/* motor: detection steps and result tiles; a tile is neutral until it has a value (ok) or a measurement failed */
+QFrame[step="true"] {
+    background: @raisedBackground;
+    border: 1px solid @line;
+    border-radius: 9px;
+}
+
+QFrame[result="true"] {
+    background: @wellBackground;
+    border: 1px solid @line;
+    border-radius: 8px;
+}
+
+QFrame[result="true"][ok="true"] {
+    border-color: @positive;
+}
+
+QFrame[result="true"][failed="true"] {
+    border-color: @danger;
+}
+
+QFrame[result="true"] QLabel {
+    color: @mutedText;
+    font-size: 9pt;
+}
+
+QFrame[result="true"] QAbstractSpinBox {
+    background: transparent;
+    border: none;
+    padding: 0px;
+    font-weight: 500;
+    qproperty-alignment: AlignLeft;
+}
+
+/* The buttons are hidden here instead of with NoButtons, which leaves no room for the text under a style sheet */
+QAbstractSpinBox[arrows="false"]::up-button, QAbstractSpinBox[arrows="false"]::down-button,
+QAbstractSpinBox[arrows="false"]::up-arrow, QAbstractSpinBox[arrows="false"]::down-arrow,
+QFrame[cell="true"] QAbstractSpinBox::up-button, QFrame[cell="true"] QAbstractSpinBox::down-button,
+QFrame[cell="true"] QAbstractSpinBox::up-arrow, QFrame[cell="true"] QAbstractSpinBox::down-arrow,
+QFrame[result="true"] QAbstractSpinBox::up-button, QFrame[result="true"] QAbstractSpinBox::down-button,
+QFrame[result="true"] QAbstractSpinBox::up-arrow, QFrame[result="true"] QAbstractSpinBox::down-arrow,
+QFrame[field="true"] QAbstractSpinBox::up-button, QFrame[field="true"] QAbstractSpinBox::down-button,
+QFrame[field="true"] QAbstractSpinBox::up-arrow, QFrame[field="true"] QAbstractSpinBox::down-arrow {
+    width: 0px;
+    height: 0px;
+    image: none;
+}
+
+QLabel[mark="true"] {
+    min-width: 16px;
+    max-width: 16px;
+    min-height: 16px;
+    max-height: 16px;
+    border-radius: 11px;
+    padding: 3px;
+}
+
+QFrame[step="true"] QLabel[mark="true"] {
+    border: 1px solid @lineStrong;
+    color: @lightText;
+    font-size: 9pt;
+}
+
+QFrame[ok="true"] QLabel[mark="true"] {
+    background: @positive;
+    border-color: transparent;
+    color: transparent;
+    image: url("@icons/check.png");
+}
+
+QFrame[failed="true"] QLabel[mark="true"] {
+    background: @danger;
+    image: url("@icons/cross.png");
+}
+
+/* The detection blocks are low: hints in small type, low step buttons, a smaller mark in a result tile */
+QFrame[step="true"] QLabel[muted="true"], DetectFoc QLabel[hint="true"], DetectFocHall QLabel[hint="true"],
+DetectFocEncoder QLabel[hint="true"] {
+    font-size: 9pt;
+}
+
+QFrame[step="true"] QPushButton {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    min-height: 16px;
+}
+
+QFrame[result="true"] QLabel[mark="true"] {
+    min-width: 14px;
+    max-width: 14px;
+    min-height: 14px;
+    max-height: 14px;
+    border-radius: 9px;
+    padding: 2px;
+}
+
+/* motor: a value watched live, large in its well */
+QLabel[readout="true"] {
+    color: @titleText;
+    font-size: 18pt;
+    font-weight: 500;
+}
+
+/* motor: the plot toggles of Experiments line up with the names between them */
+#showFrame QToolButton, #showFrame QLabel {
+    min-height: 22px;
+    max-height: 22px;
+    min-width: 30px;
+    padding: 0px;
+    border: 1px solid transparent;
+}
+
+/* dialogs: the pass/fail labels of the board setup are on green or red, tool box page headers */
+QLabel[state="ok"] {
+    background: @positive;
+    color: black;
+    border-radius: 6px;
+    font-weight: 500;
+}
+
+QLabel[state="bad"] {
+    background: @danger;
+    color: white;
+    border-radius: 6px;
+    font-weight: 500;
+}
+
+QToolBox::tab {
+    background: transparent;
+    color: @lightText;
+    border: none;
+    border-bottom: 1px solid @line;
+}
+
+QToolBox::tab:selected {
+    color: @titleText;
+    font-weight: 500;
+}
+
+/* data: live readings, a small caption over the value, larger on a tile */
+QLabel[caption="true"], QFrame[field="true"] QLabel {
+    color: @mutedText;
+    font-size: 9pt;
+    font-weight: 500;
+    letter-spacing: 0.3px;
+}
+
+/* A caption sits close to the value or field under it */
+QLabel[caption="true"] {
+    margin-top: -1px;
+}
+
+QLabel[reading="true"] {
+    color: @titleText;
+    font-size: 12pt;
+    font-weight: 500;
+}
+
+QFrame[tile="true"] QLabel[reading="true"] {
+    font-size: 18pt;
+}
+
+MainWindow[compact="true"] QFrame[tile="true"] QLabel[reading="true"] {
+    font-size: 14pt;
+}
+
+/* The tiles and the strip of Realtime Data share one row in a compact window */
+MainWindow[compact="true"] PageRtData QLabel[caption="true"] {
+    font-size: 7pt;
+    letter-spacing: 0.4px;
+}
+
+/* conn 2: key and value rows, a state line in small capitals, quiet buttons, a tinted warning, lists with row rules
+   or cells, text to read on a card, a bar with a rule above it */
+QLabel[kv] {
+    border: 0px solid @line;
+    border-bottom-width: 1px;
+    qproperty-indent: 0;
+    min-height: 26px;
+}
+
+QLabel[kv="first"] {
+    border-top-width: 1px;
+}
+
+QLabel[kv][muted="true"] {
+    padding-right: 16px;
+}
+
+QLabel[headline="true"][muted="true"] {
+    color: @mutedText;
+}
+
+QPushButton[muted="true"] {
+    color: @mutedText;
+}
+
+QPushButton#canFwdButton:checked {
+    background: @accentDim;
+    border-color: @accent;
+    color: @accentText;
+}
+
+QListView[rows="true"]::item {
+    border-bottom: 1px solid @line;
+    min-height: 28px;
+}
+
+VTextBrowser[doc="true"] {
+    background: @cardBackground;
+    padding: 12px 16px;
+}
+
+QFrame[bar="true"] {
+    border: 0px solid @line;
+    border-top-width: 1px;
+}
+
+QListView[grid="true"]::item {
+    border: 0px solid @line;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+    min-width: 56px;
+    min-height: 28px;
+}
+
+/* dev 2: small header buttons, an input line drawn on its well */
+QPushButton[small="true"] {
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 12pt;
+}
+
+QFrame[well="true"] QLineEdit[frame="false"] {
+    background: transparent;
+    border: none;
+    min-height: 30px;
+}
+
+QPushButton[swatch="true"] {
+    background: transparent;
+    border: 1px solid @lineStrong;
+    border-radius: 5px;
+    padding: 0px;
+    min-width: 28px;
+    max-width: 28px;
+    min-height: 18px;
+    max-height: 18px;
+}
+
+QPushButton[swatch="true"]:checked {
+    border: 2px solid @accent;
+}
+
+/* motor 2: a field with a small caption inside it (also a value in a small well with its caption at the left, in the
+   app maps and the NRF pairing), the next detection step, results not measured yet */
+QFrame[field="true"] {
+    background: @wellBackground;
+    border: 1px solid @line;
+    border-radius: 6px;
+    min-height: 28px;
+}
+
+QFrame[field="true"] QLabel {
+    background: transparent;
+    border: none;
+}
+
+QFrame[field="true"] QLineEdit, QFrame[field="true"] QAbstractSpinBox {
+    background: transparent;
+    border: none;
+}
+
+QFrame[field="true"] QAbstractSpinBox {
+    font-weight: 500;
+}
+
+QFrame[step="true"][next="true"] {
+    border: 2px solid @accentEdge;
+}
+
+QFrame[next="true"] QLabel[mark="true"] {
+    border-color: @accent;
+    color: @accentText;
+}
+
+QFrame[result="true"] QAbstractSpinBox {
+    color: @mutedText;
+}
+
+QFrame[result="true"][ok="true"] QAbstractSpinBox {
+    color: @titleText;
+}
+
+QFrame[result="true"][failed="true"] QAbstractSpinBox {
+    color: @dangerText;
+}
+
+MRichTextEdit QToolButton::menu-indicator {
+    image: none;
+}
+
+/* dialogs 2: the step list of the wizards */
+QLabel[steps="true"] {
+    background: rgba(0, 0, 0, 20);
+    border-right: 1px solid @line;
+}
+
+QListWidget[choices="true"] {
+    background: transparent;
+}
+
+QListWidget[choices="true"]::item {
+    color: @titleText;
+    border: 1px solid @lineStrong;
+    border-radius: 10px;
+    margin-bottom: 8px;
+    padding: 9px 14px;
+}
+
+QListWidget[choices="true"]::item:hover {
+    background: @line;
+}
+
+QListWidget[choices="true"]::item:selected {
+    background: @accentDim;
+    border-color: @accent;
+}
+
+/* dialogs 2: the title of a dialog drawn in its body, long text on the dialog instead of a well */
+QLabel[dialogTitle="true"] {
+    color: @titleText;
+    font-size: 14pt;
+    font-weight: 500;
+}
+
+HelpDialog QTextEdit, QWizardPage QTextEdit {
+    background: transparent;
+    color: @lightText;
+}
+
+HelpDialog QTextEdit {
+    border: none;
+}
+
+/* The help of a parameter row is a child of its table, so the row key rules reach its button */
+HelpDialog QPushButton {
+    min-width: 84px;
+    max-width: 16777215px;
+    padding: 4px 11px;
+    qproperty-iconSize: 16px;
+}
+
+Preferences QLabel[hint="true"] {
+    font-size: 9pt;
+}
+
+/* data 2: thin dividers between groups of readings, a reading that is fine shows in the positive colour */
+QFrame[divider="true"] {
+    background: @line;
+    border: none;
+}
+
+QLabel[reading="true"][ok="true"] {
+    color: @positiveText;
+}
+
+#servoSlider::sub-page:horizontal {
+    background: @lightAccent;
+}
+
+#servoSlider::handle:horizontal {
+    width: 12px;
+    margin: -8px 0px;
+    border-radius: 4px;
+}
+
+/* search: the results list, the key at the right of the field and the frame that marks a control for a moment */
+SearchBox QListView {
+    background: transparent;
+    border: none;
+    padding: 0px;
+}
+
+#searchKey {
+    color: @mutedText;
+    border: 1px solid @lineStrong;
+    border-radius: 4px;
+    padding: 0px 4px;
+    font-size: 9pt;
+    font-weight: 500;
+}
+
+#searchMark {
+    border: 2px solid @accent;
+    border-radius: 8px;
+    background: transparent;
+}
+
+/* log 2: rows that act on a click light up under the mouse; the checked side of a segmented group has an edge */
+QTableView[rowButtons="true"]::item:hover:enabled {
+    background: rgba(128, 128, 128, 0.14);
+}
+
+QFrame[seg="true"] QToolButton:checked, QFrame[seg="true"] QPushButton:checked {
+    border: 1px solid @lineStrongSolid;
+}
+
+/* When compact, the buttons of the script pages and the Display Tool are narrower */
+MainWindow[compact="true"] PageLisp QPushButton[small="true"], MainWindow[compact="true"] PageScripting QPushButton[small="true"] {
+    padding: 2px 5px;
+}
+
+MainWindow[compact="true"] PageScripting QPushButton, MainWindow[compact="true"] PageDisplayTool QPushButton {
+    padding: 4px 6px;
+}
+
+MainWindow[compact="true"] PageDisplayTool QPushButton[swatch="true"] {
+    padding: 0px;
+}
+
+/* In a compact window the lists of server addresses and clients can be one line high, and the rows of
+   keys and values are lower */
+MainWindow[compact="true"] PageConnection QPlainTextEdit {
+    min-height: 24px;
+}
+
+MainWindow[compact="true"] QLabel[kv] {
+    min-height: 18px;
+}
+
+/* The plot toggles of Experiments and the result of the BLDC detection are lower in a compact window */
+MainWindow[compact="true"] #showFrame QToolButton, MainWindow[compact="true"] #showFrame QLabel {
+    min-height: 18px;
+    max-height: 18px;
+}
+
+MainWindow[compact="true"] DetectBldc QTextBrowser {
+    max-height: 60px;
+}
+
+/* In a compact window the four Firmware tabs fit beside the version card */
+MainWindow[compact="true"] PageFirmware QTabBar::tab {
+    padding: 0px 5px;
+    margin: 4px 1px;
+}
+
+/* When compact, the tabs under the LispBM editor sit closer, so that all five fit */
+MainWindow[compact="true"] PageLisp #tabWidget QTabBar::tab {
+    padding: 0px 5px;
+    margin: 2px 1px;
+}
+
+/* VESC Packages: the package descriptions get less inner padding, least in a compact window */
+PageVescPackage VTextBrowser[doc="true"] {
+    padding: 4px 8px;
+}
+
+MainWindow[compact="true"] PageVescPackage VTextBrowser[doc="true"] {
+    padding: 2px 4px;
+}
+
+/* Its lists show more packages in a compact window */
+MainWindow[compact="true"] PageVescPackage QListWidget::item {
+    padding: 0px 4px;
+}
+
+/* The firmware lists show as many rows as the old tool: lower rows, in a compact window without padding */
+PageFirmware QListView[rows="true"]::item, PageFirmware QListView[grid="true"]::item {
+    min-height: 16px;
+}
+
+MainWindow[compact="true"] PageFirmware QListView[rows="true"]::item {
+    padding: 0px 6px;
+}
+/* The numbers of the detection blocks are a step under the parameter list, which is what they fill in */
+DetectFoc QAbstractSpinBox, DetectFocHall QAbstractSpinBox, DetectFocEncoder QAbstractSpinBox, DetectBldc QAbstractSpinBox {
+    font-size: 11pt;
+}
+
+/* board setup: the verdict of a run is written large in its result tile, in the colour of the outcome, and the keys
+   beside it are as tall as the tile; the rows of keys and values in a dense list are lower; the mark of a step
+   with one line is smaller, so that it has air in its row */
+QFrame[result="true"] QLabel[verdict="true"] {
+    color: @titleText;
+    font-size: 14pt;
+    font-weight: 500;
+}
+
+QFrame[result="true"][ok="true"] QLabel[verdict="true"] {
+    color: @positiveText;
+}
+
+QFrame[result="true"][failed="true"] QLabel[verdict="true"] {
+    color: @dangerText;
+}
+
+QWidget[dense="true"] QLabel[kv] {
+    min-height: 19px;
+}
+
+QWidget[dense="true"] QLabel[kv][muted="true"] {
+    padding-right: 8px;
+}
+
+QPushButton[tall="true"] {
+    min-height: 30px;
+}
+
+QFrame[step="true"][slim="true"] QLabel[mark="true"] {
+    min-width: 14px;
+    max-width: 14px;
+    min-height: 14px;
+    max-height: 14px;
+    border-radius: 10px;
+    padding: 2px;
+}

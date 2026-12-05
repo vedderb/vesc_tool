@@ -41,6 +41,9 @@ public:
     void setVesc(VescInterface *vesc);
     void reloadParams();
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private slots:
     void timerSlot();
 
@@ -73,6 +76,7 @@ private:
     void uploadFw(bool allOverCan);
     void reloadArchive(bool download);
     void reloadLatest(bool download);
+    void setDeviceRows(const QList<QPair<QString, QString>> &rows, int wideRows = 0);
 
 };
 

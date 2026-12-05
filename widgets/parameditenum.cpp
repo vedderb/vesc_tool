@@ -20,6 +20,8 @@
 #include "parameditenum.h"
 #include "ui_parameditenum.h"
 #include <QDebug>
+#include <QStylePainter>
+#include <QStyleOptionComboBox>
 #include "helpdialog.h"
 #include "utility.h"
 
@@ -29,6 +31,7 @@ ParamEditEnum::ParamEditEnum(QWidget *parent) :
 {
     ui->setupUi(this);
     mConfig = 0;
+    ui->valueBox->installEventFilter(this);
 
     ui->helpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
     ui->readButton->setIcon(Utility::getIcon("icons/Upload-96.png"));
@@ -38,6 +41,25 @@ ParamEditEnum::ParamEditEnum(QWidget *parent) :
 ParamEditEnum::~ParamEditEnum()
 {
     delete ui;
+}
+
+// An option that is longer than the box is shortened with an ellipsis instead of cut, and is the tool tip then
+bool ParamEditEnum::eventFilter(QObject *object, QEvent *event)
+{
+    if (object != ui->valueBox || event->type() != QEvent::Paint) {
+        return QWidget::eventFilter(object, event);
+    }
+
+    QStyleOptionComboBox opt;
+    opt.initFrom(ui->valueBox);
+    QStylePainter painter(ui->valueBox);
+    painter.drawComplexControl(QStyle::CC_ComboBox, opt);
+    QString text = ui->valueBox->currentText();
+    opt.currentText = opt.fontMetrics.elidedText(text, Qt::ElideMiddle, painter.style()->subControlRect(
+                          QStyle::CC_ComboBox, &opt, QStyle::SC_ComboBoxEditField, ui->valueBox).width());
+    ui->valueBox->setToolTip(opt.currentText == text ? QString() : text);
+    painter.drawControl(QStyle::CE_ComboBoxLabel, opt);
+    return true;
 }
 
 void ParamEditEnum::setConfig(ConfigParams *config)

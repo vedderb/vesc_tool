@@ -36,7 +36,6 @@
 #include "pages/pageconnection.h"
 #include "widgets/ppmmap.h"
 #include "widgets/adcmap.h"
-#include "widgets/aspectimglabel.h"
 
 #include "vescinterface.h"
 
@@ -54,6 +53,7 @@ public:
 
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
+    void reject() override;
 
 protected:
     void closeEvent(QCloseEvent *event);
@@ -93,6 +93,7 @@ private:
     bool mLastIsDark;
 
     void saveSettingsChanged();
+    void fitToTab();
 
 };
 

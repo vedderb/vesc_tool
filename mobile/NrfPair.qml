@@ -91,7 +91,7 @@ Item {
                 color: Utility.getAppHexColor("lightText")
                 font.pointSize: 11
                 text: pairCnt > 0 ? qsTr("Switch on the remote now, %1 s left").arg(Math.ceil(pairCnt)) :
-                                    qsTr("Switch on the remote while the VESC is in pairing mode")
+                                    qsTr("Switch on the remote while the ESC is in pairing mode")
             }
 
             ToolButton {

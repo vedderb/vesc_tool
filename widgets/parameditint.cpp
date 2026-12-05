@@ -41,14 +41,15 @@ ParamEditInt::ParamEditInt(QWidget *parent) :
     mPercentageBox = new QSpinBox(this);
 
     mPercentageBox->setSuffix(" %");
+    Utility::setSpinUnit(mPercentageBox);
 
-    ui->mainLayout->insertWidget(0, mDisplay);
-    ui->mainLayout->insertWidget(0, mIntBox);
-    ui->mainLayout->insertWidget(0, mPercentageBox);
-
-    ui->mainLayout->setStretchFactor(mIntBox, 1);
-    ui->mainLayout->setStretchFactor(mPercentageBox, 1);
-    ui->mainLayout->setStretchFactor(mDisplay, 10);
+    QVBoxLayout *boxLayout = new QVBoxLayout;
+    boxLayout->setSpacing(0);
+    boxLayout->addWidget(mPercentageBox);
+    boxLayout->addWidget(mIntBox);
+    mDisplay->setFixedHeight(2);
+    mDisplay->setAttribute(Qt::WA_TransparentForMouseEvents);
+    ui->mainLayout->insertLayout(0, boxLayout, 1);
 
     mPercentageBox->setVisible(false);
     mDisplay->setVisible(false);
@@ -79,6 +80,9 @@ void ParamEditInt::setConfig(ConfigParams *config)
         mMaxVal = abs(mParam.maxInt) > abs(mParam.minInt) ?
                     abs(mParam.maxInt) : abs(mParam.minInt);
 
+        // Showing the value must not write a rounded value back to the config
+        QSignalBlocker intBlocker(mIntBox);
+        QSignalBlocker percentageBlocker(mPercentageBox);
         mIntBox->setMaximum(multScale(mParam.maxInt));
         mIntBox->setMinimum(multScale(mParam.minInt));
         mIntBox->setSingleStep(mParam.stepInt);
@@ -89,11 +93,7 @@ void ParamEditInt::setConfig(ConfigParams *config)
         mPercentageBox->setMinimum((100 * mParam.minInt) / mMaxVal);
         mPercentageBox->setValue(p);
         mDisplay->setDual(mParam.minInt < 0 && mParam.maxInt > 0);
-
-        // Rounding...
-        if (!mParam.editAsPercentage) {
-            updateDisplay(mParam.valInt);
-        }
+        updateDisplay(mParam.valInt);
     }
 
     connect(mConfig, SIGNAL(paramChangedInt(QObject*,QString,int)),
@@ -113,6 +113,7 @@ void ParamEditInt::setName(const QString &name)
 void ParamEditInt::setSuffix(const QString &suffix)
 {
     mIntBox->setSuffix(suffix);
+    Utility::setSpinUnit(mIntBox);
 }
 
 void ParamEditInt::setShowAsPercentage(bool showAsPercentage)
@@ -121,15 +122,25 @@ void ParamEditInt::setShowAsPercentage(bool showAsPercentage)
     mPercentageBox->setVisible(showAsPercentage);
 }
 
+// The level is a line along the bottom edge inside the box that is shown
 void ParamEditInt::showDisplay(bool show)
 {
+    QWidget *box = mIntBox->isHidden() ? mPercentageBox : mIntBox;
+    if (!box->layout()) {
+        QVBoxLayout *layout = new QVBoxLayout(box);
+        layout->setContentsMargins(4, 0, 10, 1);
+        layout->addStretch();
+        layout->addWidget(mDisplay);
+    }
     mDisplay->setVisible(show);
 }
 
 void ParamEditInt::paramChangedInt(QObject *src, QString name, int newParam)
 {
     if (src != this && name == mName) {
+        QSignalBlocker intBlocker(mIntBox);
         mIntBox->setValue(multScale(newParam));
+        updateDisplay(newParam);
     }
 }
 

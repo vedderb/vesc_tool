@@ -30,11 +30,13 @@ AbstractButton {
     property color tintText: Utility.getAppHexColor("accentText")
     property bool tinted: false
     readonly property bool colored: checked || tinted
+    // The size of the tab pills of the desktop
+    property bool small: false
 
     // 44 pt touch target around the 32 pt pill, label chips set topInset to 0
     topInset: 6
     bottomInset: topInset
-    implicitHeight: 32 + topInset + bottomInset
+    implicitHeight: (small ? 24 : 32) + topInset + bottomInset
     implicitWidth: row.implicitWidth + 24
     focusPolicy: Qt.NoFocus
 
@@ -42,12 +44,14 @@ AbstractButton {
         Row {
             id: row
             anchors.centerIn: parent
+            // The text of the font sits a pixel high in its line
+            anchors.verticalCenterOffset: chip.small ? 1 : 0
             spacing: 6
 
             Image {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 16
-                height: 16
+                width: chip.small ? 14 : 16
+                height: width
                 visible: chip.iconSource !== ""
                 source: chip.iconSource
                 smooth: true
@@ -62,6 +66,11 @@ AbstractButton {
                 color: chip.colored ? chip.tintText : Utility.getAppHexColor("lightText")
                 font.family: chip.font.family
                 font.weight: chip.checked ? Font.Medium : Font.Normal
+
+                Binding on font.pointSize {
+                    when: chip.small
+                    value: 12
+                }
 
                 TextMetrics {
                     id: checkedMetrics
@@ -85,7 +94,7 @@ AbstractButton {
     background: Rectangle {
         radius: height / 2
         color: chip.colored ? Qt.alpha(chip.tint, 0.12) : Utility.getAppHexColor("cardBackground")
-        border.width: chip.checked ? 1.5 : 1
+        border.width: chip.checked && !chip.small ? 1.5 : 1
         border.color: chip.checked ? chip.tint : chip.tinted ? Qt.alpha(chip.tint, 0.4) :
                                                               Utility.getAppHexColor("lightestBackground")
     }

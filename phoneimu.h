@@ -21,7 +21,7 @@
 #define PHONEIMU_H
 
 /*
- * The IMU of the phone, which the Virtual ESC can report as its own. Vectors
+ * The IMU of the phone, which the Virtual VESC can report as its own. Vectors
  * are in the frame of the phone: x to the right, y to the top and z out of
  * the screen. Gravity and acceleration point up when the phone lies still,
  * like on a VESC. There is no phone IMU on the desktop.

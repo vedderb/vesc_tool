@@ -29,6 +29,7 @@ import Vedder.vesc.utility 1.0
 Item {
     property var dialogParent: Overlay.overlay
     property Commands mCommands: VescIf.commands()
+    property alias opened: dialog.opened
 
     function openDialog() {
         dialog.open()

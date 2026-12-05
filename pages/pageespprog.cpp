@@ -334,6 +334,14 @@ void PageEspProg::addFwToList(QString name, QString path)
 
 void PageEspProg::on_flashBlButton_clicked()
 {
+    FW_RX_PARAMS params = mVesc->getLastFwRxParams();
+    if (params.hwType != HW_TYPE_CUSTOM_MODULE || !params.uuid.endsWith(QByteArray(4, '\0'))) {
+        mVesc->emitMessageDialog(tr("Flash Firmware"),
+                                 tr("The connected device is not a VESC Express"),
+                                 false, false);
+        return;
+    }
+
     QString appPath;
 
     if (ui->tabWidget->currentIndex() == 0) {
@@ -387,17 +395,21 @@ void PageEspProg::on_eraseLispButton_clicked()
     ui->eraseLispButton->setEnabled(false);
     ui->progWidget->setText("Erasing LispBM...");
     ui->progWidget->setValue(0.0);
-    mEspFlash.eraseFlash(512 * 1024, ui->lispOffsetBox->value());
+    bool ok = mEspFlash.eraseFlash(512 * 1024, ui->lispOffsetBox->value());
     ui->eraseLispButton->setEnabled(true);
-    ui->progWidget->setText("Done erasing LispBM!");
+    if (ok) {
+        ui->progWidget->setText("Done erasing LispBM!");
+    }
 }
 
 void PageEspProg::on_eraseQmlButton_clicked()
 {
-    ui->eraseLispButton->setEnabled(false);
+    ui->eraseQmlButton->setEnabled(false);
     ui->progWidget->setText("Erasing Qml...");
     ui->progWidget->setValue(0.0);
-    mEspFlash.eraseFlash(128 * 1024, ui->qmlOffsetBox->value());
-    ui->eraseLispButton->setEnabled(true);
-    ui->progWidget->setText("Done erasing Qml!");
+    bool ok = mEspFlash.eraseFlash(128 * 1024, ui->qmlOffsetBox->value());
+    ui->eraseQmlButton->setEnabled(true);
+    if (ok) {
+        ui->progWidget->setText("Done erasing Qml!");
+    }
 }

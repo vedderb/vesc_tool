@@ -55,6 +55,13 @@ Item {
     property int reconnectLeft: 0
     readonly property string reconnectLeftText: Math.floor(reconnectLeft / 60) + ":" + String(reconnectLeft % 60).padStart(2, "0")
 
+    function faultDescription(name) {
+        for (var code = 1; VescIf.commands().faultToStr(code) !== "Unknown fault"; code++) {
+            if (VescIf.commands().faultToStr(code) === name) return Utility.faultToDescription(code)
+        }
+        return ""
+    }
+
     function timeAgo(time) {
         var minutes = Math.round((Date.now() - time) / 60000)
         return minutes < 2 ? qsTr("just now") :
@@ -411,9 +418,35 @@ Item {
                     Component.onCompleted: contentItem.highlightMoveDuration = 200
 
                     Page {
-                        RtDataSetup {
+                        Loader {
+                            id: rtSetupLoader
+                            property int layout: VescIf.rtDataLayout()
                             anchors.fill: parent
-                            dialogParent: container
+                            sourceComponent: layout === 1 ? rtModern : rtClassic
+
+                            Connections {
+                                target: VescIf
+                                function onRtDataLayoutChanged(layout) {
+                                    rtSetupLoader.layout = layout
+                                }
+                            }
+
+                            Component {
+                                id: rtClassic
+
+                                RtDataSetup {
+                                    anchors.fill: parent
+                                    dialogParent: container
+                                }
+                            }
+
+                            Component {
+                                id: rtModern
+
+                                RtDataModern {
+                                    anchors.fill: parent
+                                }
+                            }
                         }
                     }
 

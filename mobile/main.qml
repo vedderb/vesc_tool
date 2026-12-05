@@ -681,7 +681,6 @@ ApplicationWindow {
                                 dialogParent: mainSwipeView
                                 updateData: tabBar.currentIndex === (1 + indexOffset()) && rtSwipeView.currentIndex === 1
                                 isHorizontal: mainIsHorizontal
-                                layoutSwitch: true
                             }
                         }
 

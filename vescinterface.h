@@ -169,6 +169,8 @@ public:
     Q_INVOKABLE void setAllowScreenRotation(bool allowScreenRotation);
     Q_INVOKABLE bool speedGaugeUseNegativeValues();
     Q_INVOKABLE void setSpeedGaugeUseNegativeValues(bool useNegativeValues);
+    Q_INVOKABLE int rtDataLayout();
+    Q_INVOKABLE void setRtDataLayout(int layout);
     Q_INVOKABLE bool askQmlLoad() const;
     Q_INVOKABLE void setAskQmlLoad(bool newAskQmlLoad);
 
@@ -318,6 +320,7 @@ signals:
     void CANbusNewNode(int node);
     void CANbusInterfaceListUpdated();
     void useImperialUnitsChanged(bool useImperialUnits);
+    void rtDataLayoutChanged(int layout);
     void configurationChanged();
     void configurationBackupsChanged();
     void customConfigLoadDone();
@@ -518,6 +521,7 @@ private:
     bool mLoadQmlUiOnConnect;
     bool mAllowScreenRotation;
     bool mSpeedGaugeUseNegativeValues;
+    int mRtDataLayout;
     bool mAskQmlLoad;
     bool mIgnoreCustomConfigs;
 

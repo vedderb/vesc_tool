@@ -659,14 +659,40 @@ ApplicationWindow {
 
                 Page {
                     Loader {
+                        id: rtSetupLoader
+                        property int layout: VescIf.rtDataLayout()
                         anchors.fill: parent
                         asynchronous: true
                         visible: status == Loader.Ready
-                        sourceComponent: RtDataSetup {
-                            anchors.fill: parent
-                            dialogParent: mainSwipeView
-                            updateData: tabBar.currentIndex === (1 + indexOffset()) && rtSwipeView.currentIndex === 1
-                            isHorizontal: mainIsHorizontal
+                        sourceComponent: layout === 1 ? rtModern : rtClassic
+
+                        Connections {
+                            target: VescIf
+                            function onRtDataLayoutChanged(layout) {
+                                rtSetupLoader.layout = layout
+                            }
+                        }
+
+                        Component {
+                            id: rtClassic
+
+                            RtDataSetup {
+                                anchors.fill: parent
+                                dialogParent: mainSwipeView
+                                updateData: tabBar.currentIndex === (1 + indexOffset()) && rtSwipeView.currentIndex === 1
+                                isHorizontal: mainIsHorizontal
+                                layoutSwitch: true
+                            }
+                        }
+
+                        Component {
+                            id: rtModern
+
+                            RtDataModern {
+                                anchors.fill: parent
+                                updateData: tabBar.currentIndex === (1 + indexOffset()) && rtSwipeView.currentIndex === 1
+                                isHorizontal: mainIsHorizontal
+                            }
                         }
                     }
                 }

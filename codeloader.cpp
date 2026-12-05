@@ -478,11 +478,11 @@ bool CodeLoader::lispUploadString(QString codeStr, QString editorPath, bool redu
 {
     VByteArray vb = lispPackImports(codeStr, editorPath, reduceLisp);
 
-    if (vb.isEmpty()) {
+    if (vb.isEmpty() || !lispCheckSize(vb.size())) {
         return false;
     }
 
-    return lispUpload(vb);
+    return lispErase(vb.size() + 100) && lispUpload(vb);
 }
 
 bool CodeLoader::lispUploadFromPath(QString path, bool reduceLisp)

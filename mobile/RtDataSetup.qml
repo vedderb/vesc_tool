@@ -41,7 +41,6 @@ Item {
     property int odometerValue: 0
     property double efficiency_lpf: 0
     property bool isHorizontal: rtData.width > rtData.height
-    property bool layoutSwitch: false
 
     property int gaugeSize: (isHorizontal ? Math.min((height)/1.25, width / 2.6 - 20) :
                                             Math.min(width / 1.37, (height) / 2.4 - 10 ))
@@ -163,7 +162,6 @@ Item {
                     RtDataSettings {
                         id: settingsDialog
                         odometerValue: rtData.odometerValue
-                        layoutSwitch: rtData.layoutSwitch
                     }
                     background: Rectangle {
                         color: speedGauge.style.face0

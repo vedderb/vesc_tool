@@ -26,7 +26,7 @@ import Vedder.vesc.commands 1.0
 import Vedder.vesc.configparams 1.0
 
 // Dashboard layout with speed as the only dial. Battery on top, temperatures beside the dial,
-// bars and tiles for the rest
+// bars and tiles for the rest. Large screens in landscape also get the recent speed and power
 Rectangle {
     id: rtData
     property alias updateData: commandsUpdate.enabled
@@ -38,6 +38,10 @@ Rectangle {
     property double efficiency_lpf: 0
     property bool useImperial: VescIf.useImperialUnits()
     property real incline: 0
+    property real topSpeed: 0
+    property real peakPower: 0
+    // Speed and power, two samples a second
+    property var history: [[0, 0]]
 
     // A fault stays on the page after it has cleared, until its sheet has been opened and closed
     property string faultName: ""
@@ -48,9 +52,12 @@ Rectangle {
 
     // Phones in landscape get lower rows
     property bool compact: isHorizontal && height < 360
+    // Tablets in landscape and desktop windows get the dial in the middle and a history strip
+    property bool wide: width >= 720 && height >= 500 && isHorizontal
     // The page is laid out at phone size and scaled as one piece
-    property real pageScale: Math.min(isHorizontal ? Math.min(width / 756, height / (compact ? 253 : 342)) :
-                                                     Math.min(width / 402, height / 659), 1.3)
+    property real pageScale: wide ? Math.min(width / 900, height / 500) :
+                                    Math.min(isHorizontal ? Math.min(width / 756, height / (compact ? 253 : 342)) :
+                                                            Math.min(width / 402, height / 659), 1.3)
 
     property color trackColor: Utility.getAppHexColor("raisedBackground")
     // Normal, close to a limit, at the limit
@@ -318,7 +325,7 @@ Rectangle {
         // For what stands next to the bar on the same lines
         property real labelBaseline: barText.y + barText.baselineOffset
         property real railCenter: rail.y + rail.height / 2
-        width: (page.blockW - page.gap) / 2
+        width: wide ? page.blockW : (page.blockW - page.gap) / 2
         height: compact ? 56 : 78
 
         Behavior on shown { Ease {} }
@@ -424,7 +431,7 @@ Rectangle {
         inset: 0
         color: "transparent"
         border.width: 0
-        height: compact ? 44 : 64
+        height: wide ? powerBar.height : compact ? 44 : 64
         titleFont.pointSize: compact ? 11.5 : 12
         titleFont.weight: Font.Medium
         valueFont.pointSize: compact ? 20 : 22
@@ -442,13 +449,20 @@ Rectangle {
         property real big: mainIsTablet ? 1.115 : 1
         property real thermW: escTemp.width * big
         property real batteryH: battery.height * big
-        // Battery, bars and tiles: below the dial, or right of it in landscape
-        property real blockX: isHorizontal ? motorTemp.x + thermW + 18 : 10
-        property real blockW: width - blockX - (isHorizontal ? 12 : 10)
+        // Right of the dial
+        property real sideX: motorTemp.x + thermW + 18
+        // Battery, bars and tiles: below the dial, or right of it in landscape. With the dial in the middle
+        // the bars are left of it and tiles are right of it
+        property real blockX: wide ? 16 : isHorizontal ? sideX : 10
+        property real blockW: wide ? escTemp.x - 18 - blockX : width - blockX - (isHorizontal ? 12 : 10)
         // Between the columns of the bars and tiles. Their rows are parted by hairlines
         property real gap: 22
-        property real lowerH: powerBar.height + consumptionBar.height + tripTile.height + 2
-        property real lowerY: isHorizontal ? (height - lowerH + batteryH + 10) / 2 : height - 10 - lowerH
+        property real rowGap: wide ? 10 : 0
+        property real rowH: powerBar.height + 2 * rowGap + 1
+        property real lowerH: 2 * rowH + (wide ? powerBar.height : tripTile.height)
+        property real lowerY: wide ? hero.y + (hero.height - lowerH) / 2 :
+                                     isHorizontal ? (height - lowerH + batteryH + 10) / 2 : height - 10 - lowerH
+        property real stripH: Math.max(104, height * 0.23)
 
         Item {
             id: battery
@@ -458,8 +472,8 @@ Rectangle {
             property string range: "0"
             property int level: value > 50 ? 0 : value > 20 ? 1 : 2
             x: page.blockX
-            y: isHorizontal ? page.lowerY - 10 - page.batteryH : 8
-            width: page.blockW / scale
+            y: isHorizontal && !wide ? page.lowerY - 10 - page.batteryH : 8
+            width: (wide ? page.width - 32 : page.blockW) / scale
             height: compact ? 62 : 84
             scale: page.big
             transformOrigin: Item.TopLeft
@@ -555,7 +569,7 @@ Rectangle {
         Thermometer {
             id: escTemp
             // At the edges on tablets in portrait, next to the dial otherwise
-            x: isHorizontal ? 12 : mainIsTablet ? 31 : hero.x - page.thermW - 6
+            x: isHorizontal && !wide ? 12 : mainIsTablet && !wide ? 31 : hero.x - page.thermW - 6
             y: hero.y
             label: qsTr("ESC")
         }
@@ -583,10 +597,12 @@ Rectangle {
             property real ringR: width / 2 - ringW / 2 - 1
             property real dutyW: width * 0.034
             property real dutyR: ringR - ringW / 2 - width * 0.03 - dutyW / 2
-            x: isHorizontal ? 18 + page.thermW : (page.width - width) / 2
-            y: isHorizontal ? (page.height - height) / 2 : (8 + page.batteryH + page.lowerY - height) / 2
-            width: isHorizontal ? Math.min(page.height - 16, page.width - 2 * page.thermW - (compact ? 427 : 436)) :
-                                  Math.min(page.width - 2 * (page.thermW + 14), page.lowerY - page.batteryH - 36)
+            x: isHorizontal && !wide ? 18 + page.thermW : (page.width - width) / 2
+            y: wide ? (page.batteryH + page.height - page.stripH + 4 - height) / 2 :
+                      isHorizontal ? (page.height - height) / 2 : (8 + page.batteryH + page.lowerY - height) / 2
+            width: wide ? Math.min(page.height - page.batteryH - page.stripH - 48, page.width - 2 * page.thermW - 460) :
+                          isHorizontal ? Math.min(page.height - 16, page.width - 2 * page.thermW - (compact ? 427 : 436)) :
+                                         Math.min(page.width - 2 * (page.thermW + 14), page.lowerY - page.batteryH - 36)
             height: width
 
             Behavior on speedSweep { Ease {} }
@@ -732,138 +748,290 @@ Rectangle {
             }
         }
 
-        Rectangle {
-            x: page.blockX
-            y: page.lowerY + powerBar.height
-            width: page.blockW
-            height: 1
-            color: trackColor
+        // Hairlines between the rows, on both sides of the dial where it is in the middle
+        Repeater {
+            model: wide ? 4 : 2
+
+            Rectangle {
+                visible: wide || index === 0 || faultName === ""
+                x: index < 2 ? page.blockX : page.sideX
+                y: page.lowerY + (index % 2 + 1) * page.rowH - page.rowGap - 1
+                width: page.blockW
+                height: 1
+                color: trackColor
+            }
         }
 
-        Rectangle {
-            visible: faultName === ""
-            x: page.blockX
-            y: faultCard.y - 1
-            width: page.blockW
-            height: 1
-            color: trackColor
-        }
-
-        Row {
+        Bar {
+            id: powerBar
             x: page.blockX
             y: page.lowerY
-            spacing: page.gap
-
-            Bar {
-                id: powerBar
-                label: qsTr("Power")
-                unit: "W"
-            }
-
-            Bar {
-                id: currentBar
-                label: qsTr("Current")
-                unit: "A"
-            }
+            label: qsTr("Power")
+            unit: "W"
         }
 
-        Row {
-            x: page.blockX
-            y: page.lowerY + powerBar.height + 1
-            spacing: 36
+        Bar {
+            id: currentBar
+            x: wide ? page.blockX : page.blockX + width + page.gap
+            y: wide ? page.lowerY + page.rowH : page.lowerY
+            label: qsTr("Current")
+            unit: "A"
+        }
 
-            Bar {
-                id: consumptionBar
-                width: page.blockW - inclineTile.width - parent.spacing
-                label: qsTr("Consumption")
-                unit: useImperial ? "Wh/mi" : "Wh/km"
-                noteLabel: qsTr("Avg")
-                note: "0.0"
-                value: efficiency_lpf
-                minimumValue: -30
-                maximumValue: 60
+        Bar {
+            id: consumptionBar
+            x: page.blockX
+            y: page.lowerY + (wide ? 2 : 1) * page.rowH
+            width: wide ? page.blockW : page.blockW - inclineTile.width - 36
+            label: qsTr("Consumption")
+            unit: useImperial ? "Wh/mi" : "Wh/km"
+            noteLabel: qsTr("Avg")
+            note: "0.0"
+            value: efficiency_lpf
+            minimumValue: -30
+            maximumValue: 60
+        }
+
+        // On the lines of the consumption bar
+        Item {
+            id: inclineTile
+            x: wide ? page.sideX : page.blockX + consumptionBar.width + 36
+            y: wide ? page.lowerY : consumptionBar.y
+            width: wide ? page.blockW : (page.blockW - 2 * page.gap) / 3
+            height: consumptionBar.height
+
+            Caption {
+                y: consumptionBar.labelBaseline - baselineOffset
+                text: qsTr("Incline")
             }
 
-            // On the lines of the bar next to it
-            Item {
-                id: inclineTile
-                width: (page.blockW - 2 * page.gap) / 3
-                height: consumptionBar.height
+            // After the slope line, so that neither moves when the number changes length
+            Value {
+                anchors.left: slope.right
+                anchors.leftMargin: 12
+                y: consumptionBar.railCenter - height / 2
+                text: (Math.round(incline * 10) / 10).toFixed(1) + "°"
+                font.pixelSize: compact ? 20 : 22
+            }
 
-                Caption {
-                    y: consumptionBar.labelBaseline - baselineOffset
-                    text: qsTr("Incline")
-                }
+            // Slope line hinged on a level line. Three times the real angle, so that normal grades show
+            Rectangle {
+                id: slope
+                y: consumptionBar.railCenter
+                width: 34
+                height: 1.5
+                radius: 0.75
+                color: Utility.getAppHexColor("disabledText")
 
-                // After the slope line, so that neither moves when the number changes length
-                Value {
-                    anchors.left: slope.right
-                    anchors.leftMargin: 12
-                    y: consumptionBar.railCenter - height / 2
-                    text: (Math.round(incline * 10) / 10).toFixed(1) + "°"
-                    font.pixelSize: compact ? 20 : 22
-                }
-
-                // Slope line hinged on a level line. Three times the real angle, so that normal grades show
                 Rectangle {
-                    id: slope
-                    y: consumptionBar.railCenter
-                    width: 34
-                    height: 1.5
-                    radius: 0.75
-                    color: Utility.getAppHexColor("disabledText")
-
-                    Rectangle {
-                        y: -1
-                        width: parent.width
-                        height: 3.5
-                        radius: 1.75
-                        color: Utility.getAppHexColor("titleText")
-                        transform: Rotation {
-                            origin.y: 1.75
-                            angle: -Math.max(-28, Math.min(28, incline * 3))
-                        }
+                    y: -1
+                    width: parent.width
+                    height: 3.5
+                    radius: 1.75
+                    color: Utility.getAppHexColor("titleText")
+                    transform: Rotation {
+                        origin.y: 1.75
+                        angle: -Math.max(-28, Math.min(28, incline * 3))
                     }
                 }
             }
         }
 
-        Row {
-            visible: faultName === ""
+        Tile {
+            id: tripTile
+            visible: wide || faultName === ""
+            x: wide ? page.sideX : page.blockX
+            y: page.lowerY + (wide ? 1 : 2) * page.rowH
+            width: wide ? page.blockW : page.blockW * 0.28
+            title: qsTr("Trip")
+            value: "0.0"
+            unit: useImperial ? "mi" : "km"
+        }
+
+        Tile {
+            id: odometerTile
+            visible: wide || faultName === ""
+            x: wide ? page.sideX : tripTile.x + tripTile.width + page.gap
+            y: page.lowerY + 2 * page.rowH
+            width: wide ? page.blockW : (page.blockW - tripTile.width - 2 * page.gap) / 2
+            title: qsTr("Odometer")
+            value: "0.0"
+            unit: useImperial ? "mi" : "km"
+        }
+
+        // Speed and power over the last two minutes, each on its own scale with the top of the scale
+        // next to the plot. Regen goes below the zero line
+        Item {
+            id: strip
+            visible: wide
             x: page.blockX
-            y: faultCard.y
+            y: page.height - height - 12
+            width: page.width - 32
+            height: page.stripH
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: trackColor
+            }
+
+            Row {
+                y: 12
+                spacing: 14
+
+                Caption {
+                    text: qsTr("Speed")
+                    color: Utility.getAppHexColor("lightAccent")
+                }
+
+                Caption {
+                    text: qsTr("Power")
+                }
+
+                Caption {
+                    text: qsTr("Last 2 min")
+                    color: Utility.getAppHexColor("disabledText")
+                }
+            }
+
+            Caption {
+                anchors.right: traces.left
+                anchors.rightMargin: 6
+                anchors.verticalCenter: traces.top
+                text: traces.speedTop
+                color: Utility.getAppHexColor("lightAccent")
+                font.pixelSize: 10
+            }
+
+            Caption {
+                anchors.left: traces.right
+                anchors.leftMargin: 6
+                anchors.verticalCenter: traces.top
+                text: traces.powerTop
+                font.pixelSize: 10
+            }
+
+            Shape {
+                id: traces
+                property real zero: height * 0.8
+                property real speedTop: ceiling(0)
+                property real powerTop: ceiling(1)
+                property var speed: line(0, speedTop)
+                x: 24
+                y: 36
+                width: parent.width - stats.width - 86
+                height: parent.height - 38
+                preferredRendererType: Shape.CurveRenderer
+
+                // The largest sample, rounded up to half a step of its decade
+                function ceiling(column) {
+                    var max = 1
+
+                    for (var i = 0; i < history.length; i++) {
+                        max = Math.max(max, history[i][column])
+                    }
+
+                    var step = Math.pow(10, Math.floor(Math.log10(max))) / 2
+                    return Math.ceil(max / step) * step
+                }
+
+                // The newest sample is at the right end
+                function line(column, max) {
+                    var points = []
+
+                    for (var i = 0; i < history.length; i++) {
+                        points.push(Qt.point(width - (history.length - 1 - i) * width / 239,
+                                             Math.min(Math.max(zero - zero * history[i][column] / max, 0), height)))
+                    }
+
+                    return points
+                }
+
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillColor: Qt.alpha(Utility.getAppHexColor("lightAccent"), 0.2)
+
+                    PathPolyline {
+                        path: [Qt.point(traces.speed[0].x, traces.zero)].concat(traces.speed, [Qt.point(traces.width, traces.zero)])
+                    }
+                }
+
+                ShapePath {
+                    strokeColor: trackColor
+                    strokeWidth: 1
+                    startY: traces.zero
+
+                    PathLine {
+                        x: traces.width
+                        y: traces.zero
+                    }
+                }
+
+                ShapePath {
+                    strokeColor: Utility.getAppHexColor("lightAccent")
+                    strokeWidth: 2
+                    fillColor: "transparent"
+                    joinStyle: ShapePath.RoundJoin
+
+                    PathPolyline {
+                        path: traces.speed
+                    }
+                }
+
+                ShapePath {
+                    strokeColor: Utility.getAppHexColor("normalText")
+                    strokeWidth: 1.5
+                    fillColor: "transparent"
+                    joinStyle: ShapePath.RoundJoin
+
+                    PathPolyline {
+                        path: traces.line(1, traces.powerTop)
+                    }
+                }
+            }
+        }
+
+        // After the other tiles, or after the history strip
+        Row {
+            id: stats
+            visible: faultName === ""
+            x: wide ? page.width - 16 - width : odometerTile.x + odometerTile.width + page.gap
+            y: wide ? strip.y + (strip.height - height) / 2 + 4 : page.lowerY + 2 * page.rowH
+            width: wide ? 356 : odometerTile.width
             spacing: page.gap
 
             Tile {
-                id: tripTile
-                width: page.blockW * 0.28
-                title: qsTr("Trip")
-                value: "0.0"
-                unit: useImperial ? "mi" : "km"
-            }
-
-            Tile {
-                id: odometerTile
-                width: (page.blockW - tripTile.width - 2 * page.gap) / 2
-                title: qsTr("Odometer")
-                value: "0.0"
-                unit: useImperial ? "mi" : "km"
-            }
-
-            Tile {
                 id: upTimeTile
-                width: odometerTile.width
+                width: wide ? topSpeedTile.width : odometerTile.width
                 title: qsTr("Uptime")
                 value: "00:00:00"
+            }
+
+            Tile {
+                id: topSpeedTile
+                visible: wide
+                width: (stats.width - 2 * page.gap) / 3
+                title: qsTr("Top speed")
+                value: "0"
+                unit: useImperial ? "mph" : "km/h"
+            }
+
+            Tile {
+                id: peakPowerTile
+                visible: wide
+                width: topSpeedTile.width
+                title: qsTr("Peak power")
+                value: Math.round(peakPower)
+                unit: "W"
             }
         }
 
         Rectangle {
             id: faultCard
             visible: faultName !== ""
-            x: page.blockX
-            y: page.lowerY + powerBar.height + consumptionBar.height + 2
-            width: page.blockW
+            x: wide ? stats.x : page.blockX
+            y: stats.y
+            width: wide ? stats.width : page.blockW
             height: tripTile.height
             radius: 12
             color: Qt.alpha(Utility.getAppHexColor("danger"), 0.16)
@@ -952,6 +1120,13 @@ Rectangle {
         }
     }
 
+    Timer {
+        interval: 500
+        repeat: true
+        running: updateData
+        onTriggered: history = history.concat([[hero.value, powerBar.value]]).slice(-240)
+    }
+
     Connections {
         id: commandsUpdate
         target: mCommands
@@ -992,6 +1167,8 @@ Rectangle {
             var speedNow = values.speed * 3.6 * impFact
             hero.value = Math.abs(speedNow)
             hero.speedText = Math.round(VescIf.speedGaugeUseNegativeValues() ? speedNow : Math.abs(speedNow))
+            topSpeed = Math.max(topSpeed, Math.abs(values.speed))
+            topSpeedTile.value = Math.round(topSpeed * 3.6 * impFact)
 
             var powerMax = Math.ceil(Math.min(values.v_in * Math.min(mMcConf.getParamDouble("l_in_current_max"),
                                                                       mMcConf.getParamDouble("l_current_max")),
@@ -1007,6 +1184,7 @@ Rectangle {
             }
 
             powerBar.sample(values.current_in * values.v_in)
+            peakPower = Math.max(peakPower, powerBar.value)
 
             var alpha = 0.05
             var efficiencyNow = Math.max(Math.min(values.current_in * values.v_in / Math.max(Math.abs(speedNow), 1e-6), 60), -60)

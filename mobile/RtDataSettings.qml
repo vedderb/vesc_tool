@@ -27,8 +27,6 @@ import Vedder.vesc.vescinterface 1.0
 SheetDialog {
     property int odometerValue: 0
     property real impFact: 1.0
-    // Only where the page is loaded by layout
-    property alias layoutSwitch: layoutBox.visible
 
     acceptText: qsTr("Apply")
 
@@ -102,7 +100,6 @@ SheetDialog {
                 }
 
                 GroupBox {
-                    id: layoutBox
                     title: qsTr("Layout")
                     Layout.fillWidth: true
 

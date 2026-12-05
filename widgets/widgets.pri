@@ -9,6 +9,7 @@ FORMS += \
     $$PWD/helpdialog.ui \
     $$PWD/detectbldc.ui \
     $$PWD/batterycalculator.ui \
+    $$PWD/dbceditor.ui \
     $$PWD/detectfoc.ui \
     $$PWD/detectfocencoder.ui \
     $$PWD/detectfochall.ui \
@@ -23,6 +24,7 @@ FORMS += \
 
 HEADERS += \
     $$PWD/canlistitem.h \
+    $$PWD/dbceditor.h \
     $$PWD/experimentplot.h \
     $$PWD/parameditbitfield.h \
     $$PWD/parameditbool.h \
@@ -61,6 +63,7 @@ HEADERS += \
 
 SOURCES += \
     $$PWD/canlistitem.cpp \
+    $$PWD/dbceditor.cpp \
     $$PWD/experimentplot.cpp \
     $$PWD/parameditbitfield.cpp \
     $$PWD/parameditbool.cpp \

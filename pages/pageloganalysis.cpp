@@ -1768,6 +1768,7 @@ void PageLogAnalysis::generateMissingEntries()
     if (mInd_gnss_lat >= 0 && mInd_gnss_lon >= 0) {
         double haccBest = 100000.0;
         double i_llh[3] = {57.71495867, 12.89134921, 220.0};
+        bool refFound = false;
 
         foreach (auto &d, mLog) {
             double lat = d.at(mInd_gnss_lat);
@@ -1787,6 +1788,7 @@ void PageLogAnalysis::generateMissingEntries()
                 i_llh[0] = lat;
                 i_llh[1] = lon;
                 i_llh[2] = alt;
+                refFound = true;
             }
 
             // Use first point with a position when hacc is not available
@@ -1794,11 +1796,14 @@ void PageLogAnalysis::generateMissingEntries()
                 i_llh[0] = lat;
                 i_llh[1] = lon;
                 i_llh[2] = alt;
+                refFound = true;
                 break;
             }
         }
 
-        ui->map->setEnuRef(i_llh[0], i_llh[1], i_llh[2]);
+        if (refFound) {
+            ui->map->setEnuRef(i_llh[0], i_llh[1], i_llh[2]);
+        }
 
         bool tripEmpty = true;
 

@@ -20,6 +20,7 @@
 #include "pagevescpackage.h"
 #include "ui_pagevescpackage.h"
 #include "utility.h"
+#include "widgets/scripteditor.h"
 #include <QMessageBox>
 #include <QFileDialog>
 #include <QProgressDialog>
@@ -385,6 +386,12 @@ void PageVescPackage::on_dlArchiveButton_clicked()
 
     if (ok) {
         ui->displayDl->setText("Download Finished");
+
+        for (auto w: QApplication::topLevelWidgets()) {
+            for (auto editor: w->findChildren<ScriptEditor*>()) {
+                editor->reloadLispDocs();
+            }
+        }
         mVesc->emitStatusMessage("Downloads OK", true);
     } else {
         ui->displayDl->setText("Download Failed");

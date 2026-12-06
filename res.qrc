@@ -498,6 +498,11 @@
         <file>res/desktop/icons/Controller-96.png</file>
         <file>res/desktop/icons/Gyroscope-96.png</file>
         <file>res/desktop/icons/Lock-96.png</file>
+        <file>res/desktop/icons/Pin-96.png</file>
+        <file>res/desktop/icons/Outline-96.png</file>
+        <file>res/desktop/icons/Left-96.png</file>
+        <file>res/desktop/icons/Right-96.png</file>
+        <file>res/desktop/icons/Document-96.png</file>
         <file>res/desktop/icons/Process-96.png</file>
         <file>res/desktop/icons/Settings-96.png</file>
         <file>res/desktop/icons/bluetooth.png</file>
@@ -510,6 +515,11 @@
         <file>res/+theme_light/desktop/icons/Controller-96.png</file>
         <file>res/+theme_light/desktop/icons/Gyroscope-96.png</file>
         <file>res/+theme_light/desktop/icons/Lock-96.png</file>
+        <file>res/+theme_light/desktop/icons/Pin-96.png</file>
+        <file>res/+theme_light/desktop/icons/Outline-96.png</file>
+        <file>res/+theme_light/desktop/icons/Left-96.png</file>
+        <file>res/+theme_light/desktop/icons/Right-96.png</file>
+        <file>res/+theme_light/desktop/icons/Document-96.png</file>
         <file>res/+theme_light/desktop/icons/Process-96.png</file>
         <file>res/+theme_light/desktop/icons/Settings-96.png</file>
         <file>res/+theme_light/desktop/icons/bluetooth.png</file>

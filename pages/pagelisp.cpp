@@ -21,6 +21,7 @@
 #include <QMessageBox>
 #include <QProgressDialog>
 #include "pagelisp.h"
+#include <QLispCompleter>
 #include "ui_pagelisp.h"
 #include "utility.h"
 #include "widgets/helpdialog.h"
@@ -41,6 +42,7 @@ PageLisp::PageLisp(QWidget *parent) :
     ui->stopButton->setIcon(Utility::getIcon("icons/Shutdown-96.png"));
     ui->infoButton->setIcon(Utility::getIcon("icons/About-96.png"));
     ui->helpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
+    ui->docButton->setIcon(Utility::getIcon("icons/Document-96.png"));
     ui->clearConsoleButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->openRecentButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
     ui->removeSelectedButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
@@ -788,6 +790,16 @@ void PageLisp::on_helpButton_clicked()
                    "Ctrl + Shift + 'd' : Duplicate current line<br>";
 
     HelpDialog::showHelpMonospace(this, "VESC Tool Script Editor", html);
+}
+
+void PageLisp::on_docButton_clicked()
+{
+    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+    if (e) {
+        if (auto c = qobject_cast<QLispCompleter*>(e->codeEditor()->completer())) {
+            c->showDocAtCursor();
+        }
+    }
 }
 
 void PageLisp::on_replEdit_returnPressed()

@@ -45,6 +45,7 @@ public:
 
     void setCompleter(QCompleter* completer);
     QCompleter* completer() const;
+    QStyleSyntaxHighlighter* highlighter() const;
 
     void searchForString(QString str);
     void searchNextResult();

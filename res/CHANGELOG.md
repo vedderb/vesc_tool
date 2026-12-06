@@ -37,6 +37,10 @@
 * Virtual VESC simulates a full vehicle with CAN devices, BMS and LispBM, adjustable on a Sim page.
 * More reliable config reads and writes when switching CAN devices.
 * Markdown text supports tables and LispBM highlighting in code blocks.
+* LispBM autocompletion shows the documentation of VESC and VESC Express extensions next to the list, and the highlighter knows all documented names.
+* LispBM documentation window with links between documents, back and forward, a searchable outline, pinning and a toolbar button for the symbol at the cursor.
+* LispBM documentation is downloaded together with the package archive.
+* Cleaner markdown styling of inline code, code blocks, tables, quotes and GitHub-style callouts.
 * Only scan CAN once per connection in the mobile UI.
 * Fixed the Roboto Bold font not loading.
 * Fixed the BLE scan on Windows listing every device instead of only VESC devices.

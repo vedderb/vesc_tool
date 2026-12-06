@@ -31,6 +31,7 @@
 #include <QHBoxLayout>
 #include <QToolButton>
 #include "utility.h"
+#include "codeloader.h"
 
 ScriptEditor::ScriptEditor(QWidget *parent) :
     QWidget(parent),
@@ -179,14 +180,28 @@ void ScriptEditor::setModeQml()
 
 void ScriptEditor::setModeLisp()
 {
-    ui->codeEdit->setHighlighter(new LispHighlighter);
-    ui->codeEdit->setCompleter(new QLispCompleter);
+    ui->codeEdit->setHighlighter(new LispHighlighter(CodeLoader::lispDocPaths()));
+    ui->codeEdit->setCompleter(new QLispCompleter(CodeLoader::lispDocPaths()));
     ui->codeEdit->setCommentStr(";");
     ui->codeEdit->setIndentStrs("{(", "})");
     ui->codeEdit->setAutoParentheses(true);
     ui->codeEdit->setSeparateMinus(false);
     ui->codeEdit->setHighlightBlocks(true);
     mIsModeLisp = true;
+}
+
+void ScriptEditor::reloadLispDocs()
+{
+    if (!mIsModeLisp) {
+        return;
+    }
+
+    // The editor does not delete a replaced highlighter or completer
+    auto oldHighlighter = ui->codeEdit->highlighter();
+    auto oldCompleter = ui->codeEdit->completer();
+    setModeLisp();
+    delete oldHighlighter;
+    delete oldCompleter;
 }
 
 QString ScriptEditor::contentAsText()

@@ -26,7 +26,7 @@ public:
      * @brief Constructor.
      * @param document Pointer to document.
      */
-    explicit LispHighlighter(QTextDocument* document=nullptr);
+    explicit LispHighlighter(const QStringList &docPaths = QStringList(), QTextDocument* document=nullptr);
 
     /**
      * @brief Calls apply(start, length, formatName) for every match in text.

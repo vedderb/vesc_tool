@@ -42,6 +42,7 @@ public:
     void setFileNow(QString fileName);
     void setModeQml();
     void setModeLisp();
+    void reloadLispDocs();
     QString contentAsText();
     bool hasUnsavedContent();
 

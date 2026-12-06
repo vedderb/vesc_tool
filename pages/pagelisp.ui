@@ -126,6 +126,22 @@
       </widget>
      </item>
      <item>
+      <widget class="QPushButton" name="docButton">
+       <property name="small" stdset="0">
+        <bool>true</bool>
+       </property>
+       <property name="toolTip">
+        <string>Show documentation for the symbol at the cursor</string>
+       </property>
+       <property name="text">
+        <string/>
+       </property>
+       <property name="flat">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QPushButton" name="helpButton">
        <property name="small" stdset="0">
         <bool>true</bool>

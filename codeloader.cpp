@@ -1140,6 +1140,18 @@ bool CodeLoader::installVescPackageFromPath(QString path)
     return installVescPackage(f.readAll());
 }
 
+// Earlier files take priority when several document the same name
+static const QList<QPair<QString, QString>> lispDocs = {
+    {"README.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/README.md"},
+    {"lbmref.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/lispBM/doc/lbmref.md"},
+    {"dynref.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/lispBM/doc/dynref.md"},
+    {"displayref.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/lispBM/doc/displayref.md"},
+    {"ttfref.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/lispBM/doc/ttfref.md"},
+    {"express_display.md", "https://raw.githubusercontent.com/vedderb/vesc_express/main/main/display/README.md"},
+    {"express_wifi.md", "https://raw.githubusercontent.com/vedderb/vesc_express/main/main/wifi/README.md"},
+    {"express_ble.md", "https://raw.githubusercontent.com/vedderb/vesc_express/main/main/ble/README.md"},
+};
+
 bool CodeLoader::loadPackageArchiveResource()
 {
     bool res = false;
@@ -1243,9 +1255,67 @@ bool CodeLoader::downloadPackageArchive()
             QResource::unregisterResource(path);
             res = file.commit();
             QResource::registerResource(path);
+            downloadLispDocs(appDataLoc + "/lispbm_doc/");
         }
     }
 
+    return res;
+}
+
+void CodeLoader::downloadLispDocs(QString docDir)
+{
+    QDir().mkpath(docDir + "images");
+    QMap<QString, QString> images;
+
+    for (const auto &doc: lispDocs) {
+        if (!Utility::downloadUrlEventloop(doc.second, docDir + doc.first)) {
+            continue;
+        }
+
+        QString baseUrl = doc.second.left(doc.second.lastIndexOf('/') + 1);
+        auto it = QRegularExpression(R"((?:src="?|\]\()\.?/?(images/[^\s">)]+))").
+                globalMatch(QString::fromUtf8(Utility::readAllFromFile(docDir + doc.first)));
+        while (it.hasNext()) {
+            QString img = it.next().captured(1);
+            images[img] = baseUrl + img;
+        }
+    }
+
+    // In parallel, as one request at a time takes tens of seconds for all images
+    QNetworkAccessManager manager;
+    QEventLoop loop;
+    int pending = images.size();
+    for (auto it = images.begin(); it != images.end(); ++it) {
+        QNetworkReply *reply = manager.get(QNetworkRequest(QUrl(it.value())));
+        QString dest = docDir + it.key();
+        connect(reply, &QNetworkReply::finished, [&loop, &pending, reply, dest]() {
+            Utility::logDownload(reply, dest);
+            if (reply->error() == QNetworkReply::NoError) {
+                QFile file(dest);
+                if (file.open(QIODevice::WriteOnly)) {
+                    file.write(reply->readAll());
+                }
+            }
+
+            reply->deleteLater();
+            if (--pending == 0) {
+                loop.quit();
+            }
+        });
+    }
+
+    if (pending > 0) {
+        loop.exec();
+    }
+}
+
+QStringList CodeLoader::lispDocPaths()
+{
+    QStringList res;
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/lispbm_doc/";
+    for (const auto &doc: lispDocs) {
+        res.append(QFile::exists(dir + doc.first) ? dir + doc.first : ":/res/LispBM/doc/" + doc.first);
+    }
     return res;
 }
 

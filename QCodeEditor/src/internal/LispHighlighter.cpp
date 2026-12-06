@@ -2,12 +2,13 @@
 #include <LispHighlighter>
 #include <QSyntaxStyle>
 #include <QLanguage>
+#include <QLispCompleter>
 
 // Qt
 #include <QFile>
 
 
-LispHighlighter::LispHighlighter(QTextDocument* document) :
+LispHighlighter::LispHighlighter(const QStringList &docPaths, QTextDocument* document) :
     QStyleSyntaxHighlighter(document),
     m_highlightRules(),
     m_highlightRulesLang(),
@@ -28,16 +29,29 @@ LispHighlighter::LispHighlighter(QTextDocument* document) :
         return;
     }
 
+    QStringList allNames;
+    auto addRule = [&](QString name, const QString &key) {
+        allNames.append(name);
+        m_highlightRulesLang.append({
+            QRegularExpression(QString(R"(\b%1\b)").arg(name.replace("-", "_").replace("?", "_"))),
+            key
+        });
+    };
+
     auto keys = language.keys();
     for (auto&& key : keys)
     {
-        auto names = language.names(key);
-        for (auto&& name : names)
+        for (auto&& name : language.names(key))
         {
-            m_highlightRulesLang.append({
-                QRegularExpression(QString(R"(\b%1\b)").arg(name.replace("-", "_").replace("?", "_"))),
-                key
-            });
+            addRule(name, key);
+        }
+    }
+
+    for (auto &entry: QLispCompleter::readDoc(docPaths))
+    {
+        if (!allNames.contains(entry.name))
+        {
+            addRule(entry.name, "Type");
         }
     }
 

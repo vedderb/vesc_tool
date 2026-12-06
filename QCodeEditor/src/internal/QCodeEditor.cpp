@@ -1012,6 +1012,11 @@ QCompleter *QCodeEditor::completer() const
     return m_completer;
 }
 
+QStyleSyntaxHighlighter *QCodeEditor::highlighter() const
+{
+    return m_highlighter;
+}
+
 void QCodeEditor::searchForString(QString str)
 {
     m_searchStrNow = str;

@@ -284,6 +284,12 @@ Item {
                     }
 
                     SettingSwitch {
+                        id: qmlUiShowBox
+                        text: "Switch to QML UI on Connect"
+                        checked: VescIf.showQmlUiOnConnect()
+                    }
+
+                    SettingSwitch {
                         id: fwUpdateAvailableBox
                         text: "Show firmware update message"
                         checked: VescIf.showFwUpdateAvailable()
@@ -300,6 +306,7 @@ Item {
             screenRotBox.checked = VescIf.getAllowScreenRotation()
             qmlUiBox.checked = VescIf.getLoadQmlUiOnConnect()
             qmlUiAskBox.checked = VescIf.askQmlLoad()
+            qmlUiShowBox.checked = VescIf.showQmlUiOnConnect()
             reconnectLastCanBox.checked = VescIf.reconnectLastCan()
             scanCanConnectBox.checked = VescIf.scanCanOnConnect()
             bleHighPriorityBox.checked = VescIf.bleAlwaysHighPriority()
@@ -315,6 +322,7 @@ Item {
             VescIf.setAllowScreenRotation(screenRotBox.checked)
             VescIf.setLoadQmlUiOnConnect(qmlUiBox.checked)
             VescIf.setAskQmlLoad(qmlUiAskBox.checked)
+            VescIf.setShowQmlUiOnConnect(qmlUiShowBox.checked)
             VescIf.setReconnectLastCan(reconnectLastCanBox.checked)
             VescIf.setScanCanOnConnect(scanCanConnectBox.checked)
             VescIf.setBleAlwaysHighPriority(bleHighPriorityBox.checked)

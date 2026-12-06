@@ -342,7 +342,7 @@ void SearchBox::paintEvent(QPaintEvent *event)
     static const char *hints[Kinds] = {
         QT_TR_NOOP("Go to parameter"), QT_TR_NOOP("Go to parameter"), QT_TR_NOOP("Open page"), QT_TR_NOOP("Open tab"),
         QT_TR_NOOP("Run"), QT_TR_NOOP("Show button"), QT_TR_NOOP("Show section"), QT_TR_NOOP("Open help"),
-        QT_TR_NOOP("Select device"), QT_TR_NOOP("Show example")};
+        QT_TR_NOOP("Select device"), QT_TR_NOOP("Show example"), QT_TR_NOOP("Show package")};
     QList<QPair<QString, QString>> keys = {{"↑↓", tr("Move")}, {"esc", tr("Close")}};
     if (mView->currentIndex().isValid()) {
         keys.prepend({"↵", tr(hints[mView->currentIndex().data(KindRole).toInt()])});
@@ -411,7 +411,8 @@ void SearchBox::buildIndex()
     mEntries.clear();
     QIcon icons[Kinds];
     const char *iconNames[Kinds] = {"Horizontal Settings Mixer-96", "Horizontal Settings Mixer-96", "", "arrow_r",
-                                    "Circled Play-96", "Circled Play-96", "arrow_r", "Help-96", "can_off", "Open Folder-96"};
+                                    "Circled Play-96", "Circled Play-96", "arrow_r", "Help-96", "can_off", "Open Folder-96",
+                                    "Package-96"};
     for (int i = 0;i < Kinds;i++) {
         icons[i] = QIcon(Utility::getIcon(QString("icons/%1.png").arg(iconNames[i])));
     }
@@ -520,8 +521,10 @@ void SearchBox::buildIndex()
             }
         }
 
-        // The examples of the scripting pages
-        for (QListWidget *l: page->findChildren<QListWidget*>("exampleList")) {
+        // The examples of the scripting pages and the packages of the store
+        const QVector<QPair<QString, Kind>> lists = {{"exampleList", Example}, {"applicationList", Package},
+                                                     {"libraryList", Package}};
+        for (const auto &list: lists) for (QListWidget *l: page->findChildren<QListWidget*>(list.first)) {
             tabs.clear();
             if (!reachable(l, page, tabs)) {
                 continue;
@@ -530,7 +533,7 @@ void SearchBox::buildIndex()
                 if (l->item(j)->isHidden()) {
                     continue;
                 }
-                Entry &e = add(Example, l->item(j)->text(), placeOf(), i);
+                Entry &e = add(list.second, l->item(j)->text(), placeOf(), i);
                 e.target = l;
                 e.row = j;
                 e.tabs = tabs;
@@ -637,7 +640,7 @@ void SearchBox::refresh()
     static const char *headers[Kinds] = {
         QT_TR_NOOP("Changed"), QT_TR_NOOP("Parameters"), QT_TR_NOOP("Pages"), QT_TR_NOOP("Tabs"),
         QT_TR_NOOP("Actions"), QT_TR_NOOP("Buttons"), QT_TR_NOOP("Sections"), QT_TR_NOOP("Help"),
-        QT_TR_NOOP("CAN devices"), QT_TR_NOOP("Examples")};
+        QT_TR_NOOP("CAN devices"), QT_TR_NOOP("Examples"), QT_TR_NOOP("Packages")};
     // The changed parameters first, then the groups by their best result
     QVector<int> order;
     for (int k = 0;k < Kinds;k++) {
@@ -768,6 +771,7 @@ void SearchBox::activate(int entry)
         }
         break;
     case Example:
+    case Package:
         if (QListWidget *l = qobject_cast<QListWidget*>(e.target); l && e.row < l->count()) {
             open(e);
             l->setCurrentRow(e.row);

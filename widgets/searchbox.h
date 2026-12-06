@@ -36,7 +36,7 @@ class VescInterface;
 class SearchDelegate;
 
 // The search of the sidebar. It finds parameters, pages, tabs, menu actions, buttons, sections, help texts, CAN
-// devices and examples, and lists them under the field. The list is a part of the window that takes no focus,
+// devices, examples and packages, and lists them under the field. The list is a part of the window that takes no focus,
 // so typing stays in the field.
 class SearchBox : public QFrame
 {
@@ -51,7 +51,7 @@ protected:
 
 private:
     // Also the order of the groups in the list
-    enum Kind {Changed, Param, Page, Tab, Action, Button, Section, Help, Can, Example, Kinds};
+    enum Kind {Changed, Param, Page, Tab, Action, Button, Section, Help, Can, Example, Package, Kinds};
 
     struct Entry {
         Kind kind;
@@ -66,7 +66,7 @@ private:
         QVector<QPair<QPointer<QTabWidget>, int>> tabs;
         QPointer<QObject> target;
         QString key;
-        // The row of an example, the id of a CAN device
+        // The row of an example or package, the id of a CAN device
         int row;
         bool changed;
     };

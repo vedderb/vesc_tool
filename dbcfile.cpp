@@ -540,3 +540,189 @@ QString DbcFile::toLisp(const QList<int> &inds) const
 
     return out;
 }
+
+// A document about the given messages for paper: a list of them, then each one with the place of its signals in
+// the frame and a table of the signals. It is HTML of the kind that a QTextDocument reads.
+QString DbcFile::toHtml(const QList<int> &inds, const QString &title) const
+{
+    static const QString table = "<table width=\"100%\" cellspacing=\"0\" cellpadding=\"3\" "
+                                 "style=\"border-collapse:collapse; margin-top:8px; font-size:8pt;\"><tr>";
+
+    auto esc = [](const QString &s) {
+        return s.trimmed().toHtmlEscaped().replace("\n", "<br>");
+    };
+    auto grey = [](const QString &s) {
+        return "<span style=\"color:#6b7280;\">" + s + "</span>";
+    };
+    auto th = [](const QString &s, bool right = false) {
+        return QString("<th align=\"%1\" style=\"border-bottom:1px solid #9aa3ad; color:#6b7280; font-size:7pt;\">"
+                       "%2</th>").arg(right ? "right" : "left", s);
+    };
+    auto td = [](const QString &s, bool right = false, bool wrap = false) {
+        return QString("<td align=\"%1\" style=\"border-bottom:1px solid #e3e6ea; white-space:%2;\">%3</td>")
+                .arg(right ? "right" : "left", wrap ? "normal" : "nowrap", s);
+    };
+    auto number = [](double d) {
+        return QString::number(d, 'g', QLocale::FloatingPointShortest);
+    };
+    auto idText = [](const DbcMessage &msg) {
+        return "0x" + QString("%1").arg(msg.id, msg.isExtended ? 8 : 3, 16, QLatin1Char('0')).toUpper();
+    };
+
+    int sigs = 0;
+    for (int ind: inds) {
+        sigs += messages.at(ind).sigs.size();
+    }
+
+    QString out = "<html><body style=\"color:#1c1f24;\">";
+    out += "<p style=\"font-size:18pt; font-weight:bold; margin-bottom:0px;\">" + esc(title) + "</p>";
+    out += "<p style=\"margin-top:2px;\">" +
+           grey(QString("%1 CAN messages, %2 signals").arg(inds.size()).arg(sigs)) + "</p>";
+
+    out += table + th("ID") + th("Message") + th("Bytes", true) + th("Cycle", true) + th("Sender") +
+           th("Description") + "</tr>";
+    for (int ind: inds) {
+        const DbcMessage &msg = messages.at(ind);
+        out += "<tr>" + td(idText(msg)) + td("<b>" + esc(msg.name) + "</b>") + td(QString::number(msg.dlc), true) +
+               td(msg.cycleTime > 0 ? QString("%1 ms").arg(msg.cycleTime) : QString(), true) + td(esc(msg.sender)) +
+               td(esc(msg.comment.trimmed().section('\n', 0, 0)), false, true) + "</tr>";
+    }
+    out += "</table>";
+
+    for (int ind: inds) {
+        const DbcMessage &msg = messages.at(ind);
+        const DbcSignal *muxer = nullptr;
+        QStringList groups;
+        QString receivers = msg.sigs.isEmpty() ? QString() : msg.sigs.first().receivers;
+
+        for (const DbcSignal &s: msg.sigs) {
+            if (s.mux == "M") {
+                muxer = &s;
+            } else if (!s.mux.isEmpty() && !groups.contains(s.mux)) {
+                groups.append(s.mux);
+            }
+            if (s.receivers != receivers) {
+                receivers.clear();
+            }
+        }
+        if (!muxer || groups.isEmpty()) {
+            groups = QStringList(QString());
+        }
+        std::sort(groups.begin(), groups.end(), [](const QString &a, const QString &b) {
+            return a.mid(1).toInt() < b.mid(1).toInt();
+        });
+
+        QStringList about = {msg.isExtended ? "Extended ID" : "Standard ID", QString("%1 bytes").arg(msg.dlc)};
+        if (msg.cycleTime > 0) {
+            about.append(QString("every %1 ms").arg(msg.cycleTime));
+        }
+        if (!msg.sender.isEmpty()) {
+            about.append("from " + esc(msg.sender));
+        }
+        if (!receivers.isEmpty()) {
+            about.append("to " + esc(receivers).replace(",", ", "));
+        }
+
+        out += "<p style=\"font-size:12pt; font-weight:bold; margin-top:22px; margin-bottom:0px;\">"
+               "<span style=\"color:#0b74b8;\">" + idText(msg) + "</span>&nbsp;&nbsp;" + esc(msg.name) + "</p>";
+        out += "<p style=\"margin-top:2px; margin-bottom:0px;\">" + grey(about.join(" &middot; ")) + "</p>";
+        if (!msg.comment.trimmed().isEmpty()) {
+            out += "<p style=\"margin-top:6px; margin-bottom:0px;\">" + esc(msg.comment) + "</p>";
+        }
+
+        // The frame, a row for each byte with bit 7 at the left. A multiplexed message has one for each group.
+        for (const QString &g: msg.sigs.isEmpty() ? QStringList() : groups) {
+            int bytes = qBound(1, msg.dlc, 64);
+            QVector<int> own(bytes * 8, -1);
+            QVector<bool> clash(bytes * 8, false);
+            for (int i = 0;i < msg.sigs.size();i++) {
+                const DbcSignal &s = msg.sigs.at(i);
+                for (int j = 0;j < s.length && (g.isEmpty() || !s.mux.startsWith('m') || s.mux == g);j++) {
+                    int pos = s.bitPos(j);
+                    if (pos >= 0 && pos < own.size()) {
+                        clash[pos] = own.at(pos) >= 0;
+                        own[pos] = i;
+                    }
+                }
+            }
+
+            if (!g.isEmpty()) {
+                out += "<p style=\"margin-top:10px; margin-bottom:0px;\">" +
+                       grey(esc(muxer->name) + " = " + g.mid(1)) + "</p>";
+            }
+            out += QString("<table width=\"100%\" cellspacing=\"2\" cellpadding=\"2\" style=\"margin-top:%1px; "
+                           "font-size:7pt;\"><tr><td width=\"4%\"></td>").arg(g.isEmpty() ? 10 : 2);
+            for (int bit = 7;bit >= 0;bit--) {
+                out += "<td width=\"12%\" align=\"center\">" + grey(QString::number(bit)) + "</td>";
+            }
+            out += "</tr>";
+
+            // Signals next to each other have two tints in turn
+            int last = -1;
+            bool dark = false;
+            for (int byte = 0;byte < bytes;byte++) {
+                out += "<tr><td align=\"center\">" + grey(QString::number(byte)) + "</td>";
+                for (int bit = 7;bit >= 0;bit--) {
+                    int pos = byte * 8 + bit;
+                    int sig = own.at(pos);
+                    int span = 1;
+                    while (sig >= 0 && bit > 0 && own.at(pos - 1) == sig && clash.at(pos - 1) == clash.at(pos)) {
+                        span++;
+                        bit--;
+                        pos--;
+                    }
+                    if (sig >= 0 && sig != last) {
+                        dark = !dark;
+                        last = sig;
+                    }
+
+                    QString name = sig >= 0 ? esc(msg.sigs.at(sig).name) : QString();
+                    if (name.size() > span * 11) {
+                        name = name.left(span * 11 - 1) + "\u2026";
+                    }
+                    if (sig < 0) {
+                        name = "<span style=\"color:#b3bac2;\">" + QString::number(pos) + "</span>";
+                    }
+                    out += QString("<td colspan=\"%1\" align=\"center\" bgcolor=\"%2\">%3</td>")
+                            .arg(QString::number(span),
+                                 clash.at(pos) ? "#f6d5d2" : sig < 0 ? "#f1f3f5" : dark ? "#c7dff2" : "#dcebf7", name);
+                }
+                out += "</tr>";
+            }
+            out += "</table>";
+        }
+        if (msg.sigs.isEmpty()) {
+            continue;
+        }
+
+        out += table + th("Signal") + th("Start", true) + th("Bits", true) + th("Endian") + th("Sign") +
+               th("Factor", true) + th("Offset", true) + th("Range", true) + th("Unit") +
+               (muxer ? th("Mux") : QString()) + th("Description") + "</tr>";
+        for (const DbcSignal &s: msg.sigs) {
+            QStringList desc;
+            if (!s.comment.trimmed().isEmpty()) {
+                desc.append(esc(s.comment));
+            }
+            QStringList values;
+            for (const auto &v: s.values) {
+                values.append(QString::number(v.first) + " = " + esc(v.second));
+            }
+            if (!values.isEmpty()) {
+                desc.append(grey(values.join(", ")));
+            }
+            if (receivers.isEmpty() && !s.receivers.isEmpty()) {
+                desc.append(grey("to " + esc(s.receivers).replace(",", ", ")));
+            }
+
+            out += "<tr>" + td("<b>" + esc(s.name) + "</b>") + td(QString::number(s.startBit), true) +
+                   td(QString::number(s.length), true) + td(s.bigEndian ? "Big" : "Little") +
+                   td(s.isSigned ? "Signed" : "Unsigned") + td(number(s.factor), true) + td(number(s.offset), true) +
+                   td(s.min == 0.0 && s.max == 0.0 ? QString() : number(s.min) + " to " + number(s.max), true) +
+                   td(esc(s.unit)) + (muxer ? td(s.mux == "M" ? "Selector" : s.mux.mid(1)) : QString()) +
+                   td(desc.join("<br>"), false, true) + "</tr>";
+        }
+        out += "</table>";
+    }
+
+    return out + "</body></html>";
+}

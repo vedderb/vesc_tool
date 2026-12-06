@@ -151,6 +151,16 @@
        </property>
       </widget>
      </item>
+     <item>
+      <widget class="QPushButton" name="pdfButton">
+       <property name="toolTip">
+        <string>Save a PDF document about the messages that the filter shows</string>
+       </property>
+       <property name="text">
+        <string>PDF</string>
+       </property>
+      </widget>
+     </item>
     </layout>
    </item>
    <item>

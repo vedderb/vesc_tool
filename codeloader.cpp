@@ -1225,6 +1225,7 @@ bool CodeLoader::downloadPackageArchive()
         QEventLoop loop;
         connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
         loop.exec();
+        Utility::logDownload(reply, path);
 
         if (reply->error() == QNetworkReply::NoError) {
             file.write(reply->readAll());

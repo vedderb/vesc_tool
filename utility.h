@@ -42,6 +42,7 @@
 class VTextBrowser;
 class QTabWidget;
 class QWizard;
+class QNetworkReply;
 
 class Utility : public QObject
 {
@@ -181,6 +182,7 @@ public:
     static QPixmap getChangedDot();
 
     Q_INVOKABLE static bool downloadUrlEventloop(QString path, QString dest);
+    static void logDownload(QNetworkReply *reply, QString dest = QString());
 
     Q_INVOKABLE static QString md2html(QString md);
 

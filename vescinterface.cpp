@@ -4824,6 +4824,7 @@ bool VescInterface::downloadFwArchive()
         connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
         loop.exec();
         disconnect(conn);
+        Utility::logDownload(reply, path);
 
         if (reply->error() == QNetworkReply::NoError) {
             file.write(reply->readAll());
@@ -4868,6 +4869,7 @@ bool VescInterface::downloadFwLatest()
             connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
             loop.exec();
             disconnect(conn);
+            Utility::logDownload(reply, path);
 
             if (reply->error() == QNetworkReply::NoError) {
                 file.write(reply->readAll());
@@ -4933,6 +4935,7 @@ bool VescInterface::downloadConfigs()
         connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
         loop.exec();
         disconnect(conn);
+        Utility::logDownload(reply, path);
 
         if (reply->error() == QNetworkReply::NoError) {
             file.write(reply->readAll());

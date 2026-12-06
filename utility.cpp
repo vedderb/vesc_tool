@@ -283,6 +283,7 @@ void Utility::checkVersion(VescInterface *vesc)
     QObject::connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
     QTimer::singleShot(4000, &loop, &QEventLoop::quit);
     loop.exec();
+    logDownload(reply);
 
     QString res = QString::fromUtf8(reply->readAll());
 
@@ -3085,6 +3086,7 @@ bool Utility::downloadUrlEventloop(QString path, QString dest)
     QEventLoop loop;
     connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
     loop.exec();
+    logDownload(reply, dest);
 
     if (reply->error() == QNetworkReply::NoError) {
         QFile file(dest);
@@ -3099,6 +3101,16 @@ bool Utility::downloadUrlEventloop(QString path, QString dest)
     reply->deleteLater();
 
     return res;
+}
+
+void Utility::logDownload(QNetworkReply *reply, QString dest)
+{
+    QString url = reply->url().toString();
+    if (reply->isFinished() && reply->error() == QNetworkReply::NoError) {
+        qDebug().noquote() << "Downloaded" << url << (dest.isEmpty() ? "" : "to " + dest);
+    } else {
+        qWarning().noquote() << "Download failed" << url << (reply->isFinished() ? reply->errorString() : "Timed out");
+    }
 }
 
 QString Utility::md2html(QString md)

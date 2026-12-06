@@ -387,10 +387,13 @@ void PageVescPackage::on_dlArchiveButton_clicked()
     if (ok) {
         ui->displayDl->setText("Download Finished");
 
+        // Reloading deletes the completer popups, which are top level widgets too, so collect the editors first
+        QList<ScriptEditor*> editors;
         for (auto w: QApplication::topLevelWidgets()) {
-            for (auto editor: w->findChildren<ScriptEditor*>()) {
-                editor->reloadLispDocs();
-            }
+            editors.append(w->findChildren<ScriptEditor*>());
+        }
+        for (auto editor: editors) {
+            editor->reloadLispDocs();
         }
         mVesc->emitStatusMessage("Downloads OK", true);
     } else {

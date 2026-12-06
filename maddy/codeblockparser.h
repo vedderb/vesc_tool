@@ -124,10 +124,12 @@ protected:
         }
 
         QString cls = this->language.isEmpty() ? "" : " class=\"" + this->language.toHtmlEscaped() + "\"";
+        QString code = codeToHtml();
+        code.chop(1);
         // A cell gives the code padding. Qt also paints the cell color behind block elements and text directly in
         // the cell, which shows twice with a translucent color, so the code is in a span and not in a pre.
         line = "<table width=\"100%\"><tr><td class=\"code\" bgcolor=\"#26808080\"><span" + cls.toStdString() + ">" +
-                codeToHtml().chopped(1).toStdString() + "</span></td></tr></table>";
+                code.toStdString() + "</span></td></tr></table>";
         this->isFinished = true;
     }
 

@@ -333,6 +333,8 @@ Item {
                         onTriggered: {
                             if (Utility.requestFilePermission()) {
                                 fileDialogSave.close()
+                                // A bare file name would switch the desktop dialog to the working directory
+                                fileDialogSave.selectedFile = fileDialogSave.currentFolder + "/motor"
                                 fileDialogSave.open()
                             } else {
                                 VescIf.emitMessageDialog(

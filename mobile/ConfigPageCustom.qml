@@ -186,6 +186,10 @@ Item {
                         onTriggered: {
                             if (Utility.requestFilePermission()) {
                                 fileDialogSave.close()
+                                var name = conf ? conf.getLongName("hw_name").toLowerCase()
+                                                  .replace(/ (cfg|config|settings)$/, "").replace(/[ \/\\:*?"<>|#%]/g, "_") : ""
+                                // A bare file name would switch the desktop dialog to the working directory
+                                fileDialogSave.selectedFile = fileDialogSave.currentFolder + "/" + (name || "package")
                                 fileDialogSave.open()
                             } else {
                                 VescIf.emitMessageDialog(

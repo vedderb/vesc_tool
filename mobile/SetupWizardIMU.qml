@@ -36,6 +36,10 @@ Item {
     property int imuReplies: 0
     property double lastReply: 0
     readonly property bool imuChecked: imuReplies > 25
+    // No IMU reply for a while, as when the VESC sets up the IMU or stores the configuration
+    property bool replyStale: false
+    // The search has its own status, and its type changes stall the replies
+    readonly property bool waiting: !imuChecked || replyStale && !searching
     property int imuType: 0
     property string imuString: "Unknown"
     property var configuratorRestore: ({})
@@ -120,9 +124,10 @@ Item {
                 "accel_lowpass_filter_z": mAppConf.getParamDouble("imu_conf.accel_lowpass_filter_z"),
                 "gyro_lowpass_filter": mAppConf.getParamDouble("imu_conf.gyro_lowpass_filter")
             }
-            updateIMUType()
             profileIndex = matchingProfile()
             profileTiles.model = profileTiles.getModel()
+            // After the page is shown, so that the click does not wait for the read
+            Qt.callLater(updateIMUType)
         } else if (page === pages.gyro) {
             gyroWindow = []
             gyroMean = null
@@ -347,8 +352,9 @@ Item {
         searchType = 1
         mAppConf.updateParamEnum("imu_conf.type", searchType)
         mCommands.setAppConfNoStore()
-        updateIMUType()
+        // The internal type read waits for the VESC, the click and the status text do not
         searching = true
+        Qt.callLater(updateIMUType)
         searchTimer.start()
     }
 
@@ -367,7 +373,6 @@ Item {
 
     function stopSearch(found) {
         searchTimer.stop()
-        searching = false
         if (!found) {
             mAppConf.updateParamEnum("imu_conf.type", configuratorRestore.type)
         }
@@ -377,6 +382,8 @@ Item {
         if (profileIndex >= 0) {
             applyProfile(profileIndex)
         }
+        // Only now, so that the stalled replies of the type change above show no overlay
+        searching = false
     }
 
     Timer {
@@ -431,7 +438,8 @@ Item {
 
         onTriggered: {
             // Frozen readings would pass every steadiness test
-            if (Date.now() - lastReply > 300) {
+            replyStale = Date.now() - lastReply > 300
+            if (replyStale) {
                 workingIMU = false
             }
             if (stackLayout.currentIndex === pages.gyro) {
@@ -979,6 +987,67 @@ Item {
             }
         }
 
+        // Over the steps and live values, the keys below stay usable to cancel
+        Rectangle {
+            anchors.fill: parent
+            // Kept up a moment after the wait, so that short gaps in the replies do not flicker it
+            visible: waiting || hideDelay.running
+
+            Timer {
+                id: hideDelay
+                interval: 600
+            }
+            Connections {
+                target: topItem
+                function onWaitingChanged() {
+                    if (!waiting) {
+                        hideDelay.restart()
+                    }
+                }
+            }
+            color: Utility.getAppHexColor("overlay")
+
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                onWheel: (wheel) => wheel.accepted = true
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 32, 320)
+                height: busyColumn.implicitHeight + 48
+                radius: 20
+                color: Utility.getAppHexColor("cardBackground")
+                border.color: Utility.getAppHexColor("raisedBackground")
+
+                ColumnLayout {
+                    id: busyColumn
+                    anchors.centerIn: parent
+                    width: parent.width - 48
+                    spacing: 16
+
+                    BusyIndicator {
+                        Layout.alignment: Qt.AlignHCenter
+                        running: waiting
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        font.weight: Font.Medium
+                        color: Utility.getAppHexColor("titleText")
+                        // Kept while the overlay stays up after the wait
+                        Binding on text {
+                            when: waiting
+                            restoreMode: Binding.RestoreNone
+                            value: !imuChecked ? "Checking IMU\u2026" : "Waiting for the VESC\u2026"
+                        }
+                    }
+                }
+            }
+        }
+
 
         footer: RowLayout {
             spacing: 0
@@ -1014,8 +1083,11 @@ Item {
                         dialog.close()
                         openTimer.stop()
                     } else if(stackLayout.currentIndex === pages.configurator){
+                        // Not stopSearch, its type read would hold up the cancel for up to 2 s
                         if (searching) {
-                            stopSearch(false)
+                            searchTimer.stop()
+                            searching = false
+                            mAppConf.updateParamEnum("app_to_use", searchPreviousApp)
                         }
                         mAppConf.updateParamEnum("imu_conf.type", configuratorRestore.type)
                         mAppConf.updateParamInt("imu_conf.sample_rate_hz", configuratorRestore.sample_rate_hz)

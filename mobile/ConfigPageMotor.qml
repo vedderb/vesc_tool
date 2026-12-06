@@ -346,10 +346,15 @@ Item {
                             id: fileDialogSave
                             title: "Please choose a file"
                             fileMode: FileDialog.SaveFile
-                            nameFilters: ["*"]
+                            nameFilters: ["*.xml"]
 
                             onAccepted: {
                                 var path = selectedFile.toString()
+                                // A content:// URI (Android) names a document the picker already created
+                                if (path.startsWith("file:") && !path.toLowerCase().endsWith(".xml")) {
+                                    path += ".xml"
+                                }
+
                                 if (VescIf.mcConfig().saveXml(path, "MCConfiguration")) {
                                     VescIf.emitStatusMessage("Mcconf Saved", true)
                                 } else {

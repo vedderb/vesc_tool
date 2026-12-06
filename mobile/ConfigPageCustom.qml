@@ -199,11 +199,12 @@ Item {
                             id: fileDialogSave
                             fileMode: FileDialog.SaveFile
                             title: "Please choose a file"
-                            nameFilters: ["*"]
+                            nameFilters: ["*.xml"]
 
                             onAccepted: {
                                 var path = selectedFile.toString()
-                                if (!path.toLowerCase().endsWith(".xml")) {
+                                // A content:// URI (Android) names a document the picker already created
+                                if (path.startsWith("file:") && !path.toLowerCase().endsWith(".xml")) {
                                     path += ".xml"
                                 }
 

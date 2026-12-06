@@ -693,20 +693,26 @@ QFrame[card="true"] {
 QScrollBar {
     background: transparent;
     border: none;
+    padding: 2px;
+}
+
+/* The handle grows into the padding when the mouse is over the bar, without resizing the bar itself */
+QScrollBar:hover {
+    padding: 0px;
 }
 
 QScrollBar:vertical {
-    width: 9px;
+    width: 12px;
 }
 
 QScrollBar:horizontal {
-    height: 9px;
+    height: 12px;
 }
 
 QScrollBar::handle {
     background: @lineStrong;
     border-radius: 2px;
-    margin: 2px;
+    margin: 1px;
 }
 
 QScrollBar::handle:vertical {

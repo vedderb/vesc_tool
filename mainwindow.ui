@@ -292,6 +292,9 @@
             </property>
             <item>
              <widget class="QLabel" name="motorKeysLabel">
+              <property name="toolTip">
+               <string>Motor configuration</string>
+              </property>
               <property name="text">
                <string>M</string>
               </property>
@@ -318,6 +321,9 @@
             </property>
             <item>
              <widget class="QLabel" name="appKeysLabel">
+              <property name="toolTip">
+               <string>App configuration</string>
+              </property>
               <property name="text">
                <string>A</string>
               </property>
@@ -344,6 +350,9 @@
         <widget class="QLabel" name="configKeysLabel">
          <property name="bonus" stdset="0">
           <bool>true</bool>
+         </property>
+         <property name="toolTip">
+          <string>Motor (M) and app (A) configuration: write to the VESC, read the defaults and read from the VESC</string>
          </property>
          <property name="text">
           <string>CONFIG</string>
@@ -423,6 +432,9 @@
         <widget class="QLabel" name="liveKeysLabel">
          <property name="bonus" stdset="0">
           <bool>true</bool>
+         </property>
+         <property name="toolTip">
+          <string>Stream live data and keep control of the VESC while connected</string>
          </property>
          <property name="text">
           <string>LIVE</string>

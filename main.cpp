@@ -302,6 +302,51 @@ static void addFonts() {
     qApp->setFont(QFont("Roboto", 12));
 }
 
+// Older Qt5 versions read the settings file as Latin-1, so running them next to this version
+// re-encodes non-ASCII strings as UTF-8 again on every sync, doubling their size each time.
+static QString undoReencoding(QString s)
+{
+    while (s.contains(QChar(0xC3))) {
+        QByteArray latin1 = s.toLatin1();
+        QString decoded = QString::fromUtf8(latin1);
+        if (QString::fromLatin1(latin1) != s || decoded.contains(QChar::ReplacementCharacter)) {
+            break;
+        }
+        s = decoded;
+    }
+    return s;
+}
+
+static void repairSettings(QSettings &set)
+{
+    for (const auto &key: set.allKeys()) {
+        QVariant val = set.value(key);
+        QVariant fixed;
+        if (val.typeId() == QMetaType::QString) {
+            QString str = undoReencoding(val.toString());
+            if (str.size() > 1000000) {
+                qWarning() << "Removed oversized setting" << key;
+                set.remove(key);
+                continue;
+            }
+            fixed = str;
+        } else if (val.typeId() == QMetaType::QStringList) {
+            QStringList list = val.toStringList();
+            for (auto &str: list) {
+                str = undoReencoding(str);
+            }
+            fixed = list;
+        } else {
+            continue;
+        }
+
+        if (fixed != val) {
+            qWarning() << "Repaired re-encoded setting" << key;
+            set.setValue(key, fixed);
+        }
+    }
+}
+
 int main(int argc, char *argv[])
 {
     // Settings
@@ -309,6 +354,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationDomain("vesc-project.com");
     QCoreApplication::setApplicationName("VESC Tool");
     QSettings set;
+    repairSettings(set);
     bool isDark = set.value("darkMode", true).toBool();
     Utility::setDarkMode(isDark);
     QPixmapCache::setCacheLimit(256000);

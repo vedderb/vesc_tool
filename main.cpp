@@ -64,7 +64,6 @@
 
 #include <QProxyStyle>
 #include <QHeaderView>
-#include <QAbstractItemView>
 #include <QtConcurrent/QtConcurrent>
 
 // Draws what the style sheet (res/style.qss) cannot: group boxes are a blue title with a line over a card,
@@ -84,9 +83,9 @@ public:
             font.setLetterSpacing(QFont::AbsoluteSpacing, 0.8);
             widget->setFont(font);
         } else if (widget->inherits("QComboBoxPrivateContainer") || widget->inherits("QMenu") ||
-                   widget->inherits("QTipLabel") || (qobject_cast<QAbstractItemView*>(widget) && widget->isWindow())) {
-            // The list of a combo box, a menu, a tool tip and the list of a completer have round corners, so their
-            // window has no frame, shadow or fill of its own
+                   widget->inherits("QTipLabel")) {
+            // The list of a combo box, a menu and a tool tip have round corners, so their window has no frame, shadow
+            // or fill of its own. Not the list of a completer: nothing fills it then, so the text behind shows through.
             widget->setWindowFlags(widget->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
             widget->setAttribute(Qt::WA_TranslucentBackground);
         }

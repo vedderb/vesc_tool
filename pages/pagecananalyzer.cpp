@@ -113,6 +113,17 @@ PageCanAnalyzer::PageCanAnalyzer(QWidget *parent) :
     ui->plot->axisRect()->setMinimumMargins(QMargins(15, 2, 15, 15));
     on_clearRxButton_clicked();
 
+    // A VESC Express forwards the frames that it receives for as long as it is asked to, with CAN mode 2 (comm
+    // bridge) that is not stored. Not through another device on the bus, as that would fill the bus.
+    QTimer *fwdTimer = new QTimer(this);
+    fwdTimer->start(1000);
+    connect(fwdTimer, &QTimer::timeout, [this]() {
+        if (isVisible() && mVesc && mVesc->isPortConnected() && !mVesc->commands()->getSendCan() &&
+                mVesc->getLastFwRxParams().hwType == HW_TYPE_CUSTOM_MODULE) {
+            mVesc->commands()->setCanMode(2, false, false);
+        }
+    });
+
     mUpdateTimer.start(100);
     connect(&mUpdateTimer, &QTimer::timeout, this, &PageCanAnalyzer::updateFrames);
     connect(ui->dbcEditor, &DbcEditor::dbcChanged, [this]() {

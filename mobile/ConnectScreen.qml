@@ -651,9 +651,12 @@ Item {
                                     VescIf.connectSerial(bleAddr, 115200)
                                 }
                             } else if (connectionType === 2) {
-                                VescIf.connectTcp(bleAddr, tcpPort)
+                                disableDialog()
+                                // The DNS lookup blocks, so the dialog is shown first
+                                Qt.callLater(VescIf.connectTcp, bleAddr, tcpPort)
                             } else if (connectionType === 3) {
-                                VescIf.connectTcpHubUuid(hubUuid)
+                                disableDialog()
+                                Qt.callLater(connectTcpHub, hubUuid)
                             } else {
                                 disableDialog()
                                 workaroundTimerConnect.bleAddr = bleAddr
@@ -993,6 +996,13 @@ Item {
         column.enabled = false
         disableTimeoutTimer.stop()
         disableTimeoutTimer.start()
+    }
+
+    // Outside the delegate, as a scan update can destroy it before this runs
+    function connectTcpHub(uuid) {
+        if (!VescIf.connectTcpHubUuid(uuid)) {
+            enableDialog()
+        }
     }
 
     function enableDialog() {

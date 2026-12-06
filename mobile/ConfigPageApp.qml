@@ -320,7 +320,8 @@ Item {
 
                             onAccepted: {
                                 var path = selectedFile.toString()
-                                if (!path.toLowerCase().endsWith(".xml")) {
+                                // A content:// URI (Android) names a document the picker already created
+                                if (path.startsWith("file:") && !path.toLowerCase().endsWith(".xml")) {
                                     path += ".xml"
                                 }
 

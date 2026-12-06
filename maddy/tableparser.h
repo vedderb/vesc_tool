@@ -11,7 +11,6 @@
 #include <regex>
 
 #include "maddy/blockparser.h"
-#include "utility.h"
 
 // -----------------------------------------------------------------------------
 
@@ -87,9 +86,12 @@ public:
   void
   AddLine(std::string& line) override
   {
-    if (IsStartingLine(line))
+    std::string row = line.substr(std::min(line.find_first_not_of(" \t"), line.size()));
+
+    // Like GitHub, accept indented rows, and rows without a leading pipe once the header is complete
+    if (!row.empty() && (row[0] == '|' || (this->lines.size() >= 2 && row.find('|') != std::string::npos)))
     {
-      this->lines.push_back(line);
+      this->lines.push_back(row[0] == '|' ? row : "|" + row);
       return;
     }
 
@@ -163,8 +165,7 @@ protected:
       return;
     }
 
-    result << "<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\" style=\"border-collapse: collapse; border-style: solid; border-color: "
-           << Utility::getAppHexColor("lightestBackground").toStdString() << ";\">";
+    result << "<table>";
 
     for (size_t row = 0; row < this->lines.size(); row++)
     {
@@ -174,7 +175,7 @@ protected:
       }
 
       std::vector<std::string> cells = row == 0 ? header : splitRow(this->lines[row]);
-      const char* tag = row == 0 ? "th" : "td";
+      const char* tag = row == 0 ? "th bgcolor=\"#26808080\"" : "td";
 
       result << (row == 0 ? "<thead><tr>" : "<tr>");
 
@@ -182,7 +183,7 @@ protected:
       {
         std::string cell = col < cells.size() ? cells[col] : "";
         this->parseLine(cell);
-        result << "<" << tag << align[col] << ">" << cell << "</" << tag << ">";
+        result << "<" << tag << align[col] << "><span>" << cell << (row == 0 ? "</span></th>" : "</span></td>");
       }
 
       result << (row == 0 ? "</tr></thead><tbody>" : "</tr>");

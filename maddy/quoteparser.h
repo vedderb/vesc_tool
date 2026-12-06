@@ -6,6 +6,7 @@
 
 // -----------------------------------------------------------------------------
 
+#include <algorithm>
 #include <functional>
 #include <regex>
 #include <string>
@@ -70,10 +71,28 @@ public:
   void
   AddLine(std::string& line) override
   {
+    // Qt only draws borders on table cells, so quotes are a cell with a left border, like on GitHub.
+    // A first line such as "> [!NOTE]" makes it a colored callout with a title.
     if (!this->isStarted)
     {
-      this->result << "<blockquote>";
+      static std::regex calloutRegex(R"(^>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$)", std::regex::icase);
+      std::smatch match;
+      std::string type;
+      if (std::regex_match(line, match, calloutRegex))
+      {
+        type = match[1].str();
+        std::transform(type.begin(), type.end(), type.begin(), ::tolower);
+        line = "<p><b>" + std::string(1, ::toupper(type[0])) + type.substr(1) + "</b></p>";
+      }
+
+      this->result << "<table width=\"100%\"><tr><td class=\"quote " << type << "\">";
       this->isStarted = true;
+
+      if (!type.empty())
+      {
+        this->result << line;
+        return;
+      }
     }
 
     bool finish = false;
@@ -107,6 +126,12 @@ public:
         this->childParser = childLine.empty() ? nullptr : this->getBlockParserForLine(childLine);
       }
 
+      if (finish)
+      {
+        this->result << "</td></tr></table>";
+        this->isFinished = true;
+      }
+
       return;
     }
 
@@ -117,7 +142,7 @@ public:
 
     if (finish)
     {
-      this->result << "</blockquote>";
+      this->result << "</td></tr></table>";
       this->isFinished = true;
     }
 

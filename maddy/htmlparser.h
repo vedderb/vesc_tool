@@ -93,7 +93,8 @@ protected:
       this->isStarted = true;
     }
 
-    if (!line.empty() && line[line.size() - 1] == '>')
+    size_t last = line.find_last_not_of(" \t");
+    if (last != std::string::npos && line[last] == '>')
     {
       this->isGreaterThanFound = true;
       return;

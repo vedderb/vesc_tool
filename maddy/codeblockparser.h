@@ -117,19 +117,17 @@ protected:
             return;
         }
 
-        if (line != "```") {
+        if (QString::fromStdString(line).trimmed() != "```") {
             this->code.append(QString::fromStdString(line));
             line = "";
             return;
         }
 
-        QString style = QString("\"background: %1; margin-left:12px; color:%2;\"").
-                arg(Utility::getAppHexColor("lightBackground"), Utility::getAppHexColor("lightText"));
         QString cls = this->language.isEmpty() ? "" : " class=\"" + this->language.toHtmlEscaped() + "\"";
-
-        line = "<pre style=" + style.toStdString() + cls.toStdString() +
-                "><code><span style=\"font-family:'DejaVu Sans Mono';\">\n" +
-                codeToHtml().toStdString() + "</span></code></pre>";
+        // A cell gives the code padding. Qt also paints the cell color behind block elements and text directly in
+        // the cell, which shows twice with a translucent color, so the code is in a span and not in a pre.
+        line = "<table width=\"100%\"><tr><td class=\"code\" bgcolor=\"#26808080\"><span" + cls.toStdString() + ">" +
+                codeToHtml().chopped(1).toStdString() + "</span></td></tr></table>";
         this->isFinished = true;
     }
 

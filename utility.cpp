@@ -3121,8 +3121,24 @@ QString Utility::md2html(QString md)
 
     std::stringstream markdownInput(md.toStdString());
 
-    QString result = "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n";
+    // The HTML is also stored in packages and shown in either theme, so the colors are translucent
+    // and work on light and dark backgrounds
+    QString result = "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n"
+                     "<html><head><style>\n"
+                     "code, pre { font-family: 'DejaVu Sans Mono', monospace; }\n"
+                     "code { background-color: rgba(128, 128, 128, 0.2); }\n"
+
+                     "table { border-collapse: collapse; margin-top: 8px; margin-bottom: 8px; }\n"
+                     "th, td { border: 1px solid rgba(128, 128, 128, 0.5); padding: 4px 8px; }\n"
+                     "td.code { border: none; padding: 8px 12px; white-space: pre; font-family: 'DejaVu Sans Mono', monospace; }\n"
+                     "td.quote { border: none; border-left: 4px solid rgba(128, 128, 128, 0.5); padding: 0px 12px; }\n"
+                     "td.quote p { margin-top: 4px; margin-bottom: 4px; }\n"
+                     "td.note { border-left-color: #4493f8; } td.tip { border-left-color: #3fb950; }\n"
+                     "td.important { border-left-color: #ab7df8; } td.warning { border-left-color: #d29922; }\n"
+                     "td.caution { border-left-color: #f85149; }\n"
+                     "</style></head><body>\n";
     result.append(QString::fromStdString(parser->Parse(markdownInput)));
+    result.append("</body></html>");
 
     return result;
 }

@@ -219,6 +219,10 @@ private:
   void
   runLineParser(std::string& line) const
   {
+    // A < that does not start a tag is text, as in (<= a b), and would otherwise swallow the markup after it
+    static std::regex bareLessThan(R"(<(?![A-Za-z/!]))");
+    line = std::regex_replace(line, bareLessThan, "&lt;");
+
     // Attention! ImageParser has to be before LinkParser
     if (this->imageParser)
     {

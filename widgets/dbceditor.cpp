@@ -25,6 +25,7 @@
 #include <QFileInfo>
 #include <QHelpEvent>
 #include <QLocale>
+#include <QMenu>
 #include <QPainter>
 #include <QPdfWriter>
 #include <QRegularExpression>
@@ -286,6 +287,7 @@ DbcEditor::DbcEditor(QWidget *parent) :
 
     ui->newButton->setIcon(Utility::getIcon("icons/Plus Math-96.png"));
     ui->openButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
+    ui->recentButton->setIcon(Utility::getIcon("icons/History-96.png"));
     ui->saveButton->setIcon(Utility::getIcon("icons/Save-96.png"));
     ui->saveAsButton->setIcon(Utility::getIcon("icons/Save as-96.png"));
     ui->pdfButton->setIcon(Utility::getIcon("icons/Download-96.png"));
@@ -295,6 +297,26 @@ DbcEditor::DbcEditor(QWidget *parent) :
     ui->sigRemoveButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->sigSendButton->setIcon(Utility::getIcon("icons/Send File-96.png"));
     ui->repeatButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
+
+    QMenu *recentMenu = new QMenu(this);
+    ui->recentButton->setMenu(recentMenu);
+    connect(recentMenu, &QMenu::aboutToShow, this, [this, recentMenu]() {
+        QStringList recent;
+        for (const auto &f: QSettings().value("dbceditor/recentfiles").toStringList()) {
+            if (QFileInfo::exists(f)) {
+                recent.append(f);
+            }
+        }
+        QSettings().setValue("dbceditor/recentfiles", recent);
+
+        recentMenu->clear();
+        for (const auto &f: recent) {
+            recentMenu->addAction(f, this, [this, f]() { open(f); });
+        }
+        if (recent.isEmpty()) {
+            recentMenu->addAction(tr("No recent files"))->setEnabled(false);
+        }
+    });
 
     ui->msgTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     ui->sigTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -402,7 +424,12 @@ void DbcEditor::open(const QString &fileName)
 
     mDbc = dbc;
     mFileName = fileName;
-    QSettings().setValue("dbceditor/lastfile", fileName);
+    QSettings set;
+    set.setValue("dbceditor/lastfile", fileName);
+    QStringList recent = set.value("dbceditor/recentfiles").toStringList();
+    recent.removeAll(fileName);
+    recent.prepend(fileName);
+    set.setValue("dbceditor/recentfiles", recent.mid(0, 10));
     setChanged(false);
     updateMessages(0);
 }

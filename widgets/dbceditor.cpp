@@ -91,6 +91,17 @@ QString identifier(QString text)
 DbcBitView::DbcBitView(QWidget *parent) : QWidget(parent)
 {
     mSelected = -1;
+    mVaried = 0;
+    mDragFrom = -1;
+    mDragTo = -1;
+}
+
+void DbcBitView::setVaried(quint64 varied)
+{
+    if (varied != mVaried) {
+        mVaried = varied;
+        update();
+    }
 }
 
 void DbcBitView::setMessage(const DbcMessage &msg, int selected)
@@ -151,30 +162,51 @@ QVector<int> DbcBitView::owners(QVector<bool> *clash) const
     return res;
 }
 
-int DbcBitView::signalAt(const QPoint &pos) const
+int DbcBitView::bitAt(const QPoint &pos) const
 {
     for (int i = 0;i < 64;i++) {
         if (cellRect(i / 8, i % 8).contains(pos)) {
-            return owners().at(i);
+            return i;
         }
     }
 
     return -1;
 }
 
+// A click on a signal selects it. A click or a drag over free bits is a new signal with those bits.
 bool DbcBitView::event(QEvent *event)
 {
     if (event->type() == QEvent::StyleChange) {
         updateGeometry();
-    } else if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::ToolTip) {
-        bool tip = event->type() == QEvent::ToolTip;
-        int ind = signalAt(tip ? static_cast<QHelpEvent*>(event)->pos() : static_cast<QMouseEvent*>(event)->pos());
-        if (tip) {
-            QToolTip::showText(static_cast<QHelpEvent*>(event)->globalPos(),
-                               ind >= 0 ? mMessage.sigs.at(ind).name : QString(), this);
-            return true;
-        } else if (ind >= 0) {
+    } else if (event->type() == QEvent::ToolTip) {
+        int bit = bitAt(static_cast<QHelpEvent*>(event)->pos());
+        int ind = bit >= 0 ? owners().at(bit) : -1;
+        QString tip = ind >= 0 ? mMessage.sigs.at(ind).name : tr("Click or drag over free bits to add a signal");
+        QToolTip::showText(static_cast<QHelpEvent*>(event)->globalPos(), bit >= 0 ? tip : QString(), this);
+        return true;
+    } else if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove) {
+        bool isPress = event->type() == QEvent::MouseButtonPress;
+        int bit = bitAt(static_cast<QMouseEvent*>(event)->pos());
+        int ind = bit >= 0 ? owners().at(bit) : -1;
+        if (isPress && ind >= 0) {
             emit signalClicked(ind);
+        } else if (bit >= 0 && ind < 0 && static_cast<QMouseEvent*>(event)->buttons() == Qt::LeftButton &&
+                   (mDragFrom >= 0 || isPress)) {
+            mDragFrom = mDragFrom >= 0 ? mDragFrom : bit;
+            mDragTo = bit;
+            update();
+        }
+    } else if (event->type() == QEvent::MouseButtonRelease && mDragFrom >= 0) {
+        int start = qMin(mDragFrom, mDragTo);
+        int length = qAbs(mDragFrom - mDragTo) + 1;
+        bool isFree = true;
+        for (int i = start;i < start + length;i++) {
+            isFree = isFree && owners().at(i) < 0;
+        }
+        mDragFrom = -1;
+        update();
+        if (isFree) {
+            emit bitsDragged(start, length);
         }
     }
 
@@ -216,6 +248,16 @@ void DbcBitView::paintEvent(QPaintEvent *event)
             QColor color = Utility::getAppQColor("line");
             painter.setPen(Qt::NoPen);
 
+            // Free bits that were seen to change have a tint, and the ones of a drag an outline
+            bool varied = (mVaried >> pos) & 1;
+            if (ind < 0 && varied) {
+                color = Utility::getAppQColor("accent");
+                color.setAlpha(70);
+            }
+            if (mDragFrom >= 0 && pos >= qMin(mDragFrom, mDragTo) && pos <= qMax(mDragFrom, mDragTo)) {
+                painter.setPen(QPen(Utility::getAppQColor("accent"), 1));
+            }
+
             if (ind >= 0) {
                 text = mMessage.sigs.at(ind).name;
                 color = clash.at(pos) ? Utility::getAppQColor("danger") : ind == mSelected ? Utility::getAppQColor("accent") : blue;
@@ -228,7 +270,7 @@ void DbcBitView::paintEvent(QPaintEvent *event)
 
             painter.setBrush(color);
             painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
-            painter.setPen(Utility::getAppQColor(ind >= 0 ? "titleText" : "disabledText"));
+            painter.setPen(Utility::getAppQColor(ind >= 0 ? "titleText" : varied ? "lightText" : "disabledText"));
             painter.drawText(rect, Qt::AlignCenter, text);
             bit = last;
         }
@@ -266,6 +308,7 @@ DbcEditor::DbcEditor(QWidget *parent) :
     ui->lispEdit->codeEditor()->setReadOnly(true);
 
     connect(ui->bitView, &DbcBitView::signalClicked, ui->sigTable, &QTableWidget::selectRow);
+    connect(ui->bitView, &DbcBitView::bitsDragged, this, &DbcEditor::addSignal);
     connect(&mRepeatTimer, &QTimer::timeout, this, &DbcEditor::on_sigSendButton_clicked);
 
     QList<QAbstractButton*> views = {ui->tableButton, ui->textButton, ui->lispButton};
@@ -291,14 +334,14 @@ DbcEditor::~DbcEditor()
 }
 
 // The file that was open last is read when the editor is shown for the first time
+// The values are not written while the editor is hidden, so they are when it is shown
 void DbcEditor::showEvent(QShowEvent *event)
 {
-    QString last = QSettings().value("dbceditor/lastfile").toString();
-    if (!mShown && QFileInfo::exists(last)) {
-        open(last);
+    openLast();
+    for (int i = 0;currentMessage() && i < currentMessage()->sigs.size();i++) {
+        updateSignalRow(i);
     }
-    mShown = true;
-
+    ui->bitView->setVaried(currentMessage() ? mVaried.value(currentMessage()->rawId()) : 0);
     QWidget::showEvent(event);
 }
 
@@ -313,12 +356,22 @@ void DbcEditor::hideEvent(QHideEvent *event)
 // while a cell of the table is edited, as writing them would take away what is typed.
 void DbcEditor::canFrameRx(QByteArray data, quint32 id, bool isExtended)
 {
-    mFrames.insert(id | (isExtended ? 0x80000000 : 0), data);
+    quint32 key = id | (isExtended ? 0x80000000 : 0);
+    QByteArray &last = mFrames[key];
+    quint64 bits = 0;
+    quint64 lastBits = 0;
+    memcpy(&bits, data.constData(), qMin(qsizetype(8), data.size()));
+    memcpy(&lastBits, last.constData(), qMin(qsizetype(8), last.size()));
+    if (!last.isEmpty()) {
+        mVaried[key] |= bits ^ lastBits;
+    }
+    last = data;
 
     DbcMessage *msg = currentMessage();
-    if (msg && msg->id == id && msg->isExtended == isExtended &&
-            !ui->sigTable->viewport()->isAncestorOf(QApplication::focusWidget())) {
-        for (int i = 0;i < msg->sigs.size();i++) {
+    if (isVisible() && msg && msg->rawId() == key) {
+        ui->bitView->setVaried(mVaried.value(key));
+        bool isEdited = ui->sigTable->viewport()->isAncestorOf(QApplication::focusWidget());
+        for (int i = 0;i < msg->sigs.size() && !isEdited;i++) {
             updateSignalRow(i);
         }
     }
@@ -352,6 +405,60 @@ void DbcEditor::open(const QString &fileName)
     QSettings().setValue("dbceditor/lastfile", fileName);
     setChanged(false);
     updateMessages(0);
+}
+
+// The file of last time is opened when the editor is first shown or asked for its file
+void DbcEditor::openLast()
+{
+    if (!mShown) {
+        mShown = true;
+        QString last = QSettings().value("dbceditor/lastfile").toString();
+        if (QFileInfo::exists(last)) {
+            open(last);
+        }
+    }
+}
+
+// The frames that were received, and with them the bits that were seen to change, are forgotten
+void DbcEditor::clearFrames()
+{
+    mFrames.clear();
+    mVaried.clear();
+}
+
+const DbcFile &DbcEditor::dbc()
+{
+    openLast();
+    return mDbc;
+}
+
+// Opens the message with an ID, and a signal of it when sig is not negative. A message that is not in the file is
+// added to it.
+void DbcEditor::openMessage(quint32 id, bool isExtended, int dlc, int sig)
+{
+    openLast();
+    ui->tableButton->click();
+    ui->filterEdit->clear();
+
+    int row = 0;
+    while (row < mDbc.messages.size() &&
+           (mDbc.messages.at(row).id != id || mDbc.messages.at(row).isExtended != isExtended)) {
+        row++;
+    }
+
+    if (row == mDbc.messages.size()) {
+        DbcMessage msg;
+        msg.id = id;
+        msg.isExtended = isExtended;
+        msg.dlc = dlc;
+        msg.name = "Msg_" + QString::number(id, 16).toUpper();
+        mDbc.messages.append(msg);
+        setChanged(true);
+        updateMessages(row);
+    } else {
+        ui->msgTable->setCurrentCell(row, 0);
+        ui->sigTable->setCurrentCell(sig, 0);
+    }
 }
 
 // The messages that the filter shows
@@ -391,6 +498,7 @@ void DbcEditor::setChanged(bool changed)
     if (!changed) {
         ui->textEdit->document()->setModified(false);
     }
+    emit dbcChanged();
 }
 
 void DbcEditor::setView(int view)
@@ -502,6 +610,7 @@ void DbcEditor::updateDetails()
     ui->sigSendButton->setEnabled(msg != nullptr);
     ui->repeatButton->setEnabled(msg != nullptr);
     ui->bitView->setMessage(msg ? *msg : DbcMessage(), ui->sigTable->currentRow());
+    ui->bitView->setVaried(msg ? mVaried.value(msg->rawId()) : 0);
 }
 
 void DbcEditor::on_newButton_clicked()
@@ -624,15 +733,26 @@ void DbcEditor::on_msgRemoveButton_clicked()
 // A new signal starts after the last bit that is in use and has a name that is not there yet
 void DbcEditor::on_sigAddButton_clicked()
 {
+    int start = 0;
+    for (int i = 0;currentMessage() && i < currentMessage()->sigs.size();i++) {
+        const DbcSignal &s = currentMessage()->sigs.at(i);
+        for (int j = 0;j < s.length;j++) {
+            start = qMax(start, s.bitPos(j) + 1);
+        }
+    }
+    addSignal(start, 8);
+}
+
+void DbcEditor::addSignal(int start, int length)
+{
     DbcMessage *msg = currentMessage();
     if (msg) {
         DbcSignal sig;
+        sig.startBit = start;
+        sig.length = length;
         QSet<QString> names;
         for (const DbcSignal &s: msg->sigs) {
             names.insert(s.name);
-            for (int i = 0;i < s.length;i++) {
-                sig.startBit = qMax(sig.startBit, s.bitPos(i) + 1);
-            }
         }
         sig.name = "New_Signal";
         for (int i = 2;names.contains(sig.name);i++) {

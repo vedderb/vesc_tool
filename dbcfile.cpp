@@ -76,22 +76,36 @@ quint32 DbcMessage::rawId() const
     return id | (isExtended ? 0x80000000 : 0);
 }
 
-// The value of a signal in a frame as text, empty when the frame does not have it
-QString DbcMessage::valueText(int ind, const QByteArray &data) const
+// The value of a signal in a frame. There is none when the frame is too short or has another group of
+// multiplexed signals.
+bool DbcMessage::value(int ind, const QByteArray &data, qint64 &raw, double &val) const
 {
     const DbcSignal &sig = sigs.at(ind);
-    qint64 raw = 0;
     if (!sig.raw(data, raw)) {
-        return QString();
+        return false;
     }
 
     if (sig.mux.startsWith('m')) {
         for (const DbcSignal &s: sigs) {
             qint64 sel = 0;
             if (s.mux == "M" && (!s.raw(data, sel) || sig.mux != "m" + QString::number(sel))) {
-                return QString();
+                return false;
             }
         }
+    }
+
+    val = (sig.isSigned ? double(raw) : double(quint64(raw))) * sig.factor + sig.offset;
+    return true;
+}
+
+// The value of a signal in a frame as text, empty when the frame does not have it
+QString DbcMessage::valueText(int ind, const QByteArray &data) const
+{
+    const DbcSignal &sig = sigs.at(ind);
+    qint64 raw = 0;
+    double val = 0.0;
+    if (!value(ind, data, raw, val)) {
+        return QString();
     }
 
     for (const auto &v: sig.values) {
@@ -100,7 +114,6 @@ QString DbcMessage::valueText(int ind, const QByteArray &data) const
         }
     }
 
-    double val = (sig.isSigned ? double(raw) : double(quint64(raw))) * sig.factor + sig.offset;
     return QString::number(val, 'g', 10) + (sig.unit.isEmpty() ? "" : " " + sig.unit);
 }
 

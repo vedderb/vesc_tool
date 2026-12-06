@@ -550,6 +550,12 @@ QTableView::item:selected {
     background: transparent;
 }
 
+/* A tree fills the space before the first column of a selected row with the selection color of its palette, more
+   than once. The tint of the items is enough. */
+QTreeView {
+    selection-background-color: transparent;
+}
+
 /* The editor of a cell is in the place of its text. The selector is this long to come before the one for line
    edits without a frame in a well. */
 DbcEditor QFrame[well="true"] QTableView QLineEdit[frame="false"] {

@@ -39,11 +39,13 @@ class DbcBitView : public QWidget
 public:
     explicit DbcBitView(QWidget *parent = nullptr);
     void setMessage(const DbcMessage &msg, int selected);
+    void setVaried(quint64 varied);
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
 signals:
     void signalClicked(int ind);
+    void bitsDragged(int start, int length);
 
 protected:
     bool event(QEvent *event) override;
@@ -52,10 +54,13 @@ protected:
 private:
     DbcMessage mMessage;
     int mSelected;
+    quint64 mVaried; // The bits that were seen to change, as the bytes of a frame
+    int mDragFrom;
+    int mDragTo;
 
     QRectF cellRect(int byte, int bit) const;
     QVector<int> owners(QVector<bool> *clash = nullptr) const;
-    int signalAt(const QPoint &pos) const;
+    int bitAt(const QPoint &pos) const;
 
 };
 
@@ -67,9 +72,13 @@ public:
     explicit DbcEditor(QWidget *parent = nullptr);
     ~DbcEditor();
     void open(const QString &fileName);
+    const DbcFile &dbc();
+    void openMessage(quint32 id, bool isExtended, int dlc, int sig);
+    void clearFrames();
 
 signals:
     void canFrameTx(QByteArray data, quint32 id, bool isExtended);
+    void dbcChanged();
 
 public slots:
     void canFrameRx(QByteArray data, quint32 id, bool isExtended);
@@ -107,11 +116,14 @@ private:
     bool mShown;
     QHash<quint32, QByteArray> mFrames;
     QHash<quint32, QByteArray> mTxFrames;
+    QHash<quint32, quint64> mVaried;
     QTimer mRepeatTimer;
 
     DbcMessage *currentMessage();
     DbcSignal *currentSignal();
     QList<int> shownMessages() const;
+    void openLast();
+    void addSignal(int start, int length);
     void save(const QString &fileName);
     void setChanged(bool changed);
     void setView(int view);

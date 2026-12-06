@@ -25,160 +25,6 @@
         <number>16</number>
        </property>
        <item>
-        <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="1,1">
-         <property name="spacing">
-          <number>16</number>
-         </property>
-         <item>
-          <widget class="QGroupBox" name="groupBox_2">
-           <property name="title">
-            <string>Update CAN Baudrate</string>
-           </property>
-           <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="0,0,0,0,1">
-            <property name="spacing">
-             <number>10</number>
-            </property>
-            <item>
-             <layout class="QVBoxLayout" name="canBaudLayout">
-              <property name="spacing">
-               <number>5</number>
-              </property>
-              <item>
-               <widget class="QLabel" name="label_11">
-                <property name="caption" stdset="0">
-                 <bool>true</bool>
-                </property>
-                <property name="text">
-                 <string>KBITS/SEC</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QComboBox" name="canBaudBox">
-                <item>
-                 <property name="text">
-                  <string>125</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>250</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>500</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>1000</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>10</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>20</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>50</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>75</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>100</string>
-                 </property>
-                </item>
-               </widget>
-              </item>
-             </layout>
-            </item>
-            <item alignment="Qt::AlignmentFlag::AlignBottom">
-             <widget class="QPushButton" name="updateCanBaudButton">
-              <property name="toolTip">
-               <string>Applies to all connected VESC-based devices. Needs firmware 6.06 or later.</string>
-              </property>
-              <property name="text">
-               <string>Start Update</string>
-              </property>
-             </widget>
-            </item>
-            <item alignment="Qt::AlignmentFlag::AlignTop">
-             <widget class="QLabel" name="canBaudNoteIcon">
-              <property name="bonus" stdset="0">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QLabel" name="canBaudNoteLabel">
-              <property name="bonus" stdset="0">
-               <bool>true</bool>
-              </property>
-              <property name="hint" stdset="0">
-               <bool>true</bool>
-              </property>
-              <property name="text">
-               <string>Applies to all connected VESC-based devices. Needs firmware 6.06 or later.</string>
-              </property>
-              <property name="alignment">
-               <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignTop</set>
-              </property>
-              <property name="wordWrap">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-           </layout>
-          </widget>
-         </item>
-         <item>
-          <widget class="QGroupBox" name="groupBox_3">
-           <property name="sizePolicy">
-            <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-             <horstretch>0</horstretch>
-             <verstretch>0</verstretch>
-            </sizepolicy>
-           </property>
-           <property name="title">
-            <string>CAN Configuration</string>
-           </property>
-           <property name="flat">
-            <bool>true</bool>
-           </property>
-           <layout class="QVBoxLayout" name="verticalLayout_2">
-            <property name="leftMargin">
-             <number>0</number>
-            </property>
-            <property name="topMargin">
-             <number>0</number>
-            </property>
-            <property name="rightMargin">
-             <number>0</number>
-            </property>
-            <property name="bottomMargin">
-             <number>0</number>
-            </property>
-            <item>
-             <widget class="ParamTable" name="paramTable"/>
-            </item>
-           </layout>
-          </widget>
-         </item>
-        </layout>
-       </item>
-       <item>
         <widget class="QGroupBox" name="groupBox_4">
          <property name="title">
           <string>Received Frames</string>
@@ -200,147 +46,191 @@
            <number>0</number>
           </property>
           <item>
-           <widget class="QFrame" name="framesFrame">
-            <property name="well" stdset="0">
-             <bool>true</bool>
+           <widget class="QSplitter" name="plotSplitter">
+            <property name="orientation">
+             <enum>Qt::Orientation::Vertical</enum>
             </property>
-            <layout class="QVBoxLayout" name="framesFrameLayout">
-             <property name="spacing">
-              <number>0</number>
+            <property name="handleWidth">
+             <number>10</number>
+            </property>
+            <property name="childrenCollapsible">
+             <bool>false</bool>
+            </property>
+            <widget class="QFrame" name="framesFrame">
+             <property name="well" stdset="0">
+              <bool>true</bool>
              </property>
-             <property name="leftMargin">
-              <number>0</number>
-             </property>
-             <property name="topMargin">
-              <number>0</number>
-             </property>
-             <property name="rightMargin">
-              <number>0</number>
-             </property>
-             <property name="bottomMargin">
-              <number>0</number>
-             </property>
-             <item>
-              <widget class="QTableWidget" name="msgTable">
-               <property name="font">
-                <font>
-                 <family>Roboto Mono</family>
-                </font>
-               </property>
-               <property name="editTriggers">
-                <set>QAbstractItemView::EditTrigger::NoEditTriggers</set>
-               </property>
-               <attribute name="horizontalHeaderDefaultSectionSize">
-                <number>70</number>
-               </attribute>
-               <column>
-                <property name="text">
-                 <string>Ext</string>
+             <layout class="QVBoxLayout" name="framesFrameLayout">
+              <property name="spacing">
+               <number>0</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QTreeWidget" name="frameTree">
+                <property name="font">
+                 <font>
+                  <family>Roboto Mono</family>
+                 </font>
                 </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>ID</string>
+                <property name="editTriggers">
+                 <set>QAbstractItemView::EditTrigger::NoEditTriggers</set>
                 </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>Len</string>
+                <property name="uniformRowHeights">
+                 <bool>true</bool>
                 </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>D0</string>
-                </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>D1</string>
-                </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>D2</string>
-                </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>D3</string>
-                </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>D4</string>
-                </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>D5</string>
-                </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>D6</string>
-                </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>D7</string>
-                </property>
-               </column>
-              </widget>
-             </item>
-             <item>
-              <layout class="QHBoxLayout" name="horizontalLayout">
-               <property name="leftMargin">
-                <number>10</number>
-               </property>
-               <property name="topMargin">
-                <number>4</number>
-               </property>
-               <property name="rightMargin">
-                <number>10</number>
-               </property>
-               <property name="bottomMargin">
-                <number>8</number>
-               </property>
-               <item>
-                <widget class="QPushButton" name="clearRxButton">
+                <column>
                  <property name="text">
-                  <string>Clear</string>
+                  <string>ID</string>
                  </property>
-                 <property name="icon">
-                  <iconset resource="../res.qrc">
-                   <normaloff>:/res/icons/Delete-96.png</normaloff>:/res/icons/Delete-96.png</iconset>
-                 </property>
-                </widget>
-               </item>
-               <item>
-                <spacer name="horizontalSpacer">
-                 <property name="orientation">
-                  <enum>Qt::Orientation::Horizontal</enum>
-                 </property>
-                 <property name="sizeHint" stdset="0">
-                  <size>
-                   <width>20</width>
-                   <height>20</height>
-                  </size>
-                 </property>
-                </spacer>
-               </item>
-               <item>
-                <widget class="QCheckBox" name="autoScrollBox">
+                </column>
+                <column>
                  <property name="text">
-                  <string>Autoscroll</string>
+                  <string>Name</string>
                  </property>
-                 <property name="checked">
-                  <bool>true</bool>
+                </column>
+                <column>
+                 <property name="text">
+                  <string>Len</string>
                  </property>
-                </widget>
-               </item>
-              </layout>
-             </item>
-            </layout>
+                </column>
+                <column>
+                 <property name="text">
+                  <string>Count</string>
+                 </property>
+                </column>
+                <column>
+                 <property name="text">
+                  <string>Rate</string>
+                 </property>
+                </column>
+                <column>
+                 <property name="text">
+                  <string>Data</string>
+                 </property>
+                </column>
+               </widget>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="horizontalLayout">
+                <property name="spacing">
+                 <number>8</number>
+                </property>
+                <property name="leftMargin">
+                 <number>10</number>
+                </property>
+                <property name="topMargin">
+                 <number>4</number>
+                </property>
+                <property name="rightMargin">
+                 <number>10</number>
+                </property>
+                <property name="bottomMargin">
+                 <number>8</number>
+                </property>
+                <item>
+                 <widget class="QPushButton" name="clearRxButton">
+                  <property name="text">
+                   <string>Clear</string>
+                  </property>
+                  <property name="icon">
+                   <iconset resource="../res.qrc">
+                    <normaloff>:/res/icons/Delete-96.png</normaloff>:/res/icons/Delete-96.png</iconset>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="openLogButton">
+                  <property name="toolTip">
+                   <string>Open a file with frames, in the format of candump</string>
+                  </property>
+                  <property name="text">
+                   <string>Open</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="saveLogButton">
+                  <property name="toolTip">
+                   <string>Save the frames that were received to a file, in the format of candump</string>
+                  </property>
+                  <property name="text">
+                   <string>Save</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <spacer name="horizontalSpacer">
+                  <property name="orientation">
+                   <enum>Qt::Orientation::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>20</width>
+                    <height>20</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="changesButton">
+                  <property name="toolTip">
+                   <string>Show only the frames with bits that did not change before this was switched on</string>
+                  </property>
+                  <property name="text">
+                   <string>New Changes</string>
+                  </property>
+                  <property name="checkable">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="dbcButton">
+                  <property name="toolTip">
+                   <string>Open the selected frame in the DBC editor. A frame that is not in the file is added to it.</string>
+                  </property>
+                  <property name="text">
+                   <string>Open in DBC Editor</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+             </layout>
+            </widget>
+            <widget class="QFrame" name="plotFrame">
+             <property name="well" stdset="0">
+              <bool>true</bool>
+             </property>
+             <layout class="QVBoxLayout" name="plotFrameLayout">
+              <property name="leftMargin">
+               <number>6</number>
+              </property>
+              <property name="topMargin">
+               <number>6</number>
+              </property>
+              <property name="rightMargin">
+               <number>6</number>
+              </property>
+              <property name="bottomMargin">
+               <number>6</number>
+              </property>
+              <item>
+               <widget class="QCustomPlot" name="plot" native="true"/>
+              </item>
+             </layout>
+            </widget>
            </widget>
           </item>
          </layout>
@@ -651,11 +541,185 @@
        <string>DBC Editor</string>
       </attribute>
      </widget>
+     <widget class="QWidget" name="setupTab">
+      <attribute name="title">
+       <string>Setup</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="setupLayout">
+       <item>
+        <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="1,1">
+         <property name="spacing">
+          <number>16</number>
+         </property>
+         <item>
+          <widget class="QGroupBox" name="groupBox_2">
+           <property name="title">
+            <string>Update CAN Baudrate</string>
+           </property>
+           <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="0,0,0,0,1">
+            <property name="spacing">
+             <number>10</number>
+            </property>
+            <item>
+             <layout class="QVBoxLayout" name="canBaudLayout">
+              <property name="spacing">
+               <number>5</number>
+              </property>
+              <item>
+               <widget class="QLabel" name="label_11">
+                <property name="caption" stdset="0">
+                 <bool>true</bool>
+                </property>
+                <property name="text">
+                 <string>KBITS/SEC</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QComboBox" name="canBaudBox">
+                <item>
+                 <property name="text">
+                  <string>125</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>250</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>500</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>1000</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>10</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>20</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>50</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>75</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>100</string>
+                 </property>
+                </item>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item alignment="Qt::AlignmentFlag::AlignBottom">
+             <widget class="QPushButton" name="updateCanBaudButton">
+              <property name="toolTip">
+               <string>Applies to all connected VESC-based devices. Needs firmware 6.06 or later.</string>
+              </property>
+              <property name="text">
+               <string>Start Update</string>
+              </property>
+             </widget>
+            </item>
+            <item alignment="Qt::AlignmentFlag::AlignTop">
+             <widget class="QLabel" name="canBaudNoteIcon">
+              <property name="bonus" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="canBaudNoteLabel">
+              <property name="bonus" stdset="0">
+               <bool>true</bool>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+              <property name="text">
+               <string>Applies to all connected VESC-based devices. Needs firmware 6.06 or later.</string>
+              </property>
+              <property name="alignment">
+               <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignTop</set>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QGroupBox" name="groupBox_3">
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="title">
+            <string>CAN Configuration</string>
+           </property>
+           <property name="flat">
+            <bool>true</bool>
+           </property>
+           <layout class="QVBoxLayout" name="verticalLayout_2">
+            <property name="leftMargin">
+             <number>0</number>
+            </property>
+            <property name="topMargin">
+             <number>0</number>
+            </property>
+            <property name="rightMargin">
+             <number>0</number>
+            </property>
+            <property name="bottomMargin">
+             <number>0</number>
+            </property>
+            <item>
+             <widget class="ParamTable" name="paramTable"/>
+            </item>
+           </layout>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <spacer name="setupSpacer">
+         <property name="orientation">
+          <enum>Qt::Orientation::Vertical</enum>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </widget>
     </widget>
    </item>
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>QCustomPlot</class>
+   <extends>QWidget</extends>
+   <header>widgets/qcustomplot.h</header>
+   <container>1</container>
+  </customwidget>
   <customwidget>
    <class>DbcEditor</class>
    <extends>QWidget</extends>

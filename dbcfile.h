@@ -62,6 +62,7 @@ struct DbcMessage
     QStringList other; // The lines of its signals that could not be read, as they are in the file
 
     quint32 rawId() const;
+    bool value(int ind, const QByteArray &data, qint64 &raw, double &val) const;
     QString valueText(int ind, const QByteArray &data) const;
 };
 

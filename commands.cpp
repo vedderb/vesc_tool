@@ -2054,6 +2054,16 @@ void Commands::forwardCanFrame(QByteArray data, quint32 id, bool isExtended)
     emitData(vb);
 }
 
+void Commands::setCanMode(int mode, bool store, bool ack)
+{
+    VByteArray vb;
+    vb.vbAppendInt8(COMM_SET_CAN_MODE);
+    vb.vbAppendInt8(store);
+    vb.vbAppendInt8(ack);
+    vb.vbAppendInt8(mode);
+    emitData(vb);
+}
+
 void Commands::setBatteryCut(double start, double end, bool store, bool fwdCan)
 {
     VByteArray vb;

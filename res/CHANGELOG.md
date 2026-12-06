@@ -52,6 +52,19 @@
 * Support for UI scale less than 1.
 * Added Log Viewer to mobile UI.
 * Package install progress display and cancel support.
+* New look for VESC Tool on the desktop in dark and light, with a compact mode for small screens.
+* Search in the sidebar (Ctrl+K) that finds parameters, pages, tabs, actions and help texts.
+* Board setup window that updates, configures and checks a board.
+* Right-click menu on plots.
+* DBC viewer and editor on the CAN Tools page with frame layout, live values, sending of frames and generated LispBM code. DBC files can be dropped on the window.
+* Modern layout for the RT data dashboard as an alternative to the classic one, with a wide version for tablets and desktop.
+* Reconnect after a lost BLE connection for a time set in the settings, up to 60 minutes. The ride display and the RT log carry on after the reconnect.
+* Faster BLE transfers with larger writes when the MTU allows it. On Android the connection priority is raised during transfers, with an option to keep it raised.
+* Faster QML loading on connect and when switching CAN device.
+* Mobile FOC detection shows Lq - Ld and the encoder result, and applies the encoder settings.
+* IMU detection and direction setup work across firmware versions.
+* Fixed profiles being sent to the VESC Express instead of the motor controller.
+* Fixed LispBM upload in the mobile UI not erasing the old code first.
 
 ---
 

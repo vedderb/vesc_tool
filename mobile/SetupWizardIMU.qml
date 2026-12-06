@@ -80,6 +80,12 @@ Item {
     property real liftYaw: 0
     property real capturedYaw: NaN
     property var yawHold: ({ref: 0, start: 0})
+    // 0 lifts the front, 1 and 2 lean onto the left and right side for vehicles that are hard to lift
+    property int yawMode: 0
+    onYawModeChanged: {
+        capturedYaw = NaN
+        yawHold = {ref: 0, start: Date.now(), armed: false}
+    }
 
     // Configurator
     property bool searching: false
@@ -282,7 +288,8 @@ Item {
     function updateYaw() {
         var a = acc()
         var tilt = liftTilt()
-        liftYaw = Math.atan2(a[1], -a[0]) * 180 / pi
+        // In the right-handed IMU frame the front is 90° from the raised side
+        liftYaw = ((Math.atan2(a[1], -a[0]) * 180 / pi + [0, -90, 90][yawMode] + 540) % 360) - 180
         if (!yawHold.armed || tilt < 25 || tilt > 80 || Math.abs(((liftYaw - yawHold.ref + 540) % 360) - 180) >= 2) {
             yawHold = {ref: liftYaw, start: Date.now(), armed: yawHold.armed || tilt < 15}
         } else if (Date.now() - yawHold.start > 1500) {
@@ -747,7 +754,7 @@ Item {
                         step: "Step " + (calAxis + 1) + " of 2"
                         hint: calAxis === 0 ? "Level is the pose the IMU reports as 0\u00B0 roll and pitch, normally the riding pose, see the examples. " +
                                               "Save takes it once it holds still." :
-                                              "The front is the end that reads positive pitch when lifted. The yaw is taken once the lift holds still, Save stores the level and the yaw, Cancel discards both."
+                                              "The front is the end that reads positive pitch when lifted. Lift the front, or lean it onto a side if that is easier. The yaw is taken once it holds still, Save stores the level and the yaw, Cancel discards both."
                     }
                     // The examples under the rows, beside the trace on landscape phones
                     ColumnLayout {
@@ -764,12 +771,26 @@ Item {
                                                           liftTilt() >= 25 ? liftYaw.toFixed(0) + "\u00B0" : ""]
                             results: calResults
                             instructions: ["Set it in the pose that should read 0\u00B0 roll and pitch, usually how it sits when ridden, and let go",
-                                "Rest the back on the ground and lift the front <font color=\"" + Utility.getAppHexColor("warningText") +
-                                "\">25\u00B0 or more</font>, keeping it straight"]
+                                (yawMode === 0 ? "Rest the back on the ground and lift the front " :
+                                                 "Lean it onto its " + (yawMode === 1 ? "left" : "right") + " side, as seen riding forward, ") +
+                                "<font color=\"" + Utility.getAppHexColor("warningText") +
+                                "\">25\u00B0 or more</font>, keeping " + (yawMode === 0 ? "it straight" : "the front level")]
+                        }
+                        RowLayout {
+                            visible: calAxis === 1
+                            Repeater {
+                                model: ["Lift front", "Lean left", "Lean right"]
+                                RadioButton {
+                                    text: modelData
+                                    checked: yawMode === index
+                                    onClicked: yawMode = index
+                                }
+                            }
                         }
                         LevelExamples {
                             Layout.fillWidth: true
                             lift: calAxis === 1
+                            lean: calAxis === 1 ? yawMode : 0
                         }
                     }
                     ColumnLayout {
@@ -797,6 +818,7 @@ Item {
                             tilt: liftTilt()
                             yawOffset: isNaN(capturedYaw) ? liftYaw : capturedYaw
                             captured: !isNaN(capturedYaw)
+                            raised: ["Front", "Right side", "Left side"][yawMode]
                         }
                         // The desktop has it at the bottom
                         Button {

@@ -29,6 +29,9 @@ Item {
     property real tilt: 0           // degrees from level
     property real yawOffset: 0
     property bool captured: false
+    property string raised: "Front"
+    // Seen from behind, so leaning right raises the left side on the left
+    readonly property bool mirrored: raised === "Left side"
 
     readonly property bool lifted: tilt > 15
     readonly property bool inTarget: tilt >= 25 && tilt <= 80
@@ -49,6 +52,7 @@ Item {
     onTiltChanged: repaint()
     onYawOffsetChanged: repaint()
     onCapturedChanged: repaint()
+    onMirroredChanged: repaint()
     onVisibleChanged: repaint()
 
     component Caption: Text {
@@ -67,7 +71,7 @@ Item {
         // Caption doubles as the instruction, so the user knows when to stop
         Caption {
             id: sideCap
-            text: view.captured ? "Captured, tap Save" : !view.lifted ? "Lift the front" :
+            text: view.captured ? "Captured, tap Save" : !view.lifted ? (view.raised === "Front" ? "Lift the front" : "Lean it") :
                   view.tilt < 25 ? "Keep lifting" : view.inTarget ? "Hold still" : "Too far"
             color: view.lifted ? view.liftColor : Utility.getAppHexColor("normalText")
         }
@@ -94,6 +98,10 @@ Item {
             onPaint: {
                 var ctx = getContext("2d")
                 ctx.reset()
+                if (view.mirrored) {
+                    ctx.translate(width, 0)
+                    ctx.scale(-1, 1)
+                }
                 var rad = a => -a * Math.PI / 180
 
                 // Target wedge 25-80°
@@ -131,9 +139,10 @@ Item {
         }
 
         Text {
-            x: sideCanvas.x + sideCanvas.x0 + sideCanvas.len * Math.cos(sideCanvas.shown) + 6
+            readonly property real tipX: sideCanvas.x0 + sideCanvas.len * Math.cos(sideCanvas.shown) + 6
+            x: sideCanvas.x + (view.mirrored ? sideCanvas.width - tipX - width : tipX)
             y: sideCanvas.y + sideCanvas.y0 - sideCanvas.len * Math.sin(sideCanvas.shown) - height + 2
-            text: "Front"
+            text: view.raised
             color: view.liftColor
             font.pointSize: 9
         }

@@ -22,16 +22,23 @@ import QtQuick.Layouts
 import Vedder.vesc.utility 1.0
 
 // What level means for common vehicles, side views with the level part in green. With lift,
-// the same vehicles with the front lifted 45° for the yaw step
+// the same vehicles with the front lifted 45° for the yaw step. With lean 1 or 2, seen from
+// behind leaning 35° onto the left or right side
 GridLayout {
     id: examples
     property bool lift: false
+    property int lean: 0
+    readonly property string leanText: "Leaning " + (lean === 1 ? "left" : "right") + ", from behind"
     columns: width > 340 ? 4 : 2
     columnSpacing: 8
     rowSpacing: 8
 
     Repeater {
-        model: examples.lift ? [["Balance board", "Front up, tail down"],
+        model: examples.lean > 0 ? [["Balance board", examples.leanText],
+                                    ["Unicycle", examples.leanText],
+                                    ["Skateboard", examples.leanText],
+                                    ["Bike or scooter", examples.leanText]] :
+               examples.lift ? [["Balance board", "Front up, tail down"],
                                 ["Unicycle", "Tilted back, pedals front up"],
                                 ["Skateboard", "Nose up, rear wheels down"],
                                 ["Bike or scooter", "Front up, rear wheel down"]] :
@@ -82,7 +89,72 @@ GridLayout {
                     // Ground
                     line(Utility.getAppHexColor("lightestBackground"), 1.5, [4, g, 96, g])
 
-                    if (examples.lift) {
+                    if (examples.lean > 0) {
+                        // Drawn upright around the point it rests on, x right and y up negative, then
+                        // tipped over to the left. Leaning right is the mirror image
+                        if (examples.lean === 2) {
+                            ctx.translate(100, 0)
+                            ctx.scale(-1, 1)
+                        }
+                        // Down by how far the round tire corner floats when tipped
+                        ctx.translate([56, 61, 40, 68][index], g + [3.1, 1.8, 1.4, 1.4][index])
+                        ctx.rotate(-35 * Math.PI / 180)
+                        var stroke = (c, w) => {
+                            ctx.strokeStyle = c
+                            ctx.lineWidth = w
+                            ctx.stroke()
+                        }
+                        // Tires seen from behind, rounded across the tread. With top, only the part
+                        // below it, the rest is hidden behind a fender or shell
+                        var tire = (x, w, h, top) => {
+                            ctx.beginPath()
+                            if (top === undefined) {
+                                ctx.roundedRect(x, -h, w, h, w / 2, w / 2)
+                            } else {
+                                ctx.moveTo(x, top)
+                                ctx.arcTo(x, 0, x + w, 0, w / 2)
+                                ctx.arcTo(x + w, 0, x + w, top, w / 2)
+                                ctx.lineTo(x + w, top)
+                            }
+                            stroke(grey, 2)
+                        }
+                        // A fender or shell, open at the bottom and round over the top
+                        var cap = (x0, x1, yb, yt, r) => {
+                            ctx.beginPath()
+                            ctx.moveTo(x0, yb)
+                            ctx.arcTo(x0, yt, x1, yt, r)
+                            ctx.arcTo(x1, yt, x1, yb, r)
+                            ctx.lineTo(x1, yb)
+                            stroke(grey, 2)
+                        }
+                        if (index === 0) {
+                            // The fender over the tire and the deck rails at the hub
+                            tire(0, 16, 30, -15)
+                            cap(-3, 19, -15, -35, 10)
+                            line(green, 3, [-6, -15, 22, -15])
+                        } else if (index === 1) {
+                            // The shell over the top of the tire, the pedals folded out
+                            tire(0, 9, 46, -22)
+                            cap(-5, 14, -22, -50, 8)
+                            line(grey, 2, [-5, -22, 14, -22])
+                            line(green, 3, [-16, -18, 25, -18])
+                        } else if (index === 2) {
+                            // Truck hanger and baseplate under a concave deck
+                            tire(0, 7, 12)
+                            tire(37, 7, 12)
+                            line(grey, 2, [7, -6, 16, -6, 21, -12, 23, -12, 23, -16])
+                            line(grey, 2, [37, -6, 28, -6, 23, -12])
+                            line(green, 3, [-6, -19, -2, -16, 46, -16, 50, -19])
+                        } else {
+                            // Seat post, saddle and the handlebar behind it
+                            tire(0, 7, 30)
+                            line(grey, 2, [3.5, -30, 3.5, -50])
+                            line(grey, 4, [-2, -41, 9, -41])
+                            line(green, 3, [-14, -50, 21, -50])
+                            line(grey, 4, [-14, -50, -9, -50])
+                            line(grey, 4, [16, -50, 21, -50])
+                        }
+                    } else if (examples.lift) {
                         // Front to the right, lifted 45° on the end or wheels that stay on the ground.
                         // d runs along the vehicle toward the front, u is up from it
                         var c = Math.SQRT1_2, d = [c, -c], u = [-c, -c]

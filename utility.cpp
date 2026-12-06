@@ -3105,11 +3105,13 @@ bool Utility::downloadUrlEventloop(QString path, QString dest)
 
 void Utility::logDownload(QNetworkReply *reply, QString dest)
 {
+    // Without a location the debug console leaves out the file and function, which would be longer than the message
+    QMessageLogger log;
     QString url = reply->url().toString();
     if (reply->isFinished() && reply->error() == QNetworkReply::NoError) {
-        qDebug().noquote() << "Downloaded" << url << (dest.isEmpty() ? "" : "to " + dest);
+        log.debug().noquote() << "Downloaded" << url << (dest.isEmpty() ? "" : "to " + dest);
     } else {
-        qWarning().noquote() << "Download failed" << url << (reply->isFinished() ? reply->errorString() : "Timed out");
+        log.warning().noquote() << "Download failed" << url << (reply->isFinished() ? reply->errorString() : "Timed out");
     }
 }
 

@@ -64,7 +64,7 @@ public:
 
     Q_INVOKABLE static bool loadPackageArchiveResource();
     Q_INVOKABLE QVariantList reloadPackageArchive();
-    Q_INVOKABLE bool downloadPackageArchive();
+    Q_INVOKABLE bool downloadPackageArchive(bool withLispDocs = true);
     static QStringList lispDocPaths();
 
     Q_INVOKABLE void abortDownloadUpload();

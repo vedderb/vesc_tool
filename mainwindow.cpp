@@ -97,8 +97,12 @@ void myMessageOutput(QtMsgType type, const QMessageLogContext &context, const QS
         break;
     }
 
-    str = QString("%1 (%2:%3 %4): %5").arg(typeStr).arg(QString::fromLocal8Bit(context.file)).
-            arg(context.line).arg(QString::fromLocal8Bit(context.function)).arg(QString::fromLocal8Bit(localMsg));
+    if (context.file) {
+        str = QString("%1 (%2:%3 %4): %5").arg(typeStr).arg(QString::fromLocal8Bit(context.file)).
+                arg(context.line).arg(QString::fromLocal8Bit(context.function)).arg(QString::fromLocal8Bit(localMsg));
+    } else {
+        str = QString("%1: %2").arg(typeStr, QString::fromLocal8Bit(localMsg));
+    }
 
     DebugMsg dmsg;
     dmsg.msg = msg;

@@ -1212,7 +1212,7 @@ QVariantList CodeLoader::reloadPackageArchive()
     return res;
 }
 
-bool CodeLoader::downloadPackageArchive()
+bool CodeLoader::downloadPackageArchive(bool withLispDocs)
 {
     bool res = false;
 
@@ -1255,7 +1255,9 @@ bool CodeLoader::downloadPackageArchive()
             QResource::unregisterResource(path);
             res = file.commit();
             QResource::registerResource(path);
-            downloadLispDocs(appDataLoc + "/lispbm_doc/");
+            if (withLispDocs) {
+                downloadLispDocs(appDataLoc + "/lispbm_doc/");
+            }
         }
     }
 

@@ -126,6 +126,7 @@ void Preferences::showEvent(QShowEvent *event)
     if (mVesc) {
         ui->loadQmlUiConnectBox->setChecked(mVesc->getLoadQmlUiOnConnect());
         ui->qmlUiAskBox->setChecked(mVesc->askQmlLoad());
+        ui->qmlUiShowBox->setChecked(mVesc->showQmlUiOnConnect());
         ui->showFwUpdateBox->setChecked(mVesc->showFwUpdateAvailable());
     }
 
@@ -171,6 +172,13 @@ void Preferences::on_qmlUiAskBox_toggled(bool checked)
 {
     if (mVesc) {
         mVesc->setAskQmlLoad(checked);
+    }
+}
+
+void Preferences::on_qmlUiShowBox_toggled(bool checked)
+{
+    if (mVesc) {
+        mVesc->setShowQmlUiOnConnect(checked);
     }
 }
 

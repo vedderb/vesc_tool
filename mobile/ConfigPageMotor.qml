@@ -346,7 +346,7 @@ Item {
                             id: fileDialogSave
                             title: "Please choose a file"
                             fileMode: FileDialog.SaveFile
-                            nameFilters: ["*"]
+                            nameFilters: ["*.xml"]
 
                             onAccepted: {
                                 var path = selectedFile.toString()

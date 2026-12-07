@@ -785,80 +785,79 @@ void QCodeEditor::keyPressEvent(QKeyEvent* e) {
 
         // Auto-indent selected line or block
         if (doSave || indentNext || (e->key() == Qt::Key_I && e->modifiers() == Qt::ControlModifier)) {
-            auto txtOld = toPlainText();
-            int indentNow = 0;
+            auto tc = textCursor();
+            tc.beginEditBlock();
+            int depth = 0;
+            bool inString = false;
 
-            int lineNum = -1;
-            foreach (auto line, txtOld.split("\n")) {
-                lineNum++;
+            for (auto block = document()->begin(); block.isValid(); block = block.next()) {
+                auto line = block.text();
+                bool startsInString = inString;
+                int depthStart = depth;
+                int leadingClose = 0;
+                bool leading = true;
 
-                bool indent = true;
+                // Brackets in strings, comments and character literals such as \#( do not count
+                for (int i = 0;i < line.size();i++) {
+                    auto c = line.at(i);
+                    if (inString) {
+                        if (c == '\\') {
+                            i++;
+                        } else if (c == '"') {
+                            inString = false;
+                        }
+                        continue;
+                    }
 
-                if (m_indentStartStr.isEmpty()) {
-                    indent = false;
-                }
+                    if (QStringView(line).mid(i).startsWith(m_commentStr)) {
+                        break;
+                    }
 
-                bool removeTrailing = true;
+                    if (c == '"') {
+                        inString = true;
+                    } else if (c == '\\' && i + 1 < line.size() && line.at(i + 1) == '#') {
+                        i += 2;
+                    } else if (m_indentStartStr.contains(c)) {
+                        depth++;
+                    } else if (m_indentEndStr.contains(c)) {
+                        depth--;
+                        leadingClose += leading;
+                    }
 
-                if (lineNum < lineStart || lineNum > lineEnd) {
-                    indent = false;
-                    removeTrailing = false;
-                }
-
-                // Always remove trailing whitespaces on save
-                if (doSave) {
-                    indent = false;
-                    removeTrailing = true;
-                }
-
-                if (indent) {
-                    while (line.startsWith(" ") || line.startsWith("\t")) {
-                        line.remove(0, 1);
+                    // A closing ] that does not change the depth, as in ]) after a byte array, still leads
+                    if (!c.isSpace() && !m_indentEndStr.contains(c) && c != ']') {
+                        leading = false;
                     }
                 }
 
-                if (removeTrailing) {
-                    while (line.endsWith(" ") || line.endsWith("\t")) {
-                        line.remove(line.size() - 1, 1);
+                bool inRange = block.blockNumber() >= lineStart && block.blockNumber() <= lineEnd;
+                auto newLine = line;
+
+                // Trailing whitespace inside a multi-line string is part of the string
+                if (!inString && (doSave || inRange)) {
+                    while (!newLine.isEmpty() && newLine.back().isSpace()) {
+                        newLine.chop(1);
                     }
                 }
 
-                int indentLine = 0;
-                for (auto c: line) {
-                    if (m_indentStartStr.contains(c)) {
-                        indentNow++;
-                        indentLine++;
+                // Empty lines are only indented where the cursor is, so that typing can continue there
+                if (!doSave && inRange && !startsInString && !m_indentStartStr.isEmpty() &&
+                        (!newLine.trimmed().isEmpty() || block == textCursor().block())) {
+                    int ws = 0;
+                    while (ws < newLine.size() && newLine.at(ws).isSpace()) {
+                        ws++;
                     }
+                    newLine = m_tabReplace.repeated(qMax(0, depthStart - leadingClose)) + newLine.mid(ws);
                 }
 
-                for (auto c: line) {
-                    if (m_indentEndStr.contains(c)) {
-                        indentNow--;
-                        indentLine--;
-                    }
-                }
-
-                if (indentLine < 0) {
-                    indentLine = 0;
-                }
-
-                if (indent) {
-                    for (int i = 0;i < (indentNow - indentLine);i++) {
-                        line.prepend(m_tabReplace);
-                    }
-                }
-
-                if (indent || removeTrailing) {
-                    auto tc = textCursor();
-
-                    tc.setPosition(0);
-                    tc.movePosition(QTextCursor::Down, QTextCursor::MoveAnchor, lineNum);
-                    tc.select(QTextCursor::LineUnderCursor);
-                    if (tc.selectedText() != line) {
-                        tc.insertText(line);
-                    }
+                if (newLine != line) {
+                    tc.setPosition(block.position());
+                    tc.setPosition(block.position() + line.size(), QTextCursor::KeepAnchor);
+                    tc.insertText(newLine);
                 }
             }
+
+            tc.endEditBlock();
 
             if (doSave) {
                 emit saveTriggered();

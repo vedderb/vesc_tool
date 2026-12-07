@@ -1413,7 +1413,8 @@ void MainWindow::serialPortNotWritable(const QString &port)
 void MainWindow::valuesReceived(MC_VALUES values, unsigned int mask)
 {
     (void)mask;
-    ui->dispCurrent->setBraking(values.current_motor * values.duty_now < 0.0);
+    // The firmware gives the motor current as negative while the motor brakes, in either direction
+    ui->dispCurrent->setBraking(values.current_motor < 0.0);
     ui->dispCurrent->setVal(values.current_motor);
     ui->dispDuty->setVal(values.duty_now * 100.0);
 }

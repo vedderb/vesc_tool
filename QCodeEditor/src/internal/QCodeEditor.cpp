@@ -802,39 +802,22 @@ void QCodeEditor::keyPressEvent(QKeyEvent* e) {
                 auto line = block.text();
                 bool startsInString = inString;
                 int depthStart = depth;
-                int leadingClose = 0;
-                bool leading = true;
 
-                // Brackets in strings, comments and character literals such as \#( do not count
-                for (int i = 0;i < line.size();i++) {
-                    auto c = line.at(i);
-                    if (inString) {
-                        if (c == '\\') {
-                            i++;
-                        } else if (c == '"') {
-                            inString = false;
-                        }
-                        continue;
-                    }
-
-                    if (QStringView(line).mid(i).startsWith(m_commentStr)) {
-                        break;
-                    }
-
-                    if (c == '"') {
-                        inString = true;
-                    } else if (c == '\\' && i + 1 < line.size() && line.at(i + 1) == '#') {
-                        i += 2;
-                    } else if (m_indentStartStr.contains(c)) {
+                for (int i: codeBrackets(line, inString)) {
+                    if (m_indentStartStr.contains(line.at(i))) {
                         depth++;
-                    } else if (m_indentEndStr.contains(c)) {
+                    } else if (m_indentEndStr.contains(line.at(i))) {
                         depth--;
-                        leadingClose += leading;
                     }
+                }
 
-                    // A closing ] that does not change the depth, as in ]) after a byte array, still leads
-                    if (!c.isSpace() && !m_indentEndStr.contains(c) && c != ']') {
-                        leading = false;
+                // A closing ] that does not change the depth, as in ]) after a byte array, still leads
+                int leadingClose = 0;
+                for (auto c: line) {
+                    if (m_indentEndStr.contains(c)) {
+                        leadingClose++;
+                    } else if (!c.isSpace() && c != ']') {
+                        break;
                     }
                 }
 
@@ -947,7 +930,7 @@ void QCodeEditor::keyPressEvent(QKeyEvent* e) {
             for (auto&& el : parentheses)
             {
                 // Inserting closed brace
-                if (el.first == e->text())
+                if (el.first == e->text() && isBracketUnbalanced(el.first[0], el.second[0]))
                 {
                     insertPlainText(el.second);
                     moveCursor(QTextCursor::MoveOperation::Left);
@@ -1273,4 +1256,68 @@ void QCodeEditor::mouseReleaseEvent(QMouseEvent *e)
     if (e->button() == Qt::LeftButton && e->modifiers() == Qt::ControlModifier && !textCursor().hasSelection()) {
         emit gotoDefinitionTriggered();
     }
+}
+
+// Brackets in strings, comments and character literals such as \#( are left out
+QList<int> QCodeEditor::codeBrackets(const QString &line, bool &inString) const
+{
+    QList<int> res;
+
+    for (int i = 0;i < line.size();i++) {
+        auto c = line.at(i);
+        if (inString) {
+            if (c == '\\') {
+                i++;
+            } else if (c == '"') {
+                inString = false;
+            }
+        } else if (!m_commentStr.isEmpty() && QStringView(line).mid(i).startsWith(m_commentStr)) {
+            break;
+        } else if (c == '"') {
+            inString = true;
+        } else if (c == '\\' && i + 1 < line.size() && line.at(i + 1) == '#') {
+            i += 2;
+        } else if (QStringLiteral("()[]{}").contains(c)) {
+            res.append(i);
+        }
+    }
+
+    return res;
+}
+
+bool QCodeEditor::isBracketUnbalanced(QChar open, QChar close)
+{
+    // Only the top-level form at the cursor is counted, so that typing stays fast in large files. A form
+    // starts at a line that does not start with whitespace or a closing bracket.
+    auto isFormStart = [](const QTextBlock &block) {
+        auto text = block.text();
+        return !text.isEmpty() && !text.at(0).isSpace() && !QStringLiteral(")]}").contains(text.at(0));
+    };
+
+    const int maxLines = 1000;
+    int lines = 0;
+    auto first = textCursor().block();
+    while (!isFormStart(first) && first.previous().isValid() && lines++ < maxLines) {
+        first = first.previous();
+    }
+    auto last = textCursor().block();
+    while (last.next().isValid() && !isFormStart(last.next()) && lines++ < maxLines) {
+        last = last.next();
+    }
+
+    // Without the whole form the balance is unknown, so the bracket is closed as usual
+    if (lines > maxLines) {
+        return true;
+    }
+
+    bool inString = false;
+    int balance = 0;
+    for (auto block = first; block.isValid() && block.blockNumber() <= last.blockNumber(); block = block.next()) {
+        auto text = block.text();
+        for (int i: codeBrackets(text, inString)) {
+            balance += (text.at(i) == open) - (text.at(i) == close);
+        }
+    }
+
+    return balance > 0;
 }

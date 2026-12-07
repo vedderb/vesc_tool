@@ -233,6 +233,9 @@ private:
 
     QString getCompletionWordNow(int *linePosStart, int *linePosEnd);
 
+    QList<int> codeBrackets(const QString &line, bool &inString) const;
+    bool isBracketUnbalanced(QChar open, QChar close);
+
     QStyleSyntaxHighlighter* m_highlighter;
     QSyntaxStyle* m_syntaxStyle;
     QLineNumberArea* m_lineNumberArea;

@@ -45,6 +45,8 @@ public:
     void reloadLispDocs();
     QString contentAsText();
     bool hasUnsavedContent();
+    bool gotoDefinition(QString symbol);
+    void jumpTo(int start, int end);
 
     bool isDirty = false;
 
@@ -64,6 +66,8 @@ signals:
     void openInNewTab(QString fileName);
     void fileSaved(QString fileName);
     void fileNameChanged(QString newName);
+    void gotoDefinitionInFile(QString fileName, QString symbol);
+    void navigatedFrom(int position);
 
 private slots:
     void on_searchEdit_textChanged(const QString &arg1);

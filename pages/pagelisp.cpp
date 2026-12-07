@@ -378,6 +378,33 @@ void PageLisp::makeEditorConnections(ScriptEditor *editor)
     connect(editor, &ScriptEditor::openInNewTab, [this](QString fileName) {
         openFileTab(fileName);
     });
+    connect(editor, &ScriptEditor::gotoDefinitionInFile, [this](QString fileName, QString symbol) {
+        for (int i = 0;i < ui->fileTabs->count();i++) {
+            auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
+            if (e && QFileInfo(e->fileNow()) == QFileInfo(fileName)) {
+                ui->fileTabs->setCurrentIndex(i);
+                e->gotoDefinition(symbol);
+                return;
+            }
+        }
+
+        if (openFileTab(fileName)) {
+            qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget())->gotoDefinition(symbol);
+        }
+    });
+    connect(editor, &ScriptEditor::navigatedFrom, [editor, this](int position) {
+        mNavBack.append({editor, position});
+        mNavForward.clear();
+    });
+    connect(editor->codeEditor(), &QCodeEditor::navigateBackTriggered, [this]() {
+        navigate(mNavBack, mNavForward);
+    });
+    connect(editor->codeEditor(), &QCodeEditor::navigateForwardTriggered, [this]() {
+        navigate(mNavForward, mNavBack);
+    });
+    connect(editor->codeEditor(), &QCodeEditor::showDocTriggered, [this]() {
+        on_docButton_clicked();
+    });
     connect(editor, &ScriptEditor::fileSaved, [editor, this](QString fileName) {
         if (mVesc) {
             mVesc->emitStatusMessage("Saved " + fileName, true);
@@ -455,6 +482,28 @@ void PageLisp::createEditorTab(QString fileName, QString content)
 
     // Do this at the end to make sure to account for the changes from loading the initial text
     setEditorClean(editor);
+}
+
+void PageLisp::navigate(NavHistory &from, NavHistory &to)
+{
+    auto current = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+
+    while (!from.isEmpty()) {
+        auto entry = from.takeLast();
+
+        // Entries of closed tabs are skipped
+        if (!entry.first) {
+            continue;
+        }
+
+        if (current) {
+            to.append({current, current->codeEditor()->textCursor().position()});
+        }
+
+        ui->fileTabs->setCurrentWidget(entry.first);
+        entry.first->jumpTo(entry.second, entry.second);
+        return;
+    }
 }
 
 void PageLisp::removeEditor(ScriptEditor *editor)
@@ -787,7 +836,11 @@ void PageLisp::on_helpButton_clicked()
                    "Ctrl + 'd'         : Clear console<br>"
                    "Ctrl + 's'         : Save file<br>"
                    "Ctrl + 'r'         : Run selected block in REPL<br>"
-                   "Ctrl + Shift + 'd' : Duplicate current line<br>";
+                   "Ctrl + Shift + 'd' : Duplicate current line<br>"
+                   "F1                 : Show documentation for symbol<br>"
+                   "F2 / Ctrl + click  : Go to definition of symbol<br>"
+                   "Shift + F2         : Rename symbol in file<br>"
+                   "Alt + Left/Right   : Navigate back/forward<br>";
 
     HelpDialog::showHelpMonospace(this, "VESC Tool Script Editor", html);
 }

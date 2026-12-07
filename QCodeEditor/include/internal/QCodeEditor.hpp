@@ -8,6 +8,7 @@ class QLineNumberArea;
 class QSyntaxStyle;
 class QStyleSyntaxHighlighter;
 class QFramedTextAttribute;
+class QRegularExpression;
 
 /**
  * @brief Class, that describes code editor.
@@ -65,6 +66,10 @@ public:
 
     int searchMatches() const;
 
+    void setHighlightOccurrences(bool enabled);
+    QString symbolUnderCursor() const;
+    static QRegularExpression symbolRegex(const QString &symbol);
+
 signals:
     void saveTriggered();
     void runEmbeddedTriggered();
@@ -73,6 +78,11 @@ signals:
     void clearConsoleTriggered();
     void searchTriggered();
     void runBlockTriggered(QString text);
+    void gotoDefinitionTriggered();
+    void showDocTriggered();
+    void renameTriggered();
+    void navigateBackTriggered();
+    void navigateForwardTriggered();
 
 public Q_SLOTS:
 
@@ -145,6 +155,7 @@ protected:
      */
     void keyPressEvent(QKeyEvent* e) override;
     void keyReleaseEvent(QKeyEvent* e) override;
+    void mouseReleaseEvent(QMouseEvent* e) override;
 
     /**
      * @brief Method, that's called on focus into widget.
@@ -211,6 +222,8 @@ private:
 
     void highlightSearch(QList<QTextEdit::ExtraSelection>& extraSelection);
 
+    void highlightOccurrences(QList<QTextEdit::ExtraSelection>& extraSelection);
+
     /**
      * @brief Method for getting number of indentation
      * spaces in current line. Tabs will be treated
@@ -239,6 +252,7 @@ private:
     QString m_indentEndStr;
     bool m_separateMinus;
     bool m_highlightBlocks;
+    bool m_highlightOccurrences;
     QString m_highlightedBlock;
 
 };

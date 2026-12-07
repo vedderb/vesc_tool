@@ -8,6 +8,7 @@
 // Qt
 #include <QTextBlock>
 #include <QPaintEvent>
+#include <QMouseEvent>
 #include <QFontDatabase>
 #include <QScrollBar>
 #include <QAbstractTextDocumentLayout>
@@ -17,6 +18,7 @@
 #include <QAbstractItemView>
 #include <QShortcut>
 #include <QMimeData>
+#include <QRegularExpression>
 #include <QDebug>
 #include "utility.h"
 
@@ -41,7 +43,8 @@ QCodeEditor::QCodeEditor(QWidget* widget) :
     m_indentStartStr("{"),
     m_indentEndStr("}"),
     m_separateMinus(true),
-    m_highlightBlocks(false)
+    m_highlightBlocks(false),
+    m_highlightOccurrences(false)
 {
 
     initFont();
@@ -196,6 +199,7 @@ void QCodeEditor::updateExtraSelection()
 
     highlightSearch(extra);
     highlightCurrentLine(extra);
+    highlightOccurrences(extra);
     highlightParenthesis(extra, false);
 
     // Applying selections forces text layout, even while restoring a hidden editor.
@@ -353,6 +357,27 @@ void QCodeEditor::highlightParenthesis(
         }
 
         break;
+    }
+}
+
+void QCodeEditor::highlightOccurrences(QList<QTextEdit::ExtraSelection> &extraSelection)
+{
+    auto symbol = symbolUnderCursor();
+
+    // Numbers are not symbols and highlighting them everywhere is just noise
+    if (!m_highlightOccurrences || symbol.isEmpty() || symbol.at(0).isDigit() || textCursor().hasSelection()) {
+        return;
+    }
+
+    auto matches = symbolRegex(symbol).globalMatch(toPlainText());
+    while (matches.hasNext()) {
+        auto match = matches.next();
+        ExtraSelection sel;
+        sel.cursor = textCursor();
+        sel.cursor.setPosition(match.capturedStart());
+        sel.cursor.setPosition(match.capturedEnd(), QTextCursor::KeepAnchor);
+        sel.format = m_syntaxStyle->getFormat("Occurrences");
+        extraSelection.append(sel);
     }
 }
 
@@ -694,6 +719,31 @@ void QCodeEditor::keyPressEvent(QKeyEvent* e) {
                 updateExtraSelection();
                 return;
             }
+        }
+
+        if (e->key() == Qt::Key_F1 && e->modifiers() == Qt::NoModifier) {
+            emit showDocTriggered();
+            return;
+        }
+
+        if (e->key() == Qt::Key_F2 && e->modifiers() == Qt::NoModifier) {
+            emit gotoDefinitionTriggered();
+            return;
+        }
+
+        if (e->key() == Qt::Key_F2 && e->modifiers() == Qt::ShiftModifier) {
+            emit renameTriggered();
+            return;
+        }
+
+        if (e->key() == Qt::Key_Left && e->modifiers() == Qt::AltModifier) {
+            emit navigateBackTriggered();
+            return;
+        }
+
+        if (e->key() == Qt::Key_Right && e->modifiers() == Qt::AltModifier) {
+            emit navigateForwardTriggered();
+            return;
         }
 
         if (e->key() == Qt::Key_Plus && e->modifiers() == Qt::ControlModifier) {
@@ -1178,4 +1228,42 @@ QString QCodeEditor::getCommentStr() const
 void QCodeEditor::setCommentStr(const QString &commentStr)
 {
     m_commentStr = commentStr;
+}
+
+void QCodeEditor::setHighlightOccurrences(bool enabled)
+{
+    m_highlightOccurrences = enabled;
+}
+
+static const QString symbolDelimiters = "()[]{}\"'`,;";
+
+QString QCodeEditor::symbolUnderCursor() const
+{
+    auto tc = textCursor();
+    auto line = tc.block().text();
+    int start = tc.positionInBlock();
+    int end = start;
+    auto isSymbolChar = [](QChar c) { return !c.isSpace() && !symbolDelimiters.contains(c); };
+    while (start > 0 && isSymbolChar(line.at(start - 1))) {
+        start--;
+    }
+    while (end < line.size() && isSymbolChar(line.at(end))) {
+        end++;
+    }
+    return line.mid(start, end - start);
+}
+
+QRegularExpression QCodeEditor::symbolRegex(const QString &symbol)
+{
+    auto symbolChar = "[^\\s" + QRegularExpression::escape(symbolDelimiters) + "]";
+    return QRegularExpression("(?<!" + symbolChar + ")" + QRegularExpression::escape(symbol) + "(?!" + symbolChar + ")");
+}
+
+void QCodeEditor::mouseReleaseEvent(QMouseEvent *e)
+{
+    QTextEdit::mouseReleaseEvent(e);
+
+    if (e->button() == Qt::LeftButton && e->modifiers() == Qt::ControlModifier && !textCursor().hasSelection()) {
+        emit gotoDefinitionTriggered();
+    }
 }

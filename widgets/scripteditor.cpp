@@ -30,8 +30,17 @@
 #include <QSyntaxStyle>
 #include <QHBoxLayout>
 #include <QToolButton>
+#include <QToolTip>
+#include <QInputDialog>
+#include <QRegularExpression>
 #include "utility.h"
 #include "codeloader.h"
+
+static QRegularExpression lispDefinitionRegex(QString symbol)
+{
+    return QRegularExpression("(?m)^[^;\\n]*\\((?:define|def|defun|defunret|defmacro|defstruct)\\s+(" +
+                              QRegularExpression::escape(symbol) + ")(?=[\\s()]|$)");
+}
 
 ScriptEditor::ScriptEditor(QWidget *parent) :
     QWidget(parent),
@@ -74,6 +83,7 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
     addStyle("LineNumber", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("mutedText")));
     addStyle("Parentheses", QString("foreground=\"%1\" background=\"%2\"").
              arg(title.name(), onWell(Utility::getAppQColor("accent"), 0.5).name()));
+    addStyle("Occurrences", QString("background=\"%1\"").arg(onWell(Utility::getAppQColor("accent"), 0.25).name()));
     addStyle("ParenthesesMismatch", QString("foreground=\"%1\" background=\"%2\"").
              arg(Utility::getAppHexColor("white"), Utility::getAppHexColor("danger")));
     addStyle("CurrentLineNumber", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("lightText")));
@@ -93,6 +103,64 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
         ui->codeEdit->searchForString(ui->searchEdit->text());
         ui->searchEdit->setFocus();
         ui->searchEdit->selectAll();
+    });
+
+    connect(ui->codeEdit, &QCodeEditor::gotoDefinitionTriggered, [this]() {
+        auto symbol = ui->codeEdit->symbolUnderCursor();
+        if (!mIsModeLisp || symbol.isEmpty()) {
+            return;
+        }
+
+        int from = ui->codeEdit->textCursor().position();
+        if (gotoDefinition(symbol)) {
+            emit navigatedFrom(from);
+            return;
+        }
+
+        // Imported lbm-files are usually loaded with read-eval-program, so their definitions are in scope too
+        auto definition = lispDefinitionRegex(symbol);
+        auto imports = QRegularExpression("(?m)^\\s*\\(\\s*import\\s+\"([^\"]+)\"").globalMatch(ui->codeEdit->toPlainText());
+        while (imports.hasNext()) {
+            QFile file(QFileInfo(QFileInfo(fileNow()).dir(), imports.next().captured(1)).absoluteFilePath());
+            if (file.open(QIODevice::ReadOnly) && definition.match(QString::fromUtf8(file.readAll())).hasMatch()) {
+                emit navigatedFrom(from);
+                emit gotoDefinitionInFile(file.fileName(), symbol);
+                return;
+            }
+        }
+
+        QToolTip::showText(ui->codeEdit->viewport()->mapToGlobal(ui->codeEdit->cursorRect().bottomLeft()),
+                           tr("No definition of %1 found").arg(symbol), ui->codeEdit);
+    });
+
+    connect(ui->codeEdit, &QCodeEditor::renameTriggered, [this]() {
+        auto symbol = ui->codeEdit->symbolUnderCursor();
+        if (!mIsModeLisp || symbol.isEmpty()) {
+            return;
+        }
+
+        bool ok = false;
+        auto name = QInputDialog::getText(this, tr("Rename Symbol"), tr("Rename %1 in this file to").arg(symbol),
+                                          QLineEdit::Normal, symbol, &ok);
+        if (!ok || name.isEmpty() || name == symbol) {
+            return;
+        }
+
+        // Replacing from the end keeps the positions of the earlier matches valid
+        QList<int> starts;
+        auto matches = QCodeEditor::symbolRegex(symbol).globalMatch(ui->codeEdit->toPlainText());
+        while (matches.hasNext()) {
+            starts.prepend(matches.next().capturedStart());
+        }
+
+        auto tc = ui->codeEdit->textCursor();
+        tc.beginEditBlock();
+        for (int start: starts) {
+            tc.setPosition(start);
+            tc.setPosition(start + symbol.size(), QTextCursor::KeepAnchor);
+            tc.insertText(name);
+        }
+        tc.endEditBlock();
     });
 
     connect(&mFsWatcher, &QFileSystemWatcher::fileChanged, [this](const QString &path) {
@@ -187,6 +255,7 @@ void ScriptEditor::setModeLisp()
     ui->codeEdit->setAutoParentheses(true);
     ui->codeEdit->setSeparateMinus(false);
     ui->codeEdit->setHighlightBlocks(true);
+    ui->codeEdit->setHighlightOccurrences(true);
     mIsModeLisp = true;
 }
 
@@ -251,6 +320,26 @@ bool ScriptEditor::hasUnsavedContent()
     }
 
     return res;
+}
+
+bool ScriptEditor::gotoDefinition(QString symbol)
+{
+    auto match = lispDefinitionRegex(symbol).match(ui->codeEdit->toPlainText());
+    if (match.hasMatch()) {
+        jumpTo(match.capturedStart(1), match.capturedEnd(1));
+    }
+    return match.hasMatch();
+}
+
+void ScriptEditor::jumpTo(int start, int end)
+{
+    // The text may have shrunk since the position was stored
+    int last = ui->codeEdit->document()->characterCount() - 1;
+    auto tc = ui->codeEdit->textCursor();
+    tc.setPosition(qMin(start, last));
+    tc.setPosition(qMin(end, last), QTextCursor::KeepAnchor);
+    ui->codeEdit->setTextCursor(tc);
+    ui->codeEdit->setFocus();
 }
 
 void ScriptEditor::keyPressEvent(QKeyEvent *event)

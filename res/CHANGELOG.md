@@ -45,6 +45,7 @@
 * LispBM auto-brackets only insert the closing bracket when it is missing.
 * LispBM highlighting and bracket matching handle escaped quotes, multi-line strings and character literals.
 * Much faster script editor in large files when opening, typing and scrolling, and faster opening of large documentation.
+* Help panel on the right side instead of help popups, with back and forward, and the VESC Labs glossary and FAQ: searchable, proposed below related help texts and available offline.
 * Cleaner markdown styling of inline code, code blocks, tables, quotes and GitHub-style callouts.
 * Only scan CAN once per connection in the mobile UI.
 * Fixed the Roboto Bold font not loading.

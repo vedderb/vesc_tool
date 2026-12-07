@@ -138,14 +138,18 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
         }
     });
     connect(mSlide, &QVariantAnimation::finished, this, [this]() {
+        // Hidden first, as the minimum width and the title bar would widen it again for a frame
+        bool closed = mSlide->endValue().toInt() < mWidth;
+        if (closed) {
+            hide();
+        }
         widget()->setMinimumWidth(320);
         if (auto bar = titleBarWidget()) {
             setTitleBarWidget(nullptr);
             bar->deleteLater();
         }
         mContent->setGeometry(widget()->rect());
-        if (mSlide->endValue().toInt() < mWidth) {
-            hide();
+        if (closed) {
             // Opened at once, such as in a narrow window, it has the width it had
             if (auto mw = qobject_cast<QMainWindow*>(parentWidget())) {
                 mw->resizeDocks({this}, {mWidth}, Qt::Horizontal);

@@ -24,6 +24,7 @@
 #include <QTextBlock>
 #include "utility.h"
 #include "helppanel.h"
+#include "vescinterface.h"
 
 HelpDialog::HelpDialog(QString title, QString text, QWidget *parent) :
     QDialog(parent),
@@ -54,6 +55,28 @@ HelpDialog::~HelpDialog()
     delete ui;
 }
 
+// Where the parameter is edited, such as App / ADC / General, as parameters of different apps have the same name
+static QString paramLocation(ConfigParams *params, const QString &name)
+{
+    QStringList path;
+    if (auto vesc = qobject_cast<VescInterface*>(params->parent())) {
+        if (params == vesc->mcConfig()) {
+            path << QObject::tr("Motor");
+        } else if (params == vesc->appConfig()) {
+            path << QObject::tr("App");
+        }
+    }
+
+    for (const auto &group: params->getGrouping()) {
+        for (const auto &subgroup: group.second) {
+            if (subgroup.second.contains(name)) {
+                return (path << group.first << subgroup.first).join(" / ");
+            }
+        }
+    }
+    return path.join(" / ");
+}
+
 void HelpDialog::showHelp(QWidget *parent, ConfigParams *params, QString name, bool modal)
 {
     ConfigParam *param = params->getParam(name);
@@ -62,8 +85,15 @@ void HelpDialog::showHelp(QWidget *parent, ConfigParams *params, QString name, b
         QString title = param->longName;
         // The name of a parameter, not of a help text, which is in a config that is not serialized
         if (!params->getSerializeOrder().isEmpty()) {
+            QString muted = Utility::getAppHexColor("mutedText");
             title = QString("%1&nbsp;&nbsp;<span style=\"font-family:'Roboto Mono'; font-size:9pt; font-weight:400; color:%2\">%3</span>").
-                    arg(param->longName.toHtmlEscaped(), Utility::getAppHexColor("mutedText"), name.toHtmlEscaped());
+                    arg(param->longName.toHtmlEscaped(), muted, name.toHtmlEscaped());
+
+            QString location = paramLocation(params, name);
+            if (!location.isEmpty()) {
+                title.prepend(QString("<span style=\"font-size:9pt; font-weight:400; color:%1\">%2</span><br>").
+                              arg(muted, location.toHtmlEscaped()));
+            }
         }
 
         if (HelpPanel *p = HelpPanel::find()) {

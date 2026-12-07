@@ -21,8 +21,10 @@
 #include "helpdialog.h"
 #include "utility.h"
 #include <QApplication>
+#include <QCloseEvent>
 #include <QDesktopServices>
 #include <QHBoxLayout>
+#include <QMainWindow>
 #include <QVBoxLayout>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -104,10 +106,58 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     layout->addLayout(bar);
     layout->addWidget(mTitle);
     layout->addWidget(mStack);
-    auto w = new QWidget;
-    w->setLayout(layout);
-    w->setMinimumWidth(320);
-    setWidget(w);
+    // While the panel slides in and out its content keeps its width and is cut off at the edge of the window, so it
+    // is in a frame that is not laid out
+    mContent = new QWidget;
+    mContent->setLayout(layout);
+    mContent->setMinimumWidth(320);
+    auto frame = new QWidget;
+    frame->setMinimumWidth(320);
+    mContent->setParent(frame);
+    frame->installEventFilter(this);
+    setWidget(frame);
+    // It slides sideways, and above or below the pages it would be too low to read
+    setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+
+    // The slide is moved on by a timer, by the time since the last step but at most 20 ms, so that a step that takes
+    // long, such as the first one, makes it slower instead of making it jump
+    mSlide = new QVariantAnimation(this);
+    mSlideTimer = new QTimer(this);
+    mSlideTimer->setTimerType(Qt::PreciseTimer);
+    mSlideTimer->setInterval(16);
+    connect(mSlideTimer, &QTimer::timeout, this, [this]() {
+        mSlide->setCurrentTime(mSlide->currentTime() + qMin(mSlideTime.restart(), qint64(20)));
+        if (mSlide->state() == QAbstractAnimation::Stopped) {
+            mSlideTimer->stop();
+        }
+    });
+    connect(mSlide, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        auto mw = qobject_cast<QMainWindow*>(parentWidget());
+        if (mw && mSlide->state() != QAbstractAnimation::Stopped) {
+            mw->resizeDocks({this}, {value.toInt()}, Qt::Horizontal);
+        }
+    });
+    connect(mSlide, &QVariantAnimation::finished, this, [this]() {
+        widget()->setMinimumWidth(320);
+        if (auto bar = titleBarWidget()) {
+            setTitleBarWidget(nullptr);
+            bar->deleteLater();
+        }
+        mContent->setGeometry(widget()->rect());
+        if (mSlide->endValue().toInt() < mWidth) {
+            hide();
+            // Opened at once, such as in a narrow window, it has the width it had
+            if (auto mw = qobject_cast<QMainWindow*>(parentWidget())) {
+                mw->resizeDocks({this}, {mWidth}, Qt::Horizontal);
+            }
+        } else if (mPos >= 0 && mHistory.at(mPos).text.contains("<img")) {
+            render(true);
+        }
+    });
+
+    // The key and the menu slide the panel in and out, instead of showing and hiding it at once
+    disconnect(toggleViewAction(), &QAction::triggered, this, nullptr);
+    connect(toggleViewAction(), &QAction::triggered, this, &HelpPanel::slide);
 
     connect(mBack, &QToolButton::clicked, this, [this]() { mPos--; render(); });
     connect(mForward, &QToolButton::clicked, this, [this]() { mPos++; render(); });
@@ -139,7 +189,7 @@ void HelpPanel::showText(const QString &title, const QString &text, bool monospa
     p.monospace = monospace;
 
     // Shown before rendering, so that images are sized to the width of the panel
-    show();
+    slide(true);
     raise();
     push(p);
 }
@@ -175,18 +225,89 @@ HelpPanel *HelpPanel::find()
     return nullptr;
 }
 
+// The close button of the title bar slides it out like the key
+void HelpPanel::closeEvent(QCloseEvent *event)
+{
+    if (isFloating()) {
+        QDockWidget::closeEvent(event);
+        return;
+    }
+    event->ignore();
+    slide(false);
+}
+
+// Docked in a window on screen the panel slides in and out, unless the window has to get larger for it
+void HelpPanel::slide(bool open)
+{
+    auto mw = qobject_cast<QMainWindow*>(parentWidget());
+    bool sliding = mSlide->state() != QAbstractAnimation::Stopped;
+    if (!sliding) {
+        if (isVisible()) {
+            mWidth = width();
+        } else if (mWidth == 0) {
+            mWidth = qMax(320, mContent->sizeHint().width());
+        }
+    }
+
+    if (!mw || !mw->isVisible() || isFloating() || (!isVisible() && mw->width() - mw->minimumWidth() < mWidth)) {
+        if (sliding) {
+            mSlide->setCurrentTime(mSlide->duration());
+        }
+        setVisible(open);
+        return;
+    }
+
+    if (open == isVisible() && !sliding) {
+        return;
+    }
+
+    // It slides from and to the narrowest it gets. The buttons of the title bar keep the panel as wide as they are, so
+    // while it slides it has an empty bar of the same height.
+    if (!titleBarWidget()) {
+        auto bar = new QWidget;
+        auto strut = new QHBoxLayout(bar);
+        strut->setContentsMargins(0, 0, 0, 0);
+        strut->addStrut(layout()->minimumSize().height());
+        setTitleBarWidget(bar);
+    }
+    widget()->setMinimumWidth(1);
+    int narrowest = layout()->minimumSize().width();
+    mSlide->stop();
+    mSlide->setStartValue(isVisible() ? width() : narrowest);
+    mSlide->setEndValue(open ? mWidth : narrowest);
+    // In it slows down to a stop, out it gets faster until it is gone
+    mSlide->setDuration(open ? 200 : 170);
+    mSlide->setEasingCurve(open ? QEasingCurve::OutCubic : QEasingCurve::InQuad);
+    toggleViewAction()->setChecked(open);
+    mSlide->start();
+    mSlide->pause();
+    mSlideTime.start();
+    mSlideTimer->start();
+    // Narrow before it is shown, as showing it lays out the window at once
+    if (!isVisible()) {
+        mw->resizeDocks({this}, {narrowest}, Qt::Horizontal);
+        show();
+    }
+}
+
 void HelpPanel::resizeEvent(QResizeEvent *event)
 {
     QDockWidget::resizeEvent(event);
 
-    // Images are sized to the width of the panel when the page is rendered
-    if (mPos >= 0 && mHistory.at(mPos).text.contains("<img")) {
+    // Images are sized to the width of the panel when the page is rendered, which does not change while it slides
+    if (mSlide->state() == QAbstractAnimation::Stopped && mPos >= 0 && mHistory.at(mPos).text.contains("<img")) {
         render(true);
     }
 }
 
 bool HelpPanel::eventFilter(QObject *watched, QEvent *event)
 {
+    // The content fills the panel, but while it slides it keeps the width of the open panel
+    if (watched == widget() && event->type() == QEvent::Resize) {
+        int w = mSlide->state() != QAbstractAnimation::Stopped ? qMax(widget()->width(), mWidth) : widget()->width();
+        mContent->setGeometry(0, 0, w, widget()->height());
+    }
+
     // A new width wraps the proposals onto another number of lines
     if (watched == mRelated->viewport() && event->type() == QEvent::Resize) {
         fitRelated();

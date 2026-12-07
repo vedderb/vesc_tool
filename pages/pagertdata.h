@@ -94,6 +94,7 @@ private:
 
     bool mUpdateValPlot;
     bool mUpdatePosPlot;
+    QString mPosName;
     bool mCompact = false;
     QSet<QString> mHiddenTraces;
 

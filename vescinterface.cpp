@@ -1861,11 +1861,8 @@ bool VescInterface::openRtLogFile(QString outDirectory)
         outDirectory = QUrl(outDirectory).toLocalFile();
     }
 
+    outDirectory = Utility::makeDir(outDirectory);
     QDir dir(outDirectory);
-    if (!dir.exists()) {
-        dir.mkpath(".");
-    }
-
     if (!dir.exists()) {
         emitMessageDialog("Log to file",
                           "Output directory does not exist",

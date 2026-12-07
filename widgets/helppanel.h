@@ -27,6 +27,9 @@
 #include <QLabel>
 #include <QStackedWidget>
 #include <QListWidget>
+#include <QVariantAnimation>
+#include <QTimer>
+#include <QElapsedTimer>
 #include "knowledgebase.h"
 
 class HelpPanel : public QDockWidget
@@ -41,6 +44,7 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void showEvent(QShowEvent *event) override;
 
@@ -63,8 +67,15 @@ private:
     void fitRelated();
     void addHeader(QListWidget *list, const QString &section);
     QListWidgetItem *addEntry(QListWidget *list, const KnowledgeBase::Entry &e);
+    void slide(bool open);
 
     KnowledgeBase *mKb;
+    QWidget *mContent;
+    QVariantAnimation *mSlide;
+    QTimer *mSlideTimer;
+    QElapsedTimer mSlideTime;
+    // The width to slide in to: the one it had when it was last closed
+    int mWidth = 0;
     QTextBrowser *mBrowser;
     QListWidget *mList;
     QListWidget *mRelated;

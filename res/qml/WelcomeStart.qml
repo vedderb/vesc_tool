@@ -637,10 +637,28 @@ ScrollView {
 
             // Three link waves behind the connected device, fading out before the tiles
             Canvas {
-                anchors.fill: parent
+                id: waves
+                // Painting the waves with every step of a resize takes long. Meanwhile the last painting is stretched to
+                // the well, which looks the same, as the waves are drawn to its width.
+                property real wellWidth: parent.width
+                onWellWidthChanged: {
+                    if (width > 0 && visible) {
+                        wavesTimer.restart()
+                    } else {
+                        width = wellWidth
+                    }
+                }
+                height: parent.height
+                transform: Scale { xScale: waves.width > 0 ? waves.wellWidth / waves.width : 1 }
                 visible: connected && !start.narrow
                 opacity: 0.42
                 onVisibleChanged: if (visible) requestPaint()
+
+                Timer {
+                    id: wavesTimer
+                    interval: 150
+                    onTriggered: waves.width = waves.wellWidth
+                }
 
                 onPaint: {
                     var ctx = getContext("2d")

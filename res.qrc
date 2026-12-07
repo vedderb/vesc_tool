@@ -412,6 +412,10 @@
         <file>res/desktop/icons/bms_on.png</file>
         <file>res/desktop/icons/can_off.png</file>
         <file>res/desktop/icons/can_on.png</file>
+        <file>res/desktop/icons/help_off.png</file>
+        <file>res/desktop/icons/help_on.png</file>
+        <file>res/desktop/icons/help_wide_off.png</file>
+        <file>res/desktop/icons/help_wide_on.png</file>
         <file>res/desktop/icons/check.png</file>
         <file>res/desktop/icons/chevron.png</file>
         <file>res/desktop/icons/expand_off.png</file>
@@ -474,6 +478,10 @@
         <file>res/+theme_light/desktop/icons/bms_on.png</file>
         <file>res/+theme_light/desktop/icons/can_off.png</file>
         <file>res/+theme_light/desktop/icons/can_on.png</file>
+        <file>res/+theme_light/desktop/icons/help_off.png</file>
+        <file>res/+theme_light/desktop/icons/help_on.png</file>
+        <file>res/+theme_light/desktop/icons/help_wide_off.png</file>
+        <file>res/+theme_light/desktop/icons/help_wide_on.png</file>
         <file>res/+theme_light/desktop/icons/check.png</file>
         <file>res/+theme_light/desktop/icons/chevron.png</file>
         <file>res/+theme_light/desktop/icons/expand_off.png</file>

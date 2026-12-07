@@ -785,13 +785,13 @@ QFrame[keys="true"] {
     qproperty-iconSize: 14px;
 }
 
-#rail #liveKeys QToolButton {
+#rail #liveKeys QToolButton, #rail #helpKeys QToolButton {
     min-height: 30px;
     max-height: 30px;
     qproperty-iconSize: 26px;
 }
 
-#rail #liveKeys #actionCanFwdButton {
+#rail #liveKeys #actionCanFwdButton, #rail #helpKeys QToolButton {
     min-width: 53px;
     max-width: 53px;
     qproperty-iconSize: 52px 26px;
@@ -803,7 +803,9 @@ MainWindow[compact="true"] #rail QToolButton {
     max-height: 18px;
 }
 
-MainWindow[compact="true"] #rail #liveKeys QToolButton {
+MainWindow[compact="true"] #rail #liveKeys QToolButton, MainWindow[compact="true"] #rail #helpKeys QToolButton {
+    min-width: 24px;
+    max-width: 24px;
     min-height: 18px;
     max-height: 18px;
     qproperty-iconSize: 18px;
@@ -1026,7 +1028,7 @@ QLabel[badge="true"], #rail QLabel[badge="true"] {
     letter-spacing: 0px;
 }
 
-#canList, #centralWidget > #searchEdit {
+#canList {
     max-width: 196px;
 }
 

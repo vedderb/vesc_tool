@@ -379,8 +379,9 @@ Item {
             onWidthChanged: { resizing = true; resizeTimer.restart() }
             onHeightChanged: { resizing = true; resizeTimer.restart() }
 
+            // While it is resized the open page stays in place, instead of sliding back to it from where it was
             Component.onCompleted: {
-                contentItem.highlightMoveDuration = 200
+                contentItem.highlightMoveDuration = Qt.binding(function() { return resizing ? 0 : 200 })
                 swipeThroughScrollViews(swipeView)
                 wheelPager.attach(swipeView)
             }
@@ -423,7 +424,7 @@ Item {
                     anchors.fill: swipeView.resizing && !rtPage.SwipeView.isCurrentItem ? undefined : parent
                     orientation: Qt.Vertical
 
-                    Component.onCompleted: contentItem.highlightMoveDuration = 200
+                    Component.onCompleted: contentItem.highlightMoveDuration = Qt.binding(function() { return swipeView.resizing ? 0 : 200 })
 
                     Page {
                         Loader {

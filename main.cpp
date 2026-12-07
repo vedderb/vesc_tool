@@ -63,6 +63,7 @@
 #ifndef USE_MOBILE
 
 #include <QProxyStyle>
+#include <QCursor>
 #include <QHeaderView>
 #include <QtConcurrent/QtConcurrent>
 
@@ -88,9 +89,32 @@ public:
             // or fill of its own. Not the list of a completer: nothing fills it then, so the text behind shows through.
             widget->setWindowFlags(widget->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
             widget->setAttribute(Qt::WA_TranslucentBackground);
+#ifdef Q_OS_MACOS
+            if (widget->inherits("QTipLabel")) {
+                widget->installEventFilter(this);
+            }
+#endif
         }
         QProxyStyle::polish(widget);
     }
+
+#ifdef Q_OS_MACOS
+    // Qt puts a tool tip the height of the cursor image below the pointer, and on macOS that image is a lot taller
+    // than the arrow in it. A tip under the pointer is moved up to just below the arrow, and one over it, at the
+    // bottom of the screen, down to just above it. A tip shown elsewhere, such as at the text cursor, is left alone.
+    bool eventFilter(QObject *watched, QEvent *event)
+    {
+        auto tip = static_cast<QWidget*>(watched);
+        QPoint p = QCursor::pos();
+        if (event->type() == QEvent::Move && (tip->x() == p.x() + 2 || tip->x() + tip->width() == p.x() - 2)) {
+            int y = tip->y() > p.y() ? p.y() + 22 : p.y() - 4 - tip->height();
+            if (tip->y() != y) {
+                tip->move(tip->x(), y);
+            }
+        }
+        return QProxyStyle::eventFilter(watched, event);
+    }
+#endif
 
     void drawPrimitive(PrimitiveElement element, const QStyleOption *option,
                        QPainter *painter, const QWidget *widget) const

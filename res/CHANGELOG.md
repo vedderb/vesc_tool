@@ -40,6 +40,11 @@
 * LispBM autocompletion shows the documentation of VESC and VESC Express extensions next to the list, and the highlighter knows all documented names.
 * LispBM documentation window with links between documents, back and forward, a searchable outline, pinning and a toolbar button for the symbol at the cursor.
 * LispBM documentation is downloaded together with the package archive.
+* LispBM editor: go to definition with F2 or Ctrl+click, also into imported files, back and forward with Alt+Left/Right, documentation for the symbol at the cursor with F1, rename with Shift+F2 and highlighting of all occurrences of the symbol at the cursor.
+* LispBM auto-indentation (Ctrl+I) ignores brackets in strings, comments and character literals, is a single undo step and is much faster.
+* LispBM auto-brackets only insert the closing bracket when it is missing.
+* LispBM highlighting and bracket matching handle escaped quotes, multi-line strings and character literals.
+* Much faster script editor in large files when opening, typing and scrolling, and faster opening of large documentation.
 * Cleaner markdown styling of inline code, code blocks, tables, quotes and GitHub-style callouts.
 * Only scan CAN once per connection in the mobile UI.
 * Fixed the Roboto Bold font not loading.

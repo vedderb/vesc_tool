@@ -148,14 +148,16 @@ private:
                     QSyntaxStyle::darkStyle() : QSyntaxStyle::defaultStyle();
         QString html;
 
+        bool inString = false;
+
         for (const QString &text: this->code) {
             QVector<QString> formats(text.size());
 
             if (isLisp) {
                 static const LispHighlighter highlighter;
-                highlighter.forEachMatch(text, [&formats](int start, int length, const QString &format) {
+                inString = highlighter.forEachMatch(text, [&formats](int start, int length, const QString &format) {
                     std::fill(formats.begin() + start, formats.begin() + start + length, format);
-                });
+                }, inString);
             }
 
             for (int start = 0, end = 0; start < text.size(); start = end) {

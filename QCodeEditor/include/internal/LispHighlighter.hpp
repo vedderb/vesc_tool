@@ -31,9 +31,11 @@ public:
     /**
      * @brief Calls apply(start, length, formatName) for every match in text.
      * Later matches override earlier ones where they overlap.
+     * inString tells if text starts inside a string, and the return value if it ends inside one.
      */
-    void forEachMatch(const QString& text,
-                      const std::function<void(int, int, const QString&)>& apply) const;
+    bool forEachMatch(const QString& text,
+                      const std::function<void(int, int, const QString&)>& apply,
+                      bool inString = false) const;
 
 protected:
     void highlightBlock(const QString& text) override;

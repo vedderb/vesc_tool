@@ -18,10 +18,13 @@
     */
 
 #include "utility.h"
+#include "widgets/vtextbrowser.h"
 #ifdef Q_OS_IOS
 #include "ios/src/setIosParameters.h"
 #endif
 #include <cmath>
+#include <QScrollBar>
+#include <QtMath>
 #include <QProgressDialog>
 #include <QEventLoop>
 #include <QNetworkAccessManager>
@@ -37,15 +40,115 @@
 #include <QNetworkInterface>
 #include <QDirIterator>
 #include <QPixmapCache>
+#include <QPainter>
+#include <QAbstractSpinBox>
+#include <QLineEdit>
+#include <QLabel>
+#include <QHBoxLayout>
+#include <QTabWidget>
+#include <QWizard>
+#include <QPushButton>
+#include <QMenu>
+#include <QClipboard>
+#include <QApplication>
 
 #include "maddy/parser.h"
 #include "heatshrink/heatshrinkif.h"
 
 #ifdef Q_OS_ANDROID
-#include <QtAndroid>
-#include <QAndroidJniObject>
-#include <QAndroidJniEnvironment>
+#include <QtCore/private/qandroidextras_p.h>
+#include <QJniObject>
+#include <QJniEnvironment>
 #endif
+
+namespace {
+// A dot at the newest point of each line of a plot
+class EndDots : public QCPLayerable
+{
+public:
+    EndDots(QCustomPlot *plot) : QCPLayerable(plot, "axes")
+    {
+        setObjectName("endDots");
+    }
+
+protected:
+    void applyDefaultAntialiasingHint(QCPPainter *painter) const override
+    {
+        painter->setAntialiasing(true);
+    }
+
+    void draw(QCPPainter *painter) override
+    {
+        painter->setPen(Qt::NoPen);
+        for (int i = 0;i < mParentPlot->graphCount();i++) {
+            QCPGraph *graph = mParentPlot->graph(i);
+            if (graph->realVisibility() && graph->lineStyle() != QCPGraph::lsNone && !graph->data()->isEmpty()) {
+                auto last = graph->data()->constEnd() - 1;
+                QPointF end = graph->coordsToPixels(last->key, last->value);
+                if (QRectF(graph->keyAxis()->axisRect()->rect()).adjusted(-1, -1, 1, 1).contains(end)) {
+                    painter->setBrush(graph->pen().color());
+                    painter->drawEllipse(end, 3, 3);
+                }
+            }
+        }
+    }
+};
+
+// Entry of a plot legend: a swatch in the color of the trace, which glows in the dark theme, and the name. What
+// follows three spaces in the name is a value and is brighter.
+class LegendEntry : public QCPPlottableLegendItem
+{
+public:
+    using QCPPlottableLegendItem::QCPPlottableLegendItem;
+
+protected:
+    void draw(QCPPainter *painter) override
+    {
+        bool shown = mPlottable->realVisibility();
+        QColor color = shown ? mPlottable->pen().color() : Utility::getAppQColor("disabledText");
+        QStringList text = mPlottable->name().split("   ");
+        QLineF swatch(mRect.left() + 9, mRect.center().y() + 0.5, mRect.left() + 18, mRect.center().y() + 0.5);
+
+        painter->setAntialiasing(true);
+        if (shown && Utility::isDarkMode()) {
+            // The halo is thin rings on top of each other, so that it fades out like a blur
+            for (double r = 7.0;r > 0.0;r -= 0.5) {
+                QColor glow = color;
+                glow.setAlphaF(0.55 * (exp(-r * r / 16.0) - exp(-(r + 0.5) * (r + 0.5) / 16.0)));
+                painter->setPen(QPen(glow, 3.0 + 2.0 * r, Qt::SolidLine, Qt::RoundCap));
+                painter->drawLine(swatch);
+            }
+        }
+        painter->setPen(QPen(color, 3, Qt::SolidLine, Qt::RoundCap));
+        painter->drawLine(swatch);
+
+        QFont font = getFont();
+        QRectF rect = mRect.adjusted(28, 0, 0, 0);
+        painter->setFont(font);
+        painter->setPen(Utility::getAppQColor(shown ? "lightText" : "disabledText"));
+        painter->drawText(rect, Qt::AlignLeft | Qt::AlignVCenter, text.first());
+        if (text.size() > 1) {
+            rect.setLeft(rect.left() + QFontMetrics(font).horizontalAdvance(text.first()) + 8);
+            font.setWeight(QFont::Medium);
+            painter->setFont(font);
+            painter->setPen(Utility::getAppQColor(shown ? "titleText" : "disabledText"));
+            painter->drawText(rect, Qt::AlignLeft | Qt::AlignVCenter, text.last());
+        }
+    }
+
+    QSize minimumOuterSizeHint() const override
+    {
+        QStringList text = mPlottable->name().split("   ");
+        QFont font = getFont();
+        int width = 28 + QFontMetrics(font).horizontalAdvance(text.first());
+        if (text.size() > 1) {
+            font.setWeight(QFont::Medium);
+            width += 8 + QFontMetrics(font).horizontalAdvance(text.last());
+        }
+        return QSize(width + mMargins.left() + mMargins.right(), 22);
+    }
+};
+}
 
 QMap<QString, QColor> Utility::mAppColors = {
     {"lightestBackground", QColor(80,80,80)},
@@ -162,7 +265,7 @@ bool Utility::autoconnectBlockingWithProgress(VescInterface *vesc, QWidget *pare
     if (!res) {
         vesc->emitMessageDialog(QObject::tr("Autoconnect"),
                                 QObject::tr("Could not autoconnect. Make sure that the USB cable is plugged in "
-                                            "and that the VESC is powered."),
+                                            "and that the device is powered."),
                                 false);
     }
 
@@ -178,7 +281,9 @@ void Utility::checkVersion(VescInterface *vesc)
     QNetworkReply *reply = manager.get(request);
     QEventLoop loop;
     QObject::connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
+    QTimer::singleShot(4000, &loop, &QEventLoop::quit);
     loop.exec();
+    logDownload(reply);
 
     QString res = QString::fromUtf8(reply->readAll());
 
@@ -290,11 +395,10 @@ bool Utility::requestBleScanPermission()
 {
 #ifdef Q_OS_ANDROID
 #if QT_VERSION >= QT_VERSION_CHECK(5, 10, 0)
-    QtAndroid::PermissionResult r = QtAndroid::checkPermission("android.permission.BLUETOOTH_SCAN");
-    if(r == QtAndroid::PermissionResult::Denied) {
-        QtAndroid::requestPermissionsSync( QStringList() << "android.permission.BLUETOOTH_SCAN", 10000);
-        r = QtAndroid::checkPermission("android.permission.BLUETOOTH_SCAN");
-        if(r == QtAndroid::PermissionResult::Denied) {
+    QtAndroidPrivate::PermissionResult r = QtAndroidPrivate::checkPermission("android.permission.BLUETOOTH_SCAN").result();
+    if(r == QtAndroidPrivate::PermissionResult::Denied) {
+        r = QtAndroidPrivate::requestPermission("android.permission.BLUETOOTH_SCAN").result();
+        if(r == QtAndroidPrivate::PermissionResult::Denied) {
             return false;
         }
     }
@@ -311,12 +415,10 @@ bool Utility::requestBleScanPermission()
 bool Utility::requestBleConnectPermission()
 {
 #ifdef Q_OS_ANDROID
-#if QT_VERSION >= QT_VERSION_CHECK(5, 10, 0)
-    QtAndroid::PermissionResult r = QtAndroid::checkPermission("android.permission.BLUETOOTH_CONNECT");
-    if(r == QtAndroid::PermissionResult::Denied) {
-        QtAndroid::requestPermissionsSync( QStringList() << "android.permission.BLUETOOTH_CONNECT", 10000);
-        r = QtAndroid::checkPermission("android.permission.BLUETOOTH_CONNECT");
-        if(r == QtAndroid::PermissionResult::Denied) {
+    QtAndroidPrivate::PermissionResult r = QtAndroidPrivate::checkPermission("android.permission.BLUETOOTH_CONNECT").result();
+    if(r == QtAndroidPrivate::PermissionResult::Denied) {
+        r = QtAndroidPrivate::requestPermission("android.permission.BLUETOOTH_CONNECT").result();
+        if(r == QtAndroidPrivate::PermissionResult::Denied) {
             return false;
         }
     }
@@ -325,20 +427,35 @@ bool Utility::requestBleConnectPermission()
 #else
     return true;
 #endif
-#else
-    return true;
-#endif
 }
 
 bool Utility::hasLocationPermission()
 {
 #ifdef Q_OS_ANDROID
-    QtAndroid::PermissionResult r = QtAndroid::checkPermission("android.permission.ACCESS_FINE_LOCATION");
-    if (r == QtAndroid::PermissionResult::Denied) {
+    QtAndroidPrivate::PermissionResult r = QtAndroidPrivate::checkPermission("android.permission.ACCESS_FINE_LOCATION").result();
+    if (r == QtAndroidPrivate::PermissionResult::Denied) {
         return false;
     } else {
         return true;
     }
+#else
+    return true;
+#endif
+}
+
+bool Utility::requestNotificationPermission()
+{
+#ifdef Q_OS_ANDROID
+    if (QNativeInterface::QAndroidApplication::sdkVersion() >= 33) {
+        QtAndroidPrivate::PermissionResult r = QtAndroidPrivate::checkPermission("android.permission.POST_NOTIFICATIONS").result();
+        if (r == QtAndroidPrivate::PermissionResult::Denied) {
+            r = QtAndroidPrivate::requestPermission("android.permission.POST_NOTIFICATIONS").result();
+            if (r == QtAndroidPrivate::PermissionResult::Denied) {
+                return false;
+            }
+        }
+    }
+    return true;
 #else
     return true;
 #endif
@@ -350,11 +467,10 @@ void Utility::keepScreenOn(bool on)
 
 #endif
 #ifdef Q_OS_ANDROID
-    QtAndroid::runOnAndroidThread([on]{
-        QAndroidJniObject activity = QtAndroid::androidActivity();
+    QFuture<QVariant> future = QNativeInterface::QAndroidApplication::runOnAndroidMainThread([on]() -> QVariant {
+        QJniObject activity = QNativeInterface::QAndroidApplication::context().object();
         if (activity.isValid()) {
-            QAndroidJniObject window =
-                    activity.callObjectMethod("getWindow", "()Landroid/view/Window;");
+            QJniObject window = activity.callObjectMethod("getWindow", "()Landroid/view/Window;");
 
             if (window.isValid()) {
                 const int FLAG_KEEP_SCREEN_ON = 128;
@@ -365,10 +481,12 @@ void Utility::keepScreenOn(bool on)
                 }
             }
         }
-        QAndroidJniEnvironment env;
+        QJniEnvironment env;
         if (env->ExceptionCheck()) {
             env->ExceptionClear();
         }
+
+        return 0;
     });
 #else
     (void)on;
@@ -379,15 +497,15 @@ void Utility::allowScreenRotation(bool enabled)
 {
 #ifdef Q_OS_ANDROID
     if (enabled) {
-        QAndroidJniObject activity = QtAndroid::androidActivity();
+        QJniObject activity = QNativeInterface::QAndroidApplication::context().object();
         activity.callMethod<void>("setRequestedOrientation", "(I)V",
-                                  QAndroidJniObject::getStaticField<int>("android.content.pm.ActivityInfo",
-                                                                         "SCREEN_ORIENTATION_UNSPECIFIED"));
+                                  QJniObject::getStaticField<int>("android.content.pm.ActivityInfo",
+                                                                  "SCREEN_ORIENTATION_UNSPECIFIED"));
     } else {
-        QAndroidJniObject activity = QtAndroid::androidActivity();
+        QJniObject activity = QNativeInterface::QAndroidApplication::context().object();
         activity.callMethod<void>("setRequestedOrientation", "(I)V",
-                                  QAndroidJniObject::getStaticField<int>("android.content.pm.ActivityInfo",
-                                                                         "SCREEN_ORIENTATION_PORTRAIT"));
+                                  QJniObject::getStaticField<int>("android.content.pm.ActivityInfo",
+                                                                  "SCREEN_ORIENTATION_PORTRAIT"));
     }
 #else
     (void)enabled;
@@ -410,6 +528,20 @@ bool Utility::waitSignal(QObject *sender, QString signal, int timeoutMs)
     QObject::disconnect(conn2);
 
     return timeoutTimer.isActive();
+}
+
+bool Utility::writeConfigBlocking(VescInterface *vesc, bool motor)
+{
+    if (!vesc->isPortConnected()) {
+        return false;
+    }
+
+    if (motor) {
+        vesc->commands()->setMcconf(false);
+    } else {
+        vesc->commands()->setAppConf();
+    }
+    return waitSignal(motor ? vesc->mcConfig() : vesc->appConfig(), SIGNAL(writeConfirmed()), 4000);
 }
 
 void Utility::sleepWithEventLoop(int timeMs)
@@ -447,6 +579,47 @@ bool Utility::canUpdateBaudAllBlocking(VescInterface *vesc, int newBaud)
     return res;
 }
 
+QString Utility::faultToDescription(mc_fault_code fault)
+{
+    switch (fault) {
+    case FAULT_CODE_OVER_VOLTAGE: return "Input voltage rose above Maximum Input Voltage. Usually regenerative braking on a full battery, or a BMS that cuts off charging. Reduce Battery Current Max Regen, or brake gently when full.";
+    case FAULT_CODE_UNDER_VOLTAGE: return "Input voltage dropped below Minimum Input Voltage. Usually an empty or sagging battery, a BMS cutting out, a loose connection or Minimum Input Voltage set too high. On a power supply, raise its current limit.";
+    case FAULT_CODE_DRV: return "The gate driver detected a problem and shut off the MOSFETs. Check the motor wires and connectors for shorts. If it repeats with the motor unplugged, the controller is likely damaged.";
+    case FAULT_CODE_ABS_OVER_CURRENT: return "Motor current spiked above Absolute Maximum Current. Usually motor settings that don't match the motor, Motor Current Max set too close to this limit, or a sensor or wiring problem.";
+    case FAULT_CODE_OVER_TEMP_FET: return "The MOSFETs reached MOSFET Temp Cutoff End. Let the controller cool down, improve its cooling or lower the current limits. If the controller is cold, its temperature sensor may be faulty.";
+    case FAULT_CODE_OVER_TEMP_MOTOR: return "The motor reached Motor Temp Cutoff End. If the motor isn't actually hot, check Motor Temperature Sensor Type and the sensor wiring, as a wrong type or a faulty wire gives false readings.";
+    case FAULT_CODE_GATE_DRIVER_OVER_VOLTAGE: return "The supply voltage of the gate driver is too high. This points to a hardware problem in the controller.";
+    case FAULT_CODE_GATE_DRIVER_UNDER_VOLTAGE: return "The supply voltage of the gate driver is too low to switch the MOSFETs safely. This points to a hardware problem in the controller.";
+    case FAULT_CODE_MCU_UNDER_VOLTAGE: return "The 3.3 V supply of the processor dropped too low. Check accessories on the 3.3 V and 5 V outputs for shorts or too much load.";
+    case FAULT_CODE_BOOTING_FROM_WATCHDOG_RESET: return "The firmware stopped responding and the watchdog restarted the controller. Normal once after a firmware update. If it repeats, a script may be blocking the firmware. Scripts stay stopped until the next restart.";
+    case FAULT_CODE_ENCODER_SPI: return "Communication with the encoder failed. Check the encoder wiring and connector, its supply, and that Sensor Port Mode matches the encoder.";
+    case FAULT_CODE_ENCODER_SINCOS_BELOW_MIN_AMPLITUDE: return "The sin/cos encoder signal is too weak. Check the encoder wiring, the magnet position, and that Sine Amplitude and Cosine Amplitude match the encoder.";
+    case FAULT_CODE_ENCODER_SINCOS_ABOVE_MAX_AMPLITUDE: return "The sin/cos encoder signal is too strong. Check that Sine Amplitude and Cosine Amplitude match the encoder, and that the magnet is not too close.";
+    case FAULT_CODE_FLASH_CORRUPTION: return "The firmware failed its integrity check. Upload the firmware again before using the controller.";
+    case FAULT_CODE_HIGH_OFFSET_CURRENT_SENSOR_1: return "Current sensor 1 reads far from zero when no current flows. This usually means the current sensing hardware is damaged.";
+    case FAULT_CODE_HIGH_OFFSET_CURRENT_SENSOR_2: return "Current sensor 2 reads far from zero when no current flows. This usually means the current sensing hardware is damaged.";
+    case FAULT_CODE_HIGH_OFFSET_CURRENT_SENSOR_3: return "Current sensor 3 reads far from zero when no current flows. This usually means the current sensing hardware is damaged.";
+    case FAULT_CODE_UNBALANCED_CURRENTS: return "The currents measured in the three motor wires don't add up to zero. This usually means a current sensor is damaged or disconnected.";
+    case FAULT_CODE_BRK: return "The hardware overcurrent protection shut off the MOSFETs. Usually a short in the motor wires or a damaged power stage. The controller stays off until it is restarted.";
+    case FAULT_CODE_RESOLVER_LOT: return "The encoder lost track of the rotor position or sent invalid data. Check the encoder wiring and shielding.";
+    case FAULT_CODE_RESOLVER_DOS: return "The resolver signal is degraded. Check the resolver wiring and shielding.";
+    case FAULT_CODE_RESOLVER_LOS: return "The resolver signal was lost. Check that the resolver is connected.";
+    case FAULT_CODE_FLASH_CORRUPTION_APP_CFG: return "The stored app configuration failed its checksum, so defaults are loaded. Restore a backup or set up the inputs again.";
+    case FAULT_CODE_FLASH_CORRUPTION_MC_CFG: return "The stored motor configuration failed its checksum, so defaults are loaded. Restore a backup or run the motor setup again before riding.";
+    case FAULT_CODE_ENCODER_NO_MAGNET: return "The encoder doesn't detect the magnet. Check that the magnet is in place, centered and close enough to the encoder.";
+    case FAULT_CODE_ENCODER_MAGNET_TOO_STRONG: return "The magnet is too strong or too close to the encoder. Increase the gap between them.";
+    case FAULT_CODE_PHASE_FILTER: return "The measured motor voltage didn't match the commanded output at low speed. Usually a fault in the controller's voltage sensing or power stage, though some motors also trigger it.";
+    case FAULT_CODE_ENCODER_FAULT: return "The encoder reported an error or too many communication errors. Check the encoder wiring, its supply and the magnet alignment.";
+    case FAULT_CODE_LV_OUTPUT_FAULT: return "The protection on the 3.3 V or 5 V output tripped. Check accessories on those outputs for shorts or too much load.";
+    case FAULT_CODE_ENCODER_SLIP: return "The encoder and the sensorless observer disagreed on the rotor angle for 0.5 s. Usually a slipping encoder or magnet, or a wrong Encoder Offset. Only checked when Encoder Slip is enabled in Additional Faults.";
+    case FAULT_CODE_OVERSPEED: return "Motor speed went above Max ERPM. Only checked when Overspeed is enabled in Additional Faults.";
+    case FAULT_CODE_UNDERSPEED: return "Reverse motor speed went past Max ERPM Reverse. Only checked when Underspeed is enabled in Additional Faults.";
+    case FAULT_CODE_ABS_OVERSPEED: return "Motor speed went above ERPM ABS Overspeed. Only checked when Absolute Overspeed is enabled in Additional Faults.";
+    case FAULT_CODE_THROTTLE_RANGE: return "The ADC throttle voltage went outside ADC1 Abs Min Voltage to ADC1 Abs Max Voltage, or the two channels of a redundant throttle differed by more than Redundant Throttle Max Diff. Usually a broken throttle wire, connector or sensor.";
+    default: return "";
+    }
+}
+
 QString Utility::detectAllFoc(VescInterface *vesc,
                               bool detect_can, double max_power_loss, double min_current_in,
                               double max_current_in, double openloop_rpm, double sl_erpm)
@@ -478,7 +651,7 @@ QString Utility::detectAllFoc(VescInterface *vesc,
     auto conn2 = connect(&pollTimer, &QTimer::timeout,
                         [&pollRes, &loop, &vesc]() {
         if (!vesc->isPortConnected()) {
-            pollRes = "VESC disconnected during detection.";
+            pollRes = "Device disconnected during detection.";
             loop.quit();
         }
     });
@@ -505,14 +678,14 @@ QString Utility::detectAllFoc(VescInterface *vesc,
                 case 1: sensors = "Encoder"; break;
                 case 2: sensors = "Hall Sensors"; break;
                 default: break; }
-                return QString("VESC ID            : %1\n"
-                               "Motor current      : %2 A\n"
-                               "Motor R            : %3 mΩ\n"
-                               "Motor L            : %4 µH\n"
-                               "Motor Lq-Ld        : %5 µH\n"
-                               "Motor Flux Linkage : %6 mWb\n"
-                               "Temp Comp          : %7\n"
-                               "Sensors            : %8").
+                QString text = QString("VESC ID            : %1\n"
+                                       "Motor current      : %2 A\n"
+                                       "Motor R            : %3 mΩ\n"
+                                       "Motor L            : %4 µH\n"
+                                       "Motor Lq-Ld        : %5 µH\n"
+                                       "Motor Flux Linkage : %6 mWb\n"
+                                       "Temp Comp          : %7\n"
+                                       "Sensors            : %8").
                         arg(ap->getParamInt("controller_id")).
                         arg(p->getParamDouble("l_current_max"), 0, 'f', 2).
                         arg(p->getParamDouble("foc_motor_r") * 1e3, 0, 'f', 2).
@@ -521,6 +694,16 @@ QString Utility::detectAllFoc(VescInterface *vesc,
                         arg(p->getParamDouble("foc_motor_flux_linkage") * 1e3, 0, 'f', 2).
                         arg(p->getParamBool("foc_temp_comp") ? "True" : "False").
                         arg(sensors);
+
+                if (p->getParamEnum("foc_sensor_mode") == 2) {
+                    QStringList table;
+                    for (int i = 0;i < 8;i++) {
+                        table.append(QString::number(p->getParamInt(QString("foc_hall_table__%1").arg(i))));
+                    }
+                    text += "\nHall Table         : " + table.join(", ");
+                }
+
+                return text;
             };
 
             QVector<int> canDevs;
@@ -546,7 +729,7 @@ QString Utility::detectAllFoc(VescInterface *vesc,
                 vesc->commands()->setSendCan(true, id);
                 if (!checkFwCompatibility(vesc)) {
                     vesc->emitMessageDialog("FW Versions",
-                                            "All VESCs must have the latest firmware to perform this operation.",
+                                            "All ESCs must have the latest firmware to perform this operation.",
                                             false, false);
                     break;
                 }
@@ -572,36 +755,12 @@ QString Utility::detectAllFoc(VescInterface *vesc,
             case -50: reason = "CAN detection timeout"; break;
             case -51: reason = "CAN detection failed"; break;
             case -100 + FAULT_CODE_NONE: reason = "No fault, detection failed for an unknown reason"; break;
-            case -100 + FAULT_CODE_OVER_VOLTAGE: reason = "Over voltage fault, check voltage is below set limit"; break;
-            case -100 + FAULT_CODE_UNDER_VOLTAGE: reason = "Under voltage fault, check voltage is above set limit. If using a power supply make sure the current limit is high enough."; break;
-            case -100 + FAULT_CODE_DRV: reason = "DRV fault, hardware fault occured. Check there are no shorts"; break;
-            case -100 + FAULT_CODE_ABS_OVER_CURRENT: reason = "Overcurrent fault, Check there are no shorts and ABS Overcurrent limit is sensible"; break;
-            case -100 + FAULT_CODE_OVER_TEMP_FET: reason = "Mosfet Overtemperature fault, Mosfets overheated, check for shorts. Cool down device"; break;
-            case -100 + FAULT_CODE_OVER_TEMP_MOTOR: reason = "Motor Overtemperature fault, Motor overheated, is the current limit OK?"; break;
-            case -100 + FAULT_CODE_GATE_DRIVER_OVER_VOLTAGE: reason = "Gate Driver over voltage, check for hardware failure"; break;
-            case -100 + FAULT_CODE_GATE_DRIVER_UNDER_VOLTAGE: reason = "Gate Driver under voltage, check for hardware failure"; break;
-            case -100 + FAULT_CODE_MCU_UNDER_VOLTAGE: reason = "MCU under voltage, check for hardware failure, shorts on outputs"; break;
-            case -100 + FAULT_CODE_BOOTING_FROM_WATCHDOG_RESET: reason = "Boot from watchdog reset, software locked up check for firmware corruption"; break;
-            case -100 + FAULT_CODE_ENCODER_SPI: reason = "Encoder SPI fault, check encoder connections"; break;
-            case -100 + FAULT_CODE_ENCODER_SINCOS_BELOW_MIN_AMPLITUDE: reason = "Encoder SINCOS below min amplitude, check encoder connections and magnet alignment / distance"; break;
-            case -100 + FAULT_CODE_ENCODER_SINCOS_ABOVE_MAX_AMPLITUDE: reason = "Encoder SINCOS above max amplitude, check encoder connections and magnet alignment / distance"; break;
-            case -100 + FAULT_CODE_FLASH_CORRUPTION: reason = "Flash corruption, reflash firmware immediately!"; break;
-            case -100 + FAULT_CODE_HIGH_OFFSET_CURRENT_SENSOR_1: reason = "High offset on current sensor 1, check for hardware failure"; break;
-            case -100 + FAULT_CODE_HIGH_OFFSET_CURRENT_SENSOR_2: reason = "High offset on current sensor 2, check for hardware failure"; break;
-            case -100 + FAULT_CODE_HIGH_OFFSET_CURRENT_SENSOR_3: reason = "High offset on current sensor 3, check for hardware failure"; break;
-            case -100 + FAULT_CODE_UNBALANCED_CURRENTS: reason = "Unbalanced currents, check for hardware failure"; break;
-            case -100 + FAULT_CODE_BRK: reason = "BRK, hardware protection triggered, check for shorts or possible hardware failure"; break;
-            case -100 + FAULT_CODE_RESOLVER_LOT: reason = "Encoder/Resolver: Loss of tracking"; break;
-            case -100 + FAULT_CODE_RESOLVER_DOS: reason = "Encoder/Resolver: Degradation of signal"; break;
-            case -100 + FAULT_CODE_RESOLVER_LOS: reason = "Encoder/Resolver: Loss of signal"; break;
-            case -100 + FAULT_CODE_FLASH_CORRUPTION_APP_CFG: reason = "Flash corruption, App config corrupt, rewrite app config to restore"; break;
-            case -100 + FAULT_CODE_FLASH_CORRUPTION_MC_CFG: reason = "Flash corruption, Motor config corrupt, rewrite motor config to restore"; break;
-            case -100 + FAULT_CODE_ENCODER_NO_MAGNET: reason = "Encoder no magnet, magnet is too weak or too far from the encoder"; break;
-            case -100 + FAULT_CODE_ENCODER_MAGNET_TOO_STRONG: reason = "Magnet too strong, magnet is too strong or too close to the encoder"; break;
-            case -100 + FAULT_CODE_PHASE_FILTER: reason = "Phase filter fault, invalid phase filter readings"; break;
-            case -100 + FAULT_CODE_ENCODER_FAULT: reason = "Encoder fault, check encoder connections and alignment"; break;
-
-            default: reason = QString::number(resDetect); break;
+            default:
+                reason = resDetect > -100 ? faultToDescription(mc_fault_code(resDetect + 100)) : "";
+                if (reason.isEmpty()) {
+                    reason = QString::number(resDetect);
+                }
+                break;
             }
 
             res = QString("Detection failed. Reason:\n%1").arg(reason);
@@ -726,9 +885,9 @@ bool Utility::resetInputCan(VescInterface *vesc, QVector<int> canIds)
         ConfigParams *ap = vesc->appConfig();
 
         if (isConnectedToHwVesc(vesc)) {
-            if (!checkFwCompatibility(vesc)) {
+            if (!checkFwCompatibility(vesc, true)) {
                 vesc->emitMessageDialog("FW Versions",
-                                        "All VESCs must have the latest firmware to perform this operation.",
+                                        "All ESCs must have the latest firmware to perform this operation.",
                                         false, false);
                 res = false;
                 qWarning() << "Incompatible firmware";
@@ -864,7 +1023,7 @@ bool Utility::setBatteryCutCanFromCurrentConfig(VescInterface *vesc, QVector<int
 
 /**
  * @brief Utility::setMcParamsFromCurrentConfigAllCan
- * Take the list of parameters from the current config and apply them on all VESCs on the CAN-bus (including the local one)
+ * Apply parameters to the selected VESC, or to the local VESC and the listed CAN devices.
  *
  * @param vesc
  * VescInterface pointer
@@ -892,7 +1051,7 @@ bool Utility::setMcParamsFromCurrentConfigAllCan(VescInterface *vesc, QVector<in
     auto updateConf = [&vesc, &config, &paramVec]() {
         if (!checkFwCompatibility(vesc)) {
             vesc->emitMessageDialog("FW Versions",
-                                    "All VESCs must have the latest firmware to perform this operation.",
+                                    "All ESCs must have the latest firmware to perform this operation.",
                                     false, false);
             return false;
         }
@@ -911,9 +1070,7 @@ bool Utility::setMcParamsFromCurrentConfigAllCan(VescInterface *vesc, QVector<in
             config->updateParamFromOther(p.first, p.second, nullptr);
         }
 
-        vesc->commands()->setMcconf(false);
-
-        if (!waitSignal(vesc->commands(), SIGNAL(ackReceived(QString)), 4000)) {
+        if (!writeConfigBlocking(vesc, true)) {
             vesc->emitMessageDialog("Write Motor Configuration",
                                     "Could not write motor configuration.",
                                     false, false);
@@ -924,8 +1081,9 @@ bool Utility::setMcParamsFromCurrentConfigAllCan(VescInterface *vesc, QVector<in
         return true;
     };
 
-    // Start with local VESC
-    vesc->canTmpOverride(false, 0);
+    auto *cmd = vesc->commands();
+    bool forward = canIds.isEmpty() && cmd->getSendCan();
+    vesc->canTmpOverride(forward, forward ? cmd->getCanSendId() : 0);
 
     if (isConnectedToHwVesc(vesc)) {
         res = updateConf();
@@ -972,9 +1130,9 @@ bool Utility::setInvertDirection(VescInterface *vesc, int canId, bool inverted)
     vesc->ignoreCanChange(true);
     vesc->commands()->setSendCan(canId >= 0, canId);
 
-    if (!checkFwCompatibility(vesc)) {
+    if (!checkFwCompatibility(vesc, true)) {
         vesc->emitMessageDialog("FW Versions",
-                                "All VESCs must have the latest firmware to perform this operation.",
+                                "All ESCs must have the latest firmware to perform this operation.",
                                 false, false);
         res = false;
     }
@@ -1009,13 +1167,14 @@ bool Utility::getInvertDirection(VescInterface *vesc, int canId)
 
     bool canLastFwd = vesc->commands()->getSendCan();
     int canLastId = vesc->commands()->getCanSendId();
+    bool wasVesc = vesc->getLastFwRxParams().hwType == HW_TYPE_VESC;
 
     vesc->ignoreCanChange(true);
     vesc->commands()->setSendCan(canId >= 0, canId);
 
-    if (!checkFwCompatibility(vesc)) {
+    if (!checkFwCompatibility(vesc, true)) {
         vesc->emitMessageDialog("FW Versions",
-                                "All VESCs must have the latest firmware to perform this operation.",
+                                "All ESCs must have the latest firmware to perform this operation.",
                                 false, false);
         vesc->commands()->setSendCan(canLastFwd, canLastId);
         vesc->ignoreCanChange(false);
@@ -1024,12 +1183,20 @@ bool Utility::getInvertDirection(VescInterface *vesc, int canId)
 
     ConfigParams *p = vesc->mcConfig();
     vesc->commands()->getMcconf();
-    waitSignal(p, SIGNAL(updated()), 4000);
-    res = p->getParamBool("m_invert_direction");
+    if (waitSignal(p, SIGNAL(updated()), 4000)) {
+        res = p->getParamBool("m_invert_direction");
+    } else {
+        vesc->emitMessageDialog("Read Direction",
+                                "Could not read direction",
+                                false, false);
+    }
 
     vesc->commands()->setSendCan(canLastFwd, canLastId);
-    vesc->commands()->getMcconf();
-    waitSignal(p, SIGNAL(updated()), 4000);
+
+    if (wasVesc) {
+        vesc->commands()->getMcconf();
+        waitSignal(p, SIGNAL(updated()), 4000);
+    }
 
     vesc->ignoreCanChange(false);
 
@@ -1043,14 +1210,6 @@ QString Utility::testDirection(VescInterface *vesc, int canId, double duty, int 
 
     vesc->canTmpOverride(canId >= 0, canId);
 
-    if (!checkFwCompatibility(vesc)) {
-        vesc->emitMessageDialog("FW Versions",
-                                "All VESCs must have the latest firmware to perform this operation.",
-                                false, false);
-        vesc->canTmpOverrideEnd();
-        return "FW not up to date";
-    }
-
     QEventLoop loop;
     QTimer timeoutTimer;
     QTimer pollTimer;
@@ -1062,7 +1221,7 @@ QString Utility::testDirection(VescInterface *vesc, int canId, double duty, int 
     auto conn = connect(&pollTimer, &QTimer::timeout,
                         [&pollRes, &loop, &vesc, &duty, &ms, &timeoutTimer]() {
         if (!vesc->isPortConnected()) {
-            pollRes = "VESC disconnected.";
+            pollRes = "Device disconnected.";
             loop.quit();
         } else {
             double d = 2.0 * duty * (double)(ms - timeoutTimer.remainingTime()) / (double)ms;
@@ -1120,7 +1279,7 @@ bool Utility::restoreConfAll(VescInterface *vesc, bool can, bool mc, bool app)
 
         if (!checkFwCompatibility(vesc)) {
             vesc->emitMessageDialog("FW Versions",
-                                    "All VESCs must have the latest firmware to perform this operation.",
+                                    "All devices must have the latest firmware to perform this operation.",
                                     false, false);
             return false;
         }
@@ -1158,6 +1317,8 @@ bool Utility::restoreConfAll(VescInterface *vesc, bool can, bool mc, bool app)
 
     if (res && can) {
         QVector<int> canDevs = Utility::scanCanVescOnly(vesc);
+        // The scan ends its CAN override with ignoreCanChange(false)
+        vesc->ignoreCanChange(true);
 
         for (int d: canDevs) {
             vesc->commands()->setSendCan(true, d);
@@ -1574,13 +1735,21 @@ MC_VALUES Utility::getMcValuesBlocking(VescInterface *vesc)
     return res;
 }
 
-bool Utility::checkFwCompatibility(VescInterface *vesc)
+bool Utility::checkFwCompatibility(VescInterface *vesc, bool tryLoadConfig)
 {
     bool res = false;
 
     FW_RX_PARAMS params;
     if (getFwVersionBlocking(vesc, &params)) {
-        res = vesc->getSupportedFirmwarePairs().contains(qMakePair(params.major, params.minor));
+        if (params.hwType == HW_TYPE_VESC) {
+            res = vesc->getSupportedFirmwarePairs().contains(qMakePair(params.major, params.minor));
+
+            if (!res && tryLoadConfig) {
+                res = configLoad(vesc, params.major, params.minor);
+            }
+        } else {
+            res = true;
+        }
     }
 
     return res;
@@ -1604,30 +1773,44 @@ QVariantList Utility::getNetworkAddresses()
 void Utility::startGnssForegroundService()
 {
 #ifdef Q_OS_ANDROID
-    QAndroidJniObject::callStaticMethod<void>("com/vedder/vesc/Utils",
-                                              "startVForegroundService",
-                                              "(Landroid/content/Context;)V",
-                                              QtAndroid::androidActivity().object());
+    QJniObject::callStaticMethod<void>("com/vedder/vesc/Utils",
+                                       "startVForegroundService",
+                                       "(Landroid/content/Context;)V",
+                                       QNativeInterface::QAndroidApplication::context().object());
 #endif
 }
 
 void Utility::stopGnssForegroundService()
 {
 #ifdef Q_OS_ANDROID
-    QAndroidJniObject::callStaticMethod<void>("com/vedder/vesc/Utils",
-                                              "stopVForegroundService",
-                                              "(Landroid/content/Context;)V",
-                                              QtAndroid::androidActivity().object());
+    QJniObject::callStaticMethod<void>("com/vedder/vesc/Utils",
+                                       "stopVForegroundService",
+                                       "(Landroid/content/Context;)V",
+                                       QNativeInterface::QAndroidApplication::context().object());
+#endif
+}
+
+bool Utility::isForegroundServiceRunning()
+{
+#ifdef Q_OS_ANDROID
+    jboolean running = QJniObject::callStaticMethod<jboolean>(
+        "com/vedder/vesc/Utils",
+        "isVForegroundServiceRunning",
+        "()Z"
+    );
+    return (running == JNI_TRUE);
+#else
+    return false;
 #endif
 }
 
 bool Utility::isBleScanEnabled()
 {
 #ifdef Q_OS_ANDROID
-    return QAndroidJniObject::callStaticMethod<jboolean>("com/vedder/vesc/Utils",
-                                                         "checkLocationEnabled",
-                                                         "(Landroid/content/Context;)Z",
-                                                         QtAndroid::androidActivity().object());
+    return QJniObject::callStaticMethod<jboolean>("com/vedder/vesc/Utils",
+                                                  "checkLocationEnabled",
+                                                  "(Landroid/content/Context;)Z",
+                                                  QNativeInterface::QAndroidApplication::context().object());
 #else
     return true;
 #endif
@@ -1655,13 +1838,30 @@ QString Utility::strCrc32(QString str)
 
 QString Utility::readInternalImuType(VescInterface *vesc)
 {
+    bool fwNew = vesc->getLastFwRxParams().major > 7;
+
     QString res = "Timeout";
+    QEventLoop loop;
+    // The firmware echoes the command before the answer
     auto conn = connect(vesc->commands(), &Commands::printReceived, [&](QString str) {
-            res = str;
+        if (fwNew) {
+            if (str.contains("Model", Qt::CaseInsensitive)) {
+                res = str.split(":").last().replace(" ", "");
+                loop.quit();
+            }
+        } else {
+            if (!str.startsWith("-> ")) {
+                res = str;
+                loop.quit();
+            }
+        }
     });
 
-    vesc->commands()->sendTerminalCmdSync("imu_type_internal");
-    waitSignal(vesc->commands(), SIGNAL(printReceived(QString)), 2000);
+    QTimer::singleShot(2000, &loop, &QEventLoop::quit);
+    vesc->commands()->sendTerminalCmdSync(fwNew ? "imu_status" : "imu_type_internal");
+    if (res == "Timeout") {
+        loop.exec();
+    }
 
     disconnect(conn);
 
@@ -2272,44 +2472,468 @@ QColor Utility::getAppQColor(QString colorName)
 
 QString Utility::getAppHexColor(QString colorName)
 {
-    return getAppQColor(colorName).name();
+    QColor c = getAppQColor(colorName);
+    return c.name(c.alpha() < 255 ? QColor::HexArgb : QColor::HexRgb);
 }
 
 void Utility::setPlotColors(QCustomPlot* plot)
 {
-    plot->setBackground(QBrush(Utility::getAppQColor("plotBackground")));
+    QColor text = getAppQColor("mutedText");
+    QPen axisPen(getAppQColor("lineStrong"));
+    QPen gridPen(getAppQColor("lineStrong"), 1, Qt::DotLine);
 
-    plot->xAxis->setLabelColor(Utility::getAppQColor("lightText"));
-    plot->xAxis->setBasePen(QPen(Utility::getAppQColor("lightText")));
-    plot->xAxis->setTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->xAxis->setSubTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->xAxis->setTickLabelColor(Utility::getAppQColor("lightText"));
+    plot->setBackground(QBrush(getAppQColor("plotBackground")));
 
-    plot->xAxis->setBasePen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis->setLabelColor(Utility::getAppQColor("lightText"));
-    plot->yAxis->setBasePen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis->setTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis->setSubTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis->setTickLabelColor(Utility::getAppQColor("lightText"));
-    plot->yAxis->setBasePen(QPen(Utility::getAppQColor("lightText")));
+    for (QCPAxis *axis: {plot->xAxis, plot->yAxis, plot->xAxis2, plot->yAxis2}) {
+        axis->setLabelColor(text);
+        axis->setTickLabelColor(text);
+        axis->setBasePen(axisPen);
+        axis->setTickPen(axisPen);
+        axis->setSubTickPen(axisPen);
+        axis->grid()->setPen(gridPen);
+        axis->grid()->setZeroLinePen(axisPen);
+    }
 
-    plot->xAxis2->setLabelColor(Utility::getAppQColor("lightText"));
-    plot->xAxis2->setBasePen(QPen(Utility::getAppQColor("lightText")));
-    plot->xAxis2->setTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->xAxis2->setSubTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->xAxis2->setTickLabelColor(Utility::getAppQColor("lightText"));
-    plot->xAxis2->setBasePen(QPen(Utility::getAppQColor("lightText")));
+    plot->legend->setBrush(getAppQColor("cardBackground"));
+    plot->legend->setTextColor(getAppQColor("lightText"));
+    plot->legend->setBorderPen(QPen(getAppQColor("lineStrong")));
 
-    plot->yAxis2->setLabelColor(Utility::getAppQColor("lightText"));
-    plot->yAxis2->setBasePen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis2->setTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis2->setSubTickPen(QPen(Utility::getAppQColor("lightText")));
-    plot->yAxis2->setTickLabelColor(Utility::getAppQColor("lightText"));
-    plot->yAxis2->setBasePen(QPen(Utility::getAppQColor("lightText")));
+    if (!plot->findChild<QObject*>("endDots", Qt::FindDirectChildrenOnly)) {
+        new EndDots(plot);
+        // A low plot has fewer numbers on its vertical axes, so that they do not run into each other. Its height is
+        // known once it is laid out, so it is drawn once more when the number changes.
+        QObject::connect(plot, &QCustomPlot::afterReplot, plot, [plot]() {
+            int count = qBound(2, (plot->axisRect()->height() + 15) / 35, 5);
+            if (plot->yAxis->ticker()->tickCount() != count) {
+                plot->yAxis->ticker()->setTickCount(count);
+                plot->yAxis2->ticker()->setTickCount(count);
+                plot->replot(QCustomPlot::rpQueuedReplot);
+            }
+        });
 
-    plot->legend->setBrush(Utility::getAppQColor("normalBackground"));
-    plot->legend->setTextColor(Utility::getAppQColor("lightText"));
-    plot->legend->setBorderPen(QPen(Utility::getAppQColor("darkBackground")));
+        // A right click offers to copy or save what the plot shows, and to fit it to its data
+        plot->setContextMenuPolicy(Qt::CustomContextMenu);
+        QObject::connect(plot, &QWidget::customContextMenuRequested, plot, [plot](const QPoint &pos) {
+            QMenu menu(plot);
+            menu.addAction(tr("Copy Image"), plot, [plot]() {
+                QApplication::clipboard()->setPixmap(plot->toPixmap());
+            });
+            menu.addAction(tr("Copy Data"), plot, [plot]() {
+                QApplication::clipboard()->setText(plotCsv(plot));
+            })->setEnabled(plot->graphCount() > 0);
+            menu.addAction(tr("Save Image..."), plot, [plot]() {
+                QString filter;
+                QString fileName = QFileDialog::getSaveFileName(plot, tr("Save Image"), "", tr("PNG Files (*.png);;PDF Files (*.pdf)"), &filter);
+                if (filter.contains("*.pdf") && !fileName.isEmpty() &&
+                        !fileName.endsWith(".pdf", Qt::CaseInsensitive) && !fileName.endsWith(".png", Qt::CaseInsensitive)) {
+                    fileName.append(".pdf");
+                }
+                if (fileName.endsWith(".pdf", Qt::CaseInsensitive)) {
+                    plot->savePdf(fileName);
+                } else if (!fileName.isEmpty()) {
+                    plot->savePng(fileName.endsWith(".png", Qt::CaseInsensitive) ? fileName : fileName + ".png", 0, 0, 2.0);
+                }
+            });
+            menu.addSeparator();
+            menu.addAction(tr("Fit to Data"), plot, [plot]() {
+                plot->rescaleAxes(true);
+                plot->replot();
+            });
+            menu.exec(plot->mapToGlobal(pos));
+        });
+    }
+}
+
+// The traces a plot shows, in the range it shows, as lines of comma separated values under a line of names
+QString Utility::plotCsv(QCustomPlot *plot)
+{
+    QList<QCPGraph*> graphs;
+    QStringList names = {plot->xAxis->label().isEmpty() ? "x" : plot->xAxis->label()};
+    for (int i = 0;i < plot->graphCount();i++) {
+        if (plot->graph(i)->visible() && !plot->graph(i)->data()->isEmpty()) {
+            graphs.append(plot->graph(i));
+            names.append(plot->graph(i)->name().split("   ").first());
+        }
+    }
+
+    QString csv = names.join(",") + "\n";
+    if (!graphs.isEmpty()) {
+        QCPRange range = plot->xAxis->range();
+        for (auto it = graphs.first()->data()->findBegin(range.lower, false);it != graphs.first()->data()->constEnd() && it->key <= range.upper;it++) {
+            csv += QString::number(it->key, 'g', 10);
+            for (QCPGraph *graph: graphs) {
+                auto point = graph->data()->findBegin(it->key, false);
+                csv += "," + (point != graph->data()->constEnd() && point->key == it->key ? QString::number(point->value, 'g', 10) : QString());
+            }
+            csv += "\n";
+        }
+    }
+    return csv;
+}
+
+// Puts the legend of a plot in a row above it, packed to the left, with as many columns as fit beside the width
+// that reserved gives. The legend never keeps the plot from getting narrower.
+void Utility::setPlotLegendRow(QCustomPlot *plot, std::function<int()> reserved)
+{
+    QCPLegend *legend = plot->legend;
+    legend->setFont(plot->font());
+    legend->setFillOrder(QCPLayoutGrid::foColumnsFirst);
+    legend->setColumnSpacing(18);
+    legend->setBrush(Qt::NoBrush);
+    legend->setBorderPen(Qt::NoPen);
+    QCPLayoutGrid *legendRow = new QCPLayoutGrid;
+    plot->plotLayout()->insertRow(0);
+    plot->plotLayout()->addElement(0, 0, legendRow);
+    plot->plotLayout()->setRowStretchFactor(0, 0.001);
+    legendRow->addElement(0, 0, legend);
+    legendRow->addElement(0, 1, new QCPLayoutElement(plot));
+    legendRow->setColumnStretchFactor(0, 0.001);
+    legendRow->setMinimumSize(1, 0);
+
+    // The plot adds plain entries with its traces, which are swapped for the ones above
+    QObject::connect(plot, &QCustomPlot::beforeReplot, legend, [plot, legend, reserved]() {
+        for (int i = 0;i < legend->elementCount();i++) {
+            QCPPlottableLegendItem *item = qobject_cast<QCPPlottableLegendItem*>(legend->elementAt(i));
+            if (item && !dynamic_cast<LegendEntry*>(item)) {
+                int row, column;
+                legend->indexToRowCol(i, row, column);
+                QCPAbstractPlottable *plottable = item->plottable();
+                legend->take(item);
+                delete item;
+                legend->addElement(row, column, new LegendEntry(legend, plottable));
+            }
+        }
+        // A plot that was never shown has no width yet
+        if (plot->isVisibleTo(plot->window())) {
+            fitPlotLegend(plot, reserved ? reserved() : 0);
+        }
+    });
+    legend->setVisible(true);
+}
+
+// Name of a trace with its latest value, for the legend
+QString Utility::plotLegendName(QString name, double value, int decimals, QString unit)
+{
+    return QString("%1   %2%3").arg(name).arg(value, 0, 'f', decimals).arg(unit);
+}
+
+// The throttle curve plot of the app pages, with both axes from -1 to 1
+void Utility::setupThrottlePlot(QCustomPlot *plot)
+{
+    setPlotColors(plot);
+    plot->addGraph();
+    plot->graph()->setName("Throttle Curve");
+    plot->graph()->setPen(QPen(getAppQColor("plot_graph1")));
+    plot->xAxis->setLabel("Throttle Value");
+    plot->yAxis->setLabel("Output Value");
+    for (QCPAxis *axis: {plot->xAxis, plot->yAxis}) {
+        axis->setRange(-1.0, 1.0);
+        axis->setNumberFormat("f");
+        axis->setNumberPrecision(1);
+    }
+}
+
+// The legend of a plot has as many columns as fit beside the width reserved at its right, one row where all fit
+void Utility::fitPlotLegend(QCustomPlot *plot, int reserved)
+{
+    QCPLegend *legend = plot->legend;
+    QVector<int> widths;
+    for (int i = 0;i < legend->elementCount();i++) {
+        if (legend->elementAt(i)) {
+            widths.append(legend->elementAt(i)->minimumOuterSizeHint().width());
+        }
+    }
+    std::sort(widths.begin(), widths.end(), std::greater<int>());
+
+    // The widest entries together are at least as wide as that many columns
+    int columns = 0, width = reserved + legend->margins().left() + legend->margins().right() - legend->columnSpacing();
+    while (columns < widths.size() && (columns == 0 || width + legend->columnSpacing() + widths.at(columns) <= plot->width())) {
+        width += legend->columnSpacing() + widths.at(columns++);
+    }
+    int wrap = columns == widths.size() ? 0 : columns;
+    if (legend->wrap() != wrap) {
+        legend->setWrap(wrap);
+        legend->setFillOrder(QCPLayoutGrid::foColumnsFirst, true);
+    }
+}
+
+// A press on a trace in the legend hides it, and shows it again. What is hidden is kept by name in hidden, for when
+// the traces are made anew.
+void Utility::setPlotLegendToggle(QCustomPlot *plot, QSet<QString> *hidden)
+{
+    auto entryAt = [plot](QPoint pos) {
+        for (int i = 0;i < plot->legend->itemCount();i++) {
+            QCPPlottableLegendItem *entry = qobject_cast<QCPPlottableLegendItem*>(plot->legend->item(i));
+            if (entry && entry->outerRect().contains(pos)) {
+                return entry;
+            }
+        }
+        return (QCPPlottableLegendItem*)nullptr;
+    };
+    QObject::connect(plot, &QCustomPlot::mouseMove, plot, [plot, entryAt](QMouseEvent *event) {
+        plot->setCursor(entryAt(event->pos()) ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    });
+    QObject::connect(plot, &QCustomPlot::mousePress, plot, [plot, hidden, entryAt](QMouseEvent *event) {
+        if (QCPPlottableLegendItem *entry = entryAt(event->pos())) {
+            QString name = entry->plottable()->name().split("   ").first();
+            if (!hidden->remove(name)) {
+                hidden->insert(name);
+            }
+            entry->plottable()->setVisible(!hidden->contains(name));
+            plot->rescaleAxes(true);
+            plot->replot();
+        }
+    });
+}
+
+// Keeps the plot tools over the top right of the well of the open tab, and the bottom widget under it if given
+void Utility::placeOnTabs(QTabWidget *tabs, QWidget *tools, QWidget *bottom)
+{
+    auto place = [tabs, tools, bottom]() {
+        QWidget *tab = tabs->currentWidget();
+        if (bottom) {
+            tab->layout()->addWidget(bottom);
+        }
+        QFrame *well = tab->findChild<QFrame*>(QString(), Qt::FindDirectChildrenOnly);
+        static_cast<QGridLayout*>(well->layout())->addWidget(tools, 0, 0, Qt::AlignTop | Qt::AlignRight);
+        tools->raise();
+    };
+    QObject::connect(tabs, &QTabWidget::currentChanged, tabs, place);
+    place();
+}
+
+// Sets a property that the style sheet selects on, for the widget and the widgets in it. A property that is not
+// set counts as false or empty.
+void Utility::setStyleProperty(QWidget *widget, const char *name, const QVariant &value)
+{
+    QVariant now = widget ? widget->property(name) : QVariant();
+    if (widget && now != value && (now.isValid() || value.toBool())) {
+        widget->setProperty(name, value);
+        for (QWidget *w: QList<QWidget*>({widget}) + widget->findChildren<QWidget*>()) {
+            w->style()->unpolish(w);
+            w->style()->polish(w);
+        }
+    }
+}
+
+// The pixmap with every pixel that is not transparent in the color, for line icons
+QPixmap Utility::tinted(QPixmap pm, const QColor &color)
+{
+    if (!pm.isNull()) {
+        QPainter painter(&pm);
+        painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        painter.fillRect(pm.rect(), color);
+    }
+    return pm;
+}
+
+// Gives a wizard its look: page title and subtitle on top, the steps of the run beside the page,
+// Cancel apart from Back and Next
+void Utility::setUpWizardFrame(QWizard *wizard)
+{
+    // The Mac style puts the title and subtitle above the page, on every platform. A transparent
+    // background replaces its default picture.
+    QPixmap background(1, 1);
+    background.fill(Qt::transparent);
+    wizard->setWizardStyle(QWizard::MacStyle);
+    wizard->setPixmap(QWizard::BackgroundPixmap, background);
+    wizard->setButtonLayout({QWizard::CancelButton, QWizard::Stretch, QWizard::BackButton,
+                             QWizard::NextButton, QWizard::CommitButton, QWizard::FinishButton});
+    wizard->setButtonText(QWizard::BackButton, QWizard::tr("Back"));
+    wizard->setButtonText(QWizard::NextButton, QWizard::tr("Next"));
+    wizard->resize(880, 560);
+
+    // Back and Next point the way they go, Cancel is a plain outline
+    wizard->button(QWizard::BackButton)->setIcon(getIcon("icons/chevron_l.png"));
+    wizard->button(QWizard::NextButton)->setIcon(getIcon("icons/chevron_r.png"));
+    wizard->button(QWizard::NextButton)->setLayoutDirection(Qt::RightToLeft);
+    qobject_cast<QPushButton*>(wizard->button(QWizard::CancelButton))->setFlat(true);
+
+    // The pages visited, the current one and those that follow from the choices made so far
+    QLabel *steps = new QLabel;
+    steps->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    steps->setFixedWidth(236);
+    steps->setProperty("steps", true);
+    wizard->setSideWidget(steps);
+
+    QObject::connect(wizard, &QWizard::currentIdChanged, steps, [wizard, steps](int id) {
+        if (!wizard->page(id)) {
+            return;
+        }
+
+        // The page sits on the dialog without a frame, its subtitle as a caption under the title
+        if (auto *frame = qobject_cast<QFrame*>(wizard->page(id)->parentWidget())) {
+            frame->setFrameShape(QFrame::NoFrame);
+            frame->setAutoFillBackground(false);
+            frame->layout()->setContentsMargins(0, 0, 0, 0);
+            for (QLabel *subTitle: frame->findChildren<QLabel*>(QString(), Qt::FindDirectChildrenOnly)) {
+                setStyleProperty(subTitle, "hint", true);
+            }
+        }
+
+        QList<int> ids = wizard->visitedIds();
+        if (!ids.contains(id)) {
+            ids.append(id);
+        }
+        for (int n = wizard->page(id)->nextId();wizard->page(n) && !ids.contains(n);n = wizard->page(n)->nextId()) {
+            ids.append(n);
+        }
+
+        // One row per page: a numbered circle, green with a tick when done, ringed when current, joined by lines
+        const int rowH = 38;
+        QPixmap pm(QSize(steps->width(), 16 + ids.size() * rowH) * steps->devicePixelRatioF());
+        pm.setDevicePixelRatio(steps->devicePixelRatioF());
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        QFont numberFont = steps->font();
+        numberFont.setPointSize(9);
+        numberFont.setWeight(QFont::Medium);
+        for (int i = 0;i < ids.size();i++) {
+            bool now = ids.at(i) == id;
+            bool done = !now && wizard->hasVisitedPage(ids.at(i));
+            QRectF circle(16.5, 16.5 + i * rowH + 9, 19, 19);
+            QRectF text(48, 16 + i * rowH, steps->width() - 56, rowH);
+
+            p.setBrush(Qt::NoBrush);
+            if (i > 0) {
+                p.setPen(getAppQColor("lineStrong"));
+                p.drawLine(QPointF(circle.center().x(), circle.top() - 15), QPointF(circle.center().x(), circle.top() - 3));
+            }
+            if (now) {
+                p.setPen(QPen(getAppQColor("accentDim"), 3));
+                p.drawEllipse(circle.adjusted(-2, -2, 2, 2));
+            }
+            p.setPen(done ? Qt::NoPen : QPen(getAppQColor(now ? "accent" : "lineStrong")));
+            p.setBrush(done ? QBrush(getAppQColor("positive")) : QBrush());
+            p.drawEllipse(circle);
+            if (done) {
+                p.setPen(QPen(Qt::white, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                QPointF c = circle.center();
+                p.drawPolyline(QPolygonF({c + QPointF(-4, 0), c + QPointF(-1.2, 2.8), c + QPointF(4, -2.6)}));
+            } else {
+                p.setFont(numberFont);
+                p.setPen(getAppQColor(now ? "accent" : "mutedText"));
+                p.drawText(circle, Qt::AlignCenter, QString::number(i + 1));
+            }
+
+            QFont titleFont = steps->font();
+            titleFont.setWeight(now ? QFont::Medium : QFont::Normal);
+            p.setFont(titleFont);
+            p.setPen(getAppQColor(now ? "titleText" : (done ? "lightText" : "mutedText")));
+            p.drawText(text, Qt::AlignLeft | Qt::AlignVCenter,
+                       QFontMetrics(titleFont).elidedText(wizard->page(ids.at(i))->title(), Qt::ElideRight, text.width()));
+        }
+        steps->setPixmap(pm);
+    });
+}
+
+// Moves the suffix of a spin box to a dimmed unit label at the right end of its field
+void Utility::setSpinUnit(QAbstractSpinBox *box)
+{
+    QString unit = box->property("suffix").toString().trimmed();
+    // A degree sign alone only reads as one right after the number, at its size
+    box->setProperty("suffix", unit == "°" ? unit : QString());
+    if (unit == "°") {
+        return;
+    }
+    QLineEdit *edit = box->findChild<QLineEdit*>();
+    QLabel *label = edit->findChild<QLabel*>("unit");
+    if (!label) {
+        label = new QLabel(edit);
+        label->setObjectName("unit");
+        label->setAttribute(Qt::WA_TransparentForMouseEvents);
+        QHBoxLayout *layout = new QHBoxLayout(edit);
+        layout->setContentsMargins(0, 0, 3, 0);
+        layout->addStretch();
+        layout->addWidget(label);
+    }
+    label->setText(unit);
+    label->ensurePolished();
+    edit->setTextMargins(0, 0, unit.isEmpty() ? 0 : label->sizeHint().width() + 7, 0);
+}
+
+// Shows a text about the tool from the info.xml of the newest config bundled with the tool. A downloaded config
+// is not used, so these texts always match the tool. Icons are written as
+// <img src="theme:icons/NAME.png" width="16" height="16"> and show the line icons of the theme.
+void Utility::setToolDescription(VTextBrowser *edit, const QString &name)
+{
+    static QHash<QString, QString> texts;
+    if (texts.isEmpty()) {
+        ConfigParams info;
+        auto fw = configLatestSupported();
+        info.loadParamsXml(QString("://res/config/%1.%2/info.xml").arg(fw.first).arg(fw.second, 2, 10, QChar('0')));
+        for (const auto &n: info.getParamOrder()) {
+            texts.insert(n, info.getParam(n)->description);
+        }
+    }
+
+    // The icon and name columns line up over all tables of a text. A table without icons starts with the name, and
+    // its text column lines up with the others.
+    QString html = texts.value(name, name + " not found.");
+    html.replace("<tr><td class=\"name\">", "<tr><td class=\"name\" width=\"152\">")
+            .replace("<td></td>", "<td width=\"30\"></td>")
+            .replace("<td class=\"name\">", "<td class=\"name\" width=\"120\">");
+    QTextDocument *doc = edit->document();
+    edit->ensurePolished();
+    doc->setDocumentMargin(24);
+    doc->setDefaultStyleSheet(QString(
+                "h3 { color: %1; font-family: Exan; font-size: medium; font-weight: normal; letter-spacing: 2px;"
+                " text-transform: uppercase; margin-top: 13px; margin-bottom: 8px; }"
+                "p { margin-top: 0px; margin-bottom: 8px; line-height: 135%; }"
+                "p.lead { color: %2; font-size: 14pt; }"
+                "a { color: %1; text-decoration: none; }"
+                ".warn { color: %3; }"
+                ".muted { color: %4; }"
+                "table { margin-bottom: 8px; }"
+                "td { padding: 2px 14px 2px 0px; vertical-align: top; line-height: 125%; }"
+                "td.name { color: %2; font-weight: bold; }")
+            .arg(getAppHexColor("lightAccent"), getAppHexColor("titleText"),
+                 getAppHexColor("warningText"), getAppHexColor("mutedText")));
+    edit->setMaxTextWidth(680);
+    edit->setHtml(html);
+    // The view has no size yet and has scrolled to show the cursor
+    edit->verticalScrollBar()->setValue(0);
+
+    // Icons are drawn at their size in device pixels, so that they stay sharp
+    const int size = 16;
+    qreal dpr = edit->devicePixelRatioF();
+    QRegularExpression rx("theme:(icons/[^\"]+)");
+    for (auto it = rx.globalMatch(html);it.hasNext();) {
+        auto m = it.next();
+        QPixmap pm = getIcon(m.captured(1)).scaled(qRound(size * dpr), qRound(size * dpr),
+                                                   Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        pm.setDevicePixelRatio(dpr);
+        doc->addResource(QTextDocument::ImageResource, QUrl(m.captured(0)), pm);
+    }
+}
+
+// Title of a block in the desktop UI: blue capitals with a line that fades out to the right edge
+void Utility::drawSectionHeader(QPainter *painter, const QRect &rect, const QString &text)
+{
+    QFont font("Exan");
+    font.setPointSize(12);
+    font.setLetterSpacing(QFont::AbsoluteSpacing, 2.0);
+
+    // The capital K and X of the font read as H, and it has no hyphen
+    QString title = text.toUpper().replace('K', 'k').replace('X', 'x').replace('-', ' ').remove('&');
+    QColor color = getAppQColor("lightAccent");
+    int lineY = rect.center().y();
+
+    painter->save();
+    painter->setFont(font);
+    painter->setPen(color);
+    title = painter->fontMetrics().elidedText(title, Qt::ElideRight, rect.width());
+    painter->drawText(rect, Qt::AlignLeft | Qt::AlignVCenter, title);
+    int lineX = rect.left() + painter->fontMetrics().horizontalAdvance(title) + 10;
+    QLinearGradient fade(lineX, 0, rect.right(), 0);
+    color.setAlphaF(0.4);
+    fade.setColorAt(0.0, color);
+    color.setAlphaF(0.08);
+    fade.setColorAt(1.0, color);
+    painter->setPen(QPen(QBrush(fade), 1));
+    painter->drawLine(lineX, lineY, rect.right(), lineY);
+    painter->restore();
 }
 
 void Utility::plotSavePdf(QCustomPlot *plot, int width, int height, QString title)
@@ -2392,8 +3016,8 @@ QString Utility::waitForLine(QTcpSocket *socket, int timeoutMs)
                 if (rxb[0] != '\n') {
                     rxLine.append(rxb[0]);
                 } else {
-                    rxLine.append('\0');
                     loop.quit();
+                    break;
                 }
             } else {
                 break;
@@ -2414,6 +3038,19 @@ QString Utility::waitForLine(QTcpSocket *socket, int timeoutMs)
     return res;
 }
 
+// Small accent dot that marks pages and tabs with unwritten changes
+QPixmap Utility::getChangedDot()
+{
+    QPixmap pm(12, 12);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+    p.setBrush(getAppQColor("accentText"));
+    p.drawEllipse(QPointF(6, 6), 3.5, 3.5);
+    return pm;
+}
+
 QPixmap Utility::getIcon(QString path)
 {
     while (path.startsWith("/")) {
@@ -2422,7 +3059,10 @@ QPixmap Utility::getIcon(QString path)
 
     QPixmap pm;
     if (!QPixmapCache::find(path, &pm)) {
-        pm.load(getThemePath() + path);
+        // The widgets of the desktop UI have their own drawings of some icons
+        if (!pm.load(getThemePath() + "desktop/" + path)) {
+            pm.load(getThemePath() + path);
+        }
         QPixmapCache::insert(path, pm);
     }
 
@@ -2446,6 +3086,7 @@ bool Utility::downloadUrlEventloop(QString path, QString dest)
     QEventLoop loop;
     connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
     loop.exec();
+    logDownload(reply, dest);
 
     if (reply->error() == QNetworkReply::NoError) {
         QFile file(dest);
@@ -2462,6 +3103,18 @@ bool Utility::downloadUrlEventloop(QString path, QString dest)
     return res;
 }
 
+void Utility::logDownload(QNetworkReply *reply, QString dest)
+{
+    // Without a location the debug console leaves out the file and function, which would be longer than the message
+    QMessageLogger log;
+    QString url = reply->url().toString();
+    if (reply->isFinished() && reply->error() == QNetworkReply::NoError) {
+        log.debug().noquote() << "Downloaded" << url << (dest.isEmpty() ? "" : "to " + dest);
+    } else {
+        log.warning().noquote() << "Download failed" << url << (reply->isFinished() ? reply->errorString() : "Timed out");
+    }
+}
+
 QString Utility::md2html(QString md)
 {
     std::shared_ptr<maddy::ParserConfig> config = std::make_shared<maddy::ParserConfig>();
@@ -2470,8 +3123,24 @@ QString Utility::md2html(QString md)
 
     std::stringstream markdownInput(md.toStdString());
 
-    QString result = "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n";
+    // The HTML is also stored in packages and shown in either theme, so the colors are translucent
+    // and work on light and dark backgrounds
+    QString result = "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n"
+                     "<html><head><style>\n"
+                     "code, pre { font-family: 'DejaVu Sans Mono', monospace; }\n"
+                     "code { background-color: rgba(128, 128, 128, 0.2); }\n"
+
+                     "table { border-collapse: collapse; margin-top: 8px; margin-bottom: 8px; }\n"
+                     "th, td { border: 1px solid rgba(128, 128, 128, 0.5); padding: 4px 8px; }\n"
+                     "td.code { border: none; padding: 8px 12px; white-space: pre; font-family: 'DejaVu Sans Mono', monospace; }\n"
+                     "td.quote { border: none; border-left: 4px solid rgba(128, 128, 128, 0.5); padding: 0px 12px; }\n"
+                     "td.quote p { margin-top: 4px; margin-bottom: 4px; }\n"
+                     "td.note { border-left-color: #4493f8; } td.tip { border-left-color: #3fb950; }\n"
+                     "td.important { border-left-color: #ab7df8; } td.warning { border-left-color: #d29922; }\n"
+                     "td.caution { border-left-color: #f85149; }\n"
+                     "</style></head><body>\n";
     result.append(QString::fromStdString(parser->Parse(markdownInput)));
+    result.append("</body></html>");
 
     return result;
 }
@@ -2485,6 +3154,164 @@ QByteArray Utility::readAllFromFile(const QString &filePath)
     QByteArray data = file.readAll();
     file.close();
     return data;
+}
+
+QString Utility::readTextFile(QString path)
+{
+    if (path.startsWith("file:")) {
+        path = QUrl(path).toLocalFile();
+    }
+    // Note: Keep "content://..." URIs untouched — Qt on Android opens them directly via QFile!
+
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return QString();
+    }
+
+    return QString::fromUtf8(f.readAll());
+}
+
+bool Utility::writeTextFile(QString path, QString content)
+{
+    if (path.startsWith("file:")) {
+        path = QUrl(path).toLocalFile();
+    }
+
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+        return false;
+    }
+
+    QByteArray utf8 = content.toUtf8();
+    return f.write(utf8) == utf8.size();
+}
+
+QVariantList Utility::listFilesInDir(QString dirPath)
+{
+    if (dirPath.startsWith("file:")) {
+        dirPath = QUrl(dirPath).toLocalFile();
+    }
+
+    QVariantList result;
+    QDir dir(dirPath);
+    if (!dir.exists()) {
+        return result;
+    }
+
+    QFileInfoList entries = dir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Time);
+    for (const QFileInfo &fi : entries) {
+        if (fi.suffix().compare("csv", Qt::CaseInsensitive) == 0) {
+            QVariantMap map;
+            map["name"] = fi.fileName();
+            map["path"] = fi.absoluteFilePath();
+            map["size"] = fi.size();
+            map["modified"] = fi.lastModified().toString("yyyy-MM-dd HH:mm");
+            map["timestamp"] = fi.lastModified().toMSecsSinceEpoch();
+            result.append(map);
+        }
+    }
+    return result;
+}
+
+bool Utility::removeFile(QString path)
+{
+    if (path.startsWith("file:")) {
+        path = QUrl(path).toLocalFile();
+    }
+
+    return QFile::remove(path);
+}
+
+QVariantMap Utility::getFileInfo(QString path)
+{
+    if (path.startsWith("file:")) {
+        path = QUrl(path).toLocalFile();
+    }
+
+    QVariantMap map;
+    QFileInfo fi(path);
+    if (!fi.exists() || !fi.isFile()) {
+        return map;
+    }
+
+    map["name"] = fi.fileName();
+    map["path"] = fi.absoluteFilePath();
+    map["size"] = fi.size();
+    map["modified"] = fi.lastModified().toString("yyyy-MM-dd HH:mm");
+    map["timestamp"] = fi.lastModified().toMSecsSinceEpoch();
+    return map;
+}
+
+QVariant Utility::getSetting(QString key, QVariant defaultValue)
+{
+    QSettings set;
+    return set.value(key, defaultValue);
+}
+
+// Distance in meters of a csv log, from the logged positions and else from the tachometer.
+// Negative if the log has neither.
+double Utility::logDistance(QString path)
+{
+    if (path.startsWith("file:")) {
+        path = QUrl(path).toLocalFile();
+    }
+
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return -1.0;
+    }
+
+    const QList<QByteArray> header = file.readLine().trimmed().split(';');
+    const int latInd = header.indexOf("gnss_lat");
+    const int lonInd = header.indexOf("gnss_lon");
+    const int tachoInd = header.indexOf("tacho_meters");
+
+    double dist = 0.0, lat = 0.0, lon = 0.0, tachoFirst = 0.0, tachoLast = 0.0;
+    bool hasPos = false, hasTacho = false;
+
+    while (!file.atEnd()) {
+        const QList<QByteArray> cols = file.readLine().split(';');
+
+        if (latInd >= 0 && lonInd >= 0 && cols.size() > qMax(latInd, lonInd)) {
+            const double latNow = cols.at(latInd).toDouble();
+            const double lonNow = cols.at(lonInd).toDouble();
+
+            if (latNow != 0.0 || lonNow != 0.0) {
+                if (hasPos) {
+                    const double dLat = qDegreesToRadians(latNow - lat);
+                    const double dLon = qDegreesToRadians(lonNow - lon);
+                    const double a = pow(sin(dLat / 2.0), 2.0) + cos(qDegreesToRadians(lat)) *
+                            cos(qDegreesToRadians(latNow)) * pow(sin(dLon / 2.0), 2.0);
+                    const double step = 2.0 * 6371007.2 * asin(sqrt(a));
+
+                    // Larger steps are skipped as in the log viewer
+                    if (step < 100.0) {
+                        dist += step;
+                    }
+                }
+
+                lat = latNow;
+                lon = lonNow;
+                hasPos = true;
+            }
+        }
+
+        if (tachoInd >= 0 && cols.size() > tachoInd) {
+            tachoLast = cols.at(tachoInd).toDouble();
+            if (!hasTacho) {
+                tachoFirst = tachoLast;
+                hasTacho = true;
+            }
+        }
+    }
+
+    return dist > 0.0 ? dist : hasTacho ? qMax(0.0, tachoLast - tachoFirst) : -1.0;
+}
+
+void Utility::setSetting(QString key, QVariant value)
+{
+    QSettings set;
+    set.setValue(key, value);
 }
 
 QByteArray Utility::removeFirmwareHeader(QByteArray in)
@@ -2538,6 +3365,12 @@ QString Utility::configPath(QString subPath)
         QFileInfo file(path);
         QFileInfo fileDl(pathDl);
 
+        if (!fileDl.exists() ||
+                (subPath.isEmpty() &&
+                 !QFileInfo(pathDl + QString::number(VT_VERSION, 'f', 2) + "/info.xml").exists())) {
+            return path;
+        }
+
         auto date = file.lastModified();
         auto dateDl = fileDl.lastModified();
 
@@ -2572,68 +3405,4 @@ QString Utility::getThemePath()
     } else {
         return ":/res/+theme_light/";
     }
-}
-
-QVariantMap Utility::getSafeAreaMargins(QQuickWindow *window)
-{
-    QMargins margins;
-    QPlatformWindow *platformWindow = dynamic_cast<QPlatformWindow *>(window->handle());
-    if (platformWindow) {
-        margins = platformWindow->safeAreaMargins();
-    }
-
-    QVariantMap map;
-#ifdef Q_OS_ANDROID
-    int top = QAndroidJniObject::callStaticMethod<jint>("com/vedder/vesc/Utils",
-                                                        "topBarHeight",
-                                                        "(Landroid/content/Context;)I",
-                                                        QtAndroid::androidActivity().object());
-    int bottom = QAndroidJniObject::callStaticMethod<jint>("com/vedder/vesc/Utils",
-                                                           "bottomBarHeight",
-                                                           "(Landroid/content/Context;)I",
-                                                           QtAndroid::androidActivity().object());
-    int right = QAndroidJniObject::callStaticMethod<jint>("com/vedder/vesc/Utils",
-                                                          "rightBarHeight",
-                                                          "(Landroid/content/Context;)I",
-                                                          QtAndroid::androidActivity().object());
-    int left = QAndroidJniObject::callStaticMethod<jint>("com/vedder/vesc/Utils",
-                                                         "leftBarHeight",
-                                                         "(Landroid/content/Context;)I",
-                                                         QtAndroid::androidActivity().object());
-
-    qreal pixelRatio = window->devicePixelRatio();
-    if (pixelRatio < 0.01) {
-        pixelRatio = 1.0;
-    }
-
-    if (top > 0) {
-        map["top"] = (int)((qreal)top / pixelRatio);
-    } else {
-        map["top"] = margins.top();
-    }
-
-    if (bottom > 0) {
-        map["bottom"] = (int)((qreal)bottom / pixelRatio);
-    } else {
-        map["bottom"] = margins.bottom();
-    }
-
-    if (right > 0) {
-        map["right"] = (int)((qreal)right / pixelRatio);
-    } else {
-        map["right"] = margins.right();
-    }
-
-    if (left > 0) {
-        map["left"] = (int)((qreal)left / pixelRatio);
-    } else {
-        map["left"] = margins.left();
-    }
-#else
-    map["top"] = margins.top();
-    map["bottom"] = margins.bottom();
-    map["right"] = margins.right();
-    map["left"] = margins.left();
-#endif
-    return map;
 }

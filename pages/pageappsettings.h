@@ -37,7 +37,12 @@ public:
 
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
-    void reloadParams();
+
+signals:
+    void startAppWizard();
+
+protected:
+    void changeEvent(QEvent *event) override;
 
 private slots:
     void on_appWizardButton_clicked();

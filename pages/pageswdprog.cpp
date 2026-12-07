@@ -48,6 +48,8 @@ PageSwdProg::PageSwdProg(QWidget *parent) :
     ui->resetButton->setIcon(Utility::getIcon("icons/Restart-96.png"));
     ui->eraseFlashButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->uploadButton->setIcon(Utility::getIcon("icons/Download-96.png"));
+    ui->targetLamp->setPixmap(QIcon(Utility::getIcon("icons/led_ok.png")).pixmap(14, 14));
+    ui->targetLamp->setVisible(false);
     ui->cancelButton->setIcon(Utility::getIcon("icons/Cancel-96.png"));
 
     mTimer = new QTimer(this);
@@ -71,8 +73,8 @@ PageSwdProg::PageSwdProg(QWidget *parent) :
     connect(mTimer, SIGNAL(timeout()), this, SLOT(timerSlot()));
 
     // UICR tab
-    ui->uicrTable->setColumnWidth(0, 200);
-    ui->uicrTable->setColumnWidth(2, 200);
+    ui->uicrTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    ui->uicrTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
 
     auto addDataItem = [this](QString name, QString offset, QString defaultValue) {
         ui->uicrTable->setRowCount(ui->uicrTable->rowCount() + 1);
@@ -267,7 +269,7 @@ void PageSwdProg::on_uploadButton_clicked()
         if (!mVesc->isPortConnected()) {
             QMessageBox::critical(this,
                                   tr("Connection Error"),
-                                  tr("The VESC is not connected."));
+                                  tr("The device is not connected."));
             return;
         }
 
@@ -288,6 +290,8 @@ void PageSwdProg::on_uploadButton_clicked()
                     }
                 }
             }
+
+            return fwRes;
         };
 
         if (ui->tabWidget->currentIndex() == 0) {
@@ -320,10 +324,15 @@ void PageSwdProg::on_uploadButton_clicked()
                     isHex = true;
                 }
 
+                bool res = false;
                 if (isHex) {
-                    uploadHex(file.fileName());
+                    res = uploadHex(file.fileName());
                 } else {
-                    mVesc->swdUploadFw(file.readAll(), mFlashOffset + fw.addr, ui->verifyBox->isChecked());
+                    res = mVesc->swdUploadFw(file.readAll(), mFlashOffset + fw.addr, ui->verifyBox->isChecked());
+                }
+
+                if (!res) {
+                    return;
                 }
 
                 if (!fw.bootloaderPath.isEmpty()) {
@@ -348,9 +357,13 @@ void PageSwdProg::on_uploadButton_clicked()
                     }
 
                     if (isHex) {
-                        uploadHex(file2.fileName());
+                        res = uploadHex(file2.fileName());
                     } else {
-                        mVesc->swdUploadFw(file2.readAll(), mFlashOffset + fw.bootloaderAddr, ui->verifyBox->isChecked());
+                        res = mVesc->swdUploadFw(file2.readAll(), mFlashOffset + fw.bootloaderAddr, ui->verifyBox->isChecked());
+                    }
+
+                    if (!res) {
+                        return;
                     }
                 }
             } else {
@@ -398,14 +411,28 @@ void PageSwdProg::on_uploadButton_clicked()
                                       tr("The selected file is too large to be a firmware."));
                 return;
             }
+
+            QMap<quint32, QByteArray> hexData;
+            if (isHex && (!HexFile::parseFile(file.fileName(), hexData) || hexData.isEmpty())) {
+                QMessageBox::critical(this,
+                                      tr("File Error"),
+                                      tr("Could not read the HEX file"));
+                return;
+            }
+
             if (!mVesc->swdEraseFlash()) {
                 return;
             }
 
+            bool res = false;
             if (isHex) {
-                uploadHex(file.fileName());
+                res = uploadHex(file.fileName());
             } else {
-                mVesc->swdUploadFw(file.readAll(), mFlashOffset, ui->verifyBox->isChecked());
+                res = mVesc->swdUploadFw(file.readAll(), mFlashOffset, ui->verifyBox->isChecked());
+            }
+
+            if (!res) {
+                return;
             }
         }
 
@@ -443,6 +470,8 @@ void PageSwdProg::timerSlot()
         ui->targetLabel->clear();
         ui->fwList->clear();
     }
+
+    ui->targetLamp->setVisible(!ui->targetLabel->text().isEmpty());
 }
 
 void PageSwdProg::fwUploadStatus(const QString &status, double progress, bool isOngoing)
@@ -628,7 +657,7 @@ void PageSwdProg::on_eraseFlashButton_clicked()
         if (!mVesc->isPortConnected()) {
             QMessageBox::critical(this,
                                   tr("Connection Error"),
-                                  tr("The VESC is not connected."));
+                                  tr("The device is not connected."));
             return;
         }
 
@@ -720,7 +749,7 @@ void PageSwdProg::on_uicrWriteButton_clicked()
         }
 
         QByteArray data1 = vb.left(0xFC - 0x10);
-        QByteArray data2 = vb.right(16);
+        QByteArray data2 = vb.mid(0xFC - 0x10, 16);
 
         ui->uicrWriteButton->setEnabled(false);
         int res1 = mVesc->commands()->bmWriteMemWait(0x10001000 + 0x14, data1);

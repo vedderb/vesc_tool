@@ -30,11 +30,10 @@
 #include "vescinterface.h"
 #include "widgets/paramtable.h"
 #include "widgets/nrfpair.h"
-#include "widgets/displaypercentage.h"
+#include "widgets/mapplot.h"
 #include "pages/pageconnection.h"
 #include "widgets/ppmmap.h"
 #include "widgets/adcmap.h"
-#include "widgets/aspectimglabel.h"
 
 class SetupWizardApp : public QWizard
 {
@@ -65,11 +64,9 @@ public:
     SetupWizardApp(VescInterface *vesc, QWidget *parent = 0);
 
 private slots:
-    void idChanged(int id);
     void ended();
 
 private:
-    AspectImgLabel *mSideLabel;
     VescInterface *mVesc;
 
 };
@@ -184,7 +181,7 @@ private:
     VescInterface *mVesc;
     ParamTable *mParamTab;
     NrfPair *mNrfPair;
-    DisplayPercentage *mDisplay;
+    MapPlot *mDisplay;
     QTimer *mTimer;
     QPushButton *mWriteButton;
 

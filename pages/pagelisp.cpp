@@ -21,9 +21,11 @@
 #include <QMessageBox>
 #include <QProgressDialog>
 #include "pagelisp.h"
+#include <QLispCompleter>
 #include "ui_pagelisp.h"
 #include "utility.h"
 #include "widgets/helpdialog.h"
+#include <QScrollBar>
 
 PageLisp::PageLisp(QWidget *parent) :
     QWidget(parent),
@@ -38,8 +40,9 @@ PageLisp::PageLisp(QWidget *parent) :
     plusButton->setIcon(Utility::getIcon("icons/Plus Math-96.png"));
     ui->runButton->setIcon(Utility::getIcon("icons/Circled Play-96.png"));
     ui->stopButton->setIcon(Utility::getIcon("icons/Shutdown-96.png"));
-    ui->infoButton->setIcon(Utility::getIcon("icons/Help-96.png"));
+    ui->infoButton->setIcon(Utility::getIcon("icons/About-96.png"));
     ui->helpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
+    ui->docButton->setIcon(Utility::getIcon("icons/Document-96.png"));
     ui->clearConsoleButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->openRecentButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
     ui->removeSelectedButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
@@ -52,6 +55,7 @@ PageLisp::PageLisp(QWidget *parent) :
     ui->streamButton->setIcon(Utility::getIcon("icons/Download-96.png"));
     ui->recentFilterClearButton->setIcon(Utility::getIcon("icons/Cancel-96.png"));
     ui->exampleFilterClearButton->setIcon(Utility::getIcon("icons/Cancel-96.png"));
+    ui->rescaleButton->setIcon(Utility::getIcon("icons/size_off.png"));
 
     QIcon mycon = Utility::getIcon( "icons/expand_off.png");
     mycon.addPixmap(Utility::getIcon("icons/expand_on.png"), QIcon::Normal, QIcon::On);
@@ -70,7 +74,11 @@ PageLisp::PageLisp(QWidget *parent) :
 
     plusButton->setFlat(true);
     plusButton->setText("New Tab");
-    ui->fileTabs->setCornerWidget(plusButton);
+    ui->fileTabs->setCornerWidget(ScriptEditor::fileButtons(ui->fileTabs, plusButton));
+    ui->tabWidget->setCornerWidget(ui->clearConsoleButton);
+    connect(ui->tabWidget, &QTabWidget::currentChanged, [this]() {
+        ui->clearConsoleButton->setVisible(ui->tabWidget->currentWidget() == ui->tab);
+    });
     connect(plusButton, &QPushButton::clicked, [this]() {
         createEditorTab("", "");
     });
@@ -119,8 +127,24 @@ PageLisp::PageLisp(QWidget *parent) :
         ui->exampleList->addItem(item);
     }
 
-    ui->splitter->setSizes(QList<int>({1000, 100}));
-    ui->splitter_2->setSizes(QList<int>({1000, 600}));
+    // The side panel scrolls only up and down: it keeps the width of its content
+    ui->sideScroll->setMinimumWidth(ui->layoutWidget2->minimumSizeHint().width() +
+                                    ui->sideScroll->verticalScrollBar()->sizeHint().width());
+    ui->splitter->setSizes(QList<int>({1000, 300}));
+    ui->splitter_2->setSizes(QList<int>({1000, 500}));
+
+    // The experiment plot gets at least half of the height when its tab is opened
+    connect(ui->tabWidget, &QTabWidget::currentChanged, [this]() {
+        QList<int> sizes = ui->splitter_2->sizes();
+        if (ui->tabWidget->currentWidget() == ui->tab_5 && sizes.at(1) < sizes.at(0)) {
+            int half = (sizes.at(0) + sizes.at(1)) / 2;
+            ui->splitter_2->setSizes(QList<int>({half, half}));
+        }
+    });
+
+    ui->bindingTable->horizontalHeaderItem(1)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    ui->bindingTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    ui->bindingTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
 
     mPollTimer.start(1000 / ui->pollRateBox->value());
     connect(&mPollTimer, &QTimer::timeout, [this]() {
@@ -148,12 +172,8 @@ PageLisp::PageLisp(QWidget *parent) :
     connect(ui->zoomVButton, &QPushButton::clicked, updateZoom);
     updateZoom();
 
-    QFont legendFont = font();
-    legendFont.setPointSize(9);
     ui->bindingPlot->setInteractions(QCP::iRangeDrag | QCP::iRangeZoom);
-    ui->bindingPlot->legend->setVisible(true);
-    ui->bindingPlot->legend->setFont(legendFont);
-    ui->bindingPlot->axisRect()->insetLayout()->setInsetAlignment(0, Qt::AlignRight|Qt::AlignBottom);
+    Utility::setPlotLegendRow(ui->bindingPlot);
     ui->bindingPlot->xAxis->setLabel("Age (s)");
     ui->bindingPlot->yAxis->setLabel("Value");
     ui->bindingPlot->xAxis->setRangeReversed(true);
@@ -215,7 +235,7 @@ void PageLisp::setVesc(VescInterface *vesc)
 
     connect(mVesc->commands(), &Commands::lispStatsRx, [this](LISP_STATS stats) {
         ui->cpuBar->setValue(stats.cpu_use * 10);
-        ui->cpuBar->setFormat(QString("%1%").arg(stats.cpu_use, 0, 'f', 1));
+        ui->cpuBar->setFormat(QString("%1 %").arg(stats.cpu_use, 0, 'f', 1));
         ui->heapBar->setValue(stats.heap_use);
         ui->memBar->setValue(stats.mem_use);
 
@@ -228,9 +248,13 @@ void PageLisp::setVesc(VescInterface *vesc)
 
         int ind = 0;
         for (auto b: stats.number_bindings) {
-            ui->bindingTable->setItem(ind, 0, new QTableWidgetItem(b.first));
+            auto name = new QTableWidgetItem(b.first);
+            name->setFont(ui->debugEdit->font());
+            ui->bindingTable->setItem(ind, 0, name);
             auto data = new QTableWidgetItem(QString::number(b.second, 'f'));
             data->setData(Qt::UserRole, b.second);
+            data->setFont(ui->debugEdit->font());
+            data->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
             ui->bindingTable->setItem(ind, 1, data);
 
             if (ui->bindingTable->item(ind, 1)->isSelected()) {
@@ -351,6 +375,36 @@ void PageLisp::makeEditorConnections(ScriptEditor *editor)
         updateRecentList();
         setEditorClean(editor);
     });
+    connect(editor, &ScriptEditor::openInNewTab, [this](QString fileName) {
+        openFileTab(fileName);
+    });
+    connect(editor, &ScriptEditor::gotoDefinitionInFile, [this](QString fileName, QString symbol) {
+        for (int i = 0;i < ui->fileTabs->count();i++) {
+            auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
+            if (e && QFileInfo(e->fileNow()) == QFileInfo(fileName)) {
+                ui->fileTabs->setCurrentIndex(i);
+                e->gotoDefinition(symbol);
+                return;
+            }
+        }
+
+        if (openFileTab(fileName)) {
+            qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget())->gotoDefinition(symbol);
+        }
+    });
+    connect(editor, &ScriptEditor::navigatedFrom, [editor, this](int position) {
+        mNavBack.append({editor, position});
+        mNavForward.clear();
+    });
+    connect(editor->codeEditor(), &QCodeEditor::navigateBackTriggered, [this]() {
+        navigate(mNavBack, mNavForward);
+    });
+    connect(editor->codeEditor(), &QCodeEditor::navigateForwardTriggered, [this]() {
+        navigate(mNavForward, mNavBack);
+    });
+    connect(editor->codeEditor(), &QCodeEditor::showDocTriggered, [this]() {
+        on_docButton_clicked();
+    });
     connect(editor, &ScriptEditor::fileSaved, [editor, this](QString fileName) {
         if (mVesc) {
             mVesc->emitStatusMessage("Saved " + fileName, true);
@@ -428,6 +482,28 @@ void PageLisp::createEditorTab(QString fileName, QString content)
 
     // Do this at the end to make sure to account for the changes from loading the initial text
     setEditorClean(editor);
+}
+
+void PageLisp::navigate(NavHistory &from, NavHistory &to)
+{
+    auto current = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+
+    while (!from.isEmpty()) {
+        auto entry = from.takeLast();
+
+        // Closed tabs are removed from the tab widget without being deleted
+        if (!entry.first || ui->fileTabs->indexOf(entry.first) < 0) {
+            continue;
+        }
+
+        if (current) {
+            to.append({current, current->codeEditor()->textCursor().position()});
+        }
+
+        ui->fileTabs->setCurrentWidget(entry.first);
+        entry.first->jumpTo(entry.second, entry.second);
+        return;
+    }
 }
 
 void PageLisp::removeEditor(ScriptEditor *editor)
@@ -654,7 +730,7 @@ void PageLisp::on_uploadButton_clicked()
     QSettings set;
     VByteArray vb = mLoader.lispPackImports(
         codeStr, editorPath, set.value("reduceLisp", false).toBool());
-    if (vb.isEmpty()) {
+    if (vb.isEmpty() || !mLoader.lispCheckSize(vb.size())) {
         return;
     }
 
@@ -760,9 +836,23 @@ void PageLisp::on_helpButton_clicked()
                    "Ctrl + 'd'         : Clear console<br>"
                    "Ctrl + 's'         : Save file<br>"
                    "Ctrl + 'r'         : Run selected block in REPL<br>"
-                   "Ctrl + Shift + 'd' : Duplicate current line<br>";
+                   "Ctrl + Shift + 'd' : Duplicate current line<br>"
+                   "F1                 : Show documentation for symbol<br>"
+                   "F2 / Ctrl + click  : Go to definition of symbol<br>"
+                   "Shift + F2         : Rename symbol in file<br>"
+                   "Alt + Left/Right   : Navigate back/forward<br>";
 
     HelpDialog::showHelpMonospace(this, "VESC Tool Script Editor", html);
+}
+
+void PageLisp::on_docButton_clicked()
+{
+    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+    if (e) {
+        if (auto c = qobject_cast<QLispCompleter*>(e->codeEditor()->completer())) {
+            c->showDocAtCursor();
+        }
+    }
 }
 
 void PageLisp::on_replEdit_returnPressed()
@@ -796,7 +886,7 @@ void PageLisp::on_streamButton_clicked()
 
     codeStr = e->contentAsText();
 
-    mLoader.lispStream(codeStr.toLocal8Bit(), ui->streamModeBox->currentIndex());
+    mLoader.lispStream(codeStr.toUtf8(), ui->streamModeBox->currentIndex());
 }
 
 void PageLisp::on_recentFilterEdit_textChanged(const QString &filter)

@@ -708,7 +708,8 @@ void McpDeviceOperations::onLispCode(int total, int offset, const QByteArray &da
     if (mReadData.size() < total) {
         VByteArray p;
         p.vbAppendUint8(COMM_LISP_READ_CODE);
-        mReadRequested = qMin(384, total - mReadData.size());
+        // The transfer is already bounded to 128 KiB; normalize Qt 6's qsizetype.
+        mReadRequested = qMin(384, total - int(mReadData.size()));
         p.vbAppendInt32(mReadRequested);
         p.vbAppendInt32(mReadData.size());
         sendPacket(p);
@@ -761,7 +762,7 @@ void McpDeviceOperations::writeLispChunk()
         return;
     }
     phase("writing_lisp");
-    mChunkSize = qMin(384, mLispImage.size() - mWriteOffset);
+    mChunkSize = qMin(384, int(mLispImage.size()) - mWriteOffset);
     VByteArray p;
     p.vbAppendUint8(COMM_LISP_WRITE_CODE);
     p.vbAppendUint32(mWriteOffset);

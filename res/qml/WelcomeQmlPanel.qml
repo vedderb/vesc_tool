@@ -17,10 +17,10 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-import QtQuick 2.7
-import QtQuick.Controls 2.10
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
 import QtQuick.Layouts 1.3
-import QtQuick.Controls.Material 2.2
 import QtQuick.Window 2.2
 
 import Vedder.vesc.utility 1.0
@@ -29,13 +29,54 @@ import "qrc:/mobile"
 
 Item {
     id: container
-    width: 100   
+    width: 100
 
     // Full screen iPhone X workaround:
     property int notchLeft: 0
     property int notchRight: 0
     property int notchBot: 0
     property int notchTop: 0
+    // Set by PageWelcome: the window is compact and the header is lower
+    property bool compact: false
+    // The main window takes no input outside this panel while a wizard is open
+    readonly property bool wizardOpen: focWizard.opened || inputWizard.opened || imuWizard.opened || multiSettings.opened || bleSetupDialog.opened
+    onWizardOpenChanged: QmlUi.wizardOpenChanged(wizardOpen)
+
+    // Globals that the mobile components expect from mobile/main.qml
+    property bool mainIsHorizontal: container.width > container.height
+    property bool mainIsTablet: container.width >= 700 && Math.min(Screen.width, Screen.height) >= 600
+    readonly property bool phoneLandscape: mainIsHorizontal && !mainIsTablet
+    readonly property var rideSession: null
+    property real rtVin: welcomeStart.vin
+    property string lastDeviceAddr: ""
+    property string lastDeviceName: ""
+    property string lastDeviceIcon: "icons/Connected-96.png"
+    property real lastDeviceTime: 0
+    property int reconnectLeft: 0
+    readonly property string reconnectLeftText: Math.floor(reconnectLeft / 60) + ":" + String(reconnectLeft % 60).padStart(2, "0")
+
+    function faultDescription(name) {
+        for (var code = 1; VescIf.commands().faultToStr(code) !== "Unknown fault"; code++) {
+            if (VescIf.commands().faultToStr(code) === name) return Utility.faultToDescription(code)
+        }
+        return ""
+    }
+
+    function timeAgo(time) {
+        var minutes = Math.round((Date.now() - time) / 60000)
+        return minutes < 2 ? qsTr("just now") :
+               minutes < 60 ? qsTr("%1 min ago").arg(minutes) :
+               minutes < 2880 ? qsTr("%1 h ago").arg(Math.round(minutes / 60)) :
+                                qsTr("%1 days ago").arg(Math.round(minutes / 1440))
+    }
+
+    function displayPath(path) {
+        return path
+    }
+
+    function showToast(text, detail) {
+        VescIf.emitStatusMessage(text + ": " + detail, true)
+    }
 
     function setupMotors() {
         if (!VescIf.isPortConnected()) {
@@ -47,26 +88,33 @@ Item {
         }
     }
 
+    function setupInput() {
+        if (!VescIf.isPortConnected()) {
+            VescIf.emitMessageDialog("Setup Input",
+                                     "Not connected. Please connect in order to run the input wizard.",
+                                     false, false)
+        } else {
+            inputWizard.openDialog()
+        }
+    }
+
     function nrfQuickPair() {
         if (!VescIf.isPortConnected()) {
             VescIf.emitMessageDialog("NRF Quick Pair",
-                                     "You are not connected to the VESC. Please connect in order " +
+                                     "You are not connected to a device. Please connect in order " +
                                      "to quick pair an NRF-based remote.", false, false)
         } else {
-            nrfPairStartDialog.open()
+            QmlUi.showNrfPair()
         }
     }
 
     function dirSetup() {
         if (!VescIf.isPortConnected()) {
             VescIf.emitMessageDialog("Directions",
-                                     "You are not connected to the VESC. Please connect in order " +
+                                     "You are not connected to a device. Please connect in order " +
                                      "to map directions.", false, false)
         } else {
-            enabled = false
-            directionSetupDialog.open()
-            directionSetup.scanCan()
-            enabled = true
+            QmlUi.showDirSetup()
         }
     }
 
@@ -81,7 +129,7 @@ Item {
     function openBleSetup() {
         if (!VescIf.isPortConnected()) {
             VescIf.emitMessageDialog("BLE Setup",
-                                     "You are not connected to the VESC.", false, false)
+                                     "You are not connected to a device.", false, false)
         } else {
             if (VescIf.getLastFwRxParams().nrfNameSupported &&
                     VescIf.getLastFwRxParams().nrfPinSupported) {
@@ -95,94 +143,197 @@ Item {
         }
     }
 
+    // The wizards and tools open in this column instead of across the whole page
+    Item {
+        id: dialogArea
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(parent.width, 650)
+        height: parent.height
+    }
+
+    // The motor and IMU wizards are wide and low, so that their lists keep the height
+    Item {
+        id: wideDialogArea
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(parent.width, 1000)
+        height: parent.height
+    }
+
     SetupWizardFoc {
         id: focWizard
-        dialogParent: container
+        desktop: true
+        dialogParent: wideDialogArea
+    }
+
+    SetupWizardInput {
+        id: inputWizard
+        desktop: true
+        isHorizontal: mainIsHorizontal
+        dialogParent: wideDialogArea
     }
 
     SetupWizardIMU {
         id: imuWizard
-        dialogParent: container
+        desktop: true
+        dialogParent: wideDialogArea
     }
 
     MultiSettings {
         id: multiSettings
-        dialogParent: container
+        dialogParent: dialogArea
     }
 
     BleSetupDialog {
         id: bleSetupDialog
-        dialogParent: container
-    }
-
-    Dialog {
-        id: directionSetupDialog
-        title: "Direction Setup"
-        standardButtons: Dialog.Close
-        modal: true
-        focus: true
-        padding: 10
-
-        Overlay.modal: Rectangle {
-            color: "#AA000000"
-        }
-
-        width: parent.width - 10
-        closePolicy: Popup.CloseOnEscape
-        x: 5
-        y: parent.height / 2 - height / 2
-        parent: container
-
-        DirectionSetup {
-            id: directionSetup
-            anchors.fill: parent
-            dialogParent: container
-        }
+        dialogParent: dialogArea
     }
 
     Rectangle {
         anchors.fill: parent
-        color: Material.background
+        color: Utility.getAppHexColor("darkBackground")
+    }
+
+    component HeaderTab: TabButton {
+        id: headerTab
+        width: implicitWidth
+        // Marks a tab whose page comes from the connected hardware or app
+        property string badge: ""
+        implicitWidth: tabRow.implicitWidth + 24
+        implicitHeight: TabBar.tabBar ? TabBar.tabBar.height : 37
+        padding: 0
+        hoverEnabled: true
+
+        contentItem: Item {
+            Row {
+                id: tabRow
+                anchors.centerIn: parent
+                // The text of the font sits a pixel high in its line
+                anchors.verticalCenterOffset: 1
+                spacing: 6
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: headerTab.text
+                    font.pointSize: 12
+                    font.weight: headerTab.checked ? Font.Medium : Font.Normal
+                    color: Utility.getAppHexColor(headerTab.checked ? "accentText" : headerTab.hovered ? "titleText" : "lightText")
+                }
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: headerTab.badge !== ""
+                    width: badgeText.implicitWidth + 9
+                    height: 16
+                    radius: 4
+                    color: "transparent"
+                    border.color: Qt.alpha(Utility.getAppHexColor("infoText"), 0.4)
+
+                    Text {
+                        id: badgeText
+                        anchors.centerIn: parent
+                        text: headerTab.badge
+                        font.pointSize: 9
+                        font.weight: Font.Medium
+                        font.letterSpacing: 0.7
+                        color: Utility.getAppHexColor("infoText")
+                    }
+                }
+            }
+        }
+
+        // A pill, as the tabs of the other pages
+        background: Item {
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.width
+                height: parent.height - (parent.height < 32 ? 8 : 12)
+                radius: height / 2
+                color: Utility.getAppHexColor(headerTab.checked ? "accentDim" : "cardBackground")
+                border.color: Utility.getAppHexColor(headerTab.checked ? "accent" : "lightestBackground")
+            }
+        }
     }
 
     ColumnLayout {
         id: gaugeColumn
         anchors.fill: parent
+        spacing: 0
 
-        TabBar {
-            id: tabBar
-            currentIndex: swipeView.currentIndex
+        Item {
+            id: header
             Layout.fillWidth: true
-            implicitWidth: 0
-            clip: true
+            // The tab row of the other pages starts at the top of the page, 4 above this panel. The header ends
+            // where that row ends, the title and the tabs are centered on it and the line after the title is 2
+            // higher, as on those pages.
+            Layout.preferredHeight: compact ? 26 : 34
 
-            background: Rectangle {
-                opacity: 1
-                color: {color = Utility.getAppHexColor("lightBackground")}
+            Text {
+                id: pageTitle
+                x: compact ? 9 : 14
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: -2
+                text: qsTr("Welcome & Wizards")
+                font.pointSize: compact ? 12 : 14
+                font.weight: Font.Medium
+                color: Utility.getAppHexColor("titleText")
             }
 
-            property int buttonWidth: Math.max(120,
-                                               tabBar.width /
-                                               (rep.model.length +
-                                                (uiHwPage.visible ? 1 : 0) +
-                                               (uiAppPage.visible ? 1 : 0)))
+            Rectangle {
+                id: titleDivider
+                anchors.left: pageTitle.right
+                anchors.leftMargin: 18
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: -4
+                width: 1
+                height: 18
+                color: Utility.getAppHexColor("lineStrong")
+            }
 
-            Repeater {
-                id: rep
-                model: ["RT Data", "Profiles"]
+            TabBar {
+                id: tabBar
+                anchors.left: titleDivider.right
+                anchors.leftMargin: 16
+                anchors.right: parent.right
+                y: -4
+                height: parent.height + 4
+                spacing: 6
+                clip: true
+                // The open tab is a pill, without the bar of the style under it
+                Material.accent: "transparent"
 
-                TabButton {
-                    text: modelData
-                    width: tabBar.buttonWidth
+                onCurrentIndexChanged: {
+                    if (swipeView.currentIndex !== currentIndex) {
+                        swipeView.setCurrentIndex(currentIndex)
+                    }
+                }
+
+                background: Item {}
+
+                Repeater {
+                    id: rep
+                    model: ["Start", "RT Data", "Profiles", "LogView"]
+
+                    HeaderTab {
+                        text: modelData
+                    }
                 }
             }
         }
 
-        TabButton {
+        Rectangle {
+            id: headerRule
+            Layout.fillWidth: true
+            Layout.leftMargin: compact ? 3 : 8
+            Layout.rightMargin: compact ? 3 : 8
+            height: 1
+            color: Utility.getAppHexColor("line")
+        }
+
+        HeaderTab {
             id: uiHwButton
             visible: uiHwPage.visible
             text: "HwUi"
-            width: tabBar.buttonWidth
+            badge: "HW"
         }
 
         Page {
@@ -197,11 +348,11 @@ Item {
             }
         }
 
-        TabButton {
+        HeaderTab {
             id: uiAppButton
             visible: uiAppPage.visible
             text: "AppUi"
-            width: tabBar.buttonWidth
+            badge: "APP"
         }
 
         Page {
@@ -218,20 +369,50 @@ Item {
 
         SwipeView {
             id: swipeView
-            currentIndex: tabBar.currentIndex
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
 
+            // While the panel is resized the realtime page only follows when it is open, and otherwise when
+            // the size stops changing, as painting its gauges with every step takes long
+            property bool resizing: false
+            onWidthChanged: { resizing = true; resizeTimer.restart() }
+            onHeightChanged: { resizing = true; resizeTimer.restart() }
+
+            Component.onCompleted: {
+                contentItem.highlightMoveDuration = 200
+                swipeThroughScrollViews(swipeView)
+                wheelPager.attach(swipeView)
+            }
+
+            onCurrentIndexChanged: {
+                if (tabBar.currentIndex !== currentIndex) {
+                    tabBar.setCurrentIndex(currentIndex)
+                }
+            }
+
+            WelcomeStart {
+                id: welcomeStart
+                panel: container
+            }
+
             Page {
+                id: rtPage
+
                 PageIndicator {
                     count: rtSwipeView.count
                     currentIndex: rtSwipeView.currentIndex
+                    interactive: true
+                    onCurrentIndexChanged: {
+                        if (rtSwipeView.currentIndex !== currentIndex) {
+                            rtSwipeView.setCurrentIndex(currentIndex)
+                        }
+                    }
                     anchors.left: parent.left
-                    width:25
+                    anchors.leftMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
                     rotation: 90
-                    z:2
+                    z: 2
                 }
 
                 SwipeView {
@@ -239,13 +420,43 @@ Item {
                     enabled: true
                     clip: true
                     currentIndex: 0
-                    anchors.fill: parent
+                    anchors.fill: swipeView.resizing && !rtPage.SwipeView.isCurrentItem ? undefined : parent
                     orientation: Qt.Vertical
 
+                    Component.onCompleted: contentItem.highlightMoveDuration = 200
+
                     Page {
-                        RtDataSetup {
+                        Loader {
+                            id: rtSetupLoader
+                            property int layout: VescIf.rtDataLayout()
                             anchors.fill: parent
-                            dialogParent: container
+                            sourceComponent: layout === 1 ? rtModern : rtClassic
+
+                            Connections {
+                                target: VescIf
+                                function onRtDataLayoutChanged(layout) {
+                                    rtSetupLoader.layout = layout
+                                }
+                            }
+
+                            Component {
+                                id: rtClassic
+
+                                RtDataSetup {
+                                    anchors.fill: parent
+                                    dialogParent: container
+                                }
+                            }
+
+                            Component {
+                                id: rtModern
+
+                                RtDataModern {
+                                    anchors.fill: parent
+                                    // Clear of the page dots
+                                    anchors.leftMargin: 16
+                                }
+                            }
                         }
                     }
 
@@ -266,63 +477,49 @@ Item {
                     dialogParent: container
                 }
             }
-        }
 
-        NrfPair {
-            id: nrfPair
-            Layout.fillWidth: true
-            Layout.preferredWidth: 500
-            visible: false
-            hideAfterPair: true
-        }
-
-        ImageButton {
-            id: connectButton
-            Layout.fillWidth: true
-            Layout.fillHeight: false
-            Layout.preferredWidth: 500
-            Layout.preferredHeight: 80
-
-            buttonText: "Connect"
-            imageSrc: "qrc" + Utility.getThemePath() + "icons/Connected-96.png"
-
-            onClicked: {
-                if (!VescIf.isPortConnected()) {
-                    connScreen.opened = true
+            Page {
+                id: logViewPage
+                // Loaded on the first visit, as the map takes a while. By url, so that the
+                // rest of the panel does not wait for the map modules or depend on them.
+                Loader {
+                    anchors.fill: parent
+                    active: logViewPage.SwipeView.isCurrentItem || status != Loader.Null
+                    source: "qrc:/mobile/LogAnalysis.qml"
                 }
             }
         }
-    }
 
-    Rectangle {
-        parent: container
-        anchors.fill: parent
-        color: "black"
-
-        ConnectScreen {
-            id: connScreen
-            x: 0
-            y: 0
-            height: parent.height
-            width: parent.width
-            opened: true
-            fullLogo: false
-
-            Component.onCompleted: {
-                VescIf.bleDevice().emitScanDone()
-            }
-
-            onYChanged: {
-                parent.color.a = Math.min(1, Math.max(1 - y / height, 0))
-            }
-        }
     }
 
     Connections {
         target: VescIf
         function onPortConnectedChanged() {
-            connScreen.opened = VescIf.isPortConnected() ? false : true
-            connectButton.visible = !VescIf.isPortConnected()
+            if (!VescIf.isPortConnected()) {
+                swipeView.setCurrentIndex(0)
+            }
+        }
+    }
+
+    WheelPager {
+        id: wheelPager
+    }
+
+    Timer {
+        id: resizeTimer
+        interval: 150
+        onTriggered: swipeView.resizing = false
+    }
+
+    // A ScrollView takes a mouse drag that starts on one of its controls and then does not move, as it only
+    // scrolls with the wheel and scroll bars on the desktop, so the pages would not swipe. Touch is not affected.
+    function swipeThroughScrollViews(item) {
+        if (item instanceof ScrollView) {
+            item.contentItem.acceptedButtons = Qt.NoButton
+        }
+
+        for (var i = 0; i < item.children.length; i++) {
+            swipeThroughScrollViews(item.children[i])
         }
     }
 
@@ -343,15 +540,21 @@ Item {
         swipeView.interactive = true
         tabBar.visible = true
         tabBar.enabled = true
+        header.visible = true
+        headerRule.visible = true
 
         if (VescIf.isPortConnected() && VescIf.qmlHwLoaded()) {
             if (VescIf.getLastFwRxParams().qmlHwFullscreen) {
                 swipeView.interactive = false
                 tabBar.visible = false
                 tabBar.enabled = false
+                header.visible = false
+                headerRule.visible = false
             }
 
             hwUiObj = Qt.createQmlObject(VescIf.qmlHw(), uiHw, "HwUi")
+            swipeThroughScrollViews(hwUiObj)
+            wheelPager.attach(hwUiObj)
 
             uiHwButton.text = "HwUi"
             if (hwUiObj.tabTitle) {
@@ -359,11 +562,10 @@ Item {
             }
 
             uiHwButton.visible = true
-            swipeView.insertItem(0, uiHwPage)
-            tabBar.insertItem(0, uiHwButton)
+            swipeView.insertItem(rep.count, uiHwPage)
+            tabBar.insertItem(rep.count, uiHwButton)
             uiHwPage.visible = true
-            swipeView.setCurrentIndex(1)
-            swipeView.setCurrentIndex(0)
+            swipeView.setCurrentIndex(rep.count)
         } else {
             uiHwPage.visible = false
             uiHwPage.parent = null
@@ -375,9 +577,13 @@ Item {
                 swipeView.interactive = false
                 tabBar.visible = false
                 tabBar.enabled = false
+                header.visible = false
+                headerRule.visible = false
             }
 
             appUiObj = Qt.createQmlObject(VescIf.qmlApp(), uiApp, "AppUi")
+            swipeThroughScrollViews(appUiObj)
+            wheelPager.attach(appUiObj)
 
             uiAppButton.text = "AppUi"
             if (appUiObj.tabTitle) {
@@ -385,11 +591,10 @@ Item {
             }
 
             uiAppButton.visible = true
-            swipeView.insertItem(0, uiAppPage)
-            tabBar.insertItem(0, uiAppButton)
+            swipeView.insertItem(rep.count, uiAppPage)
+            tabBar.insertItem(rep.count, uiAppButton)
             uiAppPage.visible = true
-            swipeView.setCurrentIndex(1)
-            swipeView.setCurrentIndex(0)
+            swipeView.setCurrentIndex(rep.count)
         } else {
             uiAppPage.visible = false
             uiAppPage.parent = null
@@ -405,44 +610,12 @@ Item {
         }
 
         function onQmlLoadDone() {
-            if (VescIf.askQmlLoad()) {
+            // The QML on the Virtual VESC is from VESC Tool or uploaded by the user
+            if (VescIf.askQmlLoad() && !VescIf.isVirtualConnected()) {
                 qmlLoadDialog.open()
             } else {
                 updateHwAppUi()
             }
-        }
-    }
-
-    Dialog {
-        id: nrfPairStartDialog
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        modal: true
-        focus: true
-        rightMargin: 10
-        leftMargin: 10
-        closePolicy: Popup.CloseOnEscape
-        title: "NRF Pairing"
-
-        Overlay.modal: Rectangle {
-            color: "#AA000000"
-        }
-
-        parent: container
-        y: parent.y + parent.height / 2 - height / 2
-
-        Text {
-            color: {color = Utility.getAppHexColor("lightText")}
-            verticalAlignment: Text.AlignVCenter
-            anchors.fill: parent
-            wrapMode: Text.WordWrap
-            text:
-                "After clicking OK the VESC will be put in pairing mode for 10 seconds. Switch" +
-                "on your remote during this time to complete the pairing process."
-        }
-
-        onAccepted: {
-            nrfPair.visible = true
-            nrfPair.startPairing()
         }
     }
 
@@ -460,7 +633,7 @@ Item {
             color: "#AA000000"
         }
 
-        parent: container
+        parent: dialogArea
         y: parent.y + parent.height / 2 - height / 2
         width: parent.width - 20
 
@@ -489,6 +662,7 @@ Item {
 
         onAccepted: {
             VescIf.setAskQmlLoad(!qmlDoNotAskAgainBox.checked)
+            VescIf.storeSettings()
             updateHwAppUi()
         }
 

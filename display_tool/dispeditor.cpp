@@ -28,6 +28,7 @@
 #include <QImage>
 #include <QColorDialog>
 #include <QMessageBox>
+#include <QTimer>
 
 DispEditor::DispEditor(QWidget *parent) :
     QWidget(parent),
@@ -50,10 +51,80 @@ DispEditor::DispEditor(QWidget *parent) :
         QPainter painter(&px);
         painter.fillRect(0, 0, px.width(), px.height(), c);
         ui->ColorNowLabel->setPixmap(px);
+
+        // Check the swatch with this colour, keeping the checked one if it has it, or none if no swatch has it
+        auto swatches = ui->colorWidget->findChildren<QPushButton*>();
+        QPushButton *now = nullptr;
+        for (int i = 0;i < swatches.size() && i < mPalette.size();i++) {
+            if (mPalette.at(i) == c && (now == nullptr || swatches.at(i)->isChecked())) {
+                now = swatches.at(i);
+            }
+        }
+        for (auto b: swatches) {
+            b->setAutoExclusive(false);
+            b->setChecked(b == now);
+            b->setAutoExclusive(true);
+        }
     });
+
+    // A second row for the controls, used on a small window
+    mControls2 = new QHBoxLayout;
+    mControls2->setSpacing(ui->controlsLayout->spacing());
+    mControls2->addStretch();
+    ui->verticalLayout->insertLayout(1, mControls2);
+
+    QTimer::singleShot(0, this, [this]() { on_tabWidget_currentChanged(ui->tabWidget->currentIndex()); });
 
     updatePalette();
     on_imgScaleBox_valueChanged(ui->imgScaleBox->value());
+}
+
+// On a small window the controls take two rows and Load/Save takes two columns
+void DispEditor::changeEvent(QEvent *event)
+{
+    if (event->type() == QEvent::StyleChange) {
+        bool compact = window()->property("compact").toBool();
+
+        for (int i = 0;i < 2;i++) {
+            QWidget *b = i == 0 ? ui->clearButton : ui->clearLayer2Button;
+            ui->controlsLayout->removeWidget(b);
+            mControls2->removeWidget(b);
+            (compact ? mControls2 : ui->controlsLayout)->insertWidget((compact ? 0 : 2) + i, b);
+        }
+
+        // Row, column and column span: normal, then compact
+        const QList<QWidget*> w = {ui->label, ui->formatBox, ui->saveCButton, ui->loadCButton, ui->savePngButton,
+                                   ui->loadPngButton, ui->loadScaleSpinBox, ui->ditherBox, ui->antialiasBox, ui->showLayer2Box};
+        const int pos[10][6] = {{0, 0, 1, 0, 0, 1}, {0, 1, 1, 0, 1, 1}, {0, 2, 1, 1, 0, 1}, {0, 3, 1, 1, 1, 1},
+                                {1, 0, 1, 2, 0, 1}, {1, 1, 1, 2, 1, 1}, {1, 2, 2, 3, 0, 2}, {2, 0, 1, 4, 0, 1},
+                                {2, 1, 1, 5, 0, 2}, {2, 2, 2, 4, 1, 1}};
+        for (int i = 0;i < w.size();i++) {
+            const int *p = pos[i] + (compact ? 3 : 0);
+            ui->gridLayout->removeWidget(w[i]);
+            ui->gridLayout->addWidget(w[i], p[0], p[1], 1, p[2]);
+        }
+
+        // After the widgets in it are restyled
+        QTimer::singleShot(0, this, [this]() { on_tabWidget_currentChanged(ui->tabWidget->currentIndex()); });
+    }
+
+    QWidget::changeEvent(event);
+}
+
+void DispEditor::addSideWidget(QWidget *widget)
+{
+    // Under the preview, above the space that is left
+    ui->verticalLayout_3->insertWidget(ui->verticalLayout_3->count() - 1, widget);
+}
+
+void DispEditor::addEditorHeader(QWidget *widget)
+{
+    // At the top of the editor well, with a line under it
+    QFrame *line = new QFrame;
+    line->setFrameShape(QFrame::HLine);
+    line->setFrameShadow(QFrame::Sunken);
+    ui->editorFrameLayout->insertWidget(0, line);
+    ui->editorFrameLayout->insertWidget(0, widget);
 }
 
 void DispEditor::updateSize(int width, int height)
@@ -154,6 +225,10 @@ void DispEditor::on_saveCButton_clicked()
                     }
                 }
             }
+
+            if (bitCnt > 0) {
+                imgArr.vbAppendUint8(pixNow << (8 - bitCnt));
+            }
         } else {
             for (int j = 0;j < img.height();j++) {
                 for (int i = 0;i < img.width();i++) {
@@ -208,9 +283,14 @@ void DispEditor::on_loadCButton_clicked()
         int h = data.vbPopFrontInt16();
         int bits = data.vbPopFrontUint8();
 
-        if (((w * h * bits) / 8) != data.size()) {
+        if (data.size() < ((w * h * bits) / 8) || data.size() > ((w * h * bits + 7) / 8)) {
             qWarning() << "Invalid binary image file";
             return;
+        }
+
+        int formatInd = QList<int>({1, 2, 4, 8, 16, 24}).indexOf(bits);
+        if (formatInd >= 0) {
+            ui->formatBox->setCurrentIndex(formatInd);
         }
 
         updateSize(w, h);
@@ -502,10 +582,13 @@ void DispEditor::on_imgScaleBox_valueChanged(int arg1)
 
 void DispEditor::updatePalette()
 {
-    QGridLayout *l = new QGridLayout;
-    l->setVerticalSpacing(1);
-    l->setHorizontalSpacing(1);
-    l->setMargin(1);
+    // A strip of swatches under the editor; the checked one is the colour in use
+    QHBoxLayout *l = new QHBoxLayout;
+    l->setSpacing(8);
+    l->setContentsMargins(10, 4, 10, 4);
+    QLabel *caption = new QLabel(tr("PALETTE"));
+    caption->setProperty("caption", true);
+    l->addWidget(caption);
 
     int colors = 0;
     if (ui->formatBox->currentIndex() == 0) {
@@ -524,6 +607,11 @@ void DispEditor::updatePalette()
                                     (double)i / ((double)colors - 1.0));
 
         QPushButton *b = new QPushButton();
+        b->setProperty("swatch", true);
+        b->setCheckable(true);
+        b->setAutoExclusive(true);
+        b->setChecked(i == colors - 1);
+        b->setIconSize(QSize(26, 16));
         auto updateColor = [b, this, i] (QColor col) {
             QPixmap px(50, 50);
             QPainter painter(&px);
@@ -534,8 +622,7 @@ void DispEditor::updatePalette()
             ui->displayEdit->setEditColor(col);
         };
 
-        const int cols = 6;
-        l->addWidget(b, i / cols, i - cols * (i / cols));
+        l->addWidget(b);
         mPalette.append(c);
         updateColor(c);
 
@@ -549,12 +636,16 @@ void DispEditor::updatePalette()
                 auto color = QColorDialog::getColor(mPalette.at(i), b, "Choose Color", QColorDialog::DontUseNativeDialog);
                 if (color.isValid()) {
                     updateColor(color);
+                } else {
+                    ui->displayEdit->setEditColor(ui->displayEdit->getEditColor());
                 }
             } else {
                 updateColor(mPalette.at(i));
             }
         });
     }
+
+    l->addStretch();
 
     auto layoutOld = ui->colorWidget->layout();
     if (layoutOld != nullptr) {
@@ -627,4 +718,14 @@ void DispEditor::on_helpButton_clicked()
                              "<b>Layer 2</b><br>"
                              "The second layer can be used to draw overlays on, without messing with the main image. "
                              "This way the background image can be kept clean for when it is saved.");
+}
+
+// Only the current tab takes height from the editor, as the tab widget would take the height of the highest one
+void DispEditor::on_tabWidget_currentChanged(int index)
+{
+    for (int i = 0;i < ui->tabWidget->count();i++) {
+        ui->tabWidget->widget(i)->setSizePolicy(QSizePolicy::Preferred, i == index ?
+                                                    QSizePolicy::Preferred : QSizePolicy::Ignored);
+    }
+    ui->tabWidget->setMaximumHeight(ui->tabWidget->minimumSizeHint().height());
 }

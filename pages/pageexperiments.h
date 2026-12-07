@@ -80,6 +80,7 @@ private:
     Ui::PageExperiments *ui;
     VescInterface *mVesc;
     experiment_state mState;
+    int mRunCanTarget;
     QVector<double> mTimeVec;
     QVector<double> mCurrentInVec;
     QVector<double> mCurrentMotorVec;
@@ -118,6 +119,7 @@ private:
     double mVictronVoltage;
     double mVictronCurrent;
 
+    int canTarget();
     void resetSamples();
     void resetCompareSamples();
     void updateZoom();
@@ -126,6 +128,7 @@ private:
 
     void victronGetCurrent();
     void victronGetVoltage();
+    void changeEvent(QEvent *event) override;
 
 };
 

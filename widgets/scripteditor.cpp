@@ -27,7 +27,20 @@
 #include <QMessageBox>
 #include <QFileDialog>
 #include <QSettings>
+#include <QSyntaxStyle>
+#include <QHBoxLayout>
+#include <QToolButton>
+#include <QToolTip>
+#include <QInputDialog>
+#include <QRegularExpression>
 #include "utility.h"
+#include "codeloader.h"
+
+static QRegularExpression lispDefinitionRegex(QString symbol)
+{
+    return QRegularExpression("(?m)^[^;\\n]*\\((?:define|def|defun|defunret|defmacro|defstruct)\\s+(" +
+                              QRegularExpression::escape(symbol) + ")(?=[\\s()]|$)");
+}
 
 ScriptEditor::ScriptEditor(QWidget *parent) :
     QWidget(parent),
@@ -37,10 +50,6 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
     mIsModeLisp = false;
 
     ui->searchHideButton->setIcon(Utility::getIcon("icons/Cancel-96.png"));
-    ui->openFileButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
-    ui->saveButton->setIcon(Utility::getIcon("icons/Save-96.png"));
-    ui->saveAsButton->setIcon(Utility::getIcon("icons/Save as-96.png"));
-    ui->refreshButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->fileChangedReloadButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->fileChangeIgnoreButton->setIcon(Utility::getIcon("icons/Cancel-96.png"));
     ui->fileChangedWidget->setStyleSheet("background-color:rgba(200, 52, 52, 100);");
@@ -48,8 +57,41 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
     ui->fileChangedWidget->setVisible(false);
     ui->codeEdit->setTabReplaceSize(4);
 
+    // The code is drawn on the well colour of the page in the app colours, with a faint current line
+    QSyntaxStyle *style = Utility::isDarkMode() ? QSyntaxStyle::darkStyle() : QSyntaxStyle::defaultStyle();
+    QColor well = Utility::getAppQColor("wellBackground");
+    QColor title = Utility::getAppQColor("titleText");
+    auto onWell = [&well](QColor c, double f) {
+        return QColor::fromRgbF(well.redF() * (1.0 - f) + c.redF() * f, well.greenF() * (1.0 - f) + c.greenF() * f,
+                                well.blueF() * (1.0 - f) + c.blueF() * f);
+    };
+    QColor currentLine = onWell(title, 0.045);
+    QString scheme = "<style-scheme>";
+    auto addStyle = [&scheme](QString names, QString attributes) {
+        for (auto n: names.split(" ")) {
+            scheme += QString("<style name=\"%1\" %2/>").arg(n, attributes);
+        }
+    };
+    addStyle("Text", QString("foreground=\"%1\" background=\"%2\"").
+             arg(Utility::getAppHexColor("lightText"), well.name()));
+    addStyle("CurrentLine", QString("background=\"%1\"").arg(currentLine.name()));
+    addStyle("Keyword Preprocessor", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("infoText")));
+    addStyle("Function Type", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("warningText")));
+    addStyle("Number", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("positiveText")));
+    addStyle("String", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("accentText")));
+    addStyle("Comment", QString("foreground=\"%1\" italic=\"true\"").arg(Utility::getAppHexColor("mutedText")));
+    addStyle("LineNumber", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("mutedText")));
+    addStyle("Parentheses", QString("foreground=\"%1\" background=\"%2\"").
+             arg(title.name(), onWell(Utility::getAppQColor("accent"), 0.5).name()));
+    addStyle("Occurrences", QString("background=\"%1\"").arg(onWell(Utility::getAppQColor("accent"), 0.25).name()));
+    addStyle("ParenthesesMismatch", QString("foreground=\"%1\" background=\"%2\"").
+             arg(Utility::getAppHexColor("white"), Utility::getAppHexColor("danger")));
+    addStyle("CurrentLineNumber", QString("foreground=\"%1\"").arg(Utility::getAppHexColor("lightText")));
+    style->load(scheme + "</style-scheme>");
+    ui->codeEdit->setSyntaxStyle(style);
+
     connect(ui->codeEdit, &QCodeEditor::saveTriggered, [this]() {
-        on_saveButton_clicked();
+        save();
     });
 
     connect(ui->codeEdit, &QCodeEditor::searchTriggered, [this]() {
@@ -61,6 +103,70 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
         ui->codeEdit->searchForString(ui->searchEdit->text());
         ui->searchEdit->setFocus();
         ui->searchEdit->selectAll();
+    });
+
+    connect(ui->codeEdit, &QCodeEditor::gotoDefinitionTriggered, [this]() {
+        auto symbol = ui->codeEdit->symbolUnderCursor();
+        if (!mIsModeLisp || symbol.isEmpty()) {
+            return;
+        }
+
+        int from = ui->codeEdit->textCursor().position();
+        if (gotoDefinition(symbol)) {
+            emit navigatedFrom(from);
+            return;
+        }
+
+        // Imported lbm-files are usually loaded with read-eval-program, so their definitions are in scope too
+        auto definition = lispDefinitionRegex(symbol);
+        auto imports = QRegularExpression("(?m)^\\s*\\(\\s*import\\s+\"([^\"]+)\"").globalMatch(ui->codeEdit->toPlainText());
+        while (imports.hasNext()) {
+            // Only regular lisp files, as reading a device such as /dev/zero would never end
+            QFileInfo fi(QFileInfo(fileNow()).dir(), imports.next().captured(1));
+            if (!fi.isFile() || !QStringList({"lbm", "lisp"}).contains(fi.suffix(), Qt::CaseInsensitive)) {
+                continue;
+            }
+
+            QFile file(fi.absoluteFilePath());
+            if (file.open(QIODevice::ReadOnly) && definition.match(QString::fromUtf8(file.readAll())).hasMatch()) {
+                emit navigatedFrom(from);
+                emit gotoDefinitionInFile(file.fileName(), symbol);
+                return;
+            }
+        }
+
+        QToolTip::showText(ui->codeEdit->viewport()->mapToGlobal(ui->codeEdit->cursorRect().bottomLeft()),
+                           tr("No definition of %1 found").arg(symbol), ui->codeEdit);
+    });
+
+    connect(ui->codeEdit, &QCodeEditor::renameTriggered, [this]() {
+        auto symbol = ui->codeEdit->symbolUnderCursor();
+        if (!mIsModeLisp || symbol.isEmpty()) {
+            return;
+        }
+
+        bool ok = false;
+        auto name = QInputDialog::getText(this, tr("Rename Symbol"), tr("Rename %1 in this file to").arg(symbol),
+                                          QLineEdit::Normal, symbol, &ok);
+        if (!ok || name.isEmpty() || name == symbol) {
+            return;
+        }
+
+        // Replacing from the end keeps the positions of the earlier matches valid
+        QList<int> starts;
+        auto matches = QCodeEditor::symbolRegex(symbol).globalMatch(ui->codeEdit->toPlainText());
+        while (matches.hasNext()) {
+            starts.prepend(matches.next().capturedStart());
+        }
+
+        auto tc = ui->codeEdit->textCursor();
+        tc.beginEditBlock();
+        for (int start: starts) {
+            tc.setPosition(start);
+            tc.setPosition(start + symbol.size(), QTextCursor::KeepAnchor);
+            tc.insertText(name);
+        }
+        tc.endEditBlock();
     });
 
     connect(&mFsWatcher, &QFileSystemWatcher::fileChanged, [this](const QString &path) {
@@ -80,6 +186,36 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
 ScriptEditor::~ScriptEditor()
 {
     delete ui;
+}
+
+QWidget *ScriptEditor::fileButtons(QTabWidget *tabs, QWidget *first)
+{
+    // The file buttons act on the editor in the open tab
+    QWidget *w = new QWidget;
+    QHBoxLayout *l = new QHBoxLayout(w);
+    l->setContentsMargins(0, 0, 8, 0);
+    l->setSpacing(2);
+    l->addWidget(first);
+
+    auto addButton = [tabs, l](QString icon, QString toolTip, void (ScriptEditor::*slot)()) {
+        QToolButton *b = new QToolButton;
+        b->setIcon(Utility::getIcon(icon));
+        b->setToolTip(toolTip);
+        l->addWidget(b);
+        connect(b, &QToolButton::clicked, [tabs, slot]() {
+            ScriptEditor *editor = qobject_cast<ScriptEditor*>(tabs->currentWidget());
+            if (editor) {
+                (editor->*slot)();
+            }
+        });
+    };
+
+    addButton("icons/Open Folder-96.png", tr("Open file..."), &ScriptEditor::openFile);
+    addButton("icons/Save-96.png", tr("Save file"), &ScriptEditor::save);
+    addButton("icons/Save as-96.png", tr("Save file as..."), &ScriptEditor::saveAs);
+    addButton("icons/Refresh-96.png", tr("Refresh editor with file content. Warning: This will replace unsaved changes in the editor."), &ScriptEditor::reload);
+
+    return w;
 }
 
 QCodeEditor *ScriptEditor::codeEditor()
@@ -118,14 +254,29 @@ void ScriptEditor::setModeQml()
 
 void ScriptEditor::setModeLisp()
 {
-    ui->codeEdit->setHighlighter(new LispHighlighter);
-    ui->codeEdit->setCompleter(new QLispCompleter);
+    ui->codeEdit->setHighlighter(new LispHighlighter(CodeLoader::lispDocPaths()));
+    ui->codeEdit->setCompleter(new QLispCompleter(CodeLoader::lispDocPaths()));
     ui->codeEdit->setCommentStr(";");
     ui->codeEdit->setIndentStrs("{(", "})");
     ui->codeEdit->setAutoParentheses(true);
     ui->codeEdit->setSeparateMinus(false);
     ui->codeEdit->setHighlightBlocks(true);
+    ui->codeEdit->setHighlightOccurrences(true);
     mIsModeLisp = true;
+}
+
+void ScriptEditor::reloadLispDocs()
+{
+    if (!mIsModeLisp) {
+        return;
+    }
+
+    // The editor does not delete a replaced highlighter or completer
+    auto oldHighlighter = ui->codeEdit->highlighter();
+    auto oldCompleter = ui->codeEdit->completer();
+    setModeLisp();
+    delete oldHighlighter;
+    delete oldCompleter;
 }
 
 QString ScriptEditor::contentAsText()
@@ -177,6 +328,26 @@ bool ScriptEditor::hasUnsavedContent()
     return res;
 }
 
+bool ScriptEditor::gotoDefinition(QString symbol)
+{
+    auto match = lispDefinitionRegex(symbol).match(ui->codeEdit->toPlainText());
+    if (match.hasMatch()) {
+        jumpTo(match.capturedStart(1), match.capturedEnd(1));
+    }
+    return match.hasMatch();
+}
+
+void ScriptEditor::jumpTo(int start, int end)
+{
+    // The text may have shrunk since the position was stored
+    int last = ui->codeEdit->document()->characterCount() - 1;
+    auto tc = ui->codeEdit->textCursor();
+    tc.setPosition(qMin(start, last));
+    tc.setPosition(qMin(end, last), QTextCursor::KeepAnchor);
+    ui->codeEdit->setTextCursor(tc);
+    ui->codeEdit->setFocus();
+}
+
 void ScriptEditor::keyPressEvent(QKeyEvent *event)
 {
     if (event->key() == Qt::Key_Escape) {
@@ -186,7 +357,7 @@ void ScriptEditor::keyPressEvent(QKeyEvent *event)
     }
 }
 
-void ScriptEditor::on_openFileButton_clicked()
+void ScriptEditor::openFile()
 {
     QString path = fileNow();
     if (path.isEmpty()) {
@@ -207,6 +378,12 @@ void ScriptEditor::on_openFileButton_clicked()
 
         QSettings().setValue("scripting/lastPath", QFileInfo(file).canonicalPath());
 
+        // Keep unsaved edits and open the file in a new tab instead
+        if (hasUnsavedContent()) {
+            emit openInNewTab(fileName);
+            return;
+        }
+
         ui->codeEdit->setPlainText(file.readAll());
         setFileNow(fileName);
 
@@ -216,13 +393,13 @@ void ScriptEditor::on_openFileButton_clicked()
     }
 }
 
-void ScriptEditor::on_saveButton_clicked()
+void ScriptEditor::save()
 {
     QString fileName = fileNow();
 
     QFileInfo fi(fileName);
     if (!fi.exists()) {
-        on_saveAsButton_clicked();
+        saveAs();
         return;
     }
 
@@ -244,7 +421,7 @@ void ScriptEditor::on_saveButton_clicked()
     emit fileSaved(fileName);
 }
 
-void ScriptEditor::on_saveAsButton_clicked()
+void ScriptEditor::saveAs()
 {
     QString fileName = QFileDialog::getSaveFileName(this,
                                                     tr("Save %1").arg(mIsModeLisp ? "LispBM" : "Qml"), fileNow(),
@@ -302,7 +479,9 @@ void ScriptEditor::on_searchNextButton_clicked()
 
 void ScriptEditor::on_replaceThisButton_clicked()
 {
-    if (ui->codeEdit->textCursor().selectedText() == ui->searchEdit->text()) {
+    if (ui->codeEdit->textCursor().selectedText().compare(ui->searchEdit->text(),
+                                                          ui->searchCaseSensitiveBox->isChecked() ?
+                                                              Qt::CaseSensitive : Qt::CaseInsensitive) == 0) {
         ui->codeEdit->textCursor().insertText(ui->replaceEdit->text());
         ui->codeEdit->searchNextResult();
     }
@@ -329,7 +508,7 @@ void ScriptEditor::on_searchCaseSensitiveBox_toggled(bool checked)
     ui->codeEdit->searchSetCaseSensitive(checked);
 }
 
-void ScriptEditor::on_refreshButton_clicked()
+void ScriptEditor::reload()
 {
     QString fileName = fileNow();
 
@@ -369,6 +548,6 @@ void ScriptEditor::on_fileChangeIgnoreButton_clicked()
 
 void ScriptEditor::on_fileChangedReloadButton_clicked()
 {
-    on_refreshButton_clicked();
+    reload();
     on_fileChangeIgnoreButton_clicked();
 }

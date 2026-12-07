@@ -21,6 +21,7 @@
 #define PAGELISP_H
 
 #include <QWidget>
+#include <QPointer>
 #include "vescinterface.h"
 #include "widgets/scripteditor.h"
 #include "codeloader.h"
@@ -59,6 +60,7 @@ private slots:
     void on_eraseButton_clicked();
     void on_rescaleButton_clicked();
     void on_helpButton_clicked();
+    void on_docButton_clicked();
     void on_replEdit_returnPressed();
     void on_replHelpButton_clicked();
     void on_streamButton_clicked();
@@ -75,6 +77,10 @@ private:
     QMap<QString, QVector<QPair<qint64, double> > > mBindingData;
     CodeLoader mLoader;
 
+    typedef QList<QPair<QPointer<ScriptEditor>, int> > NavHistory;
+    NavHistory mNavBack;
+    NavHistory mNavForward;
+
     void updateRecentList();
     void makeEditorConnections(ScriptEditor *editor);
     void createEditorTab(QString fileName, QString content);
@@ -84,6 +90,7 @@ private:
     void openExample();
     void openRecentList();
     bool eraseCode(int size);
+    void navigate(NavHistory &from, NavHistory &to);
 
 };
 

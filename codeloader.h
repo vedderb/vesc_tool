@@ -39,6 +39,7 @@ public:
     QString reduceLispFile(QString fileData);
     QByteArray lispPackImports(QString codeStr, QString editorPath = QDir::currentPath(), bool reduceLisp = false);
     QPair<QString, QList<QPair<QString, QByteArray> > > lispUnpackImports(QByteArray data);
+    bool lispCheckSize(int size);
     bool lispUpload(VByteArray vb);
     Q_INVOKABLE bool lispUploadString(QString codeStr, QString editorPath = QDir::currentPath(), bool reduceLisp = false);
     Q_INVOKABLE bool lispUploadFromPath(QString path, bool reduceLisp);
@@ -51,6 +52,7 @@ public:
 
     Q_INVOKABLE bool qmlErase(int size);
     QByteArray qmlCompress(QString script);
+    bool qmlCheckSize(int size);
     bool qmlUpload(QByteArray scripr, bool isFullscreen);
 
     QByteArray packVescPackage(VescPackage pkg);
@@ -62,7 +64,8 @@ public:
 
     Q_INVOKABLE static bool loadPackageArchiveResource();
     Q_INVOKABLE QVariantList reloadPackageArchive();
-    Q_INVOKABLE bool downloadPackageArchive();
+    Q_INVOKABLE bool downloadPackageArchive(bool withLispDocs = true);
+    static QStringList lispDocPaths();
 
     Q_INVOKABLE void abortDownloadUpload();
 
@@ -74,8 +77,11 @@ public:
 signals:
     void downloadProgress(qint64 bytesReceived, qint64 bytesTotal);
     void lispUploadProgress(qint64 bytes, qint64 bytesTotal);
+    void qmlUploadProgress(qint64 bytes, qint64 bytesTotal);
+    void pkgInstallProgress(qint64 bytes, qint64 bytesTotal);
 
 private:
+    void downloadLispDocs(QString docDir);
     VescInterface *mVesc;
     bool mAbortDownloadUpload;
     bool getImportFromLine(QString line, QString &path, QString &tag, bool &isInvalid);

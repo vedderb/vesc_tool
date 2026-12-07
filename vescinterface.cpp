@@ -27,8 +27,10 @@
 #include <QRegularExpression>
 #include <QDateTime>
 #include <QDir>
-#include <QQmlComponent>
-#include <QQmlEngine>
+#include <QCoreApplication>
+#include <QPermissions>
+#include <QSaveFile>
+#include <QScopeGuard>
 #include <cmath>
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
@@ -52,6 +54,35 @@
 #ifndef VT_INTRO_VERSION
 #define VT_INTRO_VERSION 1
 #endif
+
+// Writes the QML to <dir>/<name>.qml, unless the file is up to date. The
+// directory is the hardware cache directory, named after a CRC the firmware
+// calculates over the QML UIs and custom configs.
+// Returns the file path, or an empty string if there's no QML or on failure.
+static QString writeQmlFile(const QString &dir, const QString &name, const QString &qml)
+{
+    // Empty after a failed download, the engine would cache the error for the URL
+    if (qml.trimmed().isEmpty()) {
+        return QString();
+    }
+
+    const QByteArray data = qml.toUtf8();
+
+    const QString path = dir + "/" + name + ".qml";
+    QFile existing(path);
+    if (existing.open(QIODevice::ReadOnly) && existing.readAll() == data) {
+        return path;
+    }
+    existing.close();
+
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly) || f.write(data) != data.size() || !f.commit()) {
+        qWarning() << "Could not write" << path;
+        return QString();
+    }
+
+    return path;
+}
 
 VescInterface::VescInterface(QObject *parent) : QObject(parent)
 {
@@ -108,28 +139,35 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mCanTmpFwdIdLast = -1;
 
     mIgnoreCustomConfigs = false;
-    mIgnoreTestVersion = false;
 
     mFwSwapDone = false;
     mBlockFwSwap = false;
 
 #ifdef Q_OS_ANDROID
-    QAndroidJniObject activity = QAndroidJniObject::callStaticObjectMethod(
-                "org/qtproject/qt5/android/QtNative", "activity", "()Landroid/app/Activity;");
+    QJniObject activity = QNativeInterface::QAndroidApplication::context();
 
     if (activity.isValid()) {
-        QAndroidJniObject serviceName = QAndroidJniObject::getStaticObjectField<jstring>(
+        QJniObject serviceName = QJniObject::getStaticObjectField<jstring>(
                     "android/content/Context","POWER_SERVICE");
         if (serviceName.isValid()) {
-            QAndroidJniObject powerMgr = activity.callObjectMethod(
+            QJniObject powerMgr = activity.callObjectMethod(
                         "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;",serviceName.object<jobject>());
             if (powerMgr.isValid()) {
-                jint levelAndFlags = QAndroidJniObject::getStaticField<jint>(
+                jint levelAndFlags = QJniObject::getStaticField<jint>(
                             "android/os/PowerManager","PARTIAL_WAKE_LOCK");
-                QAndroidJniObject tag = QAndroidJniObject::fromString( "VESC Tool" );
+                QJniObject tag = QJniObject::fromString( "VESC Tool" );
                 mWakeLock = powerMgr.callObjectMethod("newWakeLock",
                                                        "(ILjava/lang/String;)Landroid/os/PowerManager$WakeLock;",
                                                        levelAndFlags,tag.object<jstring>());
+
+                // Only held while waiting to reconnect
+                QJniObject reconnectTag = QJniObject::fromString("VESC Tool reconnect");
+                mBleReconnectWakeLock = powerMgr.callObjectMethod("newWakeLock",
+                                                                  "(ILjava/lang/String;)Landroid/os/PowerManager$WakeLock;",
+                                                                  levelAndFlags, reconnectTag.object<jstring>());
+                if (mBleReconnectWakeLock.isValid()) {
+                    mBleReconnectWakeLock.callMethod<void>("setReferenceCounted", "(Z)V", false);
+                }
             }
         }
     }
@@ -144,7 +182,7 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
 
     connect(mSerialPort, SIGNAL(readyRead()),
             this, SLOT(serialDataAvailable()));
-    connect(mSerialPort, SIGNAL(error(QSerialPort::SerialPortError)),
+    connect(mSerialPort, SIGNAL(errorOccurred(QSerialPort::SerialPortError)),
             this, SLOT(serialPortError(QSerialPort::SerialPortError)));
 #endif
 
@@ -170,14 +208,14 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     connect(mTcpSocket, SIGNAL(connected()), this, SLOT(tcpInputConnected()));
     connect(mTcpSocket, SIGNAL(disconnected()),
             this, SLOT(tcpInputDisconnected()));
-    connect(mTcpSocket, SIGNAL(error(QAbstractSocket::SocketError)),
+    connect(mTcpSocket, SIGNAL(errorOccurred(QAbstractSocket::SocketError)),
             this, SLOT(tcpInputError(QAbstractSocket::SocketError)));
 
     // UDP
     mUdpSocket = new QUdpSocket(this);
     mUdpConnected = false;
     connect(mUdpSocket, SIGNAL(readyRead()), this, SLOT(udpInputDataAvailable()));
-    connect(mUdpSocket, SIGNAL(error(QAbstractSocket::SocketError)),
+    connect(mUdpSocket, SIGNAL(errorOccurred(QAbstractSocket::SocketError)),
             this, SLOT(udpInputError(QAbstractSocket::SocketError)));
 
     // Virtual VESC, created on first use
@@ -185,6 +223,10 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mVirtualConnected = false;
 
     // BLE
+    mBleReconnectStart = 0;
+    mBleReconnectNextTry = 0;
+    mBleReconnectTimer.setInterval(1000);
+
 #ifdef HAS_BLUETOOTH
     mBleUart = new BleUart(this);
     mLastBleAddr = mSettings.value("ble_addr").toString();
@@ -200,6 +242,34 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
         mSettings.endArray();
     }
 
+    connect(mBleUart, SIGNAL(dataRx(QByteArray)), this, SLOT(bleDataRx(QByteArray)));
+    connect(mBleUart, &BleUart::connected, [this]{
+        setLastConnectionType(CONN_BLE);
+        mSettings.setValue("ble_addr", mLastBleAddr);
+    });
+    connect(mBleUart, SIGNAL(unintentionalDisconnect()), this, SLOT(bleUnintentionalDisconnect()));
+
+    connect(&mBleReconnectTimer, &QTimer::timeout, this, [this]() {
+        qint64 now = QDateTime::currentMSecsSinceEpoch();
+        int secondsLeft = int((mBleReconnectStart + mBleReconnectMinutes * 60000LL - now) / 1000);
+
+        // Out of time, or connected to something else
+        if (secondsLeft <= 0 || (isPortConnected() && !mBleUart->isConnected())) {
+            stopBleReconnect();
+            return;
+        }
+
+        if (now >= mBleReconnectNextTry && !mBleUart->isConnecting() && !isPortConnected()) {
+            mBleUart->startConnect(mLastBleAddr, 0);
+            mBleReconnectNextTry = now + (now - mBleReconnectStart < 60000 ? 8000 : 30000);
+        }
+
+        emit bleReconnectChanged(secondsLeft);
+    });
+#else
+    mBleUart = new BleUartDummy(this);
+#endif
+
     {
         int size = mSettings.beginReadArray("blePreferred");
         for (int i = 0; i < size; ++i) {
@@ -210,16 +280,6 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
         }
         mSettings.endArray();
     }
-
-    connect(mBleUart, SIGNAL(dataRx(QByteArray)), this, SLOT(bleDataRx(QByteArray)));
-    connect(mBleUart, &BleUart::connected, [this]{
-        setLastConnectionType(CONN_BLE);
-        mSettings.setValue("ble_addr", mLastBleAddr);
-    });
-    connect(mBleUart, SIGNAL(unintentionalDisconnect()), this, SLOT(bleUnintentionalDisconnect()));
-#else
-    mBleUart = new BleUartDummy(this);
-#endif
 
     mTcpServer = new TcpServerSimple(this);
     mTcpServer->setUsePacket(true);
@@ -232,17 +292,23 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
         mTcpServer->packet()->sendPacket(packet);
     });
 
+    mBroadcastSocket = new QUdpSocket(this);
+
     mTimerBroadcast = new QTimer(this);
     mTimerBroadcast->setInterval(1000);
     mTimerBroadcast->start();
     connect(mTimerBroadcast, &QTimer::timeout, [this]() {
         if (mTcpServer->isServerRunning() && isPortConnected()) {
-            QUdpSocket *udp = new QUdpSocket(this);
+            QVariantList addresses = Utility::getNetworkAddresses();
+            if (addresses.isEmpty()) {
+                return;
+            }
+
             QString dgram = QString("%1::%2::%3").
                     arg(getLastFwRxParams().hw).
-                    arg(Utility::getNetworkAddresses().first().toString()).
+                    arg(addresses.first().toString()).
                     arg(mTcpServer->lastPort());
-            udp->writeDatagram(dgram.toLocal8Bit().data(), dgram.size(), QHostAddress::Broadcast, 65109);
+            mBroadcastSocket->writeDatagram(dgram.toLocal8Bit().data(), dgram.size(), QHostAddress::Broadcast, 65109);
         }
     });
 
@@ -350,9 +416,12 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mUseImperialUnits = mSettings.value("useImperialUnits", useImperialByDefault).toBool();
     mKeepScreenOn = mSettings.value("keepScreenOn", true).toBool();
     mUseWakeLock = mSettings.value("useWakeLock", false).toBool();
+    setBleAlwaysHighPriority(mSettings.value("bleAlwaysHighPriority", false).toBool());
+    setBleReconnectMinutes(mSettings.value("bleReconnectMinutes", 5).toInt());
     mLoadQmlUiOnConnect = mSettings.value("loadQmlUiOnConnect", true).toBool();
     mAllowScreenRotation = mSettings.value("allowScreenRotation", false).toBool();
     mSpeedGaugeUseNegativeValues =  mSettings.value("speedGaugeUseNegativeValues", true).toBool();
+    mRtDataLayout = mSettings.value("rtDataLayout", 0).toInt();
     mAskQmlLoad =  mSettings.value("askQmlLoad", true).toBool();
 
     mCommands->setAppConfig(mAppConfig);
@@ -369,11 +438,21 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     connect(mCommands, SIGNAL(fwVersionReceived(FW_RX_PARAMS)),
             this, SLOT(fwVersionReceived(FW_RX_PARAMS)));
     connect(mCommands, SIGNAL(ackReceived(QString)), this, SLOT(ackReceived(QString)));
+    // Remember the devices on the local CAN bus from every scan
+    connect(mCommands, &Commands::pingCanRx, [this](QVector<int> devs, bool isTimeout) {
+        if (!isTimeout && !mCommands->getPingCanForwarded()) {
+            mCanDevsLast = devs;
+        }
+    });
+    connect(mCommands, &Commands::longTransferStarted, this, &VescInterface::holdBleHighPriority);
+    connect(mCommands, &Commands::longTransferFinished, this, &VescInterface::releaseBleHighPriority);
     connect(mMcConfig, SIGNAL(updated()), this, SLOT(mcconfUpdated()));
     connect(mAppConfig, SIGNAL(updated()), this, SLOT(appconfUpdated()));
 
     // Sanity-check motor parameters
     connect(mCommands, &Commands::mcConfigWriteSent, [this](bool checkSet) {
+        cacheMcConf();
+
         if (!checkSet) {
             return;
         }
@@ -410,6 +489,10 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
         if (!notes.isEmpty()) {
             emitMessageDialog(tr("Potential Configuration Issues"), notes, false, true);
         }
+    });
+
+    connect(mCommands, &Commands::appConfigWriteSent, [this]() {
+        cacheAppConf();
     });
 
     connect(mCommands, &Commands::valuesSetupReceived, [this](SETUP_VALUES v) {
@@ -582,31 +665,19 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
         }
     });
 
-    connect(mCommands, SIGNAL(customConfigRx(int,QByteArray)),
-            this, SLOT(customConfigRx(int,QByteArray)));
+    connect(mCommands, &Commands::customConfigRx, this, &VescInterface::customConfigRx);
 
     connect(mCommands, &Commands::customConfigAckReceived, [this](int confId) {
         ConfigParams *custConf = customConfig(confId);
         QString name;
         if (custConf) {
+            custConf->confirmWrite();
             name = custConf->getLongName("hw_name");
         } else {
             name = tr("Custom config %1").arg(confId);
         }
         emit ackReceived(tr("%1 write OK").arg(name));
     });
-
-#if VT_IS_TEST_VERSION
-    QTimer::singleShot(1000, [this]() {
-        if (!mIgnoreTestVersion) {
-            emitMessageDialog("VESC Tool Test Version",
-                              "Warning: This is a test version of VESC Tool. The included firmwares are NOT compatible with "
-                              "released firmwares and should only be used with this test version. When using a release version "
-                              "of VESC Tool, the firmware must be upgraded even if the version number is the same.",
-                              false);
-        }
-    });
-#endif
 }
 
 VescInterface::~VescInterface()
@@ -619,6 +690,22 @@ VescInterface::~VescInterface()
     }
 
     Utility::stopGnssForegroundService();
+}
+
+// Holds high BLE connection priority, for long series of request-response
+// round trips, see BleUart. Each hold has to be released.
+void VescInterface::holdBleHighPriority()
+{
+#ifdef HAS_BLUETOOTH
+    mBleUart->holdHighConnectionPriority();
+#endif
+}
+
+void VescInterface::releaseBleHighPriority()
+{
+#ifdef HAS_BLUETOOTH
+    mBleUart->releaseHighConnectionPriority();
+#endif
 }
 
 Commands *VescInterface::commands() const
@@ -805,10 +892,13 @@ void VescInterface::storeSettings()
     mSettings.setValue("useImperialUnits", mUseImperialUnits);
     mSettings.setValue("keepScreenOn", mKeepScreenOn);
     mSettings.setValue("useWakeLock", mUseWakeLock);
+    mSettings.setValue("bleAlwaysHighPriority", mBleAlwaysHighPriority);
+    mSettings.setValue("bleReconnectMinutes", mBleReconnectMinutes);
     mSettings.setValue("loadQmlUiOnConnect", mLoadQmlUiOnConnect);
     mSettings.setValue("darkMode", Utility::isDarkMode());
     mSettings.setValue("allowScreenRotation", mAllowScreenRotation);
     mSettings.setValue("speedGaugeUseNegativeValues", mSpeedGaugeUseNegativeValues);
+    mSettings.setValue("rtDataLayout", mRtDataLayout);
     mSettings.setValue("askQmlLoad", mAskQmlLoad);
     mSettings.sync();
 }
@@ -955,6 +1045,8 @@ void VescInterface::updateMcconfFromProfile(MCCONF_TEMP profile)
     mMcConfig->updateParamDouble("l_max_erpm", profile.erpm_or_speed_max * speedFact);
     mMcConfig->updateParamDouble("l_min_duty", profile.duty_min);
     mMcConfig->updateParamDouble("l_max_duty", profile.duty_max);
+
+    cacheMcConf();
 }
 
 QStringList VescInterface::getPairedUuids()
@@ -973,15 +1065,15 @@ bool VescInterface::addPairedUuid(QString uuid)
 
     QRegularExpressionMatch match = hexMatcher.match(uuid);
     if (!match.hasMatch()) {
-        emitMessageDialog("Add VESC",
+        emitMessageDialog("Add Device",
                           "The UUID must consist of 24 hexadecimal characters.",
                           false, false);
         return false;
     }
 
     if (hasPairedUuid(uuid)) {
-        emitMessageDialog("Add VESC",
-                          "This VESC already is in your paired UUID list.",
+        emitMessageDialog("Add Device",
+                          "This device already is in your paired UUID list.",
                           true, false);
     } else {
         mPairedUuids.append(uuid);
@@ -1301,7 +1393,7 @@ bool VescInterface::swdReboot()
 
     mCommands->bmReboot();
     int res = waitBmReboot();
-    if (res == -10) {
+    if (res != 1) {
         QString msg = "Reboot: Unknown failure";
 
         if (res == -10) {
@@ -1419,6 +1511,9 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
     mFwUploadProgress = 0.0;
     mCancelFwUpload = false;
 
+    holdBleHighPriority();
+    auto releaseBleGuard = qScopeGuard([this] { releaseBleHighPriority(); });
+
     if (fwdCan) {
         FW_RX_PARAMS fwParamsLocal;
         Utility::getFwVersionBlocking(this, &fwParamsLocal);
@@ -1434,7 +1529,7 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
             if (mCommands->getSendCan()) {
                 emitMessageDialog("Firmware Upload",
                                   "CAN forwarding must be disabled when uploading firmware to "
-                                  "all VESCs at the same time.", false, false);
+                                  "all devices at the same time.", false, false);
                 mFwUploadStatus = "CAN check failed";
                 mFwUploadProgress = -1.0;
                 emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, false);
@@ -1443,7 +1538,15 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
 
             mFwUploadStatus = "Scanning CAN bus...";
             emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, true);
-            auto devs = scanCan();
+            bool scanOk = false;
+            auto devs = scanCan(&scanOk);
+            if (!scanOk) {
+                emitMessageDialog("Firmware Upload", "Could not scan the CAN bus", false, false);
+                mFwUploadStatus = "CAN check failed";
+                mFwUploadProgress = -1.0;
+                emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, false);
+                return false;
+            }
 
             bool ignoreBefore = mIgnoreCanChange;
             mIgnoreCanChange = true;
@@ -1454,7 +1557,7 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
                 Utility::getFwVersionBlocking(this, &fwParamsCan);
                 if (fwParamsCan.hwType == HW_TYPE_VESC && fwParamsLocal.hw != fwParamsCan.hw) {
                     emitMessageDialog("Firmware Upload",
-                                      "All VESCs on the CAN-bus must have the same hardware version to upload "
+                                      "All devices on the CAN-bus must have the same hardware version to upload "
                                       "firmware to all of them at the same time. You must update them individually.",
                                       false, false);
                     mCommands->setSendCan(false);
@@ -1583,6 +1686,9 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
             emitMessageDialog(tr("Firmware too big"),
                               tr("The firmware you are trying to upload is too large for the "
                                  "bootloader even after compression."), false);
+            mFwUploadProgress = -1.0;
+            mFwUploadStatus = "Firmware too big";
+            emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, false);
             return false;
         }
     }
@@ -1591,6 +1697,9 @@ bool VescInterface::fwUpload(QByteArray &newFirmware, bool isBootloader, bool fw
         emitMessageDialog(tr("Firmware too big"),
                           tr("The firmware you are trying to upload is unreasonably "
                              "large, most likely it is an invalid file"), false);
+        mFwUploadProgress = -1.0;
+        mFwUploadStatus = "Firmware too big";
+        emit fwUploadStatus(mFwUploadStatus, mFwUploadProgress, false);
         return false;
     }
 
@@ -1751,29 +1860,84 @@ bool VescInterface::isCurrentFwBootloader()
 bool VescInterface::openRtLogFile(QString outDirectory)
 {
     if (outDirectory.startsWith("file:/")) {
-        outDirectory.remove(0, 6);
+        outDirectory = QUrl(outDirectory).toLocalFile();
     }
 
-    if (!QDir(outDirectory).exists()) {
-        QDir().mkpath(outDirectory);
+    QDir dir(outDirectory);
+    if (!dir.exists()) {
+        dir.mkpath(".");
     }
 
-    if (!QDir(outDirectory).exists()) {
+    if (!dir.exists()) {
         emitMessageDialog("Log to file",
                           "Output directory does not exist",
                           false, false);
         return false;
     }
 
-    QDateTime d = QDateTime::currentDateTime();
-    mRtLogFile.setFileName(QString("%1/%2-%3-%4_%5-%6-%7.csv").
+#ifdef Q_OS_ANDROID
+    if (outDirectory.startsWith("content://")) {
+        QDateTime d = QDateTime::currentDateTime();
+        QString fileName = QString("%1-%2-%3_%4-%5-%6.csv").
+                           arg(d.date().year(), 2, 10, QChar('0')).
+                           arg(d.date().month(), 2, 10, QChar('0')).
+                           arg(d.date().day(), 2, 10, QChar('0')).
+                           arg(d.time().hour(), 2, 10, QChar('0')).
+                           arg(d.time().minute(), 2, 10, QChar('0')).
+                           arg(d.time().second(), 2, 10, QChar('0'));
+
+        QJniObject context = QNativeInterface::QAndroidApplication::context();
+        QJniObject treeUri = QJniObject::callStaticObjectMethod(
+            "android/net/Uri", "parse",
+            "(Ljava/lang/String;)Landroid/net/Uri;",
+            QJniObject::fromString(outDirectory).object<jstring>());
+
+        // Build the document URI for the tree root: DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+        QJniObject treeDocId = QJniObject::callStaticObjectMethod(
+            "android/provider/DocumentsContract", "getTreeDocumentId",
+            "(Landroid/net/Uri;)Ljava/lang/String;",
+            treeUri.object<jobject>());
+
+        QJniObject parentDocUri = QJniObject::callStaticObjectMethod(
+            "android/provider/DocumentsContract", "buildDocumentUriUsingTree",
+            "(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;",
+            treeUri.object<jobject>(), treeDocId.object<jstring>());
+
+        QJniObject resolver = context.callObjectMethod(
+            "getContentResolver", "()Landroid/content/ContentResolver;");
+
+        QJniObject newFileUri = QJniObject::callStaticObjectMethod(
+            "android/provider/DocumentsContract", "createDocument",
+            "(Landroid/content/ContentResolver;Landroid/net/Uri;Ljava/lang/String;Ljava/lang/String;)Landroid/net/Uri;",
+            resolver.object<jobject>(),
+            parentDocUri.object<jobject>(),
+            QJniObject::fromString("text/csv").object<jstring>(),
+            QJniObject::fromString(fileName).object<jstring>());
+
+        if (newFileUri.isValid()) {
+            mRtLogFile.setFileName(newFileUri.toString());
+        } else {
+            emitMessageDialog("Log to file",
+                              "Could not create file in selected Android folder (check folder permissions).",
+                              false, false);
+            return false;
+        }
+    } else {
+#endif
+        QDateTime d = QDateTime::currentDateTime();
+        QString fileName = QString("%1/%2-%3-%4_%5-%6-%7.csv").
                            arg(outDirectory).
                            arg(d.date().year(), 2, 10, QChar('0')).
                            arg(d.date().month(), 2, 10, QChar('0')).
                            arg(d.date().day(), 2, 10, QChar('0')).
                            arg(d.time().hour(), 2, 10, QChar('0')).
                            arg(d.time().minute(), 2, 10, QChar('0')).
-                           arg(d.time().second(), 2, 10, QChar('0')));
+                           arg(d.time().second(), 2, 10, QChar('0'));
+
+        mRtLogFile.setFileName(fileName);
+#ifdef Q_OS_ANDROID
+    }
+#endif
 
     bool res = mRtLogFile.open(QIODevice::WriteOnly | QIODevice::Text);
 
@@ -1864,7 +2028,15 @@ bool VescInterface::openRtLogFile(QString outDirectory)
                 mLastPosTime = QDateTime::currentDateTimeUtc();
             });
             mPosSource->setUpdateInterval(5);
-            mPosSource->startUpdates();
+
+            // The position source does not ask for the permission itself
+            QLocationPermission location;
+            location.setAccuracy(QLocationPermission::Precise);
+            qApp->requestPermission(location, mPosSource, [this](const QPermission &permission) {
+                if (permission.status() == Qt::PermissionStatus::Granted) {
+                    mPosSource->startUpdates();
+                }
+            });
         } else {
             emitMessageDialog("Postioning",
                               "Could not get Positioning Working.",
@@ -1881,6 +2053,12 @@ void VescInterface::closeRtLogFile()
     if (mRtLogFile.isOpen()) {
         mRtLogFile.close();
     }
+
+#ifdef HAS_POS
+    if (mPosSource) {
+        mPosSource->stopUpdates();
+    }
+#endif
 }
 
 bool VescInterface::isRtLogOpen()
@@ -1922,12 +2100,17 @@ bool VescInterface::loadRtLogFile(QString file)
 
 bool VescInterface::loadRtLogFile(QByteArray data)
 {
-    bool res = false;
+    mRtLogData = parseRtLogFile(data);
+    return true;
+}
+
+QVector<LOG_DATA> VescInterface::parseRtLogFile(QByteArray data)
+{
+    QVector<LOG_DATA> res;
 
     QTextStream in(&data);
     int lineNum = 0;
 
-    mRtLogData.clear();
     while (!in.atEnd()) {
         QStringList tokens = in.readLine().split(";");
 
@@ -2003,13 +2186,11 @@ bool VescInterface::loadRtLogFile(QByteArray data)
                 d.vAcc = tokens.at(54).toDouble();
             }
 
-            mRtLogData.append(d);
+            res.append(d);
         }
 
         lineNum++;
     }
-
-    res = true;
 
     emitStatusMessage(QString("Loaded %1 log entries").arg(lineNum - 1), true);
 
@@ -2086,6 +2267,33 @@ void VescInterface::setUseWakeLock(bool on)
     mUseWakeLock = on;
 }
 
+bool VescInterface::bleAlwaysHighPriority()
+{
+    return mBleAlwaysHighPriority;
+}
+
+// Keeps BLE connections at high priority all the time, which makes all
+// request-response traffic faster at the cost of more power use. Without it,
+// high priority is only held during long transfers. Only has an effect on
+// Android.
+void VescInterface::setBleAlwaysHighPriority(bool on)
+{
+    mBleAlwaysHighPriority = on;
+#ifdef HAS_BLUETOOTH
+    mBleUart->setAlwaysHighConnectionPriority(on);
+#endif
+}
+
+int VescInterface::bleReconnectMinutes()
+{
+    return mBleReconnectMinutes;
+}
+
+void VescInterface::setBleReconnectMinutes(int minutes)
+{
+    mBleReconnectMinutes = qBound(1, minutes, 60);
+}
+
 bool VescInterface::setWakeLock(bool lock)
 {
 #ifdef Q_OS_ANDROID
@@ -2102,7 +2310,7 @@ bool VescInterface::setWakeLock(bool lock)
 
         return true;
     } else {
-        emitMessageDialog("Wake Lock", "Could not aquire wake lock", false, false);
+        // emitMessageDialog("Wake Lock", "Could not aquire wake lock", false, false);
         return false;
     }
 #else
@@ -2140,6 +2348,19 @@ bool VescInterface::speedGaugeUseNegativeValues()
 void VescInterface::setSpeedGaugeUseNegativeValues(bool useNegativeValues)
 {
     mSpeedGaugeUseNegativeValues = useNegativeValues;
+}
+
+int VescInterface::rtDataLayout()
+{
+    return mRtDataLayout;
+}
+
+void VescInterface::setRtDataLayout(int layout)
+{
+    if (mRtDataLayout != layout) {
+        mRtDataLayout = layout;
+        emit rtDataLayoutChanged(layout);
+    }
 }
 
 bool VescInterface::askQmlLoad() const
@@ -2200,6 +2421,7 @@ QString VescInterface::getLastBleAddr() const
 {
     return mLastBleAddr;
 }
+#endif
 
 void VescInterface::storeBlePreferred(QString address, bool preferred)
 {
@@ -2214,7 +2436,6 @@ bool VescInterface::getBlePreferred(QString address)
     }
     return res;
 }
-#endif
 
 bool VescInterface::isPortConnected()
 {
@@ -2255,6 +2476,8 @@ bool VescInterface::isPortConnected()
 
 void VescInterface::disconnectPort()
 {
+    stopBleReconnect();
+
 #ifdef HAS_SERIALPORT
     if(mSerialPort->isOpen()) {
         mSerialPort->flush();
@@ -2301,6 +2524,8 @@ void VescInterface::disconnectPort()
 
 bool VescInterface::reconnectLastPort()
 {
+    stopBleReconnect();
+
     if (mLastConnType == CONN_SERIAL) {
 #ifdef HAS_SERIALPORT
         return connectSerial(mLastSerialPort, mLastSerialBaud);
@@ -2347,6 +2572,60 @@ bool VescInterface::reconnectLastPort()
         return false;
 #endif
     }
+}
+
+// Waits for the last BLE device after an unintentional disconnect, for the time
+// set in the settings. Each try stays pending until it connects or fails, a new
+// one is made at most every 8 s in the first minute and every 30 s after that.
+// On iOS the OS completes a pending try in the background. On Android the ride
+// notification keeps the app running and a wake lock keeps the tries going.
+void VescInterface::startBleReconnect()
+{
+#ifdef HAS_BLUETOOTH
+    if (mBleReconnectTimer.isActive() || mLastBleAddr.isEmpty()) {
+        return;
+    }
+
+    mBleReconnectStart = QDateTime::currentMSecsSinceEpoch();
+    mBleReconnectNextTry = mBleReconnectStart + 1000;
+    mBleReconnectTimer.start();
+
+#ifdef Q_OS_ANDROID
+    if (mBleReconnectWakeLock.isValid()) {
+        mBleReconnectWakeLock.callMethod<void>("acquire", "(J)V", jlong(mBleReconnectMinutes * 60000LL));
+    }
+#endif
+
+    emit bleReconnectChanged(mBleReconnectMinutes * 60);
+#endif
+}
+
+void VescInterface::stopBleReconnect()
+{
+#ifdef HAS_BLUETOOTH
+    if (!mBleReconnectTimer.isActive()) {
+        return;
+    }
+
+    mBleReconnectTimer.stop();
+
+    if (mBleUart->isConnecting()) {
+        mBleUart->disconnectBle();
+    }
+
+#ifdef Q_OS_ANDROID
+    if (mBleReconnectWakeLock.isValid()) {
+        mBleReconnectWakeLock.callMethod<void>("release", "()V");
+    }
+#endif
+
+    emit bleReconnectChanged(0);
+#endif
+}
+
+bool VescInterface::isBleReconnecting()
+{
+    return mBleReconnectTimer.isActive();
 }
 
 bool VescInterface::lastPortAvailable()
@@ -2452,7 +2731,7 @@ QString VescInterface::getConnectedPortName()
     }
 
     if (mVirtualConnected) {
-        res = tr("Connected to Virtual ESC");
+        res = tr("Connected to Virtual VESC");
         connected = true;
     }
 
@@ -2480,20 +2759,32 @@ bool VescInterface::connectSerial(QString port, int baudrate)
 {
 #ifdef HAS_SERIALPORT
     bool found = false;
+    QString match;
     for (auto ser: listSerialPorts()) {
         VSerialInfo_t info = ser.value<VSerialInfo_t>();
 
-        //Allow for partial matches (otherwise on WIN we must specify a strange port path, eg. '\\.\COM4')
-        if (info.systemPath.contains(port, Qt::CaseInsensitive)) {
+        if (info.systemPath.compare(port, Qt::CaseInsensitive) == 0) {
             found = true;
-            port = info.systemPath;
+            match = info.systemPath;
             break;
+        }
+
+        //Allow for partial matches (otherwise on WIN we must specify a strange port path, eg. '\\.\COM4')
+        if (!found && info.systemPath.contains(port, Qt::CaseInsensitive)) {
+            found = true;
+            match = info.systemPath;
         }
     }
 
     if (!found) {
         emit statusMessage(tr("Invalid serial port: %1").arg(port), false);
         return false;
+    }
+
+    port = match;
+
+    if (mSerialPort->isOpen() && (port != mLastSerialPort || baudrate != mLastSerialBaud)) {
+        disconnectPort();
     }
 
     if(!mSerialPort->isOpen()) {
@@ -2508,6 +2799,10 @@ bool VescInterface::connectSerial(QString port, int baudrate)
             }
         }
 #endif
+
+        if (isPortConnected()) {
+            disconnectPort();
+        }
 
         mSerialPort->setPortName(port);
         mSerialPort->open(QIODevice::ReadWrite);
@@ -2609,7 +2904,7 @@ bool VescInterface::connectCANbus(QString backend, QString ifName, int bitrate)
     mCANbusScanning = false;
     mCanDevice = QCanBus::instance()->createDevice(backend, ifName, &errorString);
     if (!mCanDevice) {
-        QString msg = tr("Error creating device '%1' using backend '%2', reason: '%3'").arg(mLastCanDeviceInterface).arg(mLastCanBackend).arg(errorString);
+        QString msg = tr("Error creating device '%1' using backend '%2', reason: '%3'").arg(ifName).arg(backend).arg(errorString);
         emit statusMessage(msg, false);
         qWarning() << msg;
         return false;
@@ -2700,6 +2995,10 @@ void VescInterface::connectTcp(QString server, int port)
         }
     }
 
+    if (isPortConnected()) {
+        disconnectPort();
+    }
+
     mTcpSocket->abort();
     mTcpSocket->connectToHost(host,port);
 }
@@ -2723,6 +3022,10 @@ void VescInterface::connectTcpHub(QString server, int port, QString id, QString 
         }
     }
 
+    if (isPortConnected()) {
+        disconnectPort();
+    }
+
     mTcpSocket->abort();
     mTcpSocket->connectToHost(host,port);
 }
@@ -2743,6 +3046,10 @@ void VescInterface::connectUdp(QString server, int port)
 
     if(host.isNull()) // Can't lookup
         return;
+
+    if (isPortConnected()) {
+        disconnectPort();
+    }
 
     mUdpConnected = true;
     mLastUdpServer = host;
@@ -2769,9 +3076,18 @@ void VescInterface::connectVirtual()
     updateFwRx(false);
 }
 
+bool VescInterface::isVirtualConnected() const
+{
+    return mVirtualConnected;
+}
+
 void VescInterface::connectBle(QString address)
 {
 #ifdef HAS_BLUETOOTH
+    stopBleReconnect();
+    if (isPortConnected()) {
+        disconnectPort();
+    }
     mBleUart->startConnect(address);
     mLastBleAddr = address;
 #else
@@ -2826,9 +3142,13 @@ void VescInterface::scanCANbus()
     return;
 }
 
-QVector<int> VescInterface::scanCan()
+QVector<int> VescInterface::scanCan(bool *ok)
 {
     QVector<int> canDevs;
+
+    if (ok) {
+        *ok = false;
+    }
 
     if (!isPortConnected()) {
         return canDevs;
@@ -2853,10 +3173,10 @@ QVector<int> VescInterface::scanCan()
 
     disconnect(conn);
 
-    if (!timeout) {
-        mCanDevsLast = canDevs;
-    } else {
+    if (timeout) {
         canDevs.clear();
+    } else if (ok) {
+        *ok = true;
     }
 
     canTmpOverrideEnd();
@@ -3180,7 +3500,7 @@ void VescInterface::tcpInputConnected()
         devNow.password = mLastTcpHubVescPass;
 
         bool found = false;
-        for (const auto &i: qAsConst(mTcpHubDevs)) {
+        for (const auto &i: std::as_const(mTcpHubDevs)) {
             auto dev = i.value<TCP_HUB_DEVICE>();
             if (dev.uuid() == devNow.uuid()) {
                 found = true;
@@ -3300,7 +3620,7 @@ void VescInterface::timerSlot()
                         emit statusMessage(tr("No firmware read response"), false);
                         emit messageDialog(tr("Read Firmware Version"),
                                            tr("Could not read firmware version. Make sure that "
-                                              "the selected port really belongs to the VESC. If "
+                                              "the selected port really belongs to the device. If "
                                               "you are using UART, make sure that the port is enabled, "
                                               "connected correctly (rx to tx and tx to rx) and uses "
                                               "the correct baudrate"),
@@ -3333,17 +3653,17 @@ void VescInterface::timerSlot()
                 if (mIsLastFwBootloader) {
                     emitMessageDialog("Bootloader Upload",
                                       "Bootloader upload finished! You can now upload new firmware "
-                                      "to the VESC.",
+                                      "to the device.",
                                       true, false);
                 } else {
                     disconnectPort();
                     emitMessageDialog("Firmware Upload",
-                                      "Firmware upload finished! Give the VESC around 10 "
+                                      "Firmware upload finished! Give the device around 10 "
                                       "seconds to apply the firmware and reboot, then reconnect.",
                                       true, false);
                 }
             } else {
-                emit fwUploadStatus(fwStatus, 0.0, false);
+                emit fwUploadStatus(fwStatus, fwStatus == "Upload done" ? 1.0 : 0.0, false);
             }
         }
         mIsUploadingFw = false;
@@ -3356,10 +3676,22 @@ void VescInterface::timerSlot()
             mDeserialFailedMessageShown = false;
             mPacket->resetState();
             mFwSwapDone = false;
+            mCanDevsLast.clear();
         }
 
         emit portConnectedChanged();
     }
+
+#ifdef Q_OS_ANDROID
+    static int servicePollDiv = 0;
+    if (++servicePollDiv >= 25) { // Poll ~2 times per second
+        servicePollDiv = 0;
+
+        if (isRtLogOpen() && !Utility::isForegroundServiceRunning()) {
+            closeRtLogFile();
+        }
+    }
+#endif
 }
 
 void VescInterface::packetDataToSend(QByteArray &data)
@@ -3430,7 +3762,7 @@ void VescInterface::packetDataToSend(QByteArray &data)
 
                 end_a = i + 7;
 
-                payload[0] = char(i);
+                payload.append(char(i));
                 payload.append(data.left(7));
                 data.remove(0,7);
                 frame.setPayload(payload);
@@ -3444,8 +3776,8 @@ void VescInterface::packetDataToSend(QByteArray &data)
             }
 
             for (int i = end_a;i < len;i += 6) {
-                payload[0] = char(i >> 8);
-                payload[1] = char(i & 0xFF);
+                payload.append(char(i >> 8));
+                payload.append(char(i & 0xFF));
 
                 payload.append(data.left(6));
                 data.remove(0,6);
@@ -3459,12 +3791,12 @@ void VescInterface::packetDataToSend(QByteArray &data)
                 payload.clear();
             }
 
-            payload[0] = char(254); // vesc tool node ID
-            payload[1] = char(0); // process
-            payload[2] = char(len >> 8);
-            payload[3] = char(len & 0xFF);
-            payload[4] = char(crc >> 8);
-            payload[5] = char(crc & 0xFF);
+            payload.append(char(254)); // vesc tool node ID
+            payload.append(char(0)); // process
+            payload.append(char(len >> 8));
+            payload.append(char(len & 0xFF));
+            payload.append(char(crc >> 8));
+            payload.append(char(crc & 0xFF));
             frame.setPayload(payload);
             frame.setFrameId(uint32_t(target_id) |
                              uint32_t(CAN_PACKET_PROCESS_RX_BUFFER << 8));
@@ -3528,7 +3860,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
 
         auto pair = mLastFwUuids[mUuidStrLocal];
 
-        if (pair.second >= 0 && pair.first != mUuidStr && !mFwSwapDone && !mBlockFwSwap) {
+        // The Virtual VESC opens on the main VESC, which has the Sim page
+        if (pair.second >= 0 && pair.first != mUuidStr && !mFwSwapDone && !mBlockFwSwap && !mVirtualConnected) {
             FW_RX_PARAMS pRx;
             bool ok = Utility::getFwVersionBlockingCan(this, &pRx, pair.second, 1500);
             if (ok && Utility::uuid2Str(pRx.uuid, false) == pair.first) {
@@ -3556,7 +3889,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
             emitMessageDialog("Pairing",
                               "This device is not paired to your local version of VESC Tool. You can either "
                               "add the UUID to the pairing list manually, or connect over USB and set the app "
-                              "pairing flag to false for this VESC. Then you can pair to this version of VESC "
+                              "pairing flag to false for this device. Then you can pair to this version of VESC "
                               "tool, or leave the device unpaired.",
                               false, false);
             return;
@@ -3796,12 +4129,14 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
 
     QPair<int, int> highest_supported = *std::max_element(fwPairsLatest.begin(), fwPairsLatest.end());
 
-    if (!fwPairsLatest.contains(fw_connected)) {
-        Utility::configLoad(this, fw_connected.first, fw_connected.second);
+    if (params.hwType == HW_TYPE_VESC) {
+        if (!fwPairsLatest.contains(fw_connected)) {
+            Utility::configLoad(this, fw_connected.first, fw_connected.second);
 
-        if (fw_connected > highest_supported) {
-            highest_supported = fw_connected;
-            fwPairsLatest = getSupportedFirmwarePairs();
+            if (fw_connected > highest_supported) {
+                highest_supported = fw_connected;
+                fwPairsLatest = getSupportedFirmwarePairs();
+            }
         }
     }
 
@@ -3823,7 +4158,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         emit messageDialog(tr("Error"), tr("The firmware on the connected device is too old. Please "
                                            "update it using a programmer."), false, false);
     } else if (fw_connected > highest_supported) {
-        mCommands->setLimitedMode(true);
+        mCommands->setLimitedMode(params.hwType == HW_TYPE_VESC);
         updateFwRx(true);
         if (!wasReceived) {
             emit messageDialog(tr("Warning"), tr("The connected device has newer firmware than this version of "
@@ -3834,7 +4169,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
     } else if (!fwPairsLatest.contains(fw_connected)) {
         if (fw_connected >= qMakePair(1, 1)) {
-            mCommands->setLimitedMode(true);
+            mCommands->setLimitedMode(params.hwType == HW_TYPE_VESC);
             updateFwRx(true);
             if (!wasReceived) {
                 if (mFwSupportsConfiguration) {
@@ -3853,7 +4188,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 } else {
                     if (params.hwType == HW_TYPE_VESC) {
                         emit messageDialog(tr("Warning"), tr("The connected VESC-based ESC has too old firmware. Since the "
-                                                             "connected VESC has firmware with bootloader support, it can be "
+                                                             "connected ESC has firmware with bootloader support, it can be "
                                                              "updated from the Firmware page. "
                                                              "Until then, limited communication mode will be used."), false, false);
                     }
@@ -3930,6 +4265,22 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         mCustomConfigs.removeLast();
     }
 
+    // Downloading configs and UIs is a long series of request-response round
+    // trips, hold high BLE connection priority from the first download until
+    // loading finishes.
+    bool bleHighPriorityHeld = false;
+    auto releaseBleGuard = qScopeGuard([this, &bleHighPriorityHeld] {
+        if (bleHighPriorityHeld) {
+            releaseBleHighPriority();
+        }
+    });
+    auto holdBleForDownload = [this, &bleHighPriorityHeld]() {
+        if (!bleHighPriorityHeld) {
+            bleHighPriorityHeld = true;
+            holdBleHighPriority();
+        }
+    };
+
     // Read custom configs
     if (!mIgnoreCustomConfigs && params.customConfigNum > 0) {
         bool readConfigsOk = true;
@@ -3943,11 +4294,11 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 QFile f(confCacheFile);
                 if (f.exists() && f.open(QIODevice::ReadOnly)) {
                     mCustomConfigs.append(new ConfigParams(this));
-                    connect(mCustomConfigs.last(), &ConfigParams::updateRequested, [this]() {
-                        mCommands->customConfigGet(mCustomConfigs.size() - 1, false);
+                    connect(mCustomConfigs.last(), &ConfigParams::updateRequested, [this, i]() {
+                        mCommands->customConfigGet(i, false);
                     });
-                    connect(mCustomConfigs.last(), &ConfigParams::updateRequestDefault, [this]() {
-                        mCommands->customConfigGet(mCustomConfigs.size() - 1, true);
+                    connect(mCustomConfigs.last(), &ConfigParams::updateRequestDefault, [this, i]() {
+                        mCommands->customConfigGet(i, true);
                     });
 
                     auto confData = f.readAll();
@@ -3962,6 +4313,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                     }
                 }
             }
+
+            holdBleForDownload();
 
             QByteArray configData;
             int confIndLast = 0;
@@ -3998,11 +4351,11 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
 
                 if (configData.size() == lenConfLast) {
                     mCustomConfigs.append(new ConfigParams(this));
-                    connect(mCustomConfigs.last(), &ConfigParams::updateRequested, [this]() {
-                        mCommands->customConfigGet(mCustomConfigs.size() - 1, false);
+                    connect(mCustomConfigs.last(), &ConfigParams::updateRequested, [this, i]() {
+                        mCommands->customConfigGet(i, false);
                     });
-                    connect(mCustomConfigs.last(), &ConfigParams::updateRequestDefault, [this]() {
-                        mCommands->customConfigGet(mCustomConfigs.size() - 1, true);
+                    connect(mCustomConfigs.last(), &ConfigParams::updateRequestDefault, [this, i]() {
+                        mCommands->customConfigGet(i, true);
                     });
 
                     if (!mCustomConfigs.last()->loadCompressedParamsXml(configData)) {
@@ -4037,7 +4390,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         mCustomConfigsLoaded = readConfigsOk;
     }
 
-    auto decodeQmlCache = [](const QByteArray &data, const QString &name) {
+    auto decodeQmlCache = [](const QByteArray &data) {
+        // qUncompress() validates the data by checking the zlib checksum
         const QByteArray source = qUncompress(data);
         const QString qml = QString::fromUtf8(source);
         if (qml.trimmed().isEmpty() || qml.contains(QChar::Null) || qml.toUtf8() != source) {
@@ -4045,18 +4399,6 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
             return QString();
         }
 
-#ifdef USE_MOBILE
-        const QString base = "qrc:/mobile/";
-#else
-        const QString base = "qrc:/res/qml/";
-#endif
-        QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(source, QUrl(base + name));
-        if (!component.isReady()) {
-            qWarning().noquote() << "Invalid cached device QML:" << component.errorString();
-            return QString();
-        }
         return qml;
     };
 
@@ -4075,7 +4417,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 auto qmlData = f.readAll();
                 f.close();
 
-                mQmlHw = decodeQmlCache(qmlData, "HwUi");
+                mQmlHw = decodeQmlCache(qmlData);
                 cacheLoadOk = !mQmlHw.isEmpty();
                 mQmlHwLoaded = cacheLoadOk;
                 if (cacheLoadOk) {
@@ -4085,6 +4427,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
 
         if (!cacheLoadOk) {
+            holdBleForDownload();
+
             QByteArray qmlData;
             int lenQmlLast = -1;
             auto conn = connect(mCommands, &Commands::qmluiHwRx,
@@ -4157,7 +4501,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 auto qmlData = f.readAll();
                 f.close();
 
-                mQmlApp = decodeQmlCache(qmlData, "AppUi");
+                mQmlApp = decodeQmlCache(qmlData);
                 cacheLoadOk = !mQmlApp.isEmpty();
                 mQmlAppLoaded = cacheLoadOk;
                 if (cacheLoadOk) {
@@ -4167,6 +4511,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
 
         if (!cacheLoadOk) {
+            holdBleForDownload();
+
             QByteArray qmlData;
             int lenQmlLast = -1;
             auto conn = connect(mCommands, &Commands::qmluiAppRx,
@@ -4224,6 +4570,20 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
     }
 
+    // Store the QML as files, so that the UI can be loaded from a file URL. The
+    // QML engine keeps the compiled form of local files in its disk cache, which
+    // saves compiling the whole UI from source on every connection.
+    mQmlHwFile.clear();
+    mQmlAppFile.clear();
+    if (!confCacheDir.isEmpty()) {
+        if (mQmlHwLoaded) {
+            mQmlHwFile = writeQmlFile(confCacheDir, "qml_hw", mQmlHw);
+        }
+        if (mQmlAppLoaded) {
+            mQmlAppFile = writeQmlFile(confCacheDir, "qml_app", mQmlApp);
+        }
+    }
+
     if (params.hasQmlApp || params.hasQmlHw) {
         emit qmlLoadDone();
     }
@@ -4255,23 +4615,14 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
 void VescInterface::appconfUpdated()
 {
     emit statusMessage(tr("App config updated"), true);
-
-    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    auto confCacheDir = appDataLoc + "/conf_cache/" + Utility::uuid2Str(mLastFwParams.uuid, false);
-    QDir().mkpath(confCacheDir);
-    auto confPath = confCacheDir + "/appconf.xml";
-    mAppConfig->saveXml(confPath, "APPConfiguration");
+    cacheAppConf();
 }
 
 void VescInterface::mcconfUpdated()
 {
     emit statusMessage(tr("Motor config updated"), true);
 
-    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    auto confCacheDir = appDataLoc + "/conf_cache/" + Utility::uuid2Str(mLastFwParams.uuid, false);
-    QDir().mkpath(confCacheDir);
-    auto confPath = confCacheDir + "/mcconf.xml";
-    mMcConfig->saveXml(confPath, "MCConfiguration");
+    cacheMcConf();
 
     if (isPortConnected() && fwRx()) {
         QPair<int, int> fw_connected = qMakePair(mLastFwParams.major, mLastFwParams.minor);
@@ -4296,12 +4647,16 @@ void VescInterface::ackReceived(QString ackType)
     emit statusMessage(ackType, true);
 }
 
-void VescInterface::customConfigRx(int confId, QByteArray data)
+void VescInterface::customConfigRx(int confId, QByteArray data, bool isDefault)
 {
     ConfigParams *params = customConfig(confId);
     if (params) {
         auto vb = VByteArray(data);
         if (params->deSerialize(vb)) {
+            if (!isDefault) {
+                params->storeReference();
+            }
+
             params->updateDone();
             emitStatusMessage(tr("%1 updated").arg(params->getLongName("hw_name")), true);
         } else {
@@ -4322,6 +4677,36 @@ void VescInterface::setBlockFwSwap(bool newBlockFwSwap)
     mBlockFwSwap = newBlockFwSwap;
 }
 
+bool VescInterface::cacheMcConf()
+{
+    if (!isPortConnected()) {
+        return false;
+    }
+
+    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    auto confCacheDir = appDataLoc + "/conf_cache/" + Utility::uuid2Str(mLastFwParams.uuid, false);
+    QDir().mkpath(confCacheDir);
+    auto confPath = confCacheDir + "/mcconf.xml";
+    mMcConfig->saveXml(confPath, "MCConfiguration");
+
+    return true;
+}
+
+bool VescInterface::cacheAppConf()
+{
+    if (!isPortConnected()) {
+        return false;
+    }
+
+    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    auto confCacheDir = appDataLoc + "/conf_cache/" + Utility::uuid2Str(mLastFwParams.uuid, false);
+    QDir().mkpath(confCacheDir);
+    auto confPath = confCacheDir + "/appconf.xml";
+    mAppConfig->saveXml(confPath, "APPConfiguration");
+
+    return true;
+}
+
 bool VescInterface::showFwUpdateAvailable() const
 {
     return mSettings.value("showFwUpdateAvailable", true).toBool();
@@ -4332,6 +4717,19 @@ void VescInterface::setShowFwUpdateAvailable(bool set)
     mSettings.setValue("showFwUpdateAvailable", set);
 }
 
+bool VescInterface::wrapSubgroupTabs() const
+{
+    return mSettings.value("wrapSubgroupTabs", false).toBool();
+}
+
+void VescInterface::setWrapSubgroupTabs(bool wrap)
+{
+    if (wrap != wrapSubgroupTabs()) {
+        mSettings.setValue("wrapSubgroupTabs", wrap);
+        emit wrapSubgroupTabsChanged(wrap);
+    }
+}
+
 bool VescInterface::ignoreCustomConfigs() const
 {
     return mIgnoreCustomConfigs;
@@ -4340,16 +4738,6 @@ bool VescInterface::ignoreCustomConfigs() const
 void VescInterface::setIgnoreCustomConfigs(bool newIgnoreCustomConfigs)
 {
     mIgnoreCustomConfigs = newIgnoreCustomConfigs;
-}
-
-bool VescInterface::ignoreTestVersion() const
-{
-    return mIgnoreTestVersion;
-}
-
-void VescInterface::setIgnoreTestVersion(bool ignore)
-{
-    mIgnoreTestVersion = ignore;
 }
 
 bool VescInterface::reconnectLastCan()
@@ -4403,7 +4791,7 @@ bool VescInterface::updateTcpHubPassword(QString uuid, QString newPass)
 
 bool VescInterface::connectTcpHubUuid(QString uuid)
 {
-    for (const auto &i: qAsConst(mTcpHubDevs)) {
+    for (const auto &i: std::as_const(mTcpHubDevs)) {
         auto dev = i.value<TCP_HUB_DEVICE>();
         if (dev.uuid() == uuid) {
             connectTcpHub(dev.server, dev.port, dev.id, dev.password);
@@ -4440,6 +4828,7 @@ bool VescInterface::downloadFwArchive()
         connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
         loop.exec();
         disconnect(conn);
+        Utility::logDownload(reply, path);
 
         if (reply->error() == QNetworkReply::NoError) {
             file.write(reply->readAll());
@@ -4468,6 +4857,7 @@ bool VescInterface::downloadFwLatest()
 
         QNetworkAccessManager manager;
         QNetworkRequest request(url);
+        request.setTransferTimeout(30000);
         QNetworkReply *reply = manager.get(request);
 
         QFile file(path);
@@ -4483,6 +4873,7 @@ bool VescInterface::downloadFwLatest()
             connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
             loop.exec();
             disconnect(conn);
+            Utility::logDownload(reply, path);
 
             if (reply->error() == QNetworkReply::NoError) {
                 file.write(reply->readAll());
@@ -4548,6 +4939,7 @@ bool VescInterface::downloadConfigs()
         connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
         loop.exec();
         disconnect(conn);
+        Utility::logDownload(reply, path);
 
         if (reply->error() == QNetworkReply::NoError) {
             file.write(reply->readAll());
@@ -4618,7 +5010,7 @@ bool VescInterface::getFwSupportsConfiguration() const
 bool VescInterface::confStoreBackup(bool can, QString name)
 {
     if (!isPortConnected()) {
-        emitMessageDialog("Backup Configuration", "The VESC must be connected to perform this operation.", false, false);
+        emitMessageDialog("Backup Configuration", "The device must be connected to perform this operation.", false, false);
         return false;
     }
 
@@ -4661,6 +5053,8 @@ bool VescInterface::confStoreBackup(bool can, QString name)
 
             if (rxCustom) {
                 cfg.customconf_xml_compressed = pCustom->saveCompressed("customconf");
+            } else {
+                cfg.customconf_xml_compressed = mConfigurationBackups.value(uuid).customconf_xml_compressed;
             }
 
             mConfigurationBackups.insert(uuid, cfg);
@@ -4680,7 +5074,12 @@ bool VescInterface::confStoreBackup(bool can, QString name)
     QVector<int> canDevs;
 
     if (can) {
-        canDevs = scanCan();
+        bool scanOk = false;
+        canDevs = scanCan(&scanOk);
+        if (!scanOk) {
+            emitMessageDialog("Backup Configuration", "Could not scan the CAN bus", false, false);
+            return false;
+        }
         ignoreCanChange(true);
         commands()->setSendCan(false);
     }
@@ -4731,7 +5130,7 @@ bool VescInterface::confStoreBackup(bool can, QString name)
         }
 
         emitMessageDialog("Backup Configuration",
-                          "Configuration backup successful for the following VESC UUIDs:\n" + uuidsStr,
+                          "Configuration backup successful for the following device UUIDs:\n" + uuidsStr,
                           true, false);
     }
 
@@ -4741,7 +5140,7 @@ bool VescInterface::confStoreBackup(bool can, QString name)
 bool VescInterface::confRestoreBackup(bool can)
 {
     if (!isPortConnected()) {
-        emitMessageDialog("Restore Configuration", "The VESC must be connected to perform this operation.", false, false);
+        emitMessageDialog("Restore Configuration", "The device must be connected to perform this operation.", false, false);
         return false;
     }
 
@@ -4793,7 +5192,7 @@ bool VescInterface::confRestoreBackup(bool can)
 
                     if (rxCustom) {
                         commands()->customConfigSet(0, pCustom);
-                        txCustom = Utility::waitSignal(commands(), SIGNAL(ackReceived(QString)), 2000);
+                        txCustom = Utility::waitSignal(commands(), SIGNAL(customConfigAckReceived(int)), 2000);
                     }
 
                     if (txApp && txMc && txCustom) {
@@ -4818,7 +5217,7 @@ bool VescInterface::confRestoreBackup(bool can)
                                       "No response when writing " + pCustom->getLongName("hw_name") + " configuration to " + uuid + ".", false, false);
                 }
 
-                return txMc && txApp;
+                return txMc && txApp && txCustom;
             } else {
                 missingConfigs.append(uuid);
             }
@@ -4889,7 +5288,7 @@ bool VescInterface::confRestoreBackup(bool can)
             }
 
             emitMessageDialog("Restore Configuration",
-                              "Configuration restoration successful for the following VESC UUIDs:\n" + uuidsStr,
+                              "Configuration restoration successful for the following device UUIDs:\n" + uuidsStr,
                               true, false);
         }
 
@@ -4969,6 +5368,15 @@ bool VescInterface::loadCachedConfigs()
     bool res1 = mMcConfig->loadXml(confPathMc, "MCConfiguration");
     bool res2 = mAppConfig->loadXml(confPathApp, "APPConfiguration");
 
+    // The cache is what the device had when it was last read or written, so it is not a change
+    if (res1) {
+        mMcConfig->storeReference();
+    }
+
+    if (res2) {
+        mAppConfig->storeReference();
+    }
+
     if (res1 && res2) {
         emitStatusMessage("Loaded Cached McConf and AppConf", true);
     }
@@ -5034,10 +5442,24 @@ QString VescInterface::qmlApp()
     return mQmlAppLoaded ? mQmlApp : "";
 }
 
+QString VescInterface::qmlHwUrl()
+{
+    return (mQmlHwLoaded && !mQmlHwFile.isEmpty()) ? QUrl::fromLocalFile(mQmlHwFile).toString() : "";
+}
+
+QString VescInterface::qmlAppUrl()
+{
+    return (mQmlAppLoaded && !mQmlAppFile.isEmpty()) ? QUrl::fromLocalFile(mQmlAppFile).toString() : "";
+}
+
 void VescInterface::updateFwRx(bool fwRx)
 {
     bool change = mFwVersionReceived != fwRx;
     mFwVersionReceived = fwRx;
+
+    if (fwRx) {
+        stopBleReconnect();
+    }
     if (change) {
         if (mFwVersionReceived) {
             loadCachedConfigs();

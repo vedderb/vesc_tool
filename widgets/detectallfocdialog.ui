@@ -11,17 +11,11 @@
    </rect>
   </property>
   <property name="windowTitle">
-   <string>Detect FOC Parameters on all VESCs</string>
+   <string>Detect FOC Parameters on all ESCs</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout_2">
    <item>
     <widget class="QTabWidget" name="tabWidget">
-     <property name="tabPosition">
-      <enum>QTabWidget::West</enum>
-     </property>
-     <property name="tabShape">
-      <enum>QTabWidget::Triangular</enum>
-     </property>
      <property name="currentIndex">
       <number>0</number>
      </property>
@@ -245,6 +239,9 @@
              </item>
              <item>
               <widget class="QPushButton" name="runButton">
+               <property name="primary" stdset="0">
+                <bool>true</bool>
+               </property>
                <property name="sizePolicy">
                 <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
                  <horstretch>0</horstretch>
@@ -457,6 +454,9 @@
        </item>
        <item>
         <widget class="QPushButton" name="runAdvancedButton">
+         <property name="primary" stdset="0">
+          <bool>true</bool>
+         </property>
          <property name="text">
           <string>Run Detection</string>
          </property>

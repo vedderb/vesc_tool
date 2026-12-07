@@ -124,7 +124,8 @@ typedef enum {
     FAULT_CODE_ENCODER_SLIP,
     FAULT_CODE_OVERSPEED,
     FAULT_CODE_UNDERSPEED,
-    FAULT_CODE_ABS_OVERSPEED
+    FAULT_CODE_ABS_OVERSPEED,
+    FAULT_CODE_THROTTLE_RANGE
 } mc_fault_code;
 
 typedef enum {
@@ -1227,6 +1228,8 @@ public:
     Q_PROPERTY(bool isLibrary MEMBER isLibrary)
     Q_PROPERTY(bool loadOk MEMBER loadOk)
     Q_PROPERTY(QByteArray compressedData MEMBER compressedData)
+    Q_PROPERTY(QByteArray icon MEMBER icon)
+    Q_PROPERTY(QByteArray iconLight MEMBER iconLight)
 
     VescPackage () {
         name = "VESC Package Name";
@@ -1235,6 +1238,8 @@ public:
         loadOk = false;
     }
 
+    Q_INVOKABLE QString iconSrc();
+
     QByteArray compressedData;
     QString name;
     QString description;
@@ -1242,10 +1247,11 @@ public:
     QByteArray lispData;
     QString qmlFile;
     QString pkgDescQml;
+    QByteArray icon;
+    QByteArray iconLight;
     bool qmlIsFullscreen;
     bool isLibrary;
     bool loadOk;
-
 };
 
 Q_DECLARE_METATYPE(VescPackage)

@@ -89,7 +89,7 @@ bool HexFile::parseFile(QString fileName, QMap<quint32, QByteArray> &output)
 
         switch (recordType) {
         case RecordType_Data:
-            address |= currentOffset;
+            address += currentOffset;
             if (address == currentAddress + quint32(currentBytes.size())) {
                 currentBytes.append(data);
             } else {

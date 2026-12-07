@@ -138,7 +138,7 @@ void PageFoc::on_offsetMeasureButton_clicked()
         if (!mVesc->isPortConnected()) {
             QMessageBox::critical(this,
                                   tr("Connection Error"),
-                                  tr("The VESC is not connected. Please connect it."));
+                                  tr("The device is not connected. Please connect it."));
             return;
         }
 

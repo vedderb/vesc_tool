@@ -2,15 +2,16 @@
 #include <LispHighlighter>
 #include <QSyntaxStyle>
 #include <QLanguage>
+#include <QLispCompleter>
 
 // Qt
 #include <QFile>
 
 
-LispHighlighter::LispHighlighter(QTextDocument* document) :
+LispHighlighter::LispHighlighter(const QStringList &docPaths, QTextDocument* document) :
     QStyleSyntaxHighlighter(document),
     m_highlightRules(),
-    m_highlightRulesLang(),
+    m_keywords(),
     m_keyRegex(R"(("[^\r\n:]+?")\s*:)")
 {
     Q_INIT_RESOURCE(qcodeeditor_resources);
@@ -31,13 +32,17 @@ LispHighlighter::LispHighlighter(QTextDocument* document) :
     auto keys = language.keys();
     for (auto&& key : keys)
     {
-        auto names = language.names(key);
-        for (auto&& name : names)
+        for (auto&& name : language.names(key))
         {
-            m_highlightRulesLang.append({
-                QRegularExpression(QString(R"(\b%1\b)").arg(name.replace("-", "_").replace("?", "_"))),
-                key
-            });
+            m_keywords[name] = key;
+        }
+    }
+
+    for (auto &entry: QLispCompleter::readDoc(docPaths))
+    {
+        if (!m_keywords.contains(entry.name))
+        {
+            m_keywords[entry.name] = "Type";
         }
     }
 
@@ -46,33 +51,30 @@ LispHighlighter::LispHighlighter(QTextDocument* document) :
         QRegularExpression(R"((?<=\b|\s|^)(?i)(?:(?:(?:(?:(?:\d+(?:'\d+)*)?\.(?:\d+(?:'\d+)*)(?:e[+-]?(?:\d+(?:'\d+)*))?)|(?:(?:\d+(?:'\d+)*)\.(?:e[+-]?(?:\d+(?:'\d+)*))?)|(?:(?:\d+(?:'\d+)*)(?:e[+-]?(?:\d+(?:'\d+)*)))|(?:0x(?:[0-9a-f]+(?:'[0-9a-f]+)*)?\.(?:[0-9a-f]+(?:'[0-9a-f]+)*)(?:p[+-]?(?:\d+(?:'\d+)*)))|(?:0x(?:[0-9a-f]+(?:'[0-9a-f]+)*)\.?(?:p[+-]?(?:\d+(?:'\d+)*))))[lf]?)|(?:(?:(?:[1-9]\d*(?:'\d+)*)|(?:0[0-7]*(?:'[0-7]+)*)|(?:0x[0-9a-f]+(?:'[0-9a-f]+)*)|(?:0b[01]+(?:'[01]+)*))(?:u?l{0,2}|l{0,2}u?)))(?=\b|\s|$))"),
         "Number"
     });
-
-    // Strings
-    m_highlightRules.append({
-        QRegularExpression(R"("[^\n"]*")"),
-        "String"
-    });
-
-    // Single line
-    m_highlightRules.append({
-        QRegularExpression(R"(;[^\n]*)"),
-        "Comment"
-    });
 }
 
 void LispHighlighter::highlightBlock(const QString& text)
 {
-    for (auto&& rule : m_highlightRulesLang) {
-        auto matchIterator = rule.pattern.globalMatch(QString(text).replace("-", "_").replace("#", "_").replace("?", "_"));
+    bool inString = forEachMatch(text, [this](int start, int length, const QString& format) {
+        setFormat(start, length, syntaxStyle()->getFormat(format));
+    }, previousBlockState() == 1);
+    setCurrentBlockState(inString ? 1 : 0);
+}
 
-        while (matchIterator.hasNext()) {
-            auto match = matchIterator.next();
+bool LispHighlighter::forEachMatch(const QString& text,
+                                   const std::function<void(int, int, const QString&)>& apply,
+                                   bool inString) const
+{
+    // Looking up each symbol is hundreds of times faster than matching one expression per keyword
+    static const QRegularExpression symbolRegex(R"([^\s()\[\]{}"'`,;]+)");
+    auto symbols = symbolRegex.globalMatch(text);
 
-            setFormat(
-                match.capturedStart(),
-                match.capturedLength(),
-                syntaxStyle()->getFormat(rule.formatName)
-            );
+    while (symbols.hasNext()) {
+        auto match = symbols.next();
+        auto keyword = m_keywords.constFind(match.captured());
+
+        if (keyword != m_keywords.constEnd()) {
+            apply(match.capturedStart(), match.capturedLength(), keyword.value());
         }
     }
 
@@ -82,12 +84,39 @@ void LispHighlighter::highlightBlock(const QString& text)
         while (matchIterator.hasNext()) {
             auto match = matchIterator.next();
 
-            setFormat(
+            apply(
                 match.capturedStart(),
                 match.capturedLength(),
-                syntaxStyle()->getFormat(rule.formatName)
+                rule.formatName
             );
         }
+    }
+
+    // Strings, comments and character literals such as \#( are scanned in order, as each can contain
+    // the characters that start the others
+    int stringStart = 0;
+    for (int i = 0; i < text.size(); i++) {
+        if (inString) {
+            if (text.at(i) == '\\') {
+                i++;
+            } else if (text.at(i) == '"') {
+                apply(stringStart, i + 1 - stringStart, "String");
+                inString = false;
+            }
+        } else if (text.at(i) == '"') {
+            inString = true;
+            stringStart = i;
+        } else if (text.at(i) == ';') {
+            apply(i, text.size() - i, "Comment");
+            break;
+        } else if (QStringView(text).mid(i).startsWith(QStringLiteral("\\#"))) {
+            apply(i, qMin(3, int(text.size()) - i), "String");
+            i += 2;
+        }
+    }
+
+    if (inString) {
+        apply(stringStart, text.size() - stringStart, "String");
     }
 
     // Special treatment for key regex
@@ -96,10 +125,12 @@ void LispHighlighter::highlightBlock(const QString& text)
     while (matchIterator.hasNext()) {
         auto match = matchIterator.next();
 
-        setFormat(
+        apply(
             match.capturedStart(1),
             match.capturedLength(1),
-            syntaxStyle()->getFormat("Keyword")
+            "Keyword"
         );
     }
+
+    return inString;
 }

@@ -59,7 +59,6 @@ PageConnection::PageConnection(QWidget *parent) :
     ui->unpairButton->setIcon(Utility::getIcon("icons/Restart-96.png"));
     ui->deletePairedButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->clearPairedButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
-    ui->canDefaultButton->setIcon(Utility::getIcon("icons/Bug-96.png"));
     ui->helpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
     ui->autoConnectButton->setIcon(Utility::getIcon("icons/Wizard-96.png"));
     ui->bleSetNameButton->setIcon(Utility::getIcon("icons/Ok-96.png"));
@@ -69,10 +68,20 @@ PageConnection::PageConnection(QWidget *parent) :
     ui->hubDefaultButton->setIcon(Utility::getIcon("icons/Restart-96.png"));
     ui->tcpDetectConnectButton->setIcon(Utility::getIcon("icons/Connected-96.png"));
     ui->tcpDetectDisconnectButton->setIcon(Utility::getIcon("icons/Disconnected-96.png"));
+    ui->virtualConnectButton->setIcon(Utility::getIcon("icons/Connected-96.png"));
+    ui->virtualDisconnectButton->setIcon(Utility::getIcon("icons/Disconnected-96.png"));
 
-    QIcon mycon = QIcon(Utility::getIcon("icons/can_off.png"));
-    mycon.addPixmap(Utility::getIcon("icons/can_on.png"), QIcon::Normal, QIcon::On);
-    ui->canFwdButton->setIcon(mycon);
+    ui->canFwdBox->setPlaceholderText(tr("No CAN device selected"));
+
+    QFont mono = ui->tcpServerAddressesEdit->font();
+    mono.setFamily("Roboto Mono");
+    for (auto e: {ui->tcpServerAddressesEdit, ui->tcpServerClientsEdit, ui->udpServerAddressesEdit, ui->udpServerClientsEdit}) {
+        e->setFont(mono);
+    }
+    ui->tcpServerAddressesEdit->setPlaceholderText(tr("Server not enabled"));
+    ui->udpServerAddressesEdit->setPlaceholderText(tr("Server not enabled"));
+    ui->tcpServerClientsEdit->setPlaceholderText(tr("None"));
+    ui->udpServerClientsEdit->setPlaceholderText(tr("None"));
 
     mUdpListen = new UdpServerSimple(this);
     mUdpListen->startServerBroadcast(65109);
@@ -80,6 +89,9 @@ PageConnection::PageConnection(QWidget *parent) :
 #ifndef HAS_CANBUS
     ui->tabWidget->setTabVisible(1, false);
 #endif
+
+    connect(ui->tabWidget, &QTabWidget::currentChanged, this, &PageConnection::fitTab);
+    QTimer::singleShot(0, this, &PageConnection::fitTab);
 
     connect(mUdpListen, &UdpServerSimple::dataRx, [this](const QByteArray &data) {
         QString str(data);
@@ -184,6 +196,44 @@ void PageConnection::setVesc(VescInterface *vesc)
     on_serialRefreshButton_clicked();
 }
 
+// In a compact window the status card goes beside CAN forward with only Autoconnect (the status bar has the port
+// name), so that the tabs can have the whole width. The same in a wizard, which is narrow.
+void PageConnection::changeEvent(QEvent *event)
+{
+    bool compact = window()->property("compact").toBool() || !window()->inherits("QMainWindow");
+    if ((event->type() == QEvent::StyleChange || event->type() == QEvent::ParentChange) &&
+            compact != (ui->canRowLayout->indexOf(ui->statusBox) >= 0)) {
+        if (compact) {
+            ui->canRowLayout->addWidget(ui->statusBox);
+            ui->canRowLayout->setAlignment(ui->groupBox, Qt::AlignTop);
+        } else {
+            ui->statusLayout->addWidget(ui->statusBox, 0, Qt::AlignTop);
+        }
+        ui->statusBox->setMinimumWidth(compact ? 0 : ui->statusBox->maximumWidth());
+        ui->gridLayout_35->setContentsMargins(0, compact ? 0 : 8, 0, compact ? 0 : 8);
+        for (QWidget *w: {ui->statusNameLabel, ui->statusLabel}) {
+            w->setVisible(!compact);
+        }
+        // The open tab has another height once its content is restyled
+        QTimer::singleShot(0, this, &PageConnection::fitTab);
+    }
+    QWidget::changeEvent(event);
+}
+
+// The tab widget is as high as the content of the open tab, so that the CAN forward block follows it. A tab
+// with wrapped text gets its height from the layout and on Bluetooth LE the device list takes the free height.
+void PageConnection::fitTab()
+{
+    for (int i = 0;i < ui->tabWidget->count();i++) {
+        ui->tabWidget->widget(i)->setSizePolicy(QSizePolicy::Preferred, i == ui->tabWidget->currentIndex() ?
+                                                    QSizePolicy::Preferred : QSizePolicy::Ignored);
+    }
+    QWidget *tab = ui->tabWidget->currentWidget();
+    ui->tabWidget->setMaximumHeight(tab == ui->tab_3 || tab->hasHeightForWidth() ?
+                                        QWIDGETSIZE_MAX : ui->tabWidget->minimumSizeHint().height());
+    ui->verticalLayout->setStretch(0, tab == ui->tab_3 ? 1 : 0);
+}
+
 void PageConnection::timerSlot()
 {
     for (int i = 0;i < ui->tcpDetectBox->count();i++) {
@@ -195,9 +245,35 @@ void PageConnection::timerSlot()
     }
 
     if (mVesc) {
-        QString str = mVesc->getConnectedPortName();
-        if (str != ui->statusLabel->text()) {
-            ui->statusLabel->setText(mVesc->getConnectedPortName());
+        // Status card
+        bool connected = mVesc->isPortConnected();
+        ui->statusLabel->setText(connected ? mVesc->getConnectedPortName() :
+                                             tr("Connect on a tab, or let AutoConnect try the USB connection."));
+        FW_RX_PARAMS fw = mVesc->getLastFwRxParams();
+        bool fwKnown = connected && fw.major >= 0;
+        Utility::setStyleProperty(ui->statusStateLabel, "connected", connected);
+        Utility::setStyleProperty(ui->statusNameLabel, "muted", !connected);
+        ui->statusStateLabel->setText(QString("<img src=\"%1desktop/icons/%2\" width=\"14\" height=\"14\" style=\"vertical-align: middle\">&nbsp;%3")
+                                          .arg(Utility::getThemePath(), connected ? "led_ok.png" : "led_off.png",
+                                               (connected ? tr("Connected") : tr("Not connected")).toUpper()));
+        ui->statusNameLabel->setText(fwKnown ? fw.hw : (connected ? "" : tr("No device")));
+        ui->statusFwLabel->setText(fwKnown ? QString("%1.%2").arg(fw.major).arg(fw.minor, 2, 10, QLatin1Char('0')) : "-");
+        ui->statusHwLabel->setText(fwKnown ? fw.hw : "-");
+        ui->statusFwdLabel->setText(!connected ? "-" : mVesc->commands()->getSendCan() ?
+                                        tr("CAN ID %1").arg(mVesc->commands()->getCanSendId()) : tr("Off"));
+        ui->statusPairedLabel->setText(!fwKnown ? "-" : fw.isPaired ? tr("Yes") : tr("No"));
+
+        // Connect is the action to take while nothing is connected, Disconnect while something is
+        for (auto b: {ui->serialConnectButton, ui->CANbusConnectButton, ui->tcpConnectButton, ui->udpConnectButton,
+                      ui->bleConnectButton, ui->tcpHubConnectButton, ui->virtualConnectButton}) {
+            Utility::setStyleProperty(b, "primary", !connected);
+            Utility::setStyleProperty(b, "muted", connected);
+        }
+        Utility::setStyleProperty(ui->tcpDetectConnectButton, "muted", connected);
+        for (auto b: {ui->serialDisconnectButton, ui->CANbusDisconnectButton, ui->tcpDisconnectButton,
+                      ui->tcpDetectDisconnectButton, ui->udpDisconnectButton, ui->bleDisconnectButton,
+                      ui->tcpHubDisconnectButton, ui->virtualDisconnectButton}) {
+            Utility::setStyleProperty(b, "muted", !connected);
         }
 
         // CAN fwd
@@ -209,7 +285,7 @@ void PageConnection::timerSlot()
             int canVal = ui->canFwdBox->currentData().toInt();
             if (canVal != mVesc->commands()->getCanSendId()) {
                 for (int i = 0;i < ui->canFwdBox->count();i++) {
-                    if (ui->canFwdBox->itemData(i).toInt() == canVal) {
+                    if (ui->canFwdBox->itemData(i).toInt() == mVesc->commands()->getCanSendId()) {
                         ui->canFwdBox->setCurrentIndex(i);
                         break;
                     }
@@ -218,8 +294,8 @@ void PageConnection::timerSlot()
         }
     }
 
-    QString tcpIpTxt = "Server IPs\n";
-    QString tcpClientTxt = "Connected Clients\n";
+    QString tcpIpTxt;
+    QString tcpClientTxt;
     if (mVesc->tcpServerIsRunning()) {
         for (auto adr: Utility::getNetworkAddresses()) {
             tcpIpTxt += adr.toString() + "\n";
@@ -241,8 +317,8 @@ void PageConnection::timerSlot()
         ui->tcpServerClientsEdit->setPlainText(tcpClientTxt);
     }
 
-    QString udpIpTxt = "Server IPs\n";
-    QString udpClientTxt = "Connected Clients\n";
+    QString udpIpTxt;
+    QString udpClientTxt;
     if(mVesc->udpServerIsRunning()) {
         for (auto adr: Utility::getNetworkAddresses()) {
             udpIpTxt += adr.toString() + "\n";
@@ -315,7 +391,7 @@ void PageConnection::pingCanRx(QVector<int> devs, bool isTimeout)
 
     ui->canFwdBox->clear();
     for (int dev: devs) {
-        ui->canFwdBox->addItem(QString("VESC %1").arg(dev), dev);
+        ui->canFwdBox->addItem(QString("Device %1").arg(dev), dev);
     }
 }
 
@@ -535,7 +611,7 @@ void PageConnection::on_canDefaultButton_clicked()
 {
     ui->canFwdBox->clear();
     for (int dev = 0;dev < 255;dev++) {
-        ui->canFwdBox->addItem(QString("VESC %1").arg(dev), dev);
+        ui->canFwdBox->addItem(QString("Device %1").arg(dev), dev);
     }
 }
 
@@ -544,15 +620,15 @@ void PageConnection::on_pairConnectedButton_clicked()
     if (mVesc) {
         if (mVesc->isPortConnected()) {
             if (mVesc->commands()->isLimitedMode()) {
-                mVesc->emitMessageDialog("Pair VESC",
-                                         "The fiwmare must be updated to pair this VESC.",
+                mVesc->emitMessageDialog("Pair Device",
+                                         "The fiwmare must be updated to pair this device.",
                                          false, false);
             } else {
                 QMessageBox::StandardButton reply;
                 reply = QMessageBox::warning(this,
-                                             tr("Pair connected VESC"),
-                                             tr("This is going to pair the connected VESC with this instance of VESC Tool. VESC Tool instances "
-                                                "that are not paired with this VESC will not be able to connect over bluetooth any more. Continue?"),
+                                             tr("Pair connected device"),
+                                             tr("This is going to pair the connected device with this instance of VESC Tool. VESC Tool instances "
+                                                "that are not paired with this device will not be able to connect over bluetooth any more. Continue?"),
                                              QMessageBox::Ok | QMessageBox::Cancel);
                 if (reply == QMessageBox::Ok) {
                     mVesc->addPairedUuid(mVesc->getConnectedUuid());
@@ -568,8 +644,8 @@ void PageConnection::on_pairConnectedButton_clicked()
                 }
             }
         } else {
-            mVesc->emitMessageDialog("Pair VESC",
-                                     "You are not connected to the VESC. Connect in order to pair it.",
+            mVesc->emitMessageDialog("Pair Device",
+                                     "You are not connected to a device. Connect in order to pair it.",
                                      false, false);
         }
     }
@@ -583,7 +659,7 @@ void PageConnection::on_addConnectedButton_clicked()
             mVesc->storeSettings();
         } else {
             mVesc->emitMessageDialog("Add UUID",
-                                     "You are not connected to the VESC. Connect in order to add it.",
+                                     "You are not connected to a device. Connect in order to add it.",
                                      false, false);
         }
     }
@@ -597,8 +673,8 @@ void PageConnection::on_deletePairedButton_clicked()
         if (item) {
             QMessageBox::StandardButton reply;
             reply = QMessageBox::warning(this,
-                                         tr("Delete paired VESC"),
-                                         tr("This is going to delete this VESC from the paired list. If that VESC "
+                                         tr("Delete paired device"),
+                                         tr("This is going to delete this device from the paired list. If that device "
                                             "has the pairing flag set you won't be able to connect to it over BLE "
                                             "any more. Are you sure?"),
                                          QMessageBox::Ok | QMessageBox::Cancel);
@@ -618,7 +694,7 @@ void PageConnection::on_clearPairedButton_clicked()
         if (item) {
             QMessageBox::StandardButton reply;
             reply = QMessageBox::warning(this,
-                                         tr("Clear paired VESCs"),
+                                         tr("Clear paired devices"),
                                          tr("This is going to clear the pairing list of this instance of VESC Tool. Are you sure?"),
                                          QMessageBox::Ok | QMessageBox::Cancel);
             if (reply == QMessageBox::Ok) {
@@ -648,8 +724,8 @@ void PageConnection::on_unpairButton_clicked()
     if (mVesc) {
         if (mVesc->isPortConnected()) {
             if (mVesc->commands()->isLimitedMode()) {
-                mVesc->emitMessageDialog("Unpair VESC",
-                                         "The fiwmare must be updated on this VESC first.",
+                mVesc->emitMessageDialog("Unpair Device",
+                                         "The fiwmare must be updated on this device first.",
                                          false, false);
             } else {
                 QListWidgetItem *item = ui->pairedListWidget->currentItem();
@@ -657,8 +733,8 @@ void PageConnection::on_unpairButton_clicked()
                 if (item) {
                     QMessageBox::StandardButton reply;
                     reply = QMessageBox::warning(this,
-                                                 tr("Unpair connected VESC"),
-                                                 tr("This is going to unpair the connected VESC. Continue?"),
+                                                 tr("Unpair connected device"),
+                                                 tr("This is going to unpair the connected device. Continue?"),
                                                  QMessageBox::Ok | QMessageBox::Cancel);
                     if (reply == QMessageBox::Ok) {
                         ConfigParams *ap = mVesc->appConfig();
@@ -675,8 +751,8 @@ void PageConnection::on_unpairButton_clicked()
                 }
             }
         } else {
-            mVesc->emitMessageDialog("Unpair VESC",
-                                     "You are not connected to the VESC. Connect in order to unpair it.",
+            mVesc->emitMessageDialog("Unpair Device",
+                                     "You are not connected to a device. Connect in order to unpair it.",
                                      false, false);
         }
     }

@@ -17,10 +17,10 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-import QtQuick 2.7
-import QtQuick.Controls 2.10
-import QtQuick.Layouts 1.3
-import QtGraphicalEffects 1.0
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
 import QtQuick.Controls.Material 2.2
 
 import Vedder.vesc.vescinterface 1.0
@@ -33,23 +33,52 @@ Item {
 
     property ConfigParams mMcConf: VescIf.mcConfig()
     property Commands mCommands: VescIf.commands()
-    property var dialogParent: ApplicationWindow.overlay
+    property var dialogParent: Overlay.overlay
     property bool isHorizontal: width > height
     property var canDevs: []
+    property int battCells: mMcConf.getParamInt("si_battery_cells")
+    property string detectResult: ""
+    property bool detecting: false
+    // Set by the desktop: a wide and low dialog in the look of the desktop pages
+    property bool desktop: false
+    // The layouts for landscape phones and for tablets, the desktop always has the tablet one
+    readonly property bool landscapePhone: phoneLandscape && !desktop
+    readonly property bool tablet: mainIsTablet || desktop
+    // Title and hint per step, the direction step has its hint in DirectionSetup
+    readonly property var stepHints: [
+        [qsTr("What will the motor drive?"),
+         qsTr("Tunes fault handling, battery limits and other defaults for the application.")],
+        [qsTr("Pick the motor closest in size to yours"),
+         qsTr("Its size sets the current limits. Picking a much larger motor can damage yours during detection.")],
+        [qsTr("Describe your battery"),
+         qsTr("Used for the voltage cutoffs. The cell count is estimated from the measured voltage, check that it matches your pack.")],
+        [qsTr("Describe the drivetrain"),
+         qsTr("Used for speed and distance. Run Detection then measures the motors.")],
+        [qsTr("Check the motor direction"), ""]
+    ]
+    // The parameters the steps edit before detection and the values to restore on cancel,
+    // the device values once a read or write replaced the edits
+    readonly property var stepParams: [
+        "l_duty_start", "m_fault_stop_time_ms", "bms.limit_mode", "si_motor_poles", "si_battery_type",
+        "si_battery_cells", "si_battery_ah", "si_wheel_diameter", "m_motor_temp_sens_type", "m_ntc_motor_beta"
+    ]
+    property var openValues: []
 
     signal dialogClosed()
+
+    property alias opened: dialog.opened
 
     function openDialog() {
         dialog.open()
         openTimer.start()
-        tabBar.currentIndex = 0
     }
 
     Timer {
         id: openTimer
 
         running: false
-        interval: 100
+        // The desktop asks about the defaults as soon as the wizard is open
+        interval: desktop ? 0 : 100
         repeat: false
 
         onTriggered: {
@@ -63,15 +92,42 @@ Item {
                 }
             }
 
+            openValues = stepParams.map(p => mMcConf.getParamCopy(p))
             updateUsageListParams()
             loadDefaultDialog.open()
         }
     }
 
     function updateUsageListParams() {
-        mMcConf.updateParamDouble("l_duty_start", usageList.currentItem.modelData.duty_start, null)
-        mMcConf.updateParamInt("m_fault_stop_time_ms", usageList.currentItem.modelData.fault_stop_ms, null)
-        mMcConf.updateParamInt("bms.limit_mode", usageList.currentItem.modelData.bms_limit_mode, null)
+        mMcConf.updateParamDouble("l_duty_start", usageModel.get(usageList.currentIndex).duty_start, null)
+        mMcConf.updateParamInt("m_fault_stop_time_ms", usageModel.get(usageList.currentIndex).fault_stop_ms, null)
+        mMcConf.updateParamInt("bms.limit_mode", usageModel.get(usageList.currentIndex).bms_limit_mode, null)
+    }
+
+    function stepSummaries() {
+        return [usageModel.get(usageList.currentIndex).name,
+                motorModel.get(motorList.currentIndex).name + (overrideBox.checked ? qsTr(" (custom)") : ""),
+                battCells + "S " + mMcConf.getParamDouble("si_battery_ah").toFixed(1) + " Ah",
+                (directDriveBox.checked ? qsTr("Direct") : motorPulleyBox.value + ":" + wheelPulleyBox.value) + ", " +
+                (mMcConf.getParamDouble("si_wheel_diameter") * 1000).toFixed(0) + " mm"]
+    }
+
+    Connections {
+        target: mMcConf
+
+        function onParamChangedInt(src, name, newParam) {
+            if (name === "si_battery_cells") {
+                battCells = newParam
+            }
+        }
+
+        function onUpdated() {
+            battCells = mMcConf.getParamInt("si_battery_cells")
+        }
+
+        function onReferenceStored() {
+            openValues = stepParams.map(p => mMcConf.getReference().getParamCopy(p))
+        }
     }
 
     Component.onCompleted: {
@@ -95,23 +151,39 @@ Item {
         modal: true
         focus: true
         property bool isHorizontal: topItem.isHorizontal
+        // Covers the app bars on landscape phones
+        readonly property bool fullWindow: landscapePhone
         width: parent.width - 10 - notchLeft - notchRight
-        height: parent.height - 10
+        height: parent.height - 10 - (fullWindow ? notchTop + notchBot : 0)
         closePolicy: Popup.NoAutoClose
         x: 5 + notchLeft
-        y: 5
-        parent: dialogParent
+        y: 5 + (fullWindow ? notchTop : 0)
+        parent: fullWindow ? Overlay.overlay : dialogParent
         bottomMargin: 0
         rightMargin: 0
         padding: 10
         Overlay.modal: Rectangle {
-            color: "#AA000000"
+            color: Utility.getAppHexColor("overlay")
+        }
+
+        background: Rectangle {
+            color: Utility.getAppHexColor("darkBackground")
+            radius: desktop ? 12 : 20
+            border.width: desktop ? 1 : 0
+            border.color: Utility.getAppHexColor("lineStrong")
+        }
+
+        // Body size for the controls, Material gives them pixel sizes
+        Binding {
+            target: dialog
+            property: "font.pointSize"
+            when: desktop
+            value: 12
         }
 
         StackLayout {
             id: stackLayout
             anchors.fill: parent
-            onCurrentIndexChanged: {tabBar.currentIndex = currentIndex}
 
             Item {
                 ListModel {
@@ -138,68 +210,100 @@ Item {
                     anchors.fill: parent
                     columns: dialog.isHorizontal ? 2 : 1
                     rows: dialog.isHorizontal ? 1 : 2
-                    ListView {
+                    GridView {
                         id: usageList
                         focus: true
                         clip: true
-                        spacing: 5
                         Layout.row: 0
                         Layout.fillHeight: true
+                        Layout.preferredHeight: desktop ? cellWidth : -1
+                        Layout.maximumHeight: desktop ? cellWidth : Infinity
                         Layout.preferredWidth:  dialog.isHorizontal ? parent.width/2 : parent.width
                         Layout.column: dialog.isHorizontal ? 1 : 0
+                        currentIndex: 0
+                        cellWidth: width / (desktop ? 4 : 2)
+                        // All four fit beside the options on landscape phones, in one row of square cards on the desktop
+                        cellHeight: landscapePhone ? height / 2 : desktop ? Math.min(height, cellWidth) : 170
 
                         Component {
                             id: usageDelegate
 
-                            Rectangle {
-                                id: imgRect2
-                                property variant modelData: model
+                            Item {
+                                property bool selected: GridView.isCurrentItem
+                                width: usageList.cellWidth
+                                height: usageList.cellHeight
 
-                                width: usageList.width
-                                height: 90
-                                color: ListView.isCurrentItem ? Utility.getAppHexColor("lightAccent") : Utility.getAppHexColor("normalBackground")
-                                radius: 5
-                                RowLayout {
+                                Rectangle {
+                                    id: card
                                     anchors.fill: parent
-                                    spacing: 10
+                                    anchors.margins: 5
+                                    radius: desktop ? 10 : 12
+                                    color: Utility.getAppHexColor("cardBackground")
+                                    border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
 
-                                    Item {
-                                        Layout.preferredWidth: 80
-                                        Layout.preferredHeight: 80
-                                        Layout.leftMargin: 5
-                                        opacity: imgRect2.ListView.isCurrentItem ? 1.0 : 0.5
+                                    Rectangle {
+                                        id: imgContent
+                                        width: parent.width
+                                        height: parent.height - 44
+                                        visible: false
+                                        color: Utility.getAppHexColor("raisedBackground")
 
                                         Image {
-                                            id: image2
-                                            fillMode: Image.PreserveAspectFit
+                                            anchors.fill: parent
+                                            anchors.margins: usageImg.endsWith(".jpg") ? 0 : landscapePhone || desktop ? 10 : 26
+                                            fillMode: usageImg.endsWith(".jpg") ? Image.PreserveAspectCrop : Image.PreserveAspectFit
                                             source: usageImg
-                                            width: 80
-                                            height: 80
                                             smooth: true
-                                            mipmap: false
-                                            visible: false
-                                        }
-
-                                        Rectangle {
-                                            id: mask2
-                                            width: 80
-                                            height: 80
-                                            radius: 40
-                                            visible: false
-                                        }
-
-                                        OpacityMask {
-                                            anchors.fill: image2
-                                            source: image2
-                                            maskSource: mask2
                                         }
                                     }
 
+                                    Rectangle {
+                                        id: imgMask
+                                        anchors.fill: imgContent
+                                        topLeftRadius: card.radius
+                                        topRightRadius: card.radius
+                                        visible: false
+                                    }
+
+                                    OpacityMask {
+                                        anchors.fill: imgContent
+                                        source: imgContent
+                                        maskSource: imgMask
+                                    }
+
                                     Text {
-                                        Layout.fillWidth: true
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        anchors.margins: 12
                                         text: name
+                                        elide: Text.ElideRight
                                         color: Utility.getAppHexColor("lightText")
-                                        wrapMode: Text.WordWrap
+                                    }
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: card.radius
+                                        color: "transparent"
+                                        border.width: 2
+                                        border.color: Material.accent
+                                        visible: selected
+
+                                        Rectangle {
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.margins: 8
+                                            width: 24
+                                            height: 24
+                                            radius: 12
+                                            color: Material.accent
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "\u2713"
+                                                color: Utility.getAppHexColor("white")
+                                            }
+                                        }
                                     }
                                 }
 
@@ -221,29 +325,35 @@ Item {
                         }
                     }
 
-                    GroupBox {
-                        Layout.preferredHeight: dialog.isHorizontal ? implicitHeight : parent.height * 0.5
+                    ColumnLayout {
+                        Layout.preferredHeight: overrideUsageBox.checked && !dialog.isHorizontal ? parent.height * 0.5 : implicitHeight
+                        Layout.fillHeight: (landscapePhone || desktop) && overrideUsageBox.checked
                         Layout.fillWidth: true
                         Layout.column: 0
                         Layout.row: dialog.isHorizontal ? 0 : 1
                         Layout.alignment: Qt.AlignTop
-                        contentWidth: dialog.isHorizontal ? parent.width/2 : parent.width
 
-                        label: CheckBox {
+                        StepHint {
+                            Layout.fillWidth: true
+                            visible: landscapePhone
+                            title: stepHints[0][0]
+                            hint: stepHints[0][1]
+                        }
+
+                        CheckBox {
                             id: overrideUsageBox
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: desktop ? 32 : -1
                             checked: false
                             text: qsTr("Override (Advanced)")
-
-                            onToggled: {
-                                if (!checked) {
-                                    currentInMinBox.realValue = 0
-                                    currentInMaxBox.realValue = 0
-                                }
-                            }
                         }
 
                         ScrollView {
-                            anchors.fill: parent
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            // Only the height left under the hint on landscape phones
+                            Layout.preferredHeight: landscapePhone ? 0 : -1
+                            visible: overrideUsageBox.checked
                             clip: true
 
                             ParamList {
@@ -252,6 +362,13 @@ Item {
                                 anchors.fill: parent
                             }
                         }
+                    }
+
+                    // The space left on the desktop goes under the options, not between them and the list
+                    Item {
+                        Layout.row: 2
+                        Layout.fillHeight: true
+                        visible: desktop && !overrideUsageBox.checked
                     }
                 }
             }
@@ -292,13 +409,17 @@ Item {
                     columns: dialog.isHorizontal ? 2 : 1
                     rows: dialog.isHorizontal ? 1 : 2
 
-                    ListView {
+                    GridView {
                         id: motorList
+                        property int cols: desktop ? Math.max(1, Math.floor(width / 280)) : tablet && dialog.isHorizontal ? 2 : 1
                         focus: true
                         clip: true
-                        spacing: 5
+                        cellWidth: width / cols
+                        cellHeight: landscapePhone ? 70 : desktop ? 64 : 95
                         Layout.row: 0
                         Layout.fillHeight: true
+                        Layout.preferredHeight: desktop ? Math.ceil(count / cols) * cellHeight : -1
+                        Layout.maximumHeight: desktop ? Layout.preferredHeight : Infinity
                         Layout.preferredWidth:  dialog.isHorizontal ? parent.width/2 : parent.width
                         Layout.column: dialog.isHorizontal ? 1 : 0
 
@@ -308,27 +429,30 @@ Item {
                             Rectangle {
                                 id: imgRect
                                 property variant modelData: model
+                                readonly property int imgSize: height - 10
 
-                                width: motorList.width
-                                height: 90
-                                color: ListView.isCurrentItem ? Utility.getAppHexColor("lightAccent") : Utility.getAppHexColor("normalBackground")
-                                radius: 5
+                                width: motorList.cellWidth - (desktop ? 8 : motorList.cols > 1 ? 5 : 0)
+                                height: motorList.cellHeight - (desktop ? 8 : 5)
+                                color: Utility.getAppHexColor("cardBackground")
+                                border.width: GridView.isCurrentItem ? 2 : 1
+                                border.color: GridView.isCurrentItem ? Material.accent : Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
+                                radius: desktop ? 10 : 12
                                 RowLayout {
                                     anchors.fill: parent
                                     spacing: 10
 
                                     Item {
-                                        Layout.preferredWidth: 80
-                                        Layout.preferredHeight: 80
+                                        Layout.preferredWidth: imgRect.imgSize
+                                        Layout.preferredHeight: imgRect.imgSize
                                         Layout.leftMargin: 5
-                                        opacity: imgRect.ListView.isCurrentItem ? 1.0 : 0.5
+                                        opacity: motorList.currentIndex < 0 || imgRect.GridView.isCurrentItem ? 1.0 : 0.5
 
                                         Image {
                                             id: image
-                                            fillMode: Image.PreserveAspectFit
+                                            fillMode: Image.PreserveAspectCrop
                                             source: motorImg
-                                            width: 80
-                                            height: 80
+                                            width: imgRect.imgSize
+                                            height: imgRect.imgSize
                                             smooth: true
                                             mipmap: false
                                             visible: false
@@ -336,9 +460,9 @@ Item {
 
                                         Rectangle {
                                             id: mask
-                                            width: 80
-                                            height: 80
-                                            radius: 40
+                                            width: imgRect.imgSize
+                                            height: imgRect.imgSize
+                                            radius: 12
                                             visible: false
                                         }
 
@@ -371,100 +495,134 @@ Item {
                         delegate: motorDelegate
 
                         onCurrentIndexChanged: {
-                            maxPowerLossBox.realValue = motorList.currentItem.modelData.maxLosses
-                            openloopErpmBox.realValue = motorList.currentItem.modelData.openloopErpm
-                            sensorlessBox.realValue = motorList.currentItem.modelData.sensorlessErpm
-                            motorPolesBox.realValue = motorList.currentItem.modelData.poles
+                            maxPowerLossBox.realValue = motorModel.get(motorList.currentIndex).maxLosses
+                            openloopErpmBox.realValue = motorModel.get(motorList.currentIndex).openloopErpm
+                            sensorlessBox.realValue = motorModel.get(motorList.currentIndex).sensorlessErpm
+                            motorPolesBox.realValue = motorModel.get(motorList.currentIndex).poles
                         }
                     }
 
-                    GroupBox {
-                        Layout.preferredHeight: implicitHeight
-                        Layout.fillWidth: true
+                    SidePane {
                         Layout.column: 0
                         Layout.row: dialog.isHorizontal ? 0 : 1
-                        contentWidth: dialog.isHorizontal ? parent.width/2 : parent.width
+                        // In line with the motor cards, which leave a gap after the last column
+                        Layout.rightMargin: desktop ? 8 : 0
+                        title: stepHints[1][0]
+                        hint: stepHints[1][1]
 
-                        label: CheckBox {
+                        CheckBox {
                             id: overrideBox
+                            Layout.preferredHeight: desktop ? 32 : -1
                             checked: false
                             text: qsTr("Override (Advanced)")
 
                             onToggled: {
                                 if (!checked) {
-                                    maxPowerLossBox.realValue = motorList.currentItem.modelData.maxLosses
-                                    openloopErpmBox.realValue = motorList.currentItem.modelData.openloopErpm
-                                    sensorlessBox.realValue = motorList.currentItem.modelData.sensorlessErpm
-                                    motorPolesBox.realValue = motorList.currentItem.modelData.poles
+                                    maxPowerLossBox.realValue = motorModel.get(motorList.currentIndex).maxLosses
+                                    openloopErpmBox.realValue = motorModel.get(motorList.currentIndex).openloopErpm
+                                    sensorlessBox.realValue = motorModel.get(motorList.currentIndex).sensorlessErpm
+                                    motorPolesBox.realValue = motorModel.get(motorList.currentIndex).poles
                                 }
                             }
                         }
 
-                        ColumnLayout {
-                            anchors.fill: parent
+                        // Tiles show the values from the selected motor, the boxes replace them when overriding
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: desktop && dialog.width >= 560 ? 4 : 2
+                            columnSpacing: 8
+                            rowSpacing: 8
+                            uniformCellWidths: true
 
-                            Text {
+                            StepTile {
+                                Layout.fillWidth: true
                                 visible: !overrideBox.checked
-                                color: {color = Utility.getAppHexColor("lightText")}
-                                font.family: "DejaVu Sans Mono"
-                                verticalAlignment: Text.AlignVCenter
-                                wrapMode: Text.WordWrap
-                                text: maxPowerLossBox.prefix + maxPowerLossBox.realValue + maxPowerLossBox.suffix + "\n" +
-                                      openloopErpmBox.prefix + openloopErpmBox.realValue + openloopErpmBox.suffix + "\n" +
-                                      sensorlessBox.prefix + sensorlessBox.realValue + sensorlessBox.suffix + "\n" +
-                                      motorPolesBox.prefix + motorPolesBox.realValue + motorPolesBox.suffix
+                                title: qsTr("Max power loss")
+                                value: maxPowerLossBox.realValue.toFixed(0)
+                                unit: "W"
                             }
 
-                            DoubleSpinBox {
-                                visible: overrideBox.checked
+                            StepTile {
                                 Layout.fillWidth: true
+                                visible: !overrideBox.checked
+                                title: qsTr("Openloop ERPM")
+                                value: openloopErpmBox.realValue.toFixed(0)
+                            }
+
+                            StepTile {
+                                Layout.fillWidth: true
+                                visible: !overrideBox.checked
+                                title: qsTr("Sensorless ERPM")
+                                value: sensorlessBox.realValue.toFixed(0)
+                            }
+
+                            StepTile {
+                                Layout.fillWidth: true
+                                visible: !overrideBox.checked
+                                title: qsTr("Motor poles")
+                                value: motorPolesBox.realValue.toFixed(0)
+                            }
+
+                            LabeledSpinBox {
                                 id: maxPowerLossBox
+                                Layout.fillWidth: true
+                                visible: overrideBox.checked
+                                label: qsTr("Max power loss")
+                                labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 1
                                 realFrom: 0
                                 realTo: 5000
                                 realValue: 10
-                                prefix: "Max Power Loss : "
                                 suffix: " W"
                             }
 
-                            DoubleSpinBox {
-                                visible: overrideBox.checked
-                                Layout.fillWidth: true
+                            LabeledSpinBox {
                                 id: openloopErpmBox
+                                Layout.fillWidth: true
+                                visible: overrideBox.checked
+                                label: qsTr("Openloop ERPM")
+                                labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 0
                                 realFrom: 0
                                 realTo: 50000
                                 realValue: 500
-                                prefix: "Openloop ERPM  : "
                             }
 
-                            DoubleSpinBox {
-                                visible: overrideBox.checked
-                                Layout.fillWidth: true
+                            LabeledSpinBox {
                                 id: sensorlessBox
+                                Layout.fillWidth: true
+                                visible: overrideBox.checked
+                                label: qsTr("Sensorless ERPM")
+                                labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 0
                                 realFrom: 0
                                 realTo: 50000
                                 realValue: 1500
-                                prefix: "Sensorless ERPM: "
                             }
 
-                            DoubleSpinBox {
-                                visible: overrideBox.checked
-                                Layout.fillWidth: true
+                            LabeledSpinBox {
                                 id: motorPolesBox
+                                Layout.fillWidth: true
+                                visible: overrideBox.checked
+                                label: qsTr("Motor poles")
+                                labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 0
                                 realFrom: 2
                                 realTo: 512
                                 realValue: 2
                                 realStepSize: 2
-                                prefix: "Motor Poles    : "
 
                                 onRealValueChanged: {
                                     mMcConf.updateParamInt("si_motor_poles", realValue, null)
                                 }
                             }
                         }
+                    }
+
+                    Item {
+                        Layout.row: 2
+                        Layout.fillHeight: true
+                        visible: desktop
                     }
                 }
             }
@@ -478,26 +636,42 @@ Item {
                     ScrollView {
                         Layout.row: 0
                         Layout.fillHeight: true
+                        Layout.preferredHeight: desktop ? contentHeight : -1
+                        Layout.maximumHeight: desktop ? contentHeight : Infinity
                         Layout.preferredWidth:  dialog.isHorizontal ? parent.width/2 : parent.width
                         Layout.column: dialog.isHorizontal ? 1 : 0
                         contentWidth: dialog.isHorizontal ? parent.width/2 : parent.width
                         clip: true
 
-                        ParamList {
-                            id: paramListBatt
+                        ColumnLayout {
                             anchors.fill: parent
+
+                            ParamList {
+                                id: paramListBatt
+                                Layout.fillWidth: true
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                visible: rtVin > 0 && battCells > 0
+                                color: Utility.getAppHexColor("normalText")
+                                font.pointSize: desktop ? 12 : 11
+                                wrapMode: Text.WordWrap
+                                text: qsTr("Input %1 V = %2 V per cell at %3S").arg(rtVin.toFixed(1))
+                                      .arg((rtVin / battCells).toFixed(2)).arg(battCells)
+                            }
                         }
                     }
 
-                    GroupBox {
-                        Layout.preferredHeight: implicitHeight
-                        Layout.fillWidth: true
+                    SidePane {
                         Layout.column: 0
                         Layout.row: dialog.isHorizontal ? 0 : 1
-                        contentWidth: dialog.isHorizontal ? parent.width/2 : parent.width
+                        title: stepHints[2][0]
+                        hint: stepHints[2][1]
 
-                        label: CheckBox {
+                        CheckBox {
                             id: overrideBattBox
+                            Layout.preferredHeight: desktop ? 32 : -1
                             checked: false
                             text: qsTr("Advanced (0 = defaults)")
 
@@ -509,34 +683,46 @@ Item {
                             }
                         }
 
-                        ColumnLayout {
-                            anchors.fill: parent
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 10
+                            rowSpacing: 10
+                            uniformCellWidths: true
                             enabled: overrideBattBox.checked
 
-                            DoubleSpinBox {
-                                Layout.fillWidth: true
+                            LabeledSpinBox {
                                 id: currentInMinBox
+                                Layout.fillWidth: true
+                                label: qsTr("Battery current regen")
+                                labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 1
                                 realStepSize: 5
                                 realFrom: 0
                                 realTo: -9999
                                 realValue: 0
-                                prefix: "Battery Current Regen: "
                                 suffix: " A"
                             }
 
-                            DoubleSpinBox {
-                                Layout.fillWidth: true
+                            LabeledSpinBox {
                                 id: currentInMaxBox
+                                Layout.fillWidth: true
+                                label: qsTr("Battery current max")
+                                labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 1
                                 realStepSize: 5
                                 realFrom: 0
                                 realTo: 9999
                                 realValue: 0
-                                prefix: "Battery Current Max: "
                                 suffix: " A"
                             }
                         }
+                    }
+
+                    Item {
+                        Layout.row: 2
+                        Layout.fillHeight: true
+                        visible: desktop
                     }
                 }
             }
@@ -545,35 +731,50 @@ Item {
                 GridLayout {
                     anchors.fill: parent
                     columns: dialog.isHorizontal ? 2 : 1
-                    GroupBox {
-                        id: gearRatioBox
-                        title: qsTr("Gear Ratio")
-                        Layout.preferredHeight: implicitHeight
-                        Layout.fillWidth: true
+                    SidePane {
+                        Layout.preferredWidth: parent.width / 2
                         Layout.column: 0
                         Layout.row: 0
-                        contentWidth: dialog.isHorizontal ? parent.width/2 : parent.width
+                        title: stepHints[3][0]
+                        hint: stepHints[3][1]
 
-                        ColumnLayout {
-                            anchors.fill: parent
+                        SectionHeader {
+                            Layout.topMargin: 0
+                            text: qsTr("Gear ratio") + "  " + (directDriveBox.checked ? 1 :
+                                  wheelPulleyBox.value / motorPulleyBox.value).toFixed(2) + " : 1"
+                        }
 
-                            CheckBox {
-                                id: directDriveBox
-                                text: "Direct Drive"
+                        CheckBox {
+                            id: directDriveBox
+                            text: "Direct Drive"
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: desktop ? 32 : -1
+                        }
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 10
+                            rowSpacing: 10
+                            uniformCellWidths: true
+
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                            }
+                                spacing: 4
 
-                            RowLayout {
-                                Layout.fillWidth: true
                                 Text {
                                     Layout.fillWidth: true
-                                    color: {color = Utility.getAppHexColor("lightText")}
-                                    text: qsTr("Motor Pulley")
+                                    elide: Text.ElideRight
+                                    color: Utility.getAppHexColor("normalText")
+                                    font.pointSize: desktop ? 12 : 11
+                                    text: qsTr("Motor pulley")
                                 }
 
                                 SpinBox {
                                     enabled: !directDriveBox.checked
                                     id: motorPulleyBox
+                                    Layout.fillWidth: true
+                                    background: InputBackground {}
                                     from: 1
                                     to: 999
                                     value: 13
@@ -585,17 +786,23 @@ Item {
                                 }
                             }
 
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
+                                spacing: 4
+
                                 Text {
                                     Layout.fillWidth: true
-                                    color: {color = Utility.getAppHexColor("lightText")}
-                                    text: qsTr("Wheel Pulley")
+                                    elide: Text.ElideRight
+                                    color: Utility.getAppHexColor("normalText")
+                                    font.pointSize: desktop ? 12 : 11
+                                    text: qsTr("Wheel pulley")
                                 }
 
                                 SpinBox {
                                     enabled: !directDriveBox.checked
                                     id: wheelPulleyBox
+                                    Layout.fillWidth: true
+                                    background: InputBackground {}
                                     from: 1
                                     to: 999
                                     value: 36
@@ -626,53 +833,120 @@ Item {
             }
 
             Item {
-                DirectionSetup {
-                    id: dirSetup
+                GridLayout {
+                    // The result beside the list, also on a wide desktop dialog
+                    readonly property bool resultBeside: dialog.isHorizontal || desktop && dialog.width >= 860
                     anchors.fill: parent
-                    dialogParent: topItem.dialogParent
-                }
-            }
-        }
+                    columns: tablet && resultBeside ? 2 : 1
 
-        header: Rectangle {
-            color: {color = Utility.getAppHexColor("lightText")}
-            height: tabBar.implicitHeight
+                    DirectionSetup {
+                        id: dirSetup
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        dialogParent: topItem.dialogParent
+                        // Only shown beside the list on landscape phones, the header has it on the desktop
+                        title: desktop ? "" : stepHints[4][0]
+                        textPointSize: desktop ? 12 : 11
+                    }
 
-            TabBar {
-                id: tabBar
-                currentIndex: 0
-                anchors.fill: parent
-                clip: true
-                enabled: false
+                    // Detection result, stays visible while testing directions
+                    ScrollView {
+                        id: resultPane
+                        visible: tablet
+                        Layout.preferredWidth: parent.resultBeside ? (desktop ? 480 : 360) : -1
+                        Layout.preferredHeight: parent.resultBeside ? -1 : Math.min(implicitHeight, parent.height * 0.4)
+                        Layout.fillWidth: !parent.resultBeside
+                        Layout.fillHeight: parent.resultBeside
+                        contentWidth: availableWidth
+                        clip: true
+                        padding: 12
 
-                background: Rectangle {
-                    opacity: 1
-                    color: {color = Utility.getAppHexColor("lightBackground")}
-                }
-                property int buttons: 5
-                property int buttonWidth: 120
+                        background: Rectangle {
+                            radius: desktop ? 10 : 12
+                            color: Utility.getAppHexColor("cardBackground")
+                            border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
+                        }
 
-                Repeater {
-                    model: ["Usage", "Motor", "Battery", "Setup", "Direction"]
-                    TabButton {
-                        text: modelData
-                        width: Math.max(tabBar.buttonWidth, tabBar.width / tabBar.buttons)
+                        DetectResultView {
+                            width: resultPane.availableWidth
+                            result: detectResult
+                        }
                     }
                 }
             }
         }
 
+        header: ColumnLayout {
+            spacing: 0
+
+            WizardHeader {
+                Layout.fillWidth: true
+                // Title, steps and count in one row where the desktop dialog is wide enough
+                compact: landscapePhone || topItem.desktop && dialog.width >= 720
+                desktop: topItem.desktop
+                title: qsTr("Setup Motors")
+                steps: ["Usage", "Motor", "Battery", "Setup", "Direction"]
+                currentIndex: stackLayout.currentIndex
+                summaries: tablet && stackLayout.currentIndex > 0 ? stepSummaries() : []
+
+                onStepClicked: (index) => {
+                    stackLayout.currentIndex = index
+                    updateButtonText()
+                }
+            }
+
+            // Landscape phones lack the height, the steps show it beside their content there
+            StepHint {
+                Layout.fillWidth: true
+                Layout.margins: 14
+                Layout.bottomMargin: 0
+                visible: !landscapePhone
+                hintFont.pointSize: desktop ? 12 : 11
+                title: stepHints[stackLayout.currentIndex][0]
+                hint: stepHints[stackLayout.currentIndex][1]
+            }
+        }
+
         footer: RowLayout {
             spacing: 0
+
+            // The desktop has the buttons on the right, as the Welcome page buttons
+            Item {
+                visible: desktop
+                Layout.fillWidth: true
+            }
+
             Button {
                 id: prevButton
-                Layout.fillWidth: true
-                Layout.preferredWidth: 500
+                Layout.margins: 10
+                Layout.rightMargin: 5
+                Layout.topMargin: desktop ? 2 : 10
+                Layout.fillWidth: !desktop
+                Layout.preferredWidth: desktop ? 110 : 500
+                Layout.preferredHeight: desktop ? 32 : -1
+                topInset: desktop ? 0 : 6
+                bottomInset: topInset
                 text: "Cancel"
                 flat: true
 
+                Binding {
+                    target: prevButton
+                    property: "background"
+                    when: desktop
+                    value: Rectangle {
+                        radius: 8
+                        color: Utility.getAppHexColor(prevButton.hovered ? "raisedBackground" : "wellBackground")
+                        border.color: Utility.getAppHexColor("lineStrong")
+                        opacity: prevButton.enabled ? 1 : 0.4
+                    }
+                }
+
                 onClicked: {
                     if (stackLayout.currentIndex == 0) {
+                        // Nothing is written before detection, undo what the steps edited
+                        if (openValues.length > 0) {
+                            stepParams.forEach((p, i) => mMcConf.updateParamFromOther(p, openValues[i], null))
+                        }
                         dialog.close()
                         dialogClosed()
                     } else {
@@ -685,16 +959,40 @@ Item {
 
             Button {
                 id: nextButton
-                Layout.fillWidth: true
-                Layout.preferredWidth: 500
+                Layout.margins: 10
+                Layout.leftMargin: 5
+                Layout.topMargin: desktop ? 2 : 10
+                Layout.fillWidth: !desktop
+                Layout.preferredWidth: desktop ? 130 : 500
+                Layout.preferredHeight: desktop ? 32 : -1
+                topInset: desktop ? 0 : 6
+                bottomInset: topInset
                 text: "Next"
-                flat: true
+                highlighted: true
+
+                Binding {
+                    target: nextButton
+                    property: "background"
+                    when: desktop
+                    value: Rectangle {
+                        radius: 8
+                        color: Utility.getAppHexColor(nextButton.hovered ? "accent" : "accentFill")
+                        opacity: nextButton.enabled ? 1 : 0.4
+                    }
+                }
 
                 onClicked: {
                     if (stackLayout.currentIndex == 0) {
                         stackLayout.currentIndex++
                     } else if (stackLayout.currentIndex == 1) {
-                        startWarningDialog.open()
+                        // Nothing is selected until a motor is tapped, detection would use the limits of no motor
+                        if (motorList.currentIndex < 0 && !overrideBox.checked) {
+                            VescIf.emitMessageDialog(qsTr("Select a Motor"),
+                                                     qsTr("Pick the motor closest in size to yours first."),
+                                                     false, false)
+                        } else {
+                            startWarningDialog.open()
+                        }
                     } else if (stackLayout.currentIndex == 2) {
                         if (overrideBattBox.checked) {
                             stackLayout.currentIndex++
@@ -707,7 +1005,7 @@ Item {
                                 detectDialog.open()
                             } else {
                                 VescIf.emitMessageDialog("Detect Motors",
-                                                         "Not connected to the VESC. Please connect in order to run detection.",
+                                                         "Not connected to the ESC. Please connect in order to run detection.",
                                                          false, false)
                             }
                         }
@@ -723,29 +1021,19 @@ Item {
         }
     }
 
-    Dialog {
+    SheetDialog {
         id: loadDefaultDialog
-        standardButtons: Dialog.Yes | Dialog.No
-        modal: true
-        focus: true
-        rightMargin: 10 + notchRight
-        leftMargin: 10 + notchLeft
-        closePolicy: Popup.CloseOnEscape
+        card: desktop
+        acceptText: qsTr("Restore defaults")
+        rejectText: qsTr("Keep current")
         title: "Load Default Parameters"
-        parent: dialogParent
-        width: parent.width - (rightMargin + leftMargin)
-        Overlay.modal: Rectangle {
-            color: "#AA000000"
-        }
-
-        y: dialog.y + dialog.height / 2 - height / 2
 
         Text {
             color: {color = Utility.getAppHexColor("lightText")}
             verticalAlignment: Text.AlignVCenter
             anchors.fill: parent
             wrapMode: Text.WordWrap
-            text: "Would you like to restore this VESC, and all VESCs on the CAN-bus (if any), " +
+            text: "Would you like to restore this ESC, and all ESCs on the CAN-bus (if any), " +
                   "to their default settings before proceeding?"
         }
 
@@ -765,29 +1053,16 @@ Item {
         }
     }
 
-    Dialog {
+    SheetDialog {
         id: startWarningDialog
+        card: desktop
+        acceptText: qsTr("Continue")
         property int indexNow: 0
-        standardButtons: Dialog.Yes | Dialog.Cancel
-        modal: true
-        focus: true
-        rightMargin: 10 + notchRight
-        leftMargin: 10 + notchLeft
-        closePolicy: Popup.CloseOnEscape
         title: "Motor Selection"
-        y: 10 + parent.height / 2 - height / 2
-        parent: dialogParent
-        width: parent.width - (rightMargin + leftMargin)
-        Overlay.modal: Rectangle {
-            color: "#AA000000"
-        }
 
-        Text {
-            color: {color = Utility.getAppHexColor("lightText")}
-            verticalAlignment: Text.AlignVCenter
-            anchors.fill: parent
-            wrapMode: Text.WordWrap
-            text: "Warning: This selection determines the recommended max current for your motor based on heat dissipation. " +
+        WarningBanner {
+            width: parent.width
+            text: "This selection determines the recommended max current for your motor based on heat dissipation. " +
                   "Selecting a motor here that is significantly larger than your motor is likely to destroy your motor " +
                   "during detection. It is important to choose a motor size similar to the motor you are using. " +
                   "Are you sure that your motor selection is within range?"
@@ -824,33 +1099,20 @@ Item {
         }
     }
 
-    Dialog {
+    SheetDialog {
         id: batteryWarningDialog
+        card: desktop
+        acceptText: qsTr("Continue")
         property int indexNow: 0
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        modal: true
-        focus: true
-        rightMargin: 10 + notchRight
-        leftMargin: 10 + notchLeft
-        closePolicy: Popup.CloseOnEscape
         title: "Battery Settings"
-        y: 10 + parent.height / 2 - height / 2
-        parent: dialogParent
-        width: parent.width - (rightMargin + leftMargin)
-        Overlay.modal: Rectangle {
-            color: "#AA000000"
-        }
 
-        Text {
-            color: {color = Utility.getAppHexColor("lightText")}
-            verticalAlignment: Text.AlignVCenter
-            anchors.fill: parent
-            wrapMode: Text.WordWrap
-            text: "Warning: You have not specified battery current limits (advanced box). This means that " +
+        WarningBanner {
+            width: parent.width
+            text: "You have not specified battery current limits (advanced box). This means that " +
                   "the battery current will only be limited if, the battery voltage drops so much from the " +
                   "internal resistance of the battery that it falls below the battery cutoff voltage. " +
                   "This is fine in most cases, but check with your battery and BMS specification to be safe. " +
-                  "Keep in mind that you have to divide the battery current settings by the number of VESCs."
+                  "Keep in mind that you have to divide the battery current settings by the number of ESCs."
         }
 
         onAccepted: {
@@ -859,34 +1121,20 @@ Item {
         }
     }
 
-    Dialog {
+    SheetDialog {
         id: detectDialog
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        modal: true
-        focus: true
-        rightMargin: 10 + notchRight
-        leftMargin: 10 + notchLeft
-        closePolicy: Popup.CloseOnEscape
+        card: desktop
+        acceptText: qsTr("Run detection")
         title: "Detect FOC Parameters"
-        parent: dialogParent
-        width: parent.width - (rightMargin + leftMargin)
-
-        Overlay.modal: Rectangle {
-            color: "#AA000000"
-        }
-
-        y: dialog.y + dialog.height / 2 - height / 2
+        iconSource: "qrc" + Utility.getThemePath() + "icons/Detect FOC-96.png"
 
         ColumnLayout {
             anchors.fill: parent
 
-            Text {
+            WarningBanner {
                 Layout.fillWidth: true
-                color: {color = Utility.getAppHexColor("lightText")}
-                verticalAlignment: Text.AlignVCenter
-                wrapMode: Text.WordWrap
-                text: "WARNING: This is going to spin up all motors. Make " +
-                      "sure that nothing is in the way."
+                text: detectCanBox.checked ? qsTr("All motors will spin. Make sure nothing is in the way.") :
+                                            qsTr("Motors on the selected controller will spin. Make sure nothing is in the way.")
             }
 
             CheckBox {
@@ -913,25 +1161,34 @@ Item {
             onTriggered: {
                 Utility.waitSignal(mCommands, "2ackReceived(QString)", 4000)
 
-                if (!Utility.setBatteryCutCan(VescIf, canDevs, 6.0, 6.0)) {
+                // Without CAN detection only the selected controller is set up
+                var targets = detectCanBox.checked ? canDevs : []
+                // The cutoff is set back if detection fails or no cutoff can be set for the battery type
+                var cutStart = mMcConf.getParamDouble("l_battery_cut_start")
+                var cutEnd = mMcConf.getParamDouble("l_battery_cut_end")
+                if (!Utility.setBatteryCutCan(VescIf, targets, 6.0, 6.0)) {
                     enableDialog()
                     return
                 }
 
-                Utility.setMcParamsFromCurrentConfigAllCan(VescIf, canDevs, ["m_motor_temp_sens_type", "m_ntc_motor_beta"])
+                Utility.setMcParamsFromCurrentConfigAllCan(VescIf, targets, ["m_motor_temp_sens_type", "m_ntc_motor_beta"])
 
+                detecting = true
                 var res  = Utility.detectAllFoc(VescIf, detectCanBox.checked,
                                                 maxPowerLossBox.realValue,
                                                 currentInMinBox.realValue,
                                                 currentInMaxBox.realValue,
                                                 openloopErpmBox.realValue,
                                                 sensorlessBox.realValue)
+                detecting = false
 
                 var resDetect = false
                 if (res.startsWith("Success!")) {
                     resDetect = true
 
-                    Utility.setBatteryCutCanFromCurrentConfig(VescIf, canDevs, usageList.currentItem.modelData.batt_cut_cautious)
+                    if (!Utility.setBatteryCutCanFromCurrentConfig(VescIf, targets, usageModel.get(usageList.currentIndex).batt_cut_cautious)) {
+                        Utility.setBatteryCutCan(VescIf, targets, cutStart, cutEnd)
+                    }
 
                     var updateAllParams = ["l_duty_start"]
 
@@ -948,13 +1205,15 @@ Item {
                     // and the motor and application suggest it.
                     if (mMcConf.getParamEnumNames("foc_sensor_mode").length >= 5 &&
                             mMcConf.getParamEnum("foc_sensor_mode") === 0 &&
-                            usageList.currentItem.modelData.hfi_start &&
-                            motorList.currentItem.modelData.hfi_start) {
+                            usageModel.get(usageList.currentIndex).hfi_start &&
+                            motorModel.get(motorList.currentIndex).hfi_start) {
                         mMcConf.updateParamEnum("foc_sensor_mode", 4, null)
                         updateAllParams.push("foc_sensor_mode")
                     }
 
-                    Utility.setMcParamsFromCurrentConfigAllCan(VescIf, canDevs, updateAllParams)
+                    Utility.setMcParamsFromCurrentConfigAllCan(VescIf, targets, updateAllParams)
+                } else {
+                    Utility.setBatteryCutCan(VescIf, targets, cutStart, cutEnd)
                 }
                 enableDialog()
 
@@ -964,40 +1223,248 @@ Item {
                 }
 
                 resultDialog.title = "Detection Result"
-                resultLabel.text = res
+                detectResult = res
                 resultDialog.open()
             }
         }
     }
 
-    Dialog {
-        id: resultDialog
-        standardButtons: Dialog.Ok
-        modal: true
-        focus: true
-        width: parent.width - 20 - notchLeft - notchRight
-        height: parent.height - 40
-        closePolicy: Popup.CloseOnEscape
-        parent: dialogParent
-        Overlay.modal: Rectangle {
-            color: "#AA000000"
+    // Options of a step. Beside the list on landscape phones, with the step hint and scrolling when taller than the dialog
+    component SidePane: Flickable {
+        id: pane
+        default property alias content: paneColumn.data
+        property alias title: paneHint.title
+        property alias hint: paneHint.hint
+
+        Layout.fillWidth: true
+        Layout.fillHeight: landscapePhone
+        Layout.preferredHeight: contentHeight
+        Layout.alignment: Qt.AlignTop
+        contentHeight: paneColumn.implicitHeight
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        ScrollIndicator.vertical: ScrollIndicator {}
+
+        ColumnLayout {
+            id: paneColumn
+            width: pane.width
+            spacing: 8
+
+            StepHint {
+                id: paneHint
+                Layout.fillWidth: true
+                visible: landscapePhone
+            }
+        }
+    }
+
+    // Values of the motor and of the detection result, on the desktop in its type sizes and tile look
+    component StepTile: ValueTile {
+        radius: desktop ? 10 : 12
+        border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
+        valueFont.pointSize: desktop ? 18 : 15
+    }
+
+    // Utility.detectAllFoc returns text: a status line, then one block of "name : value" lines per VESC
+    component DetectResultView: ColumnLayout {
+        id: resultView
+        property string result
+        readonly property bool success: result.startsWith("Success!")
+        readonly property var devs: success ? devices() : []
+        readonly property var names: ({"Motor current": qsTr("Max current"), "Motor R": qsTr("Resistance"),
+                                         "Motor L": qsTr("Inductance"), "Motor Lq-Ld": qsTr("Lq - Ld"),
+                                         "Motor Flux Linkage": qsTr("Flux linkage"), "Temp Comp": qsTr("Temp comp")})
+
+        function devices() {
+            var devs = []
+            var can = false
+            result.split("\n\n").forEach(function(block) {
+                if (block.startsWith("VESCs on CAN-bus")) {
+                    can = true
+                } else if (block.startsWith("VESC ID")) {
+                    var rows = block.split("\n").map(function(line) {
+                        var sep = line.indexOf(":")
+                        return [line.slice(0, sep).trim(), line.slice(sep + 1).trim()]
+                    })
+                    devs.push({id: rows[0][1], can: can, rows: rows.slice(1)})
+                }
+            })
+            return devs
         }
 
-        x: (parent.width - width) / 2
-        y: (parent.height - height) / 2
+        spacing: 12
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: statusColumn.implicitHeight + 20
+            radius: 12
+            color: Qt.alpha(Utility.getAppHexColor(resultView.success ? "positive" : "danger"), 0.15)
+            border.color: Qt.alpha(Utility.getAppHexColor(resultView.success ? "positiveText" : "dangerText"), 0.33)
+
+            ColumnLayout {
+                id: statusColumn
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 4
+
+                Text {
+                    Layout.fillWidth: true
+                    font.weight: Font.Medium
+                    color: Utility.getAppHexColor(resultView.success ? "positiveText" : "dangerText")
+                    text: resultView.success ? qsTr("Detection successful") : qsTr("Detection failed")
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: !resultView.success
+                    wrapMode: Text.WordWrap
+                    color: Utility.getAppHexColor("lightText")
+                    text: resultView.result.substring(resultView.result.indexOf("\n") + 1)
+                }
+            }
+        }
+
+        // Two cards per row when there is room, as in landscape
+        GridLayout {
+            Layout.fillWidth: true
+            columns: resultView.devs.length > 1 && resultView.width >= 700 ? 2 : 1
+            columnSpacing: 12
+            rowSpacing: 12
+            uniformCellWidths: true
+
+            Repeater {
+                model: resultView.devs
+
+                // One card per motor: the sensor type in the header, the measured values and
+                // the hall states beside them, below them when the card is narrow
+                Rectangle {
+                    id: motorCard
+                    readonly property var values: modelData.rows.filter(r => r[0] !== "Sensors" && r[0] !== "Hall Table" &&
+                                                                         (r[0] !== "Temp Comp" || r[1] === "True"))
+                    readonly property var sensors: (modelData.rows.find(r => r[0] === "Sensors") || ["", ""])[1]
+                    readonly property var hallTable: (modelData.rows.find(r => r[0] === "Hall Table") || ["", ""])[1]
+                                                     .split(",").filter(v => v !== "").map(Number)
+                    readonly property bool plotBeside: hallTable.length === 8 && width >= 440
+
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    implicitHeight: cardColumn.implicitHeight + 24
+                    radius: desktop ? 10 : 12
+                    color: Utility.getAppHexColor("cardBackground")
+                    border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
+
+                    ColumnLayout {
+                        id: cardColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 12
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Text {
+                                text: qsTr("ESC %1").arg(modelData.id)
+                                color: Utility.getAppHexColor("titleText")
+                                font.weight: Font.Medium
+                                font.pointSize: desktop ? 14 : 13
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: modelData.can
+                                text: qsTr("on CAN")
+                                color: Utility.getAppHexColor("normalText")
+                                font.pointSize: desktop ? 12 : 11
+                            }
+                            Item { Layout.fillWidth: !modelData.can }
+                            Chip {
+                                visible: motorCard.sensors !== ""
+                                enabled: false
+                                topInset: 0
+                                text: motorCard.sensors
+                            }
+                        }
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: motorCard.plotBeside ? 2 : 1
+                            columnSpacing: 8
+                            rowSpacing: 4
+
+                            GridLayout {
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignTop
+                                columns: motorCard.plotBeside && motorCard.width < 600 ? 2 : 3
+                                columnSpacing: 0
+                                rowSpacing: 0
+                                uniformCellWidths: true
+
+                                Repeater {
+                                    model: motorCard.values
+
+                                    StepTile {
+                                        // Number and unit, otherwise text such as On
+                                        readonly property var number: modelData[1].match(/^(-?[\d.]+) (.+)$/)
+                                        Layout.fillWidth: true
+                                        color: "transparent"
+                                        border.width: 0
+                                        title: resultView.names[modelData[0]] || modelData[0]
+                                        value: number ? number[1] : modelData[1] === "True" ? qsTr("On") : modelData[1]
+                                        unit: number ? number[2] : ""
+                                    }
+                                }
+                            }
+
+                            HallPlot {
+                                visible: motorCard.hallTable.length === 8
+                                Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
+                                Layout.minimumWidth: 150
+                                Layout.preferredWidth: 150
+                                Layout.preferredHeight: 150
+                                table: motorCard.hallTable
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    SheetDialog {
+        id: resultDialog
+        card: desktop
+        acceptText: qsTr("OK")
+        rejectText: ""
+        // Wide enough on the desktop for two cards with the hall plot beside the values
+        sheetWidth: desktop ? Math.min(parent.width - 10, 940) : Math.min(parent.width, 640)
+        iconSource: "qrc" + Utility.getThemePath() + "icons/Detect FOC-96.png"
 
         ScrollView {
+            id: resultScroll
             anchors.fill: parent
             clip: true
             contentWidth: availableWidth
 
-            Text {
-                id: resultLabel
-                color: {color = Utility.getAppHexColor("lightText")}
-                font.family: "DejaVu Sans Mono"
-                verticalAlignment: Text.AlignVCenter
-                anchors.fill: parent
-                wrapMode: Text.WordWrap
+            ColumnLayout {
+                width: resultScroll.availableWidth
+                spacing: 12
+
+                DetectResultView {
+                    Layout.fillWidth: true
+                    result: detectResult
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: detectResult.startsWith("Success!")
+                    wrapMode: Text.WordWrap
+                    color: Utility.getAppHexColor("normalText")
+                    font.pointSize: desktop ? 12 : 11
+                    text: qsTr("Next, check that each motor spins the right way.")
+                }
             }
         }
 
@@ -1015,7 +1482,8 @@ Item {
         running: false
 
         onTriggered: {
-            dirSetup.setCanDevs(canDevs)
+            dirSetup.setCanDevs(detectCanBox.checked ? canDevs :
+                                (mCommands.getSendCan() ? [mCommands.getCanSendId()] : []))
         }
     }
 
@@ -1036,38 +1504,45 @@ Item {
     }
 
     function disableDialog() {
-        commDialog.open()
+        // On the desktop the busy card shows only for work that takes a while, a quick CAN scan does not blink
+        if (desktop) {
+            busyTimer.start()
+        } else {
+            commDialog.open()
+        }
         stackLayout.enabled = false
         prevButton.enabled = false
         nextButton.enabled = false
     }
 
     function enableDialog() {
+        busyTimer.stop()
         commDialog.close()
         stackLayout.enabled = true
         prevButton.enabled = true
         nextButton.enabled = true
     }
 
-    Dialog {
+    Timer {
+        id: busyTimer
+        interval: 300
+        onTriggered: commDialog.open()
+    }
+
+    BusyDialog {
         id: commDialog
-        title: "Processing..."
-        closePolicy: Popup.NoAutoClose
-        modal: true
-        focus: true
+        title: detecting ? qsTr("Detecting motors...") : "Processing..."
+        // The wizard dims the window already
+        dim: !desktop
 
-        Overlay.modal: Rectangle {
-            color: "#AA000000"
-        }
-
-        width: parent.width - 20 - notchLeft - notchRight
-        x: parent.width / 2 - width / 2
-        y: parent.height / 2 - height / 2
-        parent: dialogParent
-
-        ProgressBar {
-            anchors.fill: parent
-            indeterminate: visible
+        Text {
+            Layout.fillWidth: true
+            visible: detecting
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            color: Utility.getAppHexColor("normalText")
+            font.pointSize: desktop ? 12 : 11
+            text: qsTr("The motors make some noise and then spin. This can take a minute or two.")
         }
     }
 }

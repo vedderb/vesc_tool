@@ -1,20 +1,25 @@
 #pragma once
 
 // Qt
-#include <QTextEdit> // Required for inheritance
+#include <QPlainTextEdit> // Required for inheritance
+#include <QTextEdit>
 
 class QCompleter;
 class QLineNumberArea;
 class QSyntaxStyle;
 class QStyleSyntaxHighlighter;
 class QFramedTextAttribute;
+class QRegularExpression;
 
 /**
  * @brief Class, that describes code editor.
  */
-class QCodeEditor : public QTextEdit
+class QCodeEditor : public QPlainTextEdit
 {
     Q_OBJECT
+
+    // The line numbers are painted from the protected block geometry of QPlainTextEdit
+    friend class QLineNumberArea;
 
 public:
     /**
@@ -26,8 +31,6 @@ public:
     // Disable copying
     QCodeEditor(const QCodeEditor&) = delete;
     QCodeEditor& operator=(const QCodeEditor&) = delete;
-
-    int getFirstVisibleBlock();
 
     void setHighlighter(QStyleSyntaxHighlighter* highlighter);
     void setSyntaxStyle(QSyntaxStyle* style);
@@ -45,6 +48,7 @@ public:
 
     void setCompleter(QCompleter* completer);
     QCompleter* completer() const;
+    QStyleSyntaxHighlighter* highlighter() const;
 
     void searchForString(QString str);
     void searchNextResult();
@@ -64,6 +68,10 @@ public:
 
     int searchMatches() const;
 
+    void setHighlightOccurrences(bool enabled);
+    QString symbolUnderCursor() const;
+    static QRegularExpression symbolRegex(const QString &symbol);
+
 signals:
     void saveTriggered();
     void runEmbeddedTriggered();
@@ -72,6 +80,11 @@ signals:
     void clearConsoleTriggered();
     void searchTriggered();
     void runBlockTriggered(QString text);
+    void gotoDefinitionTriggered();
+    void showDocTriggered();
+    void renameTriggered();
+    void navigateBackTriggered();
+    void navigateForwardTriggered();
 
 public Q_SLOTS:
 
@@ -144,6 +157,7 @@ protected:
      */
     void keyPressEvent(QKeyEvent* e) override;
     void keyReleaseEvent(QKeyEvent* e) override;
+    void mouseReleaseEvent(QMouseEvent* e) override;
 
     /**
      * @brief Method, that's called on focus into widget.
@@ -210,6 +224,8 @@ private:
 
     void highlightSearch(QList<QTextEdit::ExtraSelection>& extraSelection);
 
+    void highlightOccurrences(QList<QTextEdit::ExtraSelection>& extraSelection);
+
     /**
      * @brief Method for getting number of indentation
      * spaces in current line. Tabs will be treated
@@ -218,6 +234,9 @@ private:
     int getIndentationSpaces();
 
     QString getCompletionWordNow(int *linePosStart, int *linePosEnd);
+
+    QList<int> codeBrackets(const QString &line, bool &inString) const;
+    bool isBracketUnbalanced(QChar open, QChar close);
 
     QStyleSyntaxHighlighter* m_highlighter;
     QSyntaxStyle* m_syntaxStyle;
@@ -238,6 +257,7 @@ private:
     QString m_indentEndStr;
     bool m_separateMinus;
     bool m_highlightBlocks;
+    bool m_highlightOccurrences;
     QString m_highlightedBlock;
 
 };

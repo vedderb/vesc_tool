@@ -92,9 +92,6 @@ class TestMcpApplication : public QObject
         for (auto timer : window.findChildren<QTimer *>()) {
             timer->stop();
         }
-        for (auto device : window.findChildren<VescInterface *>()) {
-            device->setIgnoreTestVersion(true);
-        }
         QVERIFY(window.startMcpServer(0, QByteArray(64, 't'), true, true));
         window.show();
         QTest::qWait(4500); // Includes QProgressDialog's initial four-second force-show timer.

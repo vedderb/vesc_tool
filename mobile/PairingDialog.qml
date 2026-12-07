@@ -27,7 +27,7 @@ import Vedder.vesc.configparams 1.0
 import Vedder.vesc.utility 1.0
 
 Item {
-    property var dialogParent: ApplicationWindow.overlay
+    property var dialogParent: Overlay.overlay
 
     function openDialog() {
         dialog.open()
@@ -42,24 +42,14 @@ Item {
         }
     }
 
-    Dialog {
+    SheetDialog {
         property ConfigParams mAppConf: VescIf.appConfig()
         property Commands mCommands: VescIf.commands()
 
         id: dialog
-        modal: true
-        focus: true
-        width: parent.width - 20 - notchLeft - notchRight
-        height: parent.height - 60
-        closePolicy: Popup.CloseOnEscape
-        x: (parent.width - width)/2
-        y: 50
-        parent: dialogParent
-        padding: 10
-
-        Overlay.modal: Rectangle {
-            color: "#AA000000"
-        }
+        title: qsTr("Paired devices")
+        rejectText: ""
+        fullHeight: true
 
         ColumnLayout {
             anchors.fill: parent
@@ -67,10 +57,8 @@ Item {
             Text {
                 id: text
                 Layout.fillWidth: true
-                color: Utility.getAppHexColor("lightText")
-                text: qsTr("These are the VESCs paired to this instance of VESC Tool.")
-                font.bold: true
-                horizontalAlignment: Text.AlignHCenter
+                color: Utility.getAppHexColor("normalText")
+                text: qsTr("These are the devices paired to this instance of VESC Tool.")
                 wrapMode: Text.WordWrap
             }
 
@@ -84,7 +72,15 @@ Item {
                 Layout.fillHeight: true
                 focus: true
                 clip: true
+
                 spacing: 5
+
+                Text {
+                    anchors.centerIn: parent
+                    visible: pairModel.count === 0
+                    text: qsTr("No paired devices")
+                    color: Utility.getAppHexColor("disabledText")
+                }
 
                 Component {
                     id: pairDelegate
@@ -128,29 +124,18 @@ Item {
                                     deleteDialog.open()
                                 }
 
-                                Dialog {
+                                SheetDialog {
                                     id: deleteDialog
+                                    acceptText: qsTr("Delete")
                                     property int indexNow: 0
-                                    standardButtons: Dialog.Ok | Dialog.Cancel
-                                    modal: true
-                                    focus: true
-                                    width: parent.width - 20
-                                    closePolicy: Popup.CloseOnEscape
-                                    title: "Delete paired VESC"
-                                    x: 10
-                                    y: 10 + parent.height / 2 - height / 2
-                                    parent: dialogParent
-
-                                    Overlay.modal: Rectangle {
-                                        color: "#AA000000"
-                                    }
+                                    title: "Delete paired device"
 
                                     Text {
                                         color: Utility.getAppHexColor("lightText")
                                         verticalAlignment: Text.AlignVCenter
                                         anchors.fill: parent
                                         wrapMode: Text.WordWrap
-                                        text: "This is going to delete this VESC from the paired list. If that VESC " +
+                                        text: "This is going to delete this device from the paired list. If that device " +
                                               "has the pairing flag set you won't be able to connect to it over BLE " +
                                               "any more. Are you sure?"
                                     }
@@ -177,45 +162,48 @@ Item {
                     text: "..."
                     onClicked: menu.open()
 
-                    Menu {
+                    PopupMenu {
                         id: menu
                         width: 500
 
-                        MenuItem {
+                        MenuEntry {
                             text: "Add current without pairing"
+                            iconFile: "Plus Math-96.png"
                             onTriggered: {
                                 if (VescIf.isPortConnected()) {
                                     VescIf.addPairedUuid(VescIf.getConnectedUuid());
                                     VescIf.storeSettings()
                                 } else {
                                     VescIf.emitMessageDialog("Add UUID",
-                                                             "You are not connected to the VESC. Connect in order to add it.",
+                                                             "You are not connected to a device. Connect in order to add it.",
                                                              false, false)
                                 }
                             }
                         }
 
-                        MenuItem {
+                        MenuEntry {
                             text: "Add from UUID"
+                            iconFile: "icons8-edit-96.png"
                             onTriggered: {
                                 uuidEnter.open()
                             }
                         }
 
-                        MenuItem {
+                        MenuEntry {
                             text: "Unpair connected"
+                            iconFile: "Delete-96.png"
                             onTriggered: {
                                 if (VescIf.isPortConnected()) {
                                     if (mCommands.isLimitedMode()) {
-                                        VescIf.emitMessageDialog("Unpair VESC",
-                                                                 "The fiwmare must be updated to unpair this VESC.",
+                                        VescIf.emitMessageDialog("Unpair device",
+                                                                 "The fiwmare must be updated to unpair this device.",
                                                                  false, false)
                                     } else {
                                         unpairConnectedDialog.open()
                                     }
                                 } else {
-                                    VescIf.emitMessageDialog("Unpair VESC",
-                                                             "You are not connected to the VESC. Connect in order to unpair it.",
+                                    VescIf.emitMessageDialog("Unpair device",
+                                                             "You are not connected to a device. Connect in order to unpair it.",
                                                              false, false)
                                 }
                             }
@@ -225,20 +213,21 @@ Item {
 
                 Button {
                     id: pairConnectedButton
-                    text: "Pair VESC"
+                    text: "Pair device"
+                    highlighted: true
                     Layout.fillWidth: true
                     onClicked: {
                         if (VescIf.isPortConnected()) {
                             if (mCommands.isLimitedMode()) {
-                                VescIf.emitMessageDialog("Pair VESC",
-                                                         "The fiwmare must be updated to pair this VESC.",
+                                VescIf.emitMessageDialog("Pair device",
+                                                         "The fiwmare must be updated to pair this device.",
                                                          false, false)
                             } else {
                                 pairConnectedDialog.open()
                             }
                         } else {
-                            VescIf.emitMessageDialog("Pair VESC",
-                                                     "You are not connected to the VESC. Connect in order to pair it.",
+                            VescIf.emitMessageDialog("Pair device",
+                                                     "You are not connected to a device. Connect in order to pair it.",
                                                      false, false)
                         }
                     }
@@ -255,30 +244,19 @@ Item {
         }
     }
 
-    Dialog {
+    SheetDialog {
         id: pairConnectedDialog
+        acceptText: qsTr("Pair")
         property int indexNow: 0
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        modal: true
-        focus: true
-        width: parent.width - 20 - notchLeft - notchRight
-        closePolicy: Popup.CloseOnEscape
-        title: "Pair connected VESC"
-        x: (parent.width - width)/2
-        y: 10 + Math.max((parent.height - height) / 2, 10)
-        parent: dialogParent
-
-        Overlay.modal: Rectangle {
-            color: "#AA000000"
-        }
+        title: "Pair connected device"
 
         Text {
             color: Utility.getAppHexColor("lightText")
             verticalAlignment: Text.AlignVCenter
             anchors.fill: parent
             wrapMode: Text.WordWrap
-            text: "This is going to pair the connected VESC with this instance of VESC Tool. VESC Tool instances " +
-                  "that are not paired with this VESC will not be able to connect over bluetooth any more. Continue?"
+            text: "This is going to pair the connected device with this instance of VESC Tool. VESC Tool instances " +
+                  "that are not paired with this device will not be able to connect over bluetooth any more. Continue?"
         }
 
         onAccepted: {
@@ -288,7 +266,7 @@ Item {
             mCommands.setAppConf()
             if (Utility.waitSignal(mCommands, "2ackReceived(QString)", 2000)) {
                 VescIf.emitMessageDialog("Pairing Successful!",
-                                         "Pairing is done! Please note the UUID if this VESC (or take a screenshot) in order " +
+                                         "Pairing is done! Please note the UUID if this device (or take a screenshot) in order " +
                                          "to add it to VESC Tool instances that are not paired in the future. The UUID is:\n" +
                                          VescIf.getConnectedUuid(),
                                          true, false)
@@ -296,29 +274,18 @@ Item {
         }
     }
 
-    Dialog {
+    SheetDialog {
         id: unpairConnectedDialog
+        acceptText: qsTr("Unpair")
         property int indexNow: 0
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        modal: true
-        focus: true
-        width: parent.width - 20 - notchLeft - notchRight
-        closePolicy: Popup.CloseOnEscape
-        title: "Unpair connected VESC"
-        x: (parent.width - width)/2
-        y: 10 + parent.height / 2 - height / 2
-        parent: dialogParent
-
-        Overlay.modal: Rectangle {
-            color: "#AA000000"
-        }
+        title: "Unpair connected device"
 
         Text {
             color: Utility.getAppHexColor("lightText")
             verticalAlignment: Text.AlignVCenter
             anchors.fill: parent
             wrapMode: Text.WordWrap
-            text: "This is going to unpair the connected VESC. Continue?"
+            text: "This is going to unpair the connected device. Continue?"
         }
 
         onAccepted: {
@@ -329,23 +296,12 @@ Item {
         }
     }
 
-    Dialog {
+    SheetDialog {
         id: uuidEnter
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        modal: true
-        focus: true
+        acceptText: qsTr("Add")
         title: "Add UUID"
 
-        width: parent.width - 20  - notchLeft - notchRight
-        height: 200
-        closePolicy: Popup.CloseOnEscape
-        x: (parent.width - width)/2
-        y: (parent.height - height)/2
-        parent: dialogParent
-
-        Overlay.modal: Rectangle {
-            color: "#AA000000"
-        }
+        fullHeight: true
 
         Rectangle {
             anchors.fill: parent

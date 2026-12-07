@@ -26,6 +26,7 @@
 #include <QLowEnergyController>
 #include <QLowEnergyService>
 #include <QVariantMap>
+#include <QHash>
 #include <QTimer>
 
 class BleUart : public QObject
@@ -36,11 +37,16 @@ public:
     ~BleUart();
 
     Q_INVOKABLE void startScan();
-    Q_INVOKABLE void startConnect(QString addr);
+    Q_INVOKABLE void startConnect(QString addr, int timeoutMs = 10000);
     Q_INVOKABLE void disconnectBle();
     Q_INVOKABLE bool isConnected();
     Q_INVOKABLE bool isConnecting();
     Q_INVOKABLE void emitScanDone();
+    Q_INVOKABLE int getRssi(QString addr);
+
+    void holdHighConnectionPriority();
+    void releaseHighConnectionPriority();
+    void setAlwaysHighConnectionPriority(bool always);
 
 signals:
     void dataRx(QByteArray data);
@@ -77,16 +83,22 @@ private:
     QLowEnergyService *mService;
     QLowEnergyDescriptor mNotificationDescTx;
     QVariantMap mDevs;
+    QHash<QString, int> mRssi;
     bool mUartServiceFound;
     bool mConnectDone;
+    bool mConnectNoTimeout;
     QString mServiceUuid;
     QString mRxUuid;
     QString mTxUuid;
     bool mScanFinished;
     bool mInitDone;
     QTimer mConnectTimeoutTimer;
+    int mHighPriorityHolds;
+    bool mHighPriorityAlways;
+    bool mHighPriorityRequested;
 
     void init();
+    void updateConnectionPriority();
 
 };
 

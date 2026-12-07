@@ -41,6 +41,9 @@ public:
     void setVesc(VescInterface *vesc);
     void reloadParams();
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private slots:
     void timerSlot();
 
@@ -62,6 +65,8 @@ private slots:
     void on_uploadAllButton_clicked();
     void on_dlArchiveButton_clicked();
     void on_dlFwButton_clicked();
+    void on_showAllHwBox_checkStateChanged(const Qt::CheckState &arg1);
+    void on_showAllHwArchBox_checkStateChanged(const Qt::CheckState &arg1);
 
 private:
     Ui::PageFirmware *ui;
@@ -71,6 +76,7 @@ private:
     void uploadFw(bool allOverCan);
     void reloadArchive(bool download);
     void reloadLatest(bool download);
+    void setDeviceRows(const QList<QPair<QString, QString>> &rows, int wideRows = 0);
 
 };
 

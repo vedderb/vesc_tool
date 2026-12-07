@@ -45,7 +45,11 @@ PageAppImu::PageAppImu(QWidget *parent) :
     {
         Utility::setPlotColors(plots[i]);
         plots[i]->setInteractions(QCP::iRangeDrag | QCP::iRangeZoom);
+        Utility::setPlotLegendRow(plots[i]);
+        // Lower than the legend and the axes need, as the plots in the old tool
+        plots[i]->setMinimumSize(40, 35);
     }
+    ui->splitter->setSizes(QList<int>({1000, 1030}));
 
     int graphIndex = 0;
 
@@ -98,30 +102,18 @@ PageAppImu::PageAppImu(QWidget *parent) :
     ui->gyroPlot->graph(graphIndex)->setName("Gyro Z");
     graphIndex++;
 
-    QFont legendFont = font();
-    legendFont.setPointSize(9);
-
-    ui->accelPlot->legend->setVisible(true);
-    ui->accelPlot->legend->setFont(legendFont);
-    ui->accelPlot->axisRect()->insetLayout()->setInsetAlignment(0, Qt::AlignRight|Qt::AlignBottom);
     ui->accelPlot->xAxis->setLabel("Seconds (s)");
     ui->accelPlot->yAxis->setLabel("Acceleration (G)");
-
-    ui->rpyPlot->legend->setVisible(true);
-    ui->rpyPlot->legend->setFont(legendFont);
-    ui->rpyPlot->axisRect()->insetLayout()->setInsetAlignment(0, Qt::AlignRight|Qt::AlignBottom);
     ui->rpyPlot->xAxis->setLabel("Seconds (s)");
     ui->rpyPlot->yAxis->setLabel("Angle (Deg)");
-
-    ui->gyroPlot->legend->setVisible(true);
-    ui->gyroPlot->legend->setFont(legendFont);
-    ui->gyroPlot->axisRect()->insetLayout()->setInsetAlignment(0, Qt::AlignRight|Qt::AlignBottom);
     ui->gyroPlot->xAxis->setLabel("Seconds (s)");
     ui->gyroPlot->yAxis->setLabel("Angular Velocity (Deg/s)");
 
     m3dView = new Vesc3DView(this);
-    m3dView->setMinimumWidth(200);
+    m3dView->setMinimumWidth(120);
     m3dView->setRollPitchYaw(20, 20, 0);
+    QColor well = Utility::getAppQColor("wellBackground");
+    m3dView->setBgColor(well.redF(), well.greenF(), well.blueF(), 1.0);
     m3dView->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::MinimumExpanding);
     mUseYawBox = new QCheckBox("Use Yaw (will drift)");
     ui->cornerWidget->layout()->addWidget(mUseYawBox);
@@ -158,6 +150,19 @@ void PageAppImu::reloadParams()
     }
 }
 
+// A compact window gives most of the height to the plots
+void PageAppImu::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+
+    if (event->type() != QEvent::StyleChange || window()->property("compact").toBool() == mCompact) {
+        return;
+    }
+
+    mCompact = !mCompact;
+    ui->splitter->setSizes(mCompact ? QList<int>({1000, 2000}) : QList<int>({1000, 1030}));
+}
+
 void PageAppImu::timerSlot()
 {
     if (mUpdatePlots) {
@@ -174,28 +179,34 @@ void PageAppImu::timerSlot()
         ui->rpyPlot->graph(graphIndex++)->setData(xAxis, mRollVec);
         ui->rpyPlot->graph(graphIndex++)->setData(xAxis, mPitchVec);
         ui->rpyPlot->graph(graphIndex++)->setData(xAxis, mYawVec);
-        ui->rpyPlot->xAxis->setLabel(QString("Seconds (s) \n Roll: %1 Pitch: %2 Yaw: %3")
-                    .arg(mRollVec.last(), 8, 'f', 3, QLatin1Char(' '))
-                    .arg(mPitchVec.last(), 8, 'f', 3, QLatin1Char(' '))
-                    .arg(mYawVec.last(), 8, 'f', 3, QLatin1Char(' ')));
 
         graphIndex = 0;
         ui->accelPlot->graph(graphIndex++)->setData(xAxis, mAccXVec);
         ui->accelPlot->graph(graphIndex++)->setData(xAxis, mAccYVec);
         ui->accelPlot->graph(graphIndex++)->setData(xAxis, mAccZVec);
-        ui->accelPlot->xAxis->setLabel(QString("Seconds (s) \n X: %1 Y: %2 Z: %3")
-                    .arg(mAccXVec.last(), 8, 'f', 3, QLatin1Char(' '))
-                    .arg(mAccYVec.last(), 8, 'f', 3, QLatin1Char(' '))
-                    .arg(mAccZVec.last(), 8, 'f', 3, QLatin1Char(' ')));
 
         graphIndex = 0;
         ui->gyroPlot->graph(graphIndex++)->setData(xAxis, mGyroXVec);
         ui->gyroPlot->graph(graphIndex++)->setData(xAxis, mGyroYVec);
         ui->gyroPlot->graph(graphIndex++)->setData(xAxis, mGyroZVec);
-        ui->gyroPlot->xAxis->setLabel(QString("Seconds (s) \n X: %1 Y: %2 Z: %3")
-                    .arg(mGyroXVec.last(), 8, 'f', 3, QLatin1Char(' '))
-                    .arg(mGyroYVec.last(), 8, 'f', 3, QLatin1Char(' '))
-                    .arg(mGyroZVec.last(), 8, 'f', 3, QLatin1Char(' ')));
+
+        // The legend shows the latest value of each trace
+        QCustomPlot *plots[3] = {ui->rpyPlot, ui->accelPlot, ui->gyroPlot};
+        QStringList names = {"Roll", "Pitch", "Yaw", "Acc X", "Acc Y", "Acc Z", "Gyro X", "Gyro Y", "Gyro Z"};
+        QVector<double> *values[9] = {&mRollVec, &mPitchVec, &mYawVec, &mAccXVec, &mAccYVec, &mAccZVec,
+                                      &mGyroXVec, &mGyroYVec, &mGyroZVec};
+        QStringList units = {"°", " G", " °/s"};
+        for (int i = 0;i < 9;i++) {
+            plots[i / 3]->graph(i % 3)->setName(Utility::plotLegendName(names.at(i), values[i]->last(), 3, units.at(i / 3)));
+        }
+
+        // No axis title where it does not fit
+        QStringList yLabels = {"Angle (Deg)", "Acceleration (G)", "Angular Velocity (Deg/s)"};
+        for (int i = 0;i < 3;i++) {
+            int height = plots[i]->axisRect()->height();
+            plots[i]->yAxis->setLabel(QFontMetrics(plots[i]->yAxis->labelFont()).horizontalAdvance(yLabels.at(i)) < height ?
+                                          yLabels.at(i) : "");
+        }
 
         ui->rpyPlot->rescaleAxes();
         ui->accelPlot->rescaleAxes();

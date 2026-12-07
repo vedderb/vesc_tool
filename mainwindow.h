@@ -23,6 +23,7 @@
 #include <QMainWindow>
 #include <QLabel>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QProcess>
 #include <QSettings>
 #include <QMap>
@@ -30,6 +31,7 @@
 #include "vescinterface.h"
 #include "widgets/pagelistitem.h"
 #include "widgets/canlistitem.h"
+#include "widgets/vtextbrowser.h"
 #include "mobile/qmlui.h"
 #include "preferences.h"
 
@@ -87,6 +89,7 @@ public:
                         bool allowControllerWrites = false);
     bool eventFilter(QObject *object, QEvent *e);
     void closeEvent(QCloseEvent *event);
+    void resizeEvent(QResizeEvent *event);
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event);
@@ -165,7 +168,6 @@ private slots:
     void on_actionRestoreConfigurationsCAN_triggered();
     void on_scanCanButton_clicked();
     void on_canList_currentRowChanged(int currentRow);
-    void on_actionGamepadControl_triggered(bool checked);   
     void on_actionPreferences_triggered();
     void on_actionRestartLispBM_triggered();
     void on_actionRemoveDownloadedConfigs_triggered();
@@ -178,13 +180,31 @@ private:
     VescInterface *mVesc;
     QTimer *mDebugTimer;
     QTimer *mTimer;
+    QTimer *mPolishTimer;
+    // The largest minimum size the window has had in the normal state
+    QSize mNormalMin;
+    // The smallest size of the pages in the compact state, the last time all of them were compact
+    QSize mCompactMin;
+    // Since the last change of size
+    QElapsedTimer mResizeTime;
+    QWidget *mScrim;
     QLabel *mStatusLabel;
     int mStatusInfoTime;
     bool mKeyLeft;
     bool mKeyRight;
+    // Up, Down or PageDown is held and its current command is running
+    bool mKeyCurrent;
     bool mMcConfRead;
     bool mAppConfRead;
+    // Device the configurations are read from (-1 is the local one, -2 not known yet), if they have been
+    // requested from it and if they could not be read
+    int mConfReadCanId;
+    bool mConfReadRequested;
+    bool mConfReadFailed;
     QMap<QString, int> mPageNameIdList;
+    // The room around the content of the pages, less when the window is compact
+    QMap<QLayout*, QMargins> mPagePadding;
+    VTextBrowser *mDevToolsText;
     QString mLastParamParserCPath;
     QString mLastMCConfigXMLPath;
     QString mLastAppConfigXMLPath;
@@ -240,6 +260,11 @@ private:
     PageDisplayTool *mPageDisplayTool;
     Preferences *mPreferences;
 
+    void setRunning(QWidget *cell);
+    void releaseKeys();
+    bool updateCompact();
+    void polishPage(QWidget *page);
+    void polishPages();
     void addPageItem(QString name,
                      QString icon = "",
                      QString groupIcon = "",
@@ -248,6 +273,7 @@ private:
     void saveParamFileDialog(QString conf, bool wrapIfdef);
     void showPage(const QString &name);
     void reloadPages();
+    void updateConfigChanges();
     void checkUdev();
 #ifdef Q_OS_LINUX
     bool waitProcess(QProcess &process, bool block = true, int timeoutMs = 300000);

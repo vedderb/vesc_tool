@@ -38,7 +38,7 @@ PageScripting::PageScripting(QWidget *parent) :
     ui->setupUi(this);
     mVesc = nullptr;
     ui->qmlWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    ui->qmlWidget->setClearColor(Utility::getAppQColor("normalBackground"));
+    ui->qmlWidget->setClearColor(Utility::getAppQColor("wellBackground"));
 
     ui->mainEdit->setModeQml();
     makeEditorConnections(ui->mainEdit);
@@ -47,6 +47,7 @@ PageScripting::PageScripting(QWidget *parent) :
     plusButton->setIcon(Utility::getIcon("icons/Plus Math-96.png"));
     ui->runButton->setIcon(Utility::getIcon("icons/Circled Play-96.png"));
     ui->runWindowButton->setIcon(Utility::getIcon("icons/Circled Play-96.png"));
+    ui->reloadAndRunButton->setIcon(Utility::getIcon("icons/Circled Play-96.png"));
     ui->fullscreenButton->setIcon(Utility::getIcon("icons/size_off.png"));
     ui->stopButton->setIcon(Utility::getIcon("icons/Shutdown-96.png"));
     ui->helpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
@@ -68,7 +69,11 @@ PageScripting::PageScripting(QWidget *parent) :
 
     plusButton->setFlat(true);
     plusButton->setText("New Tab");
-    ui->fileTabs->setCornerWidget(plusButton);
+    ui->fileTabs->setCornerWidget(ScriptEditor::fileButtons(ui->fileTabs, plusButton));
+    ui->tabWidget->setCornerWidget(ui->clearConsoleButton);
+    connect(ui->tabWidget, &QTabWidget::currentChanged, [this]() {
+        ui->clearConsoleButton->setVisible(ui->tabWidget->currentWidget() == ui->tab);
+    });
     connect(plusButton, &QPushButton::clicked, [this]() {
         createEditorTab("", "");
     });
@@ -144,7 +149,7 @@ PageScripting::PageScripting(QWidget *parent) :
         removeEditor(mainQmlEditor);
     });
 
-    ui->splitter_2->setSizes(QList<int>({1000, 600}));
+    ui->splitter_2->setSizes(QList<int>({1000, 300}));
 
     // Clear debug edit from messages that appeared from loading other qml-components
     QTimer::singleShot(2000, [this]() {
@@ -241,12 +246,12 @@ void PageScripting::debugMsgRx(QtMsgType type, const QString msg)
     QString str;
 
     if (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg) {
-        str = "<font color=\"red\">" + msg + "</font><br>";
+        str = "<font color=\"" + Utility::getAppHexColor("warningText") + "\">" + msg + "</font><br>";
     } else {
         str = msg + "<br>";
     }
 
-    ui->debugEdit->queueConsoleText("<font color=\"#4d7fc4\">" +
+    ui->debugEdit->queueConsoleText("<font color=\"" + Utility::getAppHexColor("mutedText") + "\">" +
                                    QDateTime::currentDateTime().toString("yyyy-MM-dd hh:mm:ss: ") +
                                    "</font>" + str, true);
 }
@@ -263,9 +268,9 @@ void PageScripting::on_stopButton_clicked()
     if (mVesc) {
         ui->qmlWidget->deleteLater();
         ui->qmlWidget = new QQuickWidget(this);
-        ui->splitter->addWidget(ui->qmlWidget);
+        ui->qmlFrameLayout->addWidget(ui->qmlWidget, 1);
         ui->qmlWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
-        ui->qmlWidget->setClearColor(Utility::getAppQColor("normalBackground"));
+        ui->qmlWidget->setClearColor(Utility::getAppQColor("wellBackground"));
         ui->qmlWidget->engine()->rootContext()->setContextProperty("VescIf", mVesc);
         ui->qmlWidget->engine()->rootContext()->setContextProperty("QmlUi", this);
         ui->qmlWidget->engine()->rootContext()->setContextProperty("Utility", &mUtil);
@@ -456,6 +461,9 @@ void PageScripting::makeEditorConnections(ScriptEditor *editor)
         mRecentFiles.prepend(fileName);
         updateRecentList();
         setEditorClean(editor);
+    });
+    connect(editor, &ScriptEditor::openInNewTab, [this](QString fileName) {
+        openFileTab(fileName);
     });
     connect(editor, &ScriptEditor::fileSaved, [editor, this](QString fileName) {
         if (mVesc) {
@@ -804,7 +812,7 @@ void PageScripting::on_uploadButton_clicked()
 
     auto script = mLoader.qmlCompress(qmlToRun(false, false));
 
-    if (!eraseQml(script.size() + 100, false)) {
+    if (!mLoader.qmlCheckSize(script.size()) || !eraseQml(script.size() + 100, false)) {
         ui->uploadButton->setEnabled(true);
         ui->eraseOnlyButton->setEnabled(true);
         return;

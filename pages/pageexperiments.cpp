@@ -26,11 +26,19 @@
 #include <QMessageBox>
 #include <QFile>
 #include <QTextStream>
+#include <QRegularExpression>
 #include <cmath>
 
 #ifdef HAS_SERIALPORT
 #include <QSerialPortInfo>
 #endif
+
+// A value watched on the EXT Monitor, with its unit dimmed
+static QString readoutText(double value, QString unit)
+{
+    return QString("%1 <span style=\"color:%2;font-size:9pt\">%3</span>")
+            .arg(value).arg(Utility::getAppQColor("mutedText").name(), unit);
+}
 
 PageExperiments::PageExperiments(QWidget *parent) :
     QWidget(parent),
@@ -38,6 +46,7 @@ PageExperiments::PageExperiments(QWidget *parent) :
 {
     ui->setupUi(this);
     layout()->setContentsMargins(0, 0, 0, 0);
+    ui->stripLayout->setAlignment(ui->saveLayout, Qt::AlignRight);
     mVesc = 0;
 
     ui->currentRunButton->setIcon(Utility::getIcon("icons/Circled Play-96.png"));
@@ -52,6 +61,9 @@ PageExperiments::PageExperiments(QWidget *parent) :
     ui->saveCsvButton->setIcon(Utility::getIcon("icons/Save-96.png"));
     ui->savePngButton->setIcon(Utility::getIcon("icons/Save-96.png"));
     ui->savePdfButton->setIcon(Utility::getIcon("icons/Save-96.png"));
+    ui->compCloseButton->setIcon(Utility::getIcon("icons/Cancel-96.png"));
+    ui->stopButton->setIcon(Utility::getIcon("icons/stop.png"));
+    ui->extNoteIcon->setPixmap(Utility::getIcon("icons/About-96.png"));
 
     QIcon mycon = QIcon(Utility::getIcon("icons/expand_off.png"));
     mycon.addPixmap(Utility::getIcon("icons/expand_on.png"), QIcon::Normal, QIcon::On);
@@ -72,22 +84,34 @@ PageExperiments::PageExperiments(QWidget *parent) :
     mTimer = new QTimer(this);
     mTimer->start(ui->sampleIntervalBox->value());
     mState = EXPERIMENT_OFF;
+    mRunCanTarget = -1;
 
     connect(mTimer, SIGNAL(timeout()),
             this, SLOT(timerSlot()));
 
     ui->plot->setInteractions(QCP::iRangeDrag | QCP::iRangeZoom);
 
-    QFont legendFont = font();
-    legendFont.setPointSize(9);
-
     Utility::setPlotColors(ui->plot);
-    ui->plot->legend->setVisible(true);
-    ui->plot->legend->setFont(legendFont);
-    ui->plot->axisRect()->insetLayout()->setInsetAlignment(0, Qt::AlignTop | Qt::AlignLeft);
+    Utility::setPlotLegendRow(ui->plot);
     ui->plot->xAxis->setLabel("Seconds (s)");
     ui->plot->yAxis2->setLabel("ERPM");
     ui->plot->yAxis2->setVisible(true);
+
+    // The show list is the legend on screen: each name gets the colour of its line and a dimmed unit
+    QList<QPair<QLabel*, QString> > showLabels = {
+        {ui->showPowerLabel, "plot_graph1"}, {ui->showCurrentLabel, "plot_graph2"},
+        {ui->showCurrentInLabel, "plot_graph3"}, {ui->showVoltageLabel, "plot_graph4"},
+        {ui->showTempFetLabel, "plot_graph5"}, {ui->showTempFetIndLabel, "plot_graph6"},
+        {ui->showTempMotorLabel, "plot_graph9"}, {ui->showDutyLabel, "plot_graph10"},
+        {ui->showErpmLabel, "plot_graph11"}};
+    QString muted = Utility::getAppQColor("mutedText").name();
+    for (auto &l: showLabels) {
+        QString text = l.first->text().toHtmlEscaped();
+        text.replace(QRegularExpression(" \\((.*)\\)$"), QString(" <span style=\"color:%1\">\\1</span>").arg(muted));
+        text.replace(" right axis", QString(" <span style=\"color:%1\">right axis</span>").arg(muted));
+        l.first->setText(QString("<span style=\"color:%1\">\u2501</span>&nbsp;&nbsp;%2")
+                         .arg(Utility::getAppQColor(l.second).name(), text));
+    }
 
 #ifdef HAS_SERIALPORT
     mVictronPort = new QSerialPort(this);
@@ -149,6 +173,25 @@ PageExperiments::~PageExperiments()
     delete ui;
 }
 
+// A compact window has the strip in two rows, the Run buttons beside the fields, an ERPM box that is wider than the
+// duty box above it and only the icon on the key that closes the comparison
+void PageExperiments::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::StyleChange) {
+        bool compact = window()->property("compact").toBool();
+        ui->stripLayout->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        ui->gridLayout->addWidget(ui->dutyRunButton, compact ? 3 : 4, compact ? 2 : 0, 1, compact ? 1 : 2);
+        ui->gridLayout_2->addWidget(ui->currentRunButton, compact ? 3 : 4, compact ? 2 : 0, 1, compact ? 1 : 2);
+        ui->gridLayout_3->addWidget(ui->rpmRunButton, compact ? 3 : 4, compact ? 3 : 0, 1, compact ? 1 : 3);
+        ui->gridLayout_4->addWidget(ui->groupBox_2, 0, 1, 1, compact ? 2 : 1);
+        ui->gridLayout_4->addWidget(ui->groupBox_3, 1, 0, 1, compact ? 2 : 1);
+        ui->gridLayout_4->addWidget(ui->groupBox_5, 1, compact ? 2 : 1, Qt::AlignTop);
+        ui->gridLayout_4->setColumnMinimumWidth(1, compact ? 130 : 0);
+        ui->compCloseButton->setToolButtonStyle(compact ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+    }
+}
+
 VescInterface *PageExperiments::vesc() const
 {
     return mVesc;
@@ -160,6 +203,11 @@ void PageExperiments::setVesc(VescInterface *vesc)
 
     connect(mVesc->commands(), SIGNAL(valuesReceived(MC_VALUES,uint)),
             this, SLOT(valuesReceived(MC_VALUES,uint)));
+    connect(mVesc, &VescInterface::portConnectedChanged, this, [this]() {
+        if (mState != EXPERIMENT_OFF) {
+            stop();
+        }
+    });
 }
 
 void PageExperiments::stop()
@@ -213,6 +261,11 @@ void PageExperiments::timerSlot()
     }
 #endif
 
+    if (mState != EXPERIMENT_OFF && canTarget() != mRunCanTarget) {
+        stop();
+        return;
+    }
+
     if(mState == EXPERIMENT_HOLD){
         mVesc->commands()->setRpm( ui->rpmEndBox->value() );
     }else{
@@ -263,6 +316,8 @@ void PageExperiments::timerSlot()
             double valueNow = from + stepNow * step;
 
             if (progress >= 1.0) {
+                ui->progressBar->setValue(100);
+
                 if (mState == EXPERIMENT_RPM && ui->keepRPMcheckBox->isChecked()) {
                     mVesc->commands()->setRpm(ui->rpmEndBox->value());
                     mState = EXPERIMENT_HOLD;
@@ -271,6 +326,10 @@ void PageExperiments::timerSlot()
                     mState = EXPERIMENT_OFF;
                 }
             } else {
+                if (!std::isfinite(valueNow)) {
+                    return;
+                }
+
                 ui->progressBar->setValue(progress * 100);
 
                 switch (mState) {
@@ -296,21 +355,36 @@ void PageExperiments::timerSlot()
 
 void PageExperiments::on_dutyRunButton_clicked()
 {
+    if (ui->dutyStepBox->value() <= 0.0) {
+        return;
+    }
+
     mState = EXPERIMENT_DUTY;
+    mRunCanTarget = canTarget();
     mExperimentTimer.start();
     resetSamples();
 }
 
 void PageExperiments::on_currentRunButton_clicked()
 {
+    if (ui->currentStepBox->value() <= 0.0) {
+        return;
+    }
+
     mState = EXPERIMENT_CURRENT;
+    mRunCanTarget = canTarget();
     mExperimentTimer.start();
     resetSamples();
 }
 
 void PageExperiments::on_rpmRunButton_clicked()
 {
+    if (ui->rpmStepBox->value() <= 0.0) {
+        return;
+    }
+
     mState = EXPERIMENT_RPM;
+    mRunCanTarget = canTarget();
     mExperimentTimer.start();
     resetSamples();
 }
@@ -323,6 +397,11 @@ void PageExperiments::on_sampleIntervalBox_valueChanged(int arg1)
 void PageExperiments::on_stopButton_clicked()
 {
     stop();
+}
+
+int PageExperiments::canTarget()
+{
+    return mVesc->commands()->getSendCan() ? mVesc->commands()->getCanSendId() : -1;
 }
 
 void PageExperiments::resetSamples()
@@ -708,7 +787,6 @@ void PageExperiments::on_saveCsvButton_clicked()
         }
 
         QTextStream stream(&file);
-        stream.setCodec("UTF-8");
 
         for (int i = 0;i < mTimeVec.size();i++) {
             stream << mTimeVec.at(i) << ";";
@@ -877,12 +955,12 @@ void PageExperiments::victronDataAvailable()
                         switch (cmd) {
                         case 60813: {
                             mVictronVoltage = val / 100.0;
-                            ui->extVoltageLabel->setText(QString("Voltage: %1 V").arg(mVictronVoltage));
+                            ui->extVoltageLabel->setText(readoutText(mVictronVoltage, "V"));
                         } break;
 
                         case 60815: {
                             mVictronCurrent = -val / 10.0;
-                            ui->extCurrentLabel->setText(QString("Current: %1 A").arg(mVictronCurrent));
+                            ui->extCurrentLabel->setText(readoutText(mVictronCurrent, "A"));
                         } break;
 
                         default:
@@ -944,6 +1022,7 @@ void PageExperiments::on_openCompButton_clicked()
         }
 
         ui->compareButtons->setEnabled(true);
+        ui->compCloseButton->setEnabled(true);
         plotSamples(false);
         file.close();
     }
@@ -952,6 +1031,7 @@ void PageExperiments::on_openCompButton_clicked()
 void PageExperiments::on_compCloseButton_clicked()
 {
     ui->compareButtons->setEnabled(false);
+    ui->compCloseButton->setEnabled(false);
     resetCompareSamples();
     plotSamples(false);
 }

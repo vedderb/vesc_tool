@@ -94,7 +94,7 @@ public class VForegroundService extends Service {
         builder.setContentText("VESC Tool is logging position and motor data.");
 
         builder.setWhen(System.currentTimeMillis());
-        builder.setSmallIcon(R.drawable.icon);
+        builder.setSmallIcon(R.drawable.ic_notification);
 
 //        builder.setFullScreenIntent(pendingIntent, true);
 
@@ -105,12 +105,15 @@ public class VForegroundService extends Service {
         builder.addAction(prevAction);
 
         startForeground(1, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+
+        Utils.setVForegroundServiceRunning(true);
     }
 
     private void stopForegroundService()
     {
         stopForeground(true);
         stopSelf();
+        Utils.setVForegroundServiceRunning(false);
     }
 }
 

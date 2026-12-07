@@ -31,13 +31,15 @@
 #include "utility.h"
 #include "heatshrink/heatshrinkif.h"
 #include "minimp3/qminimp3.h"
+#include "virtualvesc.h"
 
 #include <QApplication>
 #include <QStyleFactory>
+#include <QStyleHints>
 #include <QSettings>
-#include <QDesktopWidget>
 #include <QFontDatabase>
 #include <QPixmapCache>
+#include <QQuickWindow>
 
 #include "tcphub.h"
 
@@ -49,6 +51,10 @@
 #include "ios/src/setIosParameters.h"
 #endif
 
+#ifdef Q_OS_WIN
+#include "wintouchpad.h"
+#endif
+
 #ifdef Q_OS_LINUX
 #include <signal.h>
 #include <systemcommandexecutor.h>
@@ -57,19 +63,153 @@
 #ifndef USE_MOBILE
 
 #include <QProxyStyle>
+#include <QHeaderView>
 #include <QtConcurrent/QtConcurrent>
 
-// Disables focus drawing for all widgets
+// Draws what the style sheet (res/style.qss) cannot: group boxes are a blue title with a line over a card,
+// progress bars a slim line with the text after it and splitter handles a short bar. The focus frame is left out.
 class Style_tweaks : public QProxyStyle
 {
 public:
     using QProxyStyle::QProxyStyle;
+    using QProxyStyle::polish;
+
+    // The titles of table columns are small capitals
+    void polish(QWidget *widget)
+    {
+        if (qobject_cast<QHeaderView*>(widget)) {
+            QFont font = widget->font();
+            font.setCapitalization(QFont::AllUppercase);
+            font.setLetterSpacing(QFont::AbsoluteSpacing, 0.8);
+            widget->setFont(font);
+        } else if (widget->inherits("QComboBoxPrivateContainer") || widget->inherits("QMenu") ||
+                   widget->inherits("QTipLabel")) {
+            // The list of a combo box, a menu and a tool tip have round corners, so their window has no frame, shadow
+            // or fill of its own. Not the list of a completer: nothing fills it then, so the text behind shows through.
+            widget->setWindowFlags(widget->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
+            widget->setAttribute(Qt::WA_TranslucentBackground);
+        }
+        QProxyStyle::polish(widget);
+    }
+
     void drawPrimitive(PrimitiveElement element, const QStyleOption *option,
                        QPainter *painter, const QWidget *widget) const
     {
         if (element == QStyle::PE_FrameFocusRect) return;
 
         QProxyStyle::drawPrimitive(element, option, painter, widget);
+    }
+
+    QRect subControlRect(ComplexControl control, const QStyleOptionComplex *option,
+                         SubControl subControl, const QWidget *widget) const
+    {
+        const QStyleOptionGroupBox *box = qstyleoption_cast<const QStyleOptionGroupBox*>(option);
+        if (control != CC_GroupBox || !box) {
+            return QProxyStyle::subControlRect(control, option, subControl, widget);
+        }
+
+        bool checkable = box->subControls & SC_GroupBoxCheckBox;
+        int head = (box->text.isEmpty() && !checkable) ? 0 : 25;
+        int labelLeft = checkable ? 24 : 2;
+        QRect r = box->rect;
+
+        switch (subControl) {
+        case SC_GroupBoxFrame: return r.adjusted(0, head, 0, 0);
+        case SC_GroupBoxContents: return r.adjusted(2, head + 2, -2, -2);
+        case SC_GroupBoxCheckBox: return QRect(r.left() + 2, r.top() + 1, 14, 14);
+        case SC_GroupBoxLabel: return QRect(r.left() + labelLeft, r.top(), r.width() - labelLeft, 16);
+        default: return QRect();
+        }
+    }
+
+    void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option,
+                            QPainter *painter, const QWidget *widget) const
+    {
+        const QStyleOptionGroupBox *box = qstyleoption_cast<const QStyleOptionGroupBox*>(option);
+        if (control != CC_GroupBox || !box) {
+            QProxyStyle::drawComplexControl(control, option, painter, widget);
+            return;
+        }
+
+        if (!(box->features & QStyleOptionFrame::Flat)) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setPen(Utility::getAppQColor("line"));
+            painter->setBrush(Utility::getAppQColor("cardBackground"));
+            painter->drawRoundedRect(QRectF(subControlRect(control, box, SC_GroupBoxFrame, widget)).
+                                     adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
+            painter->restore();
+        }
+
+        if (box->subControls & SC_GroupBoxCheckBox) {
+            // Drawn as the check boxes of the style sheet. A style rule for it would take the whole box from this style.
+            QRect check = subControlRect(control, box, SC_GroupBoxCheckBox, widget);
+            bool on = box->state & State_On;
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setPen(on ? QPen(Qt::NoPen) : QPen(Utility::getAppQColor("lineStrong")));
+            painter->setBrush(on ? QBrush(Utility::getAppQColor("accentFill")) : QBrush(Qt::NoBrush));
+            painter->drawRoundedRect(QRectF(check).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+            if (on) {
+                painter->drawPixmap(check, Utility::getIcon("icons/check.png"));
+            }
+            painter->restore();
+        }
+
+        if (!box->text.isEmpty()) {
+            painter->save();
+            painter->setOpacity((box->state & State_Enabled) ? 1.0 : 0.45);
+            Utility::drawSectionHeader(painter, subControlRect(control, box, SC_GroupBoxLabel, widget), box->text);
+            painter->restore();
+        }
+    }
+
+    void drawControl(ControlElement element, const QStyleOption *option,
+                     QPainter *painter, const QWidget *widget) const
+    {
+        // The handle of a splitter is a short bar in its middle, brighter under the mouse
+        if (element == CE_Splitter) {
+            QRectF grip(0, 0, (option->state & State_Horizontal) ? 3 : 28, (option->state & State_Horizontal) ? 28 : 3);
+            grip.moveCenter(QRectF(option->rect).center());
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(Utility::getAppQColor((option->state & (State_MouseOver | State_Sunken)) ? "mutedText" : "lineStrong"));
+            painter->drawRoundedRect(grip, 1.5, 1.5);
+            painter->restore();
+            return;
+        }
+
+        // Under a style sheet a progress bar is drawn in parts. All of it is drawn with the contents here.
+        // A bar without a range is busy, which the base style animates.
+        const QStyleOptionProgressBar *bar = qstyleoption_cast<const QStyleOptionProgressBar*>(option);
+        bool part = element == CE_ProgressBarGroove || element == CE_ProgressBarContents || element == CE_ProgressBarLabel;
+        if (!part || !bar || !widget || bar->maximum <= bar->minimum) {
+            QProxyStyle::drawControl(element, option, painter, widget);
+            return;
+        }
+
+        if (element != CE_ProgressBarContents) {
+            return;
+        }
+
+        QRect rect = widget->rect();
+        QString text = bar->textVisible ? bar->text : QString();
+        int textWidth = text.isEmpty() ? 0 : qMax(bar->fontMetrics.horizontalAdvance("100 %"), bar->fontMetrics.horizontalAdvance(text)) + 8;
+        QRectF line(rect.left(), rect.center().y() - 2, rect.width() - textWidth, 5);
+        double done = double(bar->progress - bar->minimum) / double(bar->maximum - bar->minimum);
+
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(Utility::getAppQColor("lineStrong"));
+        painter->drawRoundedRect(line, 2.5, 2.5);
+        painter->setBrush(Utility::getAppQColor("infoText"));
+        line.setWidth(line.width() * done);
+        painter->drawRoundedRect(line, 2.5, 2.5);
+        painter->setPen(Utility::getAppQColor("mutedText"));
+        painter->drawText(rect, Qt::AlignRight | Qt::AlignVCenter, text);
+        painter->restore();
     }
 };
 
@@ -79,26 +219,26 @@ static void showHelp()
     qDebug() << "-h, --help : Show help text";
     qDebug() << "--about : Show about text";
     qDebug() << "--version : Show VESC Tool version information on one line";
-    qDebug() << "--tcpServer [port] : Connect to VESC and start TCP server on [port]";
+    qDebug() << "--tcpServer [port] : Connect to a device and start TCP server on [port]";
     qDebug() << "--mcpServer [port] : Enable local read-only MCP in the desktop UI (requires VESC_MCP_TOKEN)";
     qDebug() << "--mcpAllowEdits : Allow app-memory edits and local script/config files (no persistent controller writes)";
     qDebug() << "--mcpAllowControllerWrites : Enable controller/config and LispBM upload tools with local UI approval";
     qDebug() << "--loadQml [file] : Load QML UI from file instead of the regular VESC Tool UI";
-    qDebug() << "--loadQmlVesc : Load QML UI from the connected VESC instead of the regular VESC Tool UI";
+    qDebug() << "--loadQmlVesc : Load QML UI from the connected device instead of the regular VESC Tool UI";
     qDebug() << "--qmlAutoConn : Connect over USB before loading the QML UI";
     qDebug() << "--qmlFullscreen : Run QML UI in fullscreen mode";
     qDebug() << "--qmlOtherScreen : Run QML UI on other screen";
     qDebug() << "--qmlRotation [deg] : Rotate screen by deg degrees";
     qDebug() << "--qmlWindowSize [width:height] : Specify qml window size";
-    qDebug() << "--retryConn : Keep trying to reconnect to the VESC when the connection fails";
+    qDebug() << "--retryConn : Keep trying to reconnect to the device when the connection fails";
     qDebug() << "--useMobileUi : Start the mobile UI instead of the full desktop UI";
-    qDebug() << "--tcpHub [port] : Start a TCP hub for remote access to connected VESCs";
+    qDebug() << "--tcpHub [port] : Start a TCP hub for remote access to connected devices";
     qDebug() << "--buildPkg [pkgPath:lispPath:qmlPath:isFullscreen:optMd:optName] : Build VESC Package";
     qDebug() << "--buildPkgFromDesc [qmlDesc] : Build VESC Package from QML description file";
     qDebug() << "--testPkgDesc [hwtype:hwname:optfwname] : Test isCompatible from package QML description after build";
     qDebug() << "--useBoardSetupWindow : Start board setup window instead of the main UI";
     qDebug() << "--xmlConfToCode [xml-file] : Generate C code from XML configuration file (the files are saved in the same directory as the XML)";
-    qDebug() << "--vescPort [port] : VESC Port for commands that connect, e.g. /dev/ttyACM0. If this command is left out autoconnect will be used.";
+    qDebug() << "--vescPort [port] : Device Port for commands that connect, e.g. /dev/ttyACM0. If this command is left out autoconnect will be used.";
     qDebug() << "--canFwd [canId] : Can ID for CAN forwarding";
     qDebug() << "--getMcConf [confPath] : Connect and read motor configuration and store the XML to confPath.";
     qDebug() << "--setMcConf [confPath] : Connect and write motor configuration XML from confPath.";
@@ -155,7 +295,7 @@ static void addFonts() {
 
     QFontDatabase::addApplicationFont("://res/fonts/Roboto/Roboto-Regular.ttf");
     QFontDatabase::addApplicationFont("://res/fonts/Roboto/Roboto-Medium.ttf");
-    QFontDatabase::addApplicationFont("://res/fonts/Roboto/Roboto-Bolf.ttf");
+    QFontDatabase::addApplicationFont("://res/fonts/Roboto/Roboto-Bold.ttf");
     QFontDatabase::addApplicationFont("://res/fonts/Roboto/Roboto-BoldItalic.ttf");
     QFontDatabase::addApplicationFont("://res/fonts/Roboto/Roboto-Italic.ttf");
     QFontDatabase::addApplicationFont(":/res/fonts/Roboto/RobotoMono-VariableFont_wght.ttf");
@@ -165,6 +305,51 @@ static void addFonts() {
     qApp->setFont(QFont("Roboto", 12));
 }
 
+// Older Qt5 versions read the settings file as Latin-1, so running them next to this version
+// re-encodes non-ASCII strings as UTF-8 again on every sync, doubling their size each time.
+static QString undoReencoding(QString s)
+{
+    while (s.contains(QChar(0xC3))) {
+        QByteArray latin1 = s.toLatin1();
+        QString decoded = QString::fromUtf8(latin1);
+        if (QString::fromLatin1(latin1) != s || decoded.contains(QChar::ReplacementCharacter)) {
+            break;
+        }
+        s = decoded;
+    }
+    return s;
+}
+
+static void repairSettings(QSettings &set)
+{
+    for (const auto &key: set.allKeys()) {
+        QVariant val = set.value(key);
+        QVariant fixed;
+        if (val.typeId() == QMetaType::QString) {
+            QString str = undoReencoding(val.toString());
+            if (str.size() > 1000000) {
+                qWarning() << "Removed oversized setting" << key;
+                set.remove(key);
+                continue;
+            }
+            fixed = str;
+        } else if (val.typeId() == QMetaType::QStringList) {
+            QStringList list = val.toStringList();
+            for (auto &str: list) {
+                str = undoReencoding(str);
+            }
+            fixed = list;
+        } else {
+            continue;
+        }
+
+        if (fixed != val) {
+            qWarning() << "Repaired re-encoded setting" << key;
+            set.setValue(key, fixed);
+        }
+    }
+}
+
 int main(int argc, char *argv[])
 {
     // Settings
@@ -172,6 +357,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationDomain("vesc-project.com");
     QCoreApplication::setApplicationName("VESC Tool");
     QSettings set;
+    repairSettings(set);
     bool isDark = set.value("darkMode", true).toBool();
     Utility::setDarkMode(isDark);
     QPixmapCache::setCacheLimit(256000);
@@ -179,11 +365,11 @@ int main(int argc, char *argv[])
     if (isDark) {
         qputenv("QT_QUICK_CONTROLS_CONF", ":/qtquickcontrols2_dark.conf");
 
-        Utility::setAppQColor("lightestBackground", QColor(80,80,80));
-        Utility::setAppQColor("lightBackground", QColor(72,72,72));
-        Utility::setAppQColor("normalBackground", QColor(48,48,48));
-        Utility::setAppQColor("darkBackground", QColor(39,39,39));
-        Utility::setAppQColor("plotBackground", QColor(39,39,39));
+        Utility::setAppQColor("lightestBackground", QColor(65,65,65));
+        Utility::setAppQColor("lightBackground", QColor(50,50,50));
+        Utility::setAppQColor("normalBackground", QColor(35,35,35));
+        Utility::setAppQColor("darkBackground", QColor(28,27,31));
+        Utility::setAppQColor("plotBackground", QColor(28,27,31));
         Utility::setAppQColor("normalText", QColor(180,180,180));
         Utility::setAppQColor("lightText", QColor(215,215,215));
         Utility::setAppQColor("disabledText", QColor(127,127,127));
@@ -210,6 +396,33 @@ int main(int argc, char *argv[])
         Utility::setAppQColor("vescGreenMedium", QColor(35,104,61));
         Utility::setAppQColor("vescBlue", QColor(0,160,227));
         Utility::setAppQColor("vescBlueDark", QColor(0,106,150));
+        Utility::setAppQColor("cardBackground", QColor(43,42,46));
+        Utility::setAppQColor("raisedBackground", QColor(56,55,59));
+        Utility::setAppQColor("titleText", QColor(242,242,242));
+        Utility::setAppQColor("accentText", QColor(255,138,92));
+        Utility::setAppQColor("positive", QColor(13,177,75));
+        Utility::setAppQColor("positiveText", QColor(91,217,138));
+        Utility::setAppQColor("cellBar", QColor(47,165,98));
+        Utility::setAppQColor("infoText", QColor(92,200,240));
+        Utility::setAppQColor("warning", QColor(224,160,48));
+        Utility::setAppQColor("warningText", QColor(242,181,74));
+        Utility::setAppQColor("danger", QColor(224,72,72));
+        Utility::setAppQColor("dangerText", QColor(255,122,122));
+        Utility::setAppQColor("overlay", QColor(0,0,0,170));
+        Utility::setAppQColor("frameBackground", QColor(15,14,18));
+        Utility::setAppQColor("wellBackground", QColor(18,17,21));
+        Utility::setAppQColor("mutedText", QColor(140,139,147));
+        Utility::setAppQColor("line", QColor(255,255,255,18));
+        Utility::setAppQColor("lineStrong", QColor(255,255,255,40));
+        Utility::setAppQColor("accent", QColor(240,90,34));
+        Utility::setAppQColor("accentFill", QColor(210,68,15));
+        Utility::setAppQColor("accentDim", QColor(240,90,34,38));
+        Utility::setAppQColor("accentEdge", QColor(240,90,34,140));
+        Utility::setAppQColor("positiveDim", QColor(13,177,75,36));
+        Utility::setAppQColor("dangerDim", QColor(224,72,72,38));
+        Utility::setAppQColor("warningDim", QColor(224,160,48,26));
+        Utility::setAppQColor("warningEdge", QColor(224,160,48,64));
+        Utility::setAppQColor("stop", QColor(193,58,58));
     } else {
         qputenv("QT_QUICK_CONTROLS_CONF", ":/qtquickcontrols2.conf");
 
@@ -218,7 +431,7 @@ int main(int argc, char *argv[])
         Utility::setAppQColor("normalBackground", QColor(240,240,240));
         Utility::setAppQColor("darkBackground", QColor(255,255,255));
         Utility::setAppQColor("plotBackground", QColor(250,250,250));
-        Utility::setAppQColor("normalText", QColor(60,20,60));
+        Utility::setAppQColor("normalText", QColor(97,97,97));
         Utility::setAppQColor("lightText", QColor(33,33,33));
         Utility::setAppQColor("disabledText", QColor(110,110,110));
         Utility::setAppQColor("lightAccent", QColor(0,114,178));
@@ -243,12 +456,37 @@ int main(int argc, char *argv[])
         Utility::setAppQColor("vescGreenMedium", QColor(24,166,77));
         Utility::setAppQColor("vescBlue", QColor(0,160,227));
         Utility::setAppQColor("vescBlueDark", QColor(0,106,150));
+        Utility::setAppQColor("cardBackground", QColor(245,245,245));
+        Utility::setAppQColor("raisedBackground", QColor(228,228,228));
+        Utility::setAppQColor("titleText", QColor(17,17,17));
+        Utility::setAppQColor("accentText", QColor(178,58,10));
+        Utility::setAppQColor("positive", QColor(13,150,65));
+        Utility::setAppQColor("positiveText", QColor(10,125,55));
+        Utility::setAppQColor("cellBar", QColor(60,170,100));
+        Utility::setAppQColor("infoText", QColor(0,105,160));
+        Utility::setAppQColor("warning", QColor(205,135,20));
+        Utility::setAppQColor("warningText", QColor(138,83,0));
+        Utility::setAppQColor("danger", QColor(200,52,52));
+        Utility::setAppQColor("dangerText", QColor(185,35,35));
+        Utility::setAppQColor("overlay", QColor(0,0,0,85));
+        Utility::setAppQColor("frameBackground", QColor(233,233,236));
+        Utility::setAppQColor("wellBackground", QColor(241,241,244));
+        Utility::setAppQColor("mutedText", QColor(107,107,116));
+        Utility::setAppQColor("line", QColor(0,0,0,24));
+        Utility::setAppQColor("lineStrong", QColor(0,0,0,50));
+        Utility::setAppQColor("accent", QColor(232,80,26));
+        Utility::setAppQColor("accentFill", QColor(194,65,12));
+        Utility::setAppQColor("accentDim", QColor(232,80,26,31));
+        Utility::setAppQColor("accentEdge", QColor(232,80,26,140));
+        Utility::setAppQColor("positiveDim", QColor(13,150,65,36));
+        Utility::setAppQColor("dangerDim", QColor(200,52,52,31));
+        Utility::setAppQColor("warningDim", QColor(205,135,20,26));
+        Utility::setAppQColor("warningEdge", QColor(205,135,20,64));
+        Utility::setAppQColor("stop", QColor(208,58,58));
     }
 
     // DPI settings
     // TODO: http://www.qcustomplot.com/index.php/support/forum/1344
-
-    QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
 
 #ifdef HAS_BLUETOOTH
     qmlRegisterType<BleUart>("Vedder.vesc.bleuart", 1, 0, "BleUart");
@@ -267,9 +505,15 @@ int main(int argc, char *argv[])
     qmlRegisterType<TcpHub>("Vedder.vesc.tcphub", 1, 0, "TcpHub");
     qmlRegisterType<CodeLoader>("Vedder.vesc.codeloader", 1, 0, "CodeLoader");
     qmlRegisterType<QMiniMp3>("Vedder.vesc.qminimp3", 1, 0, "QMiniMp3");
+    qmlRegisterType<VirtualDisplay>("Vedder.vesc.virtualdisplay", 1, 0, "VirtualDisplay");
 #ifdef Q_OS_LINUX
     qmlRegisterType<SystemCommandExecutor>("Vedder.vesc.syscmd", 1, 0, "SysCmd");
 #endif
+
+    // QtQuick.Dialogs 1.x is provided by the Qt 5 compatibility shim in res/qml_compat. Without
+    // the module version registered here, every import of it makes the engine retry the type
+    // registration of the Qt 6 QtQuick.Dialogs module, which prints a warning per type.
+    qmlRegisterModule("QtQuick.Dialogs", 1, 3);
 
     qRegisterMetaType<VSerialInfo_t>();
     qRegisterMetaType<MCCONF_TEMP>();
@@ -288,12 +532,8 @@ int main(int argc, char *argv[])
     qRegisterMetaType<MiniMp3Dec>();
 
 #ifdef USE_MOBILE
-#ifndef DEBUG_BUILD
     QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-#endif
 #else
-    QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-
 #ifdef Q_OS_LINUX
     signal(SIGINT, m_cleanup);
     signal(SIGTERM, m_cleanup);
@@ -1064,9 +1304,14 @@ int main(int argc, char *argv[])
     scale = 1.0;
 #endif
 
-    if (scale > 1.01) {
+    if (scale > 1.01 || scale < 0.99) {
         qputenv("QT_SCALE_FACTOR", QString::number(scale).toLocal8Bit());
     }
+#endif
+
+    // The 3D views are OpenGL widgets, and a window cannot mix them with QML drawn by another graphics API
+#if (defined(Q_OS_WIN) || defined(Q_OS_MACOS)) && QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 #endif
 
     QCoreApplication *app;
@@ -1145,7 +1390,6 @@ int main(int argc, char *argv[])
         vesc->setBlockFwSwap(true);
         vesc->setIgnoreCustomConfigs(!isCustomConf);
         vesc->setShowFwUpdateAvailable(false);
-        vesc->setIgnoreTestVersion(true);
 
         vesc->fwConfig()->loadParamsXml(Utility::configPath("fw.xml"));
         Utility::configLoadLatest(vesc);
@@ -1639,58 +1883,82 @@ int main(int argc, char *argv[])
         QApplication *a = new QApplication(argc, argv);
         app = a;
 
+#ifdef Q_OS_WIN
+        WinTouchpad::install();
+#endif
+
         addFonts();
 
+        // The desktop UI is one dark frame with the page as a panel in it, so its surfaces are a step
+        // darker than the ones of the mobile UI, which a loaded QML UI uses too
+        if (!useMobileUi && loadQml.isEmpty() && !loadQmlVesc) {
+            Utility::setAppQColor("darkBackground", isDark ? QColor(25,24,28) : QColor(250,250,251));
+            Utility::setAppQColor("normalBackground", isDark ? QColor(34,33,38) : QColor(255,255,255));
+            Utility::setAppQColor("cardBackground", Utility::getAppQColor("normalBackground"));
+            Utility::setAppQColor("lightBackground", isDark ? QColor(45,44,50) : QColor(239,239,242));
+            Utility::setAppQColor("raisedBackground", Utility::getAppQColor("lightBackground"));
+            Utility::setAppQColor("lightestBackground", isDark ? QColor(58,57,64) : QColor(226,226,231));
+            Utility::setAppQColor("plotBackground", Utility::getAppQColor("wellBackground"));
+            Utility::setAppQColor("titleText", isDark ? QColor(244,244,245) : QColor(17,17,20));
+            Utility::setAppQColor("lightText", isDark ? QColor(200,199,205) : QColor(51,51,58));
+            Utility::setAppQColor("disabledText", isDark ? QColor(104,103,111) : QColor(154,154,163));
+            Utility::setAppQColor("plot_graph5", isDark ? QColor(210,210,127) : QColor(170,160,40));
+            Utility::setAppQColor("plot_graph11", isDark ? QColor(250,250,200) : QColor(51,51,58));
+            // Opaque, so that the corners of a rounded border do not overlap darker: accentEdge over raisedBackground,
+            // warningEdge over cardBackground
+            Utility::setAppQColor("accentEdge", isDark ? QColor(152,69,41) : QColor(235,152,123));
+            Utility::setAppQColor("warningEdge", isDark ? QColor(82,65,41) : QColor(242,225,196));
+        }
+        // The same for the lines of the style sheet. A border lies half on its own surface and half on the one
+        // around it: line for a key or step on a card, a field on a card, a card on the page and the page on the
+        // frame, lineStrong on a raised surface, a card and a well
+        Utility::setAppQColor("lineKey", isDark ? QColor(55,54,58) : QColor(224,224,225));
+        Utility::setAppQColor("lineField", isDark ? QColor(43,42,46) : QColor(225,225,226));
+        Utility::setAppQColor("lineCard", isDark ? QColor(46,45,49) : QColor(229,229,229));
+        Utility::setAppQColor("lineFrame", isDark ? QColor(37,36,40) : QColor(219,219,221));
+        Utility::setAppQColor("lineStrongSolid", isDark ? QColor(78,77,82) : QColor(192,192,195));
+        Utility::setAppQColor("lineStrongCard", isDark ? QColor(69,68,72) : QColor(205,205,205));
+        Utility::setAppQColor("lineStrongWell", isDark ? QColor(55,54,58) : QColor(194,194,196));
+        Utility::setAppQColor("gaugeBackground", isDark ? QColor(6,6,8) : Utility::getAppQColor("wellBackground"));
+
         // Style
-        qApp->setStyleSheet("QListView::item::selected {background: qlineargradient(x1: 1.0, y1: 0.0, x2: 0, y2: 0, stop: 0 " +
-                            Utility::getAppHexColor("lightAccent") +
-                            ", stop: 0.4 " + Utility::getAppHexColor("darkAccent") + ");" +
-                            " border: none;} ");
         QStyle *myStyle = new Style_tweaks("Fusion");
         a->setStyle(myStyle);
+        // Otherwise the standard palette and the window frame follow the system appearance
+        a->styleHints()->setColorScheme(isDark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
 
-        if (isDark) {
-            QPalette darkPalette;
-            //QPalette::Inactive
-            darkPalette.setColor(QPalette::Window,Utility::getAppQColor("darkBackground"));
-            darkPalette.setColor(QPalette::WindowText,Utility::getAppQColor("lightText"));
-            darkPalette.setColor(QPalette::Disabled,QPalette::WindowText,Utility::getAppQColor("disabledText"));
-            darkPalette.setColor(QPalette::Base,Utility::getAppQColor("normalBackground"));
-            darkPalette.setColor(QPalette::AlternateBase,Utility::getAppQColor("lightBackground"));
-            darkPalette.setColor(QPalette::ToolTipBase,Utility::getAppQColor("lightestBackground"));
-            darkPalette.setColor(QPalette::ToolTipText,Utility::getAppQColor("lightText"));
-            darkPalette.setColor(QPalette::Text,Utility::getAppQColor("lightText"));
-            darkPalette.setColor(QPalette::Disabled,QPalette::Text,Utility::getAppQColor("disabledText"));
-            darkPalette.setColor(QPalette::Dark,QColor(35,35,35));
-            darkPalette.setColor(QPalette::Shadow,QColor(20,20,20));
-            darkPalette.setColor(QPalette::Button,Utility::getAppQColor("normalBackground"));
-            darkPalette.setColor(QPalette::ButtonText,Utility::getAppQColor("lightText"));
-            darkPalette.setColor(QPalette::Disabled,QPalette::ButtonText,Utility::getAppQColor("disabledText"));
-            darkPalette.setColor(QPalette::Disabled,QPalette::Highlight,Utility::getAppQColor("lightestBackground"));
-            darkPalette.setColor(QPalette::HighlightedText,Utility::getAppQColor("white"));
-            darkPalette.setColor(QPalette::Inactive,QPalette::Highlight,Utility::getAppQColor("midAccent"));
-            darkPalette.setColor(QPalette::Active,QPalette::Highlight,Utility::getAppQColor("darkAccent"));
-            darkPalette.setColor(QPalette::Disabled,QPalette::HighlightedText,Utility::getAppQColor("disabledText"));
-            darkPalette.setColor(QPalette::Link, QColor(150,150,255));
-            darkPalette.setColor(QPalette::LinkVisited, QColor(220,150,255));
-            qApp->setPalette(darkPalette);
-            qApp->setStyleSheet(
-                        "QTabBar::tab:selected, QTabBar::tab:hover {"
-                        "    background: #3d3d3d;"
-                        "    color: #eeeeee;"
-                        "}"
-                        "QTabBar::tab:!selected {"
-                        "    background: #272727;"
-                        "    color: #a5a5a5;"
-                        "}"
-                        );
-        } else {
-            QPalette lightPalette = qApp->style()->standardPalette();
-            lightPalette.setColor(QPalette::Inactive,QPalette::Highlight,Utility::getAppQColor("darkAccent"));
-            lightPalette.setColor(QPalette::Active,QPalette::Highlight,Utility::getAppQColor("midAccent"));
-            qApp->setPalette(lightPalette);
-            qApp->setStyleSheet("");
+        QPalette palette;
+        palette.setColor(QPalette::Window, Utility::getAppQColor("darkBackground"));
+        palette.setColor(QPalette::WindowText, Utility::getAppQColor("lightText"));
+        palette.setColor(QPalette::Base, Utility::getAppQColor("wellBackground"));
+        palette.setColor(QPalette::AlternateBase, Utility::getAppQColor("cardBackground"));
+        palette.setColor(QPalette::ToolTipBase, Utility::getAppQColor("raisedBackground"));
+        palette.setColor(QPalette::ToolTipText, Utility::getAppQColor("titleText"));
+        palette.setColor(QPalette::Text, Utility::getAppQColor("titleText"));
+        palette.setColor(QPalette::PlaceholderText, Utility::getAppQColor("mutedText"));
+        palette.setColor(QPalette::Dark, Utility::getAppQColor("frameBackground"));
+        palette.setColor(QPalette::Shadow, Utility::getAppQColor("frameBackground"));
+        palette.setColor(QPalette::Button, Utility::getAppQColor("raisedBackground"));
+        palette.setColor(QPalette::ButtonText, Utility::getAppQColor("titleText"));
+        palette.setColor(QPalette::Highlight, Utility::getAppQColor("midAccent"));
+        palette.setColor(QPalette::HighlightedText, Utility::getAppQColor("white"));
+        palette.setColor(QPalette::Link, Utility::getAppQColor("infoText"));
+        palette.setColor(QPalette::LinkVisited, Utility::getAppQColor("infoText"));
+        for (QPalette::ColorRole role: {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::HighlightedText}) {
+            palette.setColor(QPalette::Disabled, role, Utility::getAppQColor("disabledText"));
         }
+        qApp->setPalette(palette);
+
+        // The style sheet names the app colors and the theme icons with an at sign
+        QFile styleFile(":/res/style.qss");
+        styleFile.open(QIODevice::ReadOnly);
+        QString style = styleFile.readAll();
+        style.replace("@icons", Utility::getThemePath() + "desktop/icons");
+        QRegularExpression colorName("@(\\w+)");
+        for (auto m = colorName.match(style);m.hasMatch();m = colorName.match(style)) {
+            style.replace(m.capturedStart(), m.capturedLength(), Utility::getAppHexColor(m.captured(1)));
+        }
+        qApp->setStyleSheet(style);
 
         // Register this to not stop on the import statement when reusing components
         // from the mobile UI. In the mobile UI these are provided as singletons, whereas

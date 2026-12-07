@@ -20,6 +20,7 @@
 #include "pagevescpackage.h"
 #include "ui_pagevescpackage.h"
 #include "utility.h"
+#include "widgets/scripteditor.h"
 #include <QMessageBox>
 #include <QFileDialog>
 #include <QProgressDialog>
@@ -47,6 +48,9 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
     ui->dlArchiveButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->installButton->setIcon(Utility::getIcon("icons/Download-96.png"));
     ui->uninstallButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
+    QFont mono = ui->descriptionEdit->font();
+    mono.setFamily("Roboto Mono");
+    ui->descriptionEdit->setFont(mono);
 
     QSettings set;
     ui->loadEdit->setText(set.value("pagevescpackage/lastpkgload", "").toString());
@@ -59,11 +63,21 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
     on_loadRefreshButton_clicked();
     on_outputRefreshButton_clicked();
 
+    // The applications are as high as their items, at most two thirds of the height, and the libraries get the rest.
+    // The sizes are weights; they stay above the smallest list size.
+    ui->applicationList->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+    ui->applicationBox->layout()->setSizeConstraint(QLayout::SetMaximumSize);
+    ui->splitter->setSizes({2000, 1000});
+
     reloadArchive();
 
     mDescriptionUpdated = true;
     connect(ui->descriptionEdit, &QMarkdownTextEdit::textChanged, [this]() {
         mDescriptionUpdated = true;
+    });
+
+    connect(ui->tabWidget, &QTabWidget::currentChanged, [this](int index) {
+        ui->installButton->setVisible(index == 0);
     });
 
     mPreviewTimer = new QTimer(this);
@@ -198,15 +212,6 @@ void PageVescPackage::on_saveButton_clicked()
         on_chooseOutputButton_clicked();
     }
 
-    QFile file(ui->outputEdit->text());
-
-    if (!file.open(QIODevice::WriteOnly)) {
-        mVesc->emitMessageDialog(tr("Save Package"),
-                                 tr("Could not open %1 for writing.").arg(ui->outputEdit->text()),
-                                 false, false);
-        return;
-    }
-
     VescPackage pkg;
 
     if (ui->lispBox->isChecked()) {
@@ -223,6 +228,10 @@ void PageVescPackage::on_saveButton_clicked()
         pkg.lispData = mLoader.lispPackImports(
             f.readAll(), fi.canonicalPath(), set.value("reduceLisp", false).toBool());
         f.close();
+
+        if (pkg.lispData.isEmpty()) {
+            return;
+        }
     }
 
     if (ui->qmlBox->isChecked()) {
@@ -242,6 +251,15 @@ void PageVescPackage::on_saveButton_clicked()
     pkg.name = ui->nameEdit->text();
     pkg.description_md = ui->descriptionEdit->document()->toPlainText();
     pkg.description = Utility::md2html(pkg.description_md);
+
+    QFile file(ui->outputEdit->text());
+
+    if (!file.open(QIODevice::WriteOnly)) {
+        mVesc->emitMessageDialog(tr("Save Package"),
+                                 tr("Could not open %1 for writing.").arg(ui->outputEdit->text()),
+                                 false, false);
+        return;
+    }
 
     file.write(mLoader.packVescPackage(pkg));
     file.close();
@@ -329,7 +347,9 @@ void PageVescPackage::on_outputRefreshButton_clicked()
     auto pkg = mLoader.unpackVescPackage(f.readAll());
 
     if (!pkg.loadOk) {
-        mVesc->emitMessageDialog(tr("Open Package"), tr("Package is not valid."), false);
+        if (mVesc) {
+            mVesc->emitMessageDialog(tr("Open Package"), tr("Package is not valid."), false);
+        }
         return;
     }
 
@@ -356,15 +376,25 @@ void PageVescPackage::on_dlArchiveButton_clicked()
     ui->dlArchiveButton->setEnabled(false);
     ui->displayDl->setText("Preparing download...");
 
-    connect(&mLoader, &CodeLoader::downloadProgress, [this](qint64 bytesReceived, qint64 bytesTotal) {
+    auto conn = connect(&mLoader, &CodeLoader::downloadProgress, [this](qint64 bytesReceived, qint64 bytesTotal) {
         ui->displayDl->setText("Downloading...");
         ui->displayDl->setValue(100.0 * (double)bytesReceived / (double)bytesTotal);
     });
 
     bool ok = mLoader.downloadPackageArchive();
+    disconnect(conn);
 
     if (ok) {
         ui->displayDl->setText("Download Finished");
+
+        // Reloading deletes the completer popups, which are top level widgets too, so collect the editors first
+        QList<ScriptEditor*> editors;
+        for (auto w: QApplication::topLevelWidgets()) {
+            editors.append(w->findChildren<ScriptEditor*>());
+        }
+        for (auto editor: editors) {
+            editor->reloadLispDocs();
+        }
         mVesc->emitStatusMessage("Downloads OK", true);
     } else {
         ui->displayDl->setText("Download Failed");
@@ -391,15 +421,17 @@ void PageVescPackage::on_uninstallButton_clicked()
     dialog.setWindowModality(Qt::WindowModal);
     dialog.show();
 
-    mLoader.qmlErase(16);
-    mLoader.lispErase(16);
+    bool ok = mLoader.qmlErase(16);
+    ok = mLoader.lispErase(16) && ok;
 
     Utility::sleepWithEventLoop(500);
     mVesc->reloadFirmware();
 
-    mVesc->emitMessageDialog(tr("Uninstall Package"),
-                             tr("Uninstallation Done!"),
-                             true);
+    if (ok) {
+        mVesc->emitMessageDialog(tr("Uninstall Package"),
+                                 tr("Uninstallation Done!"),
+                                 true);
+    }
 }
 
 void PageVescPackage::on_installButton_clicked()
@@ -414,25 +446,44 @@ void PageVescPackage::on_installButton_clicked()
     }
 
     if (mCurrentPkg.loadOk) {
-        QProgressDialog dialog(tr("Writing..."), QString(), 0, 0, this);
+        QProgressDialog dialog(tr("Writing..."), tr("Cancel"), 0, 0, this);
         dialog.setWindowModality(Qt::WindowModal);
         dialog.show();
 
         QTimer closeStopTimer;
         closeStopTimer.start(100);
-        auto conn1 = connect(&closeStopTimer, &QTimer::timeout, [&dialog]() {
-            if (!dialog.isVisible()) {
+        auto conn1 = connect(&closeStopTimer, &QTimer::timeout, [&dialog, this]() {
+            if (dialog.wasCanceled()) {
+                mLoader.abortDownloadUpload();
+            } else if (!dialog.isVisible()) {
                 dialog.show();
             }
         });
 
-        mLoader.installVescPackage(mCurrentPkg);
+        auto conn2 = connect(&mLoader, &CodeLoader::pkgInstallProgress,
+                             [&dialog](qint64 bytes, qint64 bytesTotal) {
+                                 if (!dialog.wasCanceled()) {
+                                     dialog.setMaximum(bytesTotal);
+                                     dialog.setValue(bytes);
+                                 }
+                             });
+
+        bool res = mLoader.installVescPackage(mCurrentPkg);
 
         disconnect(conn1);
+        disconnect(conn2);
 
-        mVesc->emitMessageDialog(tr("Install Package"),
-                                 tr("Installation Done!"),
-                                 true);
+        if (res) {
+            mVesc->emitMessageDialog(tr("Install Package"),
+                                     tr("Installation Done!"),
+                                     true);
+        } else {
+            if (!dialog.wasCanceled()) {
+                mVesc->emitMessageDialog(tr("Install Package"),
+                                     tr("Installation Failed"),
+                                     false);
+            }
+        }
     } else {
         mVesc->emitMessageDialog(tr("Install Package"),
                                  tr("No package selected."),
@@ -488,7 +539,7 @@ void PageVescPackage::packageSelected(VescPackage pkg)
 
     ui->installButton->setEnabled(!pkg.isLibrary);
     if (ui->installButton->isEnabled()) {
-        ui->installButton->setToolTip("");
+        ui->installButton->setToolTip(tr("Uninstall current package and install the selected package to the connected device"));
     } else {
         ui->installButton->setToolTip("This is a library, so it is not supposed to be installed. You can use "
                                       "it from your own LispBM scripts without installing it.");

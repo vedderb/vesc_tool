@@ -44,6 +44,7 @@ public:
     Q_INVOKABLE bool isLimitedMode();
     Q_INVOKABLE bool setSendCan(bool sendCan, int id = -1);
     Q_INVOKABLE bool getSendCan();
+    bool getPingCanForwarded() const;
     Q_INVOKABLE void setCanSendId(unsigned int id);
     Q_INVOKABLE int getCanSendId();
     void setMcConfig(ConfigParams *mcConfig);
@@ -126,6 +127,7 @@ signals:
     void nrfPairingRes(int res);
     void mcConfigCheckResult(QStringList paramsNotSet);
     void mcConfigWriteSent(bool checkSet);
+    void appConfigWriteSent();
     void gpdBufferNotifyReceived();
     void gpdBufferSizeLeftReceived(int sizeLeft);
     void valuesSetupReceived(SETUP_VALUES values, unsigned int mask);
@@ -148,7 +150,7 @@ signals:
     void canFrameRx(QByteArray data, quint32 id, bool isExtended);
     void bmsValuesRx(BMS_VALUES val);
     void customConfigChunkRx(int confInd, int lenConf, int ofsConf, QByteArray data);
-    void customConfigRx(int confInd, QByteArray data);
+    void customConfigRx(int confInd, QByteArray data, bool isDefault);
     void customConfigAckReceived(int confId);
     void pswStatusRx(PSW_STATUS stat);
     void qmluiHwRx(int lenQml, int ofsQml, QByteArray data);
@@ -173,6 +175,10 @@ signals:
     void fileMkdirRx(bool ok);
     void fileRemoveRx(bool ok);
     void fileProgress(int32_t prog, int32_t tot, double percentage, double bytesPerSec);
+
+    // Around long series of request-response round trips, like file transfers
+    void longTransferStarted();
+    void longTransferFinished();
 
     void logStart(int fieldNum, double rateHz, bool appendTime, bool appendGnss, bool appendGnssTime);
     void logStop();
@@ -204,9 +210,11 @@ public slots:
     void getMcconf();
     void getMcconfDefault();
     void setMcconf(bool check = true);
+    void setMcconfAck(bool check = true);
     void getAppConf();
     void getAppConfDefault();
     void setAppConf();
+    void setAppConfAck();
     void setAppConfNoStore();
     void detectMotorParam(double current, double min_rpm, double low_duty);
     void reboot();
@@ -257,6 +265,7 @@ public slots:
     void bmReadMem(uint32_t addr, quint16 size);
     void setCurrentRel(double current);
     void forwardCanFrame(QByteArray data, quint32 id, bool isExtended);
+    void setCanMode(int mode, bool store, bool ack);
     void setBatteryCut(double start, double end, bool store, bool fwdCan);
 
     void bmsGetValues();
@@ -342,6 +351,7 @@ private:
     int mTimeoutDecAdc;
     int mTimeoutDecChuk;
     int mTimeoutPingCan;
+    bool mPingCanForwarded;
     QVector<int> mTimeoutCustomConf;
     int mTimeoutBmsVal;
     int mTimeoutStats;

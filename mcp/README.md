@@ -3,7 +3,9 @@
 Experimental desktop integration for review and testing. This is a contribution
 branch, not an official binary release. Configuration and LispBM transfers have
 been validated with unchanged data on a physical firmware 6.06 / hardware 410
-controller. Different settings, programs and devices still need validation.
+controller on the earlier Qt 5 branch. The current upstream-based Qt 6 build
+is validated separately without controller writes. Different settings,
+programs and devices still need validation.
 
 The server runs inside VESC Tool and uses its existing connection and parameter
 models. It does not open a second controller connection or require a QML/Python
@@ -11,7 +13,8 @@ bridge. No extra runtime library is needed beyond the app's existing Qt modules.
 
 ## Start and permissions
 
-Build the normal `vesc_tool.pro` with Qt 5 / qmake. Set `VESC_MCP_TOKEN` to a
+Build the normal `vesc_tool.pro` with the upstream Qt 6 dependencies / qmake.
+Set `VESC_MCP_TOKEN` to a
 random secret of 32–256 ASCII letters, digits, underscores or hyphens; use at
 least 256 bits of randomness, for example `secrets.token_hex(32)` in Python.
 Never commit the token or put it into command-line arguments.
@@ -201,12 +204,12 @@ Hardware-free QtTest targets (build each in its own external shadow directory):
 | `tests/mcp/mcp.pro` | `release/tst_mcpserver.exe` | HTTP/RPC, token/Origin/Host, framing, limits, metadata and parameter validation. |
 | `tests/mcp/transactions.pro` | `release/tst_mcpwritetransaction.exe` | Write states, approval, guards, cancellation, deadlines and readback. |
 | `tests/mcp/deviceoperations.pro` | `release/tst_mcpdeviceoperations.exe` | Simulated controller config/RT/LispBM roundtrips, failures and flash pause. |
-| `mcp_tests.pro` | `build/win/tst_mcpapplication.exe` with release_win | Actual Commands ownership, route lock, reentrant callers and owner lifetime. |
+| `mcp_tests.pro` | `release/tst_mcpapplication.exe` | Actual Commands ownership, route lock, reentrant callers and owner lifetime. |
 
 Use qmake, then make (mingw32-make on Windows), then run the target. Unix test
 binaries normally live in the build root. The application-boundary target
 needs the app's full Qt dependencies; the first three use Qt Core/Gui/Network/
-Test only. The GitHub workflow runs those three on Ubuntu.
+Test only. The GitHub workflow runs those three with Qt 6 on Ubuntu.
 
 For a started, disconnected native app, with the same token in the environment:
 
@@ -219,12 +222,18 @@ python -m pip install -r tests/mcp/requirements-sdk.txt
 python tests/mcp/sdk_client.py http://127.0.0.1:65125/mcp --clients 4 --iterations 250
 ```
 
-Use the normal Windows desktop platform for app-level tests. This installed
-Qt 5.15.2 kit crashes in QMessageBox::showEvent / qt_getWindowsSystemMenu when
-a startup message appears under --offscreen, also with MCP disabled.
+Use the normal Windows desktop platform for app-level tests. Historical Qt
+5.15.2 validation avoided --offscreen because startup message dialogs crashed
+that kit even with MCP disabled.
 
-Validation uses Windows / Qt 5.15.2 / MinGW 8.1, fake controller responses and
-the official MCP Python SDK 2.3.0. SDK default discovery for a newer protocol
+The current upstream integration was built on Windows with Qt 6.12.0 / MinGW
+13.1 and validated with all 104 QtTest checks plus native-app smoke, edit/restore,
+local LispBM draft and disabled-upload checks. The official SDK completed 1000
+status calls across four clients against that Qt 6 build. No physical controller
+write was performed while updating to upstream VESC Tool 8.00.
+Historical device validation used Windows / Qt 5.15.2 / MinGW 8.1.
+Tests use fake controller responses and the
+official MCP Python SDK 2.3.0. SDK default discovery for a newer protocol
 receives HTTP 400 and falls back to initialization with 2025-11-25; --mode legacy
 tests the classic handshake directly. There are 104 QtTest checks across the
 four targets, including the real MainWindow idle-progress regression. Run the

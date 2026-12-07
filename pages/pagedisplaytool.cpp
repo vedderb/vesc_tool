@@ -20,9 +20,11 @@
 #include "pagedisplaytool.h"
 #include "ui_pagedisplaytool.h"
 #include "vbytearray.h"
+#include "utility.h"
 
 #include <QLayout>
 #include <QFileDialog>
+#include <QScrollArea>
 #include <QDebug>
 
 PageDisplayTool::PageDisplayTool(QWidget *parent) :
@@ -34,6 +36,20 @@ PageDisplayTool::PageDisplayTool(QWidget *parent) :
 
     mOverlayUpdating = false;
     on_updateSizeButton_clicked();
+
+    // The settings of each editor go under its preview. The overlay settings scroll on a low window.
+    QScrollArea *sideScroll = new QScrollArea;
+    sideScroll->setWidget(ui->tabWidget_2);
+    sideScroll->setWidgetResizable(true);
+    sideScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sideScroll->setSizeAdjustPolicy(QAbstractScrollArea::AdjustToContents);
+    QSizePolicy sidePolicy(QSizePolicy::Minimum, QSizePolicy::Expanding);
+    sidePolicy.setVerticalStretch(1);
+    sideScroll->setSizePolicy(sidePolicy);
+    ui->fullEditor->addSideWidget(sideScroll);
+    ui->fontEditor->addSideWidget(ui->fontEditBox);
+    ui->fullEditor->addEditorHeader(ui->sizeWidgetDisp);
+    ui->customEditor->addEditorHeader(ui->sizeWidget);
 
     // This seems to be required to scale the right pane layout properly. No idea why...
     ui->fontEditor->setVisible(false);
@@ -307,7 +323,7 @@ void PageDisplayTool::reloadFontEditorOverlay()
     imgBorder.fill(Qt::transparent);
     QPainter p(&imgBorder);
 
-    QColor col = Qt::red;
+    QColor col = Utility::getAppQColor("vescBlue");
     col.setAlphaF(0.5);
 
     for (int i = 0;i < charNum;i++) {
@@ -436,6 +452,7 @@ void PageDisplayTool::on_fontEditImportButton_clicked()
         int h = data.vbPopFrontUint8();
         int charNum = data.vbPopFrontUint8();
         int bitsPerPixel = data.vbPopFrontUint8();
+        ui->fontEditAABox->setChecked(bitsPerPixel == 2);
 
         int bytesPerChar = (w * h) / (bitsPerPixel == 2 ? 4 : 8);
         if ((w * h) % (bitsPerPixel == 2 ? 4 : 8) != 0) {

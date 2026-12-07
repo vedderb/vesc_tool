@@ -22,6 +22,10 @@
 #include "widgets/paramtable.h"
 #include "utility.h"
 #include <QFileDialog>
+#include <QSettings>
+
+// Shared by all custom config pages
+static const char *LAST_XML_PATH_KEY = "pagecustomconfig/lastXmlPath";
 
 PageCustomConfig::PageCustomConfig(QWidget *parent) :
     QWidget(parent),
@@ -82,7 +86,18 @@ void PageCustomConfig::customConfigLoadDone()
             t->clearParams();
             t->addParamSubgroup(p, "General", tabNames.at(i));
         }
+
+        connect(p, &ConfigParams::changedParamsChanged, this, &PageCustomConfig::updateWriteButton, Qt::UniqueConnection);
+        updateWriteButton();
     }
+}
+
+void PageCustomConfig::updateWriteButton()
+{
+    ConfigParams *p = mVesc ? mVesc->customConfig(mConfNum) : nullptr;
+    int changes = p ? p->getChangedParams().size() : 0;
+    Utility::setStyleProperty(ui->writeButton, "primary", changes > 0);
+    ui->writeButton->setToolTip(changes > 0 ? tr("%n unwritten change(s)", "", changes) : QString());
 }
 
 void PageCustomConfig::on_readButton_clicked()
@@ -114,7 +129,7 @@ void PageCustomConfig::on_saveXmlButton_clicked()
     QString path;
     path = QFileDialog::getSaveFileName(this,
                                         tr("Choose where to save the configuration XML file"),
-                                        ".",
+                                        QSettings().value(LAST_XML_PATH_KEY, ".").toString(),
                                         tr("Xml files (*.xml)"));
 
     if (path.isNull()) {
@@ -125,14 +140,20 @@ void PageCustomConfig::on_saveXmlButton_clicked()
         path += ".xml";
     }
 
-    bool res = mVesc->customConfig(mConfNum)->saveXml(path, "CustomConfiguration");
+    ConfigParams *params = mVesc->customConfig(mConfNum);
+    if (!params) {
+        return;
+    }
+
+    bool res = params->saveXml(path, "CustomConfiguration");
 
     if (res) {
         mVesc->emitStatusMessage("Saved custom configuration", true);
+        QSettings().setValue(LAST_XML_PATH_KEY, path);
     } else {
         mVesc->emitMessageDialog(tr("Save custom configuration"),
                                  tr("Could not save custom configuration:<BR>"
-                                    "%1").arg(mVesc->mcConfig()->xmlStatus()),
+                                    "%1").arg(params->xmlStatus()),
                                  false, false);
     }
 }
@@ -142,21 +163,27 @@ void PageCustomConfig::on_loadXmlButton_clicked()
     QString path;
     path = QFileDialog::getOpenFileName(this,
                                         tr("Choose custom configuration file to load"),
-                                        ".",
+                                        QSettings().value(LAST_XML_PATH_KEY, ".").toString(),
                                         tr("Xml files (*.xml)"));
 
     if (path.isNull()) {
         return;
     }
 
-    bool res = mVesc->customConfig(mConfNum)->loadXml(path, "CustomConfiguration");
+    ConfigParams *params = mVesc->customConfig(mConfNum);
+    if (!params) {
+        return;
+    }
+
+    bool res = params->loadXml(path, "CustomConfiguration");
 
     if (res) {
         mVesc->emitStatusMessage("Loaded custom configuration", true);
+        QSettings().setValue(LAST_XML_PATH_KEY, path);
     } else {
         mVesc->emitMessageDialog(tr("Load custom configuration"),
                                  tr("Could not load custom configuration:<BR>"
-                                    "%1").arg(mVesc->mcConfig()->xmlStatus()),
+                                    "%1").arg(params->xmlStatus()),
                                  false, false);
     }
 }

@@ -40,6 +40,10 @@ public:
     void setVesc(VescInterface *vesc);
     void startPairing();
 
+protected:
+    void changeEvent(QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+
 private slots:
     void nrfPairingRes(int res);
     void timerSlot();
@@ -48,6 +52,8 @@ private slots:
     void on_helpButton_clicked();
 
 private:
+    void fitHint();
+
     Ui::NrfPair *ui;
     VescInterface *mVesc;
     double mPairCnt;

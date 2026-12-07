@@ -4,12 +4,9 @@
 #include <QCodeEditor>
 
 // Qt
-#include <QTextEdit>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QTextBlock>
-#include <QScrollBar>
-#include <QAbstractTextDocumentLayout>
 
 QLineNumberArea::QLineNumberArea(QCodeEditor* parent) :
     QWidget(parent),
@@ -63,10 +60,10 @@ void QLineNumberArea::paintEvent(QPaintEvent* event)
         m_syntaxStyle->getFormat("Text").background().color()
     );
 
-    auto blockNumber = m_codeEditParent->getFirstVisibleBlock();
-    auto block       = m_codeEditParent->document()->findBlockByNumber(blockNumber);
-    auto top         = (int) m_codeEditParent->document()->documentLayout()->blockBoundingRect(block).translated(0, -m_codeEditParent->verticalScrollBar()->value()).top();
-    auto bottom      = top + (int) m_codeEditParent->document()->documentLayout()->blockBoundingRect(block).height();
+    auto block       = m_codeEditParent->firstVisibleBlock();
+    auto blockNumber = block.blockNumber();
+    auto top         = (int) m_codeEditParent->blockBoundingGeometry(block).translated(m_codeEditParent->contentOffset()).top();
+    auto bottom      = top + (int) m_codeEditParent->blockBoundingRect(block).height();
 
     auto currentLine = m_syntaxStyle->getFormat("CurrentLineNumber").foreground().color();
     auto otherLines  = m_syntaxStyle->getFormat("LineNumber").foreground().color();
@@ -94,7 +91,7 @@ void QLineNumberArea::paintEvent(QPaintEvent* event)
 
         block = block.next();
         top = bottom;
-        bottom = top + (int) m_codeEditParent->document()->documentLayout()->blockBoundingRect(block).height();
+        bottom = top + (int) m_codeEditParent->blockBoundingRect(block).height();
         ++blockNumber;
     }
 }

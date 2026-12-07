@@ -14,104 +14,11 @@
    <string>Form</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout_2">
-   <item>
-    <widget class="QGroupBox" name="groupBox">
-     <property name="title">
-      <string>Connection</string>
-     </property>
-     <layout class="QVBoxLayout" name="verticalLayout">
-      <item>
-       <layout class="QHBoxLayout" name="horizontalLayout">
-        <item>
-         <widget class="QLabel" name="label_2">
-          <property name="text">
-           <string>Port</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QComboBox" name="serialPortBox">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="toolTip">
-           <string>Serial port</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QPushButton" name="serialRefreshButton">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="toolTip">
-           <string>Refresh serial port list</string>
-          </property>
-          <property name="text">
-           <string/>
-          </property>
-          <property name="icon">
-           <iconset resource="../res.qrc">
-            <normaloff>:/res/icons/Refresh-96.png</normaloff>:/res/icons/Refresh-96.png</iconset>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QPushButton" name="serialDisconnectButton">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="toolTip">
-           <string>Disconnect</string>
-          </property>
-          <property name="text">
-           <string/>
-          </property>
-          <property name="icon">
-           <iconset resource="../res.qrc">
-            <normaloff>:/res/icons/Disconnected-96.png</normaloff>:/res/icons/Disconnected-96.png</iconset>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QPushButton" name="serialConnectButton">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="toolTip">
-           <string>Connect</string>
-          </property>
-          <property name="text">
-           <string/>
-          </property>
-          <property name="icon">
-           <iconset resource="../res.qrc">
-            <normaloff>:/res/icons/Connected-96.png</normaloff>:/res/icons/Connected-96.png</iconset>
-          </property>
-         </widget>
-        </item>
-       </layout>
-      </item>
-     </layout>
-    </widget>
-   </item>
+   <property name="spacing">
+    <number>16</number>
+   </property>
    <item>
     <widget class="QTabWidget" name="tabWidget">
-     <property name="tabShape">
-      <enum>QTabWidget::TabShape::Triangular</enum>
-     </property>
      <property name="currentIndex">
       <number>0</number>
      </property>
@@ -246,105 +153,246 @@
     </widget>
    </item>
    <item>
-    <widget class="QGroupBox" name="groupBox_2">
+    <widget class="QGroupBox" name="groupBox">
      <property name="title">
-      <string>Flash</string>
+      <string>Connection</string>
      </property>
-     <layout class="QVBoxLayout" name="verticalLayout_4">
+     <layout class="QVBoxLayout" name="verticalLayout">
+      <property name="spacing">
+       <number>5</number>
+      </property>
       <item>
-       <widget class="DisplayPercentage" name="progWidget" native="true">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="MinimumExpanding" vsizetype="Preferred">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
+       <widget class="QLabel" name="label_2">
+        <property name="caption" stdset="0">
+         <bool>true</bool>
         </property>
-        <property name="minimumSize">
-         <size>
-          <width>0</width>
-          <height>30</height>
-         </size>
+        <property name="text">
+         <string>PORT</string>
         </property>
        </widget>
       </item>
       <item>
-       <layout class="QHBoxLayout" name="horizontalLayout_2">
+       <layout class="QHBoxLayout" name="horizontalLayout">
         <item>
-         <spacer name="horizontalSpacer_2">
-          <property name="orientation">
-           <enum>Qt::Orientation::Horizontal</enum>
+         <widget class="QComboBox" name="serialPortBox">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
           </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>40</width>
-            <height>20</height>
-           </size>
-          </property>
-         </spacer>
-        </item>
-        <item>
-         <widget class="QPushButton" name="cancelButton">
-          <property name="text">
-           <string>Cancel</string>
+          <property name="toolTip">
+           <string>Serial port</string>
           </property>
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="flashButton">
+         <widget class="QPushButton" name="serialRefreshButton">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="toolTip">
+           <string>Refresh serial port list</string>
+          </property>
           <property name="text">
-           <string>Flash using USB</string>
+           <string/>
           </property>
           <property name="icon">
            <iconset resource="../res.qrc">
-            <normaloff>:/res/icons/Download-96.png</normaloff>:/res/icons/Download-96.png</iconset>
+            <normaloff>:/res/icons/Refresh-96.png</normaloff>:/res/icons/Refresh-96.png</iconset>
           </property>
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="flashBlButton">
+         <widget class="QPushButton" name="serialDisconnectButton">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
           <property name="toolTip">
-           <string>Flash using the bootloader. Requires that the vesc-firmware alredy is present.</string>
+           <string>Disconnect</string>
           </property>
           <property name="text">
-           <string>Flash using Bootloader</string>
+           <string>Disconnect</string>
           </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QPushButton" name="eraseLispButton">
-          <property name="text">
-           <string>Erase LispBM</string>
+          <property name="icon">
+           <iconset resource="../res.qrc">
+            <normaloff>:/res/icons/Disconnected-96.png</normaloff>:/res/icons/Disconnected-96.png</iconset>
           </property>
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="eraseQmlButton">
+         <widget class="QPushButton" name="serialConnectButton">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="toolTip">
+           <string>Connect</string>
+          </property>
           <property name="text">
-           <string>Erase QML</string>
+           <string>Connect</string>
+          </property>
+          <property name="icon">
+           <iconset resource="../res.qrc">
+            <normaloff>:/res/icons/Connected-96.png</normaloff>:/res/icons/Connected-96.png</iconset>
           </property>
          </widget>
         </item>
        </layout>
       </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="groupBox_2">
+     <property name="title">
+      <string>Flash</string>
+     </property>
+     <layout class="QHBoxLayout" name="flashLayout">
+      <property name="spacing">
+       <number>16</number>
+      </property>
       <item>
-       <layout class="QHBoxLayout" name="horizontalLayout_3">
+       <layout class="QVBoxLayout" name="flashLeftLayout">
         <item>
-         <spacer name="horizontalSpacer">
-          <property name="orientation">
-           <enum>Qt::Orientation::Horizontal</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>40</width>
-            <height>20</height>
-           </size>
-          </property>
-         </spacer>
+         <layout class="QHBoxLayout" name="progLayout">
+          <item>
+           <widget class="DisplayPercentage" name="progWidget" native="true">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="MinimumExpanding" vsizetype="Preferred">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="minimumSize">
+             <size>
+              <width>0</width>
+              <height>30</height>
+             </size>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="cancelButton">
+            <property name="text">
+             <string>Cancel</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
         </item>
         <item>
+         <layout class="QGridLayout" name="buttonLayout">
+          <property name="verticalSpacing">
+           <number>8</number>
+          </property>
+          <item row="0" column="0">
+           <widget class="QPushButton" name="flashButton">
+            <property name="primary" stdset="0">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>Flash using USB</string>
+            </property>
+            <property name="icon">
+             <iconset resource="../res.qrc">
+              <normaloff>:/res/icons/Download-96.png</normaloff>:/res/icons/Download-96.png</iconset>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QPushButton" name="eraseLispButton">
+            <property name="text">
+             <string>Erase LispBM</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="2">
+           <spacer name="horizontalSpacer_2">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item row="1" column="0">
+           <widget class="QPushButton" name="flashBlButton">
+            <property name="toolTip">
+             <string>Flash using the bootloader. Requires that the vesc-firmware alredy is present.</string>
+            </property>
+            <property name="text">
+             <string>Flash using Bootloader</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QPushButton" name="eraseQmlButton">
+            <property name="text">
+             <string>Erase QML</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="Line" name="flashLine">
+        <property name="orientation">
+         <enum>Qt::Orientation::Vertical</enum>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QGridLayout" name="offsetLayout">
+        <property name="horizontalSpacing">
+         <number>10</number>
+        </property>
+        <property name="verticalSpacing">
+         <number>5</number>
+        </property>
+        <item row="0" column="0">
+         <widget class="QLabel" name="partOffsetLabel">
+          <property name="caption" stdset="0">
+           <bool>true</bool>
+          </property>
+          <property name="text">
+           <string>PARTITION TABLE</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="1">
+         <widget class="QLabel" name="appOffsetLabel">
+          <property name="caption" stdset="0">
+           <bool>true</bool>
+          </property>
+          <property name="text">
+           <string>APP</string>
+          </property>
+         </widget>
+        </item>
+        <item row="1" column="0">
          <widget class="QSpinBox" name="partOffsetBox">
+          <property name="font">
+           <font>
+            <family>Roboto Mono</family>
+           </font>
+          </property>
           <property name="prefix">
-           <string>Partition Table: 0x</string>
+           <string>0x</string>
           </property>
           <property name="maximum">
            <number>9999999</number>
@@ -357,10 +405,15 @@
           </property>
          </widget>
         </item>
-        <item>
+        <item row="1" column="1">
          <widget class="QSpinBox" name="appOffsetBox">
+          <property name="font">
+           <font>
+            <family>Roboto Mono</family>
+           </font>
+          </property>
           <property name="prefix">
-           <string>App: 0x</string>
+           <string>0x</string>
           </property>
           <property name="maximum">
            <number>9999999</number>
@@ -373,10 +426,35 @@
           </property>
          </widget>
         </item>
-        <item>
+        <item row="2" column="0">
+         <widget class="QLabel" name="lispOffsetLabel">
+          <property name="caption" stdset="0">
+           <bool>true</bool>
+          </property>
+          <property name="text">
+           <string>LISPBM</string>
+          </property>
+         </widget>
+        </item>
+        <item row="2" column="1">
+         <widget class="QLabel" name="qmlOffsetLabel">
+          <property name="caption" stdset="0">
+           <bool>true</bool>
+          </property>
+          <property name="text">
+           <string>QML</string>
+          </property>
+         </widget>
+        </item>
+        <item row="3" column="0">
          <widget class="QSpinBox" name="lispOffsetBox">
+          <property name="font">
+           <font>
+            <family>Roboto Mono</family>
+           </font>
+          </property>
           <property name="prefix">
-           <string>LispBM: 0x</string>
+           <string>0x</string>
           </property>
           <property name="maximum">
            <number>9999999</number>
@@ -389,10 +467,15 @@
           </property>
          </widget>
         </item>
-        <item>
+        <item row="3" column="1">
          <widget class="QSpinBox" name="qmlOffsetBox">
+          <property name="font">
+           <font>
+            <family>Roboto Mono</family>
+           </font>
+          </property>
           <property name="prefix">
-           <string>Qml: 0x</string>
+           <string>0x</string>
           </property>
           <property name="maximum">
            <number>9999999</number>

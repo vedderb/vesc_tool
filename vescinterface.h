@@ -59,9 +59,8 @@
 #endif
 
 #ifdef Q_OS_ANDROID
-#include <QtAndroid>
-#include <QAndroidJniObject>
-#include <QAndroidJniEnvironment>
+#include <QJniObject>
+#include <QJniEnvironment>
 #endif
 
 class VescInterface : public QObject
@@ -70,6 +69,8 @@ class VescInterface : public QObject
 public:
     explicit VescInterface(QObject *parent = nullptr);
     ~VescInterface();
+    void holdBleHighPriority();
+    void releaseBleHighPriority();
     Q_INVOKABLE Commands *commands() const;
     Q_INVOKABLE ConfigParams *mcConfig();
     Q_INVOKABLE ConfigParams *appConfig();
@@ -146,6 +147,7 @@ public:
     Q_INVOKABLE QVector<LOG_DATA> getRtLogData();
     Q_INVOKABLE bool loadRtLogFile(QString file);
     Q_INVOKABLE bool loadRtLogFile(QByteArray data);
+    QVector<LOG_DATA> parseRtLogFile(QByteArray data);
     Q_INVOKABLE LOG_DATA getRtLogSample(double progress);
     Q_INVOKABLE LOG_DATA getRtLogSampleAtValTimeFromStart(int time);
 
@@ -156,6 +158,10 @@ public:
     Q_INVOKABLE void setKeepScreenOn(bool on);
     Q_INVOKABLE bool useWakeLock();
     Q_INVOKABLE void setUseWakeLock(bool on);
+    Q_INVOKABLE bool bleAlwaysHighPriority();
+    Q_INVOKABLE void setBleAlwaysHighPriority(bool on);
+    Q_INVOKABLE int bleReconnectMinutes();
+    Q_INVOKABLE void setBleReconnectMinutes(int minutes);
     Q_INVOKABLE bool setWakeLock(bool lock);
     Q_INVOKABLE bool getLoadQmlUiOnConnect() const;
     Q_INVOKABLE void setLoadQmlUiOnConnect(bool loadQmlUiOnConnect);
@@ -163,16 +169,19 @@ public:
     Q_INVOKABLE void setAllowScreenRotation(bool allowScreenRotation);
     Q_INVOKABLE bool speedGaugeUseNegativeValues();
     Q_INVOKABLE void setSpeedGaugeUseNegativeValues(bool useNegativeValues);
+    Q_INVOKABLE int rtDataLayout();
+    Q_INVOKABLE void setRtDataLayout(int layout);
     Q_INVOKABLE bool askQmlLoad() const;
     Q_INVOKABLE void setAskQmlLoad(bool newAskQmlLoad);
+
+    Q_INVOKABLE void storeBlePreferred(QString address, bool preferred);
+    Q_INVOKABLE bool getBlePreferred(QString address);
 
 #ifdef HAS_BLUETOOTH
     Q_INVOKABLE BleUart* bleDevice();
     Q_INVOKABLE void storeBleName(QString address, QString name);
     Q_INVOKABLE QString getBleName(QString address);
     Q_INVOKABLE QString getLastBleAddr() const;
-    Q_INVOKABLE void storeBlePreferred(QString address, bool preferred);
-    Q_INVOKABLE bool getBlePreferred(QString address);
     Q_INVOKABLE bool hasBluetooth() {return true;}
 #else
     Q_INVOKABLE BleUartDummy* bleDevice() {return mBleUart;}
@@ -183,6 +192,9 @@ public:
     Q_INVOKABLE bool isPortConnected();
     Q_INVOKABLE void disconnectPort();
     Q_INVOKABLE bool reconnectLastPort();
+    Q_INVOKABLE void startBleReconnect();
+    Q_INVOKABLE void stopBleReconnect();
+    Q_INVOKABLE bool isBleReconnecting();
     Q_INVOKABLE bool lastPortAvailable();
     Q_INVOKABLE bool autoconnect();
     Q_INVOKABLE QString getConnectedPortName();
@@ -202,9 +214,10 @@ public:
     Q_INVOKABLE void connectUdp(QString server, int port);
     Q_INVOKABLE void connectBle(QString address);
     Q_INVOKABLE void connectVirtual();
+    Q_INVOKABLE bool isVirtualConnected() const;
     Q_INVOKABLE bool isAutoconnectOngoing() const;
     Q_INVOKABLE double getAutoconnectProgress() const;
-    Q_INVOKABLE QVector<int> scanCan();
+    Q_INVOKABLE QVector<int> scanCan(bool *ok = nullptr);
     Q_INVOKABLE QVector<int> getCanDevsLast() const;
     Q_INVOKABLE void ignoreCanChange(bool ignore);
     Q_INVOKABLE bool isIgnoringCanChanges();
@@ -251,6 +264,8 @@ public:
     Q_INVOKABLE bool qmlAppLoaded();
     Q_INVOKABLE QString qmlHw();
     Q_INVOKABLE QString qmlApp();
+    Q_INVOKABLE QString qmlHwUrl();
+    Q_INVOKABLE QString qmlAppUrl();
 
     Q_INVOKABLE QString getLastTcpHubVescID() const;
     Q_INVOKABLE QString getLastTcpHubVescPass() const;
@@ -274,9 +289,6 @@ public:
     bool ignoreCustomConfigs() const;
     void setIgnoreCustomConfigs(bool newIgnoreCustomConfigs);
 
-    bool ignoreTestVersion() const;
-    void setIgnoreTestVersion(bool ignore);
-
     Q_INVOKABLE bool reconnectLastCan();
     Q_INVOKABLE void setReconnectLastCan(bool set);
 
@@ -285,9 +297,14 @@ public:
 
     Q_INVOKABLE bool showFwUpdateAvailable() const;
     Q_INVOKABLE void setShowFwUpdateAvailable(bool set);
+    Q_INVOKABLE bool wrapSubgroupTabs() const;
+    Q_INVOKABLE void setWrapSubgroupTabs(bool wrap);
 
     Q_INVOKABLE bool isBlockFwSwap() const;
     Q_INVOKABLE void setBlockFwSwap(bool newBlockFwSwap);
+
+    Q_INVOKABLE bool cacheMcConf();
+    Q_INVOKABLE bool cacheAppConf();
 
 signals:
     void statusMessage(const QString &msg, bool isGood);
@@ -301,13 +318,16 @@ signals:
     void profilesUpdated();
     void pairingListUpdated();
     void unintentionalBleDisconnect();
+    void bleReconnectChanged(int secondsLeft);
     void CANbusNewNode(int node);
     void CANbusInterfaceListUpdated();
     void useImperialUnitsChanged(bool useImperialUnits);
+    void rtDataLayoutChanged(int layout);
     void configurationChanged();
     void configurationBackupsChanged();
     void customConfigLoadDone();
     void qmlLoadDone();
+    void wrapSubgroupTabsChanged(bool wrap);
     void fwArchiveDlProgress(QString msg, double prog);
 
 public slots:
@@ -344,7 +364,7 @@ private slots:
     void appconfUpdated();
     void mcconfUpdated();
     void ackReceived(QString ackType);
-    void customConfigRx(int confId, QByteArray data);
+    void customConfigRx(int confId, QByteArray data, bool isDefault);
 
 private:
     typedef enum {
@@ -366,6 +386,7 @@ private:
     QStringList mPairedUuids;
     TcpServerSimple *mTcpServer;
     UdpServerSimple *mUdpServer;
+    QUdpSocket *mBroadcastSocket;
     QTimer *mTimerBroadcast;
     QTimer *mTimerConfigUpdate;
     QVariantList mTcpHubDevs;
@@ -380,8 +401,10 @@ private:
 
     bool mQmlHwLoaded;
     QString mQmlHw;
+    QString mQmlHwFile;
     bool mQmlAppLoaded;
     QString mQmlApp;
+    QString mQmlAppFile;
 
     QTimer *mTimer;
     Packet *mPacket;
@@ -458,9 +481,14 @@ private:
 #endif
 
 #ifdef Q_OS_ANDROID
-    QAndroidJniObject mWakeLock;
+    QJniObject mWakeLock;
+    QJniObject mBleReconnectWakeLock;
 #endif
     bool mWakeLockActive;
+
+    QTimer mBleReconnectTimer;
+    qint64 mBleReconnectStart;
+    qint64 mBleReconnectNextTry;
 
     QFile mRtLogFile;
     QVector<LOG_DATA> mRtLogData;
@@ -491,12 +519,14 @@ private:
     bool mUseImperialUnits;
     bool mKeepScreenOn;
     bool mUseWakeLock;
+    bool mBleAlwaysHighPriority;
+    int mBleReconnectMinutes;
     bool mLoadQmlUiOnConnect;
     bool mAllowScreenRotation;
     bool mSpeedGaugeUseNegativeValues;
+    int mRtDataLayout;
     bool mAskQmlLoad;
     bool mIgnoreCustomConfigs;
-    bool mIgnoreTestVersion;
 
     void updateFwRx(bool fwRx);
     void setLastConnectionType(conn_t type);

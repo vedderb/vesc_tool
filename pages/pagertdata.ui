@@ -807,7 +807,7 @@
          <property name="well" stdset="0">
           <bool>true</bool>
          </property>
-         <layout class="QGridLayout" name="posWellLayout">
+         <layout class="QGridLayout" name="posWellLayout" rowstretch="0,1">
           <property name="spacing">
            <number>6</number>
           </property>
@@ -826,7 +826,7 @@
           <item row="0" column="0">
            <layout class="QHBoxLayout" name="horizontalLayout_2">
             <property name="spacing">
-             <number>8</number>
+             <number>16</number>
             </property>
             <property name="leftMargin">
              <number>8</number>
@@ -838,23 +838,175 @@
              <number>8</number>
             </property>
             <item>
-             <widget class="QProgressBar" name="posBar">
-              <property name="maximumWidth">
-               <number>340</number>
+             <widget class="QFrame" name="posSeg">
+              <property name="sizePolicy">
+               <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+                <horstretch>0</horstretch>
+                <verstretch>0</verstretch>
+               </sizepolicy>
               </property>
-              <property name="maximum">
-               <number>359</number>
+              <property name="seg" stdset="0">
+               <bool>true</bool>
               </property>
-              <property name="value">
-               <number>120</number>
-              </property>
-              <property name="format">
-               <string>%v Degrees</string>
+              <layout class="QGridLayout" name="horizontalLayout_7">
+               <property name="spacing">
+                <number>2</number>
+               </property>
+               <property name="leftMargin">
+                <number>2</number>
+               </property>
+               <property name="topMargin">
+                <number>2</number>
+               </property>
+               <property name="rightMargin">
+                <number>2</number>
+               </property>
+               <property name="bottomMargin">
+                <number>2</number>
+               </property>
+               <item row="0" column="0">
+                <widget class="QPushButton" name="posStopButton">
+                 <property name="toolTip">
+                  <string>Stop sending position samples</string>
+                 </property>
+                 <property name="text">
+                  <string>Off</string>
+                 </property>
+                 <property name="checkable">
+                  <bool>true</bool>
+                 </property>
+                 <property name="checked">
+                  <bool>true</bool>
+                 </property>
+                 <property name="autoExclusive">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QPushButton" name="posInductanceButton">
+                 <property name="toolTip">
+                  <string>Start inductance based signal injection detection (BLDC only)</string>
+                 </property>
+                 <property name="text">
+                  <string>Inductance</string>
+                 </property>
+                 <property name="checkable">
+                  <bool>true</bool>
+                 </property>
+                 <property name="autoExclusive">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="2">
+                <widget class="QPushButton" name="posEncoderButton">
+                 <property name="toolTip">
+                  <string>Plot the encoder position</string>
+                 </property>
+                 <property name="text">
+                  <string>Encoder</string>
+                 </property>
+                 <property name="checkable">
+                  <bool>true</bool>
+                 </property>
+                 <property name="autoExclusive">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="3">
+                <widget class="QPushButton" name="posObserverButton">
+                 <property name="toolTip">
+                  <string>Plot the rotor position seen by the observer (FOC only)</string>
+                 </property>
+                 <property name="text">
+                  <string>Observer</string>
+                 </property>
+                 <property name="checkable">
+                  <bool>true</bool>
+                 </property>
+                 <property name="autoExclusive">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="4">
+                <widget class="QPushButton" name="posPidButton">
+                 <property name="toolTip">
+                  <string>Plot the PID controller position</string>
+                 </property>
+                 <property name="text">
+                  <string>PID Pos</string>
+                 </property>
+                 <property name="checkable">
+                  <bool>true</bool>
+                 </property>
+                 <property name="autoExclusive">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="5">
+                <widget class="QPushButton" name="posEncoderObserverErrorButton">
+                 <property name="toolTip">
+                  <string>Plot the difference between the observer and encoder position (FOC only)</string>
+                 </property>
+                 <property name="text">
+                  <string>Obs vs Enc</string>
+                 </property>
+                 <property name="checkable">
+                  <bool>true</bool>
+                 </property>
+                 <property name="autoExclusive">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="6">
+                <widget class="QPushButton" name="posHallObserverErrorButton">
+                 <property name="toolTip">
+                  <string>Plot the difference between the observer and hall sensor position (FOC only)</string>
+                 </property>
+                 <property name="text">
+                  <string>Obs vs Hall</string>
+                 </property>
+                 <property name="checkable">
+                  <bool>true</bool>
+                 </property>
+                 <property name="autoExclusive">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="7">
+                <widget class="QPushButton" name="posPidErrorButton">
+                 <property name="toolTip">
+                  <string>Plot the PID controller position error</string>
+                 </property>
+                 <property name="text">
+                  <string>PID Error</string>
+                 </property>
+                 <property name="checkable">
+                  <bool>true</bool>
+                 </property>
+                 <property name="autoExclusive">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="posLabel">
+              <property name="textFormat">
+               <enum>Qt::TextFormat::RichText</enum>
               </property>
              </widget>
             </item>
             <item>
-             <spacer name="posBarSpacer">
+             <spacer name="posSegSpacer">
               <property name="orientation">
                <enum>Qt::Orientation::Horizontal</enum>
               </property>
@@ -869,115 +1021,6 @@
            </layout>
           </item>
           <item row="1" column="0">
-           <layout class="QGridLayout" name="horizontalLayout_7">
-            <property name="spacing">
-             <number>8</number>
-            </property>
-            <property name="leftMargin">
-             <number>8</number>
-            </property>
-            <property name="topMargin">
-             <number>4</number>
-            </property>
-            <property name="rightMargin">
-             <number>8</number>
-            </property>
-            <item row="0" column="0">
-             <widget class="QPushButton" name="posInductanceButton">
-              <property name="toolTip">
-               <string>Start inductance based signal injection detection (BLDC only)</string>
-              </property>
-              <property name="text">
-               <string>Inductance</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="1">
-             <widget class="QPushButton" name="posEncoderButton">
-              <property name="toolTip">
-               <string>Plot the encoder position</string>
-              </property>
-              <property name="text">
-               <string>Encoder</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="2">
-             <widget class="QPushButton" name="posObserverButton">
-              <property name="toolTip">
-               <string>Plot the rotor position seen by the observer (FOC only)</string>
-              </property>
-              <property name="text">
-               <string>Observer</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="3">
-             <widget class="QPushButton" name="posPidButton">
-              <property name="toolTip">
-               <string>Plot the PID controller position</string>
-              </property>
-              <property name="text">
-               <string>PID Pos</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="4">
-             <widget class="QPushButton" name="posEncoderObserverErrorButton">
-              <property name="toolTip">
-               <string>Plot the difference between the observer and encoder position (FOC only)</string>
-              </property>
-              <property name="text">
-               <string>Obs vs Enc</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="5">
-             <widget class="QPushButton" name="posHallObserverErrorButton">
-              <property name="toolTip">
-               <string>Plot the difference between the observer and hall sensor position (FOC only)</string>
-              </property>
-              <property name="text">
-               <string>Obs vs Hall</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="6">
-             <widget class="QPushButton" name="posPidErrorButton">
-              <property name="toolTip">
-               <string>Plot the PID controller position error</string>
-              </property>
-              <property name="text">
-               <string>PID Error</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="7">
-             <widget class="QPushButton" name="posStopButton">
-              <property name="toolTip">
-               <string>Stop sending position samples</string>
-              </property>
-              <property name="text">
-               <string>Stop</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="8">
-             <spacer name="horizontalSpacer_2">
-              <property name="orientation">
-               <enum>Qt::Orientation::Horizontal</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>0</width>
-                <height>0</height>
-               </size>
-              </property>
-             </spacer>
-            </item>
-           </layout>
-          </item>
-          <item row="2" column="0">
            <widget class="QCustomPlot" name="posPlot" native="true"/>
           </item>
          </layout>

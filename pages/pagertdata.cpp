@@ -185,6 +185,14 @@ PageRtData::PageRtData(QWidget *parent) :
     ui->posPlot->xAxis->setLabel("Sample");
     ui->posPlot->yAxis->setLabel("Degrees");
 
+    // Beside the modes, the one that is plotted with the latest angle
+    for (QPushButton *b: ui->posSeg->findChildren<QPushButton*>()) {
+        connect(b, &QPushButton::clicked, this, [this, b]() {
+            mPosName = b == ui->posStopButton ? QString() : b->text();
+            ui->posLabel->setText(mPosName);
+        });
+    }
+
     connect(mTimer, SIGNAL(timeout()),
             this, SLOT(timerSlot()));
 
@@ -214,7 +222,7 @@ void PageRtData::setVesc(VescInterface *vesc)
 }
 
 // A compact window has the tiles in two rows beside the strip of values, and the second half of the strip and of the
-// buttons of the rotor position under the first
+// rotor position modes under the first
 void PageRtData::changeEvent(QEvent *event)
 {
     QWidget::changeEvent(event);
@@ -359,8 +367,10 @@ void PageRtData::timerSlot()
             xAxis[i] = double(i);
         }
 
-        ui->posBar->setValue(int(fabs(mPositionVec.last())));
         ui->posPlot->graph(0)->setData(xAxis, mPositionVec);
+        if (!mPosName.isEmpty()) {
+            ui->posLabel->setText(QString("%1&nbsp;&nbsp;&nbsp;<b>%2\u00B0</b>").arg(mPosName).arg(mPositionVec.last(), 0, 'f', 1));
+        }
 
         if (ui->autoscaleButton->isChecked()) {
             ui->posPlot->rescaleAxes();

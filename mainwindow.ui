@@ -445,6 +445,49 @@
         </widget>
        </item>
        <item>
+        <widget class="QFrame" name="helpKeys">
+         <property name="keys" stdset="0">
+          <bool>true</bool>
+         </property>
+         <layout class="QHBoxLayout" name="helpKeysLayout">
+          <property name="spacing">
+           <number>3</number>
+          </property>
+          <property name="leftMargin">
+           <number>3</number>
+          </property>
+          <property name="topMargin">
+           <number>3</number>
+          </property>
+          <property name="rightMargin">
+           <number>3</number>
+          </property>
+          <property name="bottomMargin">
+           <number>3</number>
+          </property>
+          <item>
+           <widget class="QToolButton" name="actionHelpPanelButton"/>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="helpKeysLabel">
+         <property name="bonus" stdset="0">
+          <bool>true</bool>
+         </property>
+         <property name="toolTip">
+          <string>Help, glossary and FAQ</string>
+         </property>
+         <property name="text">
+          <string>HELP</string>
+         </property>
+         <property name="alignment">
+          <set>Qt::AlignmentFlag::AlignCenter</set>
+         </property>
+        </widget>
+       </item>
+       <item>
         <spacer name="railSpacer">
          <property name="orientation">
           <enum>Qt::Orientation::Vertical</enum>

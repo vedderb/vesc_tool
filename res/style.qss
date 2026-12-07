@@ -550,6 +550,32 @@ QTableView::item:selected {
     background: transparent;
 }
 
+/* The entries of the FAQ and glossary in the help panel are keys, between section names. The side padding
+   is also in the EntryDelegate of the panel. */
+QListWidget[helpEntries="true"] {
+    background: transparent;
+}
+
+QListWidget[helpEntries="true"]::item {
+    background: @raisedBackground;
+    color: @titleText;
+    border: 1px solid @lineKey;
+    border-radius: 7px;
+    padding: 6px 10px;
+    margin: 2px 0px;
+}
+
+QListWidget[helpEntries="true"]::item:hover {
+    background: @lightestBackground;
+}
+
+QListWidget[helpEntries="true"]::item:disabled {
+    background: transparent;
+    border-color: transparent;
+    color: @mutedText;
+    padding: 8px 0px 2px 0px;
+}
+
 /* A tree fills the space before the first column of a selected row with the selection color of its palette, more
    than once. The tint of the items is enough. */
 QTreeView {
@@ -1468,6 +1494,12 @@ HelpDialog QTextEdit, QWizardPage QTextEdit {
 
 HelpDialog QTextEdit {
     border: none;
+}
+
+/* The text of the help panel is only read, so it is not marked when clicked */
+HelpPanel QTextBrowser, HelpPanel QTextBrowser:focus {
+    border-color: @lineField;
+    padding: 4px 6px;
 }
 
 /* The help of a parameter row is a child of its table, so the row key rules reach its button */

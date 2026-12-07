@@ -34,6 +34,8 @@ HEADERS += \
     $$PWD/displaybar.h \
     $$PWD/displaypercentage.h \
     $$PWD/helpdialog.h \
+    $$PWD/helppanel.h \
+    $$PWD/knowledgebase.h \
     $$PWD/mrichtextedit.h \
     $$PWD/mtextedit.h \
     $$PWD/pagelistitem.h \
@@ -73,6 +75,8 @@ SOURCES += \
     $$PWD/displaybar.cpp \
     $$PWD/displaypercentage.cpp \
     $$PWD/helpdialog.cpp \
+    $$PWD/helppanel.cpp \
+    $$PWD/knowledgebase.cpp \
     $$PWD/mrichtextedit.cpp \
     $$PWD/mtextedit.cpp \
     $$PWD/pagelistitem.cpp \

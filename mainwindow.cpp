@@ -35,6 +35,7 @@
 #include "startupwizard.h"
 #include "widgets/experimentplot.h"
 #include "widgets/helpdialog.h"
+#include "widgets/helppanel.h"
 #include "utility.h"
 #include "widgets/paramdialog.h"
 #include "widgets/paramtable.h"
@@ -279,6 +280,15 @@ MainWindow::MainWindow(QWidget *parent) :
     for (QAbstractSpinBox *box: ui->deck->findChildren<QAbstractSpinBox*>()) {
         Utility::setSpinUnit(box);
     }
+
+    auto helpPanel = new HelpPanel(this);
+    addDockWidget(Qt::RightDockWidgetArea, helpPanel);
+    helpPanel->hide();
+    helpPanel->toggleViewAction()->setObjectName("actionHelpPanel");
+    helpPanel->toggleViewAction()->setIcon(Utility::getIcon("icons/Help-96.png"));
+    helpPanel->toggleViewAction()->setText(tr("Help Panel"));
+    helpPanel->toggleViewAction()->setToolTip(tr("Show or hide the help panel"));
+    ui->menuHelp->insertAction(ui->menuHelp->actions().first(), helpPanel->toggleViewAction());
 
     // Every key of the toolbar is named after its action
     for (QToolButton *key: ui->rail->findChildren<QToolButton*>()) {

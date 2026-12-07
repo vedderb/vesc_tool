@@ -542,10 +542,13 @@ void PageRtData::on_logRtButton_toggled(bool checked)
     QSettings set;
     set.sync();
     if (checked) {
-        if (mVesc) {
-            mVesc->openRtLogFile(set.value("path_rt_log", "./log").toString());
+        if (mVesc && mVesc->openRtLogFile(set.value("path_rt_log", "./log").toString())) {
+            mVesc->emitStatusMessage("Logging to " + mVesc->rtLogFilePath(), true);
         }
     } else {
+        if (mVesc->isRtLogOpen()) {
+            mVesc->emitStatusMessage("Saved " + mVesc->rtLogFilePath(), true);
+        }
         mVesc->closeRtLogFile();
     }
 }

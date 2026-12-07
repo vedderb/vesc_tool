@@ -18,6 +18,7 @@
     */
 
 #include "logwriter.h"
+#include "../utility.h"
 #include <QSettings>
 #include <QDir>
 #include <QtDebug>
@@ -43,10 +44,7 @@ bool LogWriter::openLogFile(QString fileName)
         logDir.remove(0, 6);
     }
 
-    if (!QDir(logDir).exists()) {
-        QDir().mkpath(logDir);
-    }
-
+    logDir = Utility::makeDir(logDir);
     if (!QDir(logDir).exists()) {
         qWarning() << "Output directory does not exist";
         return false;

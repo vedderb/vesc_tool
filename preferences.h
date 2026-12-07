@@ -75,7 +75,7 @@ private slots:
     void on_pollImuDataBox_valueChanged(double arg1);
     void on_pollBmsDataBox_valueChanged(double arg1);
     void on_pollRestoreButton_clicked();
-    void on_darkModeBox_toggled(bool checked);
+    void on_themeBox_currentIndexChanged(int index);
     void on_okButton_clicked();
     void on_useImperialBox_toggled(bool checked);
     void on_showFwUpdateBox_toggled(bool checked);
@@ -90,7 +90,7 @@ private:
     QSettings mSettings;
 
     double mLastScaling;
-    bool mLastIsDark;
+    int mLastTheme;
 
     void saveSettingsChanged();
     void fitToTab();

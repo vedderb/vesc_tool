@@ -1900,6 +1900,29 @@ int main(int argc, char *argv[])
             // warningEdge over cardBackground
             Utility::setAppQColor("accentEdge", isDark ? QColor(152,69,41) : QColor(235,152,123));
             Utility::setAppQColor("warningEdge", isDark ? QColor(82,65,41) : QColor(242,225,196));
+
+            // The colors of VESC Tool before the visual update: neutral greys and a blue accent
+            if (set.value("classicColors", false).toBool()) {
+                if (isDark) {
+                    Utility::setAppQColor("frameBackground", QColor(30,30,30));
+                    Utility::setAppQColor("wellBackground", QColor(36,36,36));
+                    Utility::setAppQColor("plotBackground", QColor(36,36,36));
+                    Utility::setAppQColor("darkBackground", QColor(40,40,40));
+                    Utility::setAppQColor("normalBackground", QColor(48,48,48));
+                    Utility::setAppQColor("cardBackground", QColor(48,48,48));
+                    Utility::setAppQColor("lightBackground", QColor(62,62,62));
+                    Utility::setAppQColor("raisedBackground", QColor(62,62,62));
+                    Utility::setAppQColor("lightestBackground", QColor(78,78,78));
+                    Utility::setAppQColor("lightText", QColor(230,230,230));
+                }
+                QColor accent = isDark ? QColor(0,161,221) : QColor(0,114,178);
+                Utility::setAppQColor("accent", accent);
+                Utility::setAppQColor("accentFill", QColor(0,107,153));
+                Utility::setAppQColor("accentDim", QColor(accent.red(), accent.green(), accent.blue(), 40));
+                Utility::setAppQColor("accentEdge", isDark ? QColor(28,116,149) : QColor(108,170,205));
+                Utility::setAppQColor("accentText", isDark ? QColor(92,200,240) : QColor(0,90,150));
+                qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", accent.name().toLatin1());
+            }
         }
         // The same for the lines of the style sheet. A border lies half on its own surface and half on the one
         // around it: line for a key or step on a card, a field on a card, a card on the page and the page on the

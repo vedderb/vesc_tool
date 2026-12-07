@@ -76,17 +76,48 @@
            </layout>
           </item>
           <item row="0" column="1">
-           <widget class="QCheckBox" name="darkModeBox">
-            <property name="text">
-             <string>Dark Mode</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-            <property name="tristate">
-             <bool>false</bool>
-            </property>
-           </widget>
+           <layout class="QHBoxLayout" name="horizontalLayout_theme" stretch="1,0">
+            <item>
+             <widget class="QLabel" name="themeLabel">
+              <property name="text">
+               <string>Theme (restart required)</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QComboBox" name="themeBox">
+              <property name="minimumSize">
+               <size>
+                <width>120</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="toolTip">
+               <string>Classic uses the grey and blue colors of earlier versions of VESC Tool.</string>
+              </property>
+              <item>
+               <property name="text">
+                <string>Dark</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
+                <string>Light</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
+                <string>Classic Dark</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
+                <string>Classic Light</string>
+               </property>
+              </item>
+             </widget>
+            </item>
+           </layout>
           </item>
           <item row="1" column="0">
            <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="1,0">

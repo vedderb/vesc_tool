@@ -173,6 +173,8 @@ public:
     Q_INVOKABLE void setRtDataLayout(int layout);
     Q_INVOKABLE bool askQmlLoad() const;
     Q_INVOKABLE void setAskQmlLoad(bool newAskQmlLoad);
+    Q_INVOKABLE bool showQmlUiOnConnect() const;
+    Q_INVOKABLE void setShowQmlUiOnConnect(bool show);
 
     Q_INVOKABLE void storeBlePreferred(QString address, bool preferred);
     Q_INVOKABLE bool getBlePreferred(QString address);
@@ -526,6 +528,7 @@ private:
     bool mSpeedGaugeUseNegativeValues;
     int mRtDataLayout;
     bool mAskQmlLoad;
+    bool mShowQmlUiOnConnect;
     bool mIgnoreCustomConfigs;
 
     void updateFwRx(bool fwRx);

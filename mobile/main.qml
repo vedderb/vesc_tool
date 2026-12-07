@@ -106,6 +106,7 @@ ApplicationWindow {
     property alias lastDeviceIcon: lastDevice.icon
     property alias lastDeviceAddr: lastDevice.addr
     property var lastPage: null
+    property bool showQmlUiPending: false
 
     // https://github.com/ekke/c2gQtWS_x/blob/master/qml/main.qml
     flags: Qt.platform.os === "ios" ? (Qt.Window | Qt.MaximizeUsingFullscreenGeometryHint) : Qt.Window
@@ -1496,6 +1497,14 @@ ApplicationWindow {
             uiAppPage.visible = false
             setPageShown(uiAppPage, uiAppButton, false)
         }
+
+        if (showQmlUiPending && (uiAppPage.visible || uiHwPage.visible)) {
+            showQmlUiPending = false
+            // If not interactive, it's a fullscreen UI, switched to above
+            if (VescIf.showQmlUiOnConnect() && mainSwipeView.interactive) {
+                mainSwipeView.setCurrentIndex((uiAppPage.visible ? uiAppPage : uiHwPage).SwipeView.index)
+            }
+        }
     }
 
     Timer {
@@ -1593,6 +1602,7 @@ ApplicationWindow {
                 setBmsPageVisible(false)
             } else {
                 connected = true
+                showQmlUiPending = !VescIf.isBleReconnecting()
             }
 
             if (VescIf.useWakeLock()) {
@@ -1687,6 +1697,8 @@ ApplicationWindow {
                 disconnectTimer.stop()
                 disconnectSheet.close()
                 updateConfCustom()
+                // Left set when the connected device has no UI
+                showQmlUiPending = false
             }
 
             updateHwAppUi()
@@ -2288,9 +2300,18 @@ ApplicationWindow {
                 id: qmlDoNotAskAgainBox
                 text: "Load without asking"
             }
+
+            CheckBox {
+                Layout.fillWidth: true
+                id: qmlShowOnConnectBox
+                text: "Switch to this UI after connecting"
+            }
         }
 
+        onAboutToShow: qmlShowOnConnectBox.checked = VescIf.showQmlUiOnConnect()
+
         onAccepted: {
+            VescIf.setShowQmlUiOnConnect(qmlShowOnConnectBox.checked)
             VescIf.setAskQmlLoad(!qmlDoNotAskAgainBox.checked)
             VescIf.storeSettings()
             updateHwAppUi()

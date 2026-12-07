@@ -1028,7 +1028,7 @@ QLabel[badge="true"], #rail QLabel[badge="true"] {
     letter-spacing: 0px;
 }
 
-#canList, #centralWidget > #searchEdit {
+#canList {
     max-width: 196px;
 }
 

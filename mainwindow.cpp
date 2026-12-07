@@ -2300,6 +2300,7 @@ void MainWindow::reloadPages()
     ui->pageList->setMaximumWidth(width);
     ui->canList->setMinimumWidth(width);
     ui->canList->setMaximumWidth(width);
+    ui->searchEdit->setFixedWidth(width);
     ui->scanCanButton->setMaximumWidth(width);
 
     ui->pageList->setCurrentRow(0);

@@ -201,7 +201,7 @@ void HelpPanel::showEvent(QShowEvent *event)
     // The knowledge base is only read and downloaded once the panel is used
     mKb->refresh();
     if (mPos < 0) {
-        render();
+        showKnowledgeBase();
     }
 }
 
@@ -218,11 +218,7 @@ void HelpPanel::push(const Page &page)
 
 void HelpPanel::render(bool keepScroll)
 {
-    Page start;
-    start.title = tr("Help");
-    start.text = tr("Click the help button next to a setting to show its description here, or search the "
-                    "glossary and FAQ of VESC Labs above.");
-    const Page &p = mPos < 0 ? start : mHistory.at(mPos);
+    const Page &p = mHistory.at(mPos);
     int scroll = mBrowser->verticalScrollBar()->value();
 
     mTitle->setText(p.title);
@@ -251,7 +247,7 @@ void HelpPanel::render(bool keepScroll)
     }
 
     // The entries of the knowledge base already link to the others they mention
-    showRelated(mPos >= 0 && p.link.isEmpty() ? QTextDocumentFragment::fromHtml(p.title).toPlainText() : QString(),
+    showRelated(p.link.isEmpty() ? QTextDocumentFragment::fromHtml(p.title).toPlainText() : QString(),
                 mBrowser->toPlainText());
 
     HelpDialog::setReadingSpacing(mBrowser);

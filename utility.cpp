@@ -2909,14 +2909,29 @@ void Utility::setToolDescription(VTextBrowser *edit, const QString &name)
 }
 
 // Title of a block in the desktop UI: blue capitals with a line that fades out to the right edge
-void Utility::drawSectionHeader(QPainter *painter, const QRect &rect, const QString &text)
+static QFont sectionHeaderFont()
 {
     QFont font("Exan");
     font.setPointSize(12);
     font.setLetterSpacing(QFont::AbsoluteSpacing, 2.0);
+    return font;
+}
 
+static QString sectionHeaderTitle(const QString &text)
+{
     // The capital K and X of the font read as H, and it has no hyphen
-    QString title = text.toUpper().replace('K', 'k').replace('X', 'x').replace('-', ' ').remove('&');
+    return text.toUpper().replace('K', 'k').replace('X', 'x').replace('-', ' ').remove('&');
+}
+
+int Utility::sectionHeaderWidth(const QString &text)
+{
+    return QFontMetrics(sectionHeaderFont()).horizontalAdvance(sectionHeaderTitle(text));
+}
+
+void Utility::drawSectionHeader(QPainter *painter, const QRect &rect, const QString &text)
+{
+    QFont font = sectionHeaderFont();
+    QString title = sectionHeaderTitle(text);
     QColor color = getAppQColor("lightAccent");
     int lineY = rect.center().y();
 

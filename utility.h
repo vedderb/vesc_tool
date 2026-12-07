@@ -153,6 +153,7 @@ public:
     static void setupThrottlePlot(QCustomPlot *plot);
     static void placeOnTabs(QTabWidget *tabs, QWidget *tools, QWidget *bottom = nullptr);
     static void drawSectionHeader(QPainter *painter, const QRect &rect, const QString &text);
+    static int sectionHeaderWidth(const QString &text);
     static void setStyleProperty(QWidget *widget, const char *name, const QVariant &value);
     static QPixmap tinted(QPixmap pm, const QColor &color);
     static void setUpWizardFrame(QWizard *wizard);

@@ -124,6 +124,18 @@ public:
         QProxyStyle::drawPrimitive(element, option, painter, widget);
     }
 
+    // QGroupBox sizes for its title in its own font, which is narrower than the one of the header
+    QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const
+    {
+        QSize s = QProxyStyle::sizeFromContents(type, option, size, widget);
+        const QStyleOptionGroupBox *box = qstyleoption_cast<const QStyleOptionGroupBox*>(option);
+        if (type == CT_GroupBox && box && !box->text.isEmpty()) {
+            int labelLeft = (box->subControls & SC_GroupBoxCheckBox) ? 24 : 2;
+            s.setWidth(qMax(s.width(), labelLeft + Utility::sectionHeaderWidth(box->text) + 4));
+        }
+        return s;
+    }
+
     QRect subControlRect(ComplexControl control, const QStyleOptionComplex *option,
                          SubControl subControl, const QWidget *widget) const
     {

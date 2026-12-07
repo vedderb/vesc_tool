@@ -640,7 +640,7 @@ ScrollView {
                 anchors.fill: parent
                 visible: connected && !start.narrow
                 opacity: 0.42
-                onWidthChanged: requestPaint()
+                onVisibleChanged: if (visible) requestPaint()
 
                 onPaint: {
                     var ctx = getContext("2d")

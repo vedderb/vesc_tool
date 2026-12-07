@@ -373,6 +373,12 @@ Item {
             Layout.fillHeight: true
             clip: true
 
+            // While the panel is resized the realtime page only follows when it is open, and otherwise when
+            // the size stops changing, as painting its gauges with every step takes long
+            property bool resizing: false
+            onWidthChanged: { resizing = true; resizeTimer.restart() }
+            onHeightChanged: { resizing = true; resizeTimer.restart() }
+
             Component.onCompleted: {
                 contentItem.highlightMoveDuration = 200
                 swipeThroughScrollViews(swipeView)
@@ -391,6 +397,8 @@ Item {
             }
 
             Page {
+                id: rtPage
+
                 PageIndicator {
                     count: rtSwipeView.count
                     currentIndex: rtSwipeView.currentIndex
@@ -412,7 +420,7 @@ Item {
                     enabled: true
                     clip: true
                     currentIndex: 0
-                    anchors.fill: parent
+                    anchors.fill: swipeView.resizing && !rtPage.SwipeView.isCurrentItem ? undefined : parent
                     orientation: Qt.Vertical
 
                     Component.onCompleted: contentItem.highlightMoveDuration = 200
@@ -495,6 +503,12 @@ Item {
 
     WheelPager {
         id: wheelPager
+    }
+
+    Timer {
+        id: resizeTimer
+        interval: 150
+        onTriggered: swipeView.resizing = false
     }
 
     // A ScrollView takes a mouse drag that starts on one of its controls and then does not move, as it only

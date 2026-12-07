@@ -477,36 +477,9 @@ void QCodeEditor::paintEvent(QPaintEvent* e)
 
 int QCodeEditor::getFirstVisibleBlock()
 {
-    // Detect the first block for which bounding rect - once translated
-    // in absolute coordinated - is contained by the editor's text area
-
-    // Costly way of doing but since "blockBoundingGeometry(...)" doesn't
-    // exists for "QTextEdit"...
-
-    QTextCursor curs = QTextCursor(document());
-    curs.movePosition(QTextCursor::Start);
-    for(int i=0; i < document()->blockCount(); ++i)
-    {
-        QTextBlock block = curs.block();
-
-        QRect r1 = viewport()->geometry();
-        QRect r2 = document()
-            ->documentLayout()
-            ->blockBoundingRect(block)
-            .translated(
-                viewport()->geometry().x(),
-                viewport()->geometry().y() - verticalScrollBar()->sliderPosition()
-            ).toRect();
-
-        if (r1.intersects(r2))
-        {
-            return i;
-        }
-
-        curs.movePosition(QTextCursor::NextBlock);
-    }
-
-    return 0;
+    // The layout finds the block at a position without walking through the blocks above it, which
+    // matters in large files where this runs on every repaint of the line numbers
+    return cursorForPosition(QPoint(0, 0)).blockNumber();
 }
 
 bool QCodeEditor::proceedCompleterBegin(QKeyEvent *e)

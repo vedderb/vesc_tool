@@ -126,10 +126,6 @@ void ParamTable::scheduleLayout()
 // The parameters between two separators are a block, which is on a card.
 void ParamTable::layoutRows()
 {
-    // The rows are lower in a compact window
-    bool compact = window()->property("compact").toBool();
-    const int paramHeight = compact ? 30 : 38, titleHeight = compact ? 30 : 38;
-
     // Parameters of a configuration that no longer exists are left out
     mRows.removeIf([](const QPair<QPointer<ConfigParams>, QString> &r) {
         return !r.first && !r.second.startsWith("::sep::");
@@ -145,14 +141,11 @@ void ParamTable::layoutRows()
     mCells.fill(QPoint(-1, -1), mRows.size());
     mBlocks.clear();
     mHoverRow = -1;
-    mEditorWidth = 0;
     mNameWidth = 0;
     for (int i = 0;i < mRows.size();) {
         int row = rowCount();
         if (!mRows.at(i).first) {
-            // A gap above the title, but not above the first one
             setRowCount(row + 1);
-            setRowHeight(row, row == 0 ? 22 : titleHeight);
             setSpan(row, 0, 1, columnCount());
             mCells[i++] = QPoint(0, row);
             continue;
@@ -165,9 +158,6 @@ void ParamTable::layoutRows()
         int rows = end - i;
         setRowCount(row + rows);
         mBlocks.append(qMakePair(row, rows));
-        for (int r = row;r < row + rows;r++) {
-            setRowHeight(r, paramHeight);
-        }
         for (int n = 0;i < end;i++, n++) {
             QPoint cell(0, row + n);
             QTableWidgetItem *item = new QTableWidgetItem(mRows.at(i).first->getLongName(mRows.at(i).second));
@@ -177,16 +167,12 @@ void ParamTable::layoutRows()
             QWidget *editor = mRows.at(i).first->getEditor(mRows.at(i).second);
             editor->installEventFilter(this);
             setCellWidget(cell.y(), cell.x() + 1, editor);
-            // Editors with more than one line, such as bit fields, make their row higher. The widest one, with the
-            // padding of its cell, is what the value column needs.
-            setRowHeight(cell.y(), qMax(rowHeight(cell.y()), editor->sizeHint().height() + (compact ? 8 : 12)));
-            mEditorWidth = qMax(mEditorWidth, editor->sizeHint().width() + 18);
             mCells[i] = cell;
             setRowActive(i, false);
         }
     }
 
-    fitEditorColumn();
+    fitRows();
 
     // Alone in a layout it stays at the top instead of in the middle of the room that is left over
     QBoxLayout *box = parentWidget() ? qobject_cast<QBoxLayout*>(parentWidget()->layout()) : nullptr;
@@ -197,6 +183,32 @@ void ParamTable::layoutRows()
     updateChanged();
     updateGeometry();
     setUpdatesEnabled(true);
+}
+
+// The rows are lower in a compact window. Editors with more than one line, such as bit fields, make their row higher.
+// The widest one, with the padding of its cell, is what the value column needs.
+void ParamTable::fitRows()
+{
+    bool compact = window()->property("compact").toBool();
+    const int paramHeight = compact ? 30 : 38, titleHeight = compact ? 30 : 38;
+
+    mEditorWidth = 0;
+    for (const QPoint &cell: mCells) {
+        QWidget *editor = cellWidget(cell.y(), cell.x() + 1);
+        if (editor) {
+            // The layouts in an editor keep the sizes of the old style until they are laid out again
+            for (QLayout *l: editor->findChildren<QLayout*>()) {
+                l->invalidate();
+            }
+            setRowHeight(cell.y(), qMax(paramHeight, editor->sizeHint().height() + (compact ? 8 : 12)));
+            mEditorWidth = qMax(mEditorWidth, editor->sizeHint().width() + 18);
+        } else {
+            // A gap above the title, but not above the first one
+            setRowHeight(cell.y(), cell.y() == 0 ? 22 : titleHeight);
+        }
+    }
+
+    fitEditorColumn();
 }
 
 // The value column is as wide as its widest editor needs, such as a bit field or a list with long options, as far
@@ -215,8 +227,10 @@ void ParamTable::resizeEvent(QResizeEvent *event)
 void ParamTable::changeEvent(QEvent *event)
 {
     QTableWidget::changeEvent(event);
-    if (event->type() == QEvent::StyleChange) {
-        scheduleLayout();
+    // The editors stay: only the rows and the value column follow the style
+    if (event->type() == QEvent::StyleChange && !mLayoutPending) {
+        fitRows();
+        updateGeometries();
     }
 }
 

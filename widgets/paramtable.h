@@ -62,6 +62,7 @@ private:
 
     void scheduleLayout();
     void layoutRows();
+    void fitRows();
     void fitEditorColumn();
     bool rowChanged(int row);
     QString referenceString(int row);

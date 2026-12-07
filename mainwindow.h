@@ -23,6 +23,7 @@
 #include <QMainWindow>
 #include <QLabel>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QProcess>
 #include <QSettings>
 #include <QMap>
@@ -180,6 +181,10 @@ private:
     QTimer *mPolishTimer;
     // The largest minimum size the window has had in the normal state
     QSize mNormalMin;
+    // The smallest size of the pages in the compact state, the last time all of them were compact
+    QSize mCompactMin;
+    // Since the last change of size
+    QElapsedTimer mResizeTime;
     QWidget *mScrim;
     QLabel *mStatusLabel;
     int mStatusInfoTime;
@@ -255,6 +260,7 @@ private:
 
     void setRunning(QWidget *cell);
     void releaseKeys();
+    bool updateCompact();
     void polishPage(QWidget *page);
     void polishPages();
     void addPageItem(QString name,

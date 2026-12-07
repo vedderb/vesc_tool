@@ -241,6 +241,8 @@ MainWindow::MainWindow(QWidget *parent) :
     ui->statusBar->addPermanentWidget(mStatusLabel);
     mDebugTimer = new QTimer(this);
     mTimer = new QTimer(this);
+    mCompactMin = QSize(0, 0);
+    mResizeTime.start();
     mPolishTimer = new QTimer(this);
     mPolishTimer->setSingleShot(true);
     connect(mPolishTimer, &QTimer::timeout, this, &MainWindow::polishPages);
@@ -665,6 +667,14 @@ MainWindow::MainWindow(QWidget *parent) :
         }
     }
 
+    // A window that starts small is compact before it is shown, with all of its pages, as the pages in the normal state
+    // would make it larger
+    if (!isVisible() && mSettings.contains("mainwindow/size") && updateCompact()) {
+        for (int i = 0;i < ui->pageWidget->count();i++) {
+            polishPage(ui->pageWidget->widget(i));
+        }
+    }
+
     mLastParamParserCPath = (mSettings.value("mainwindow/mLastParamParserCPath", "./confgenerator").toString());
     mLastMCConfigXMLPath  = (mSettings.value("mainwindow/mLastMCConfigXMLPath", "./vesc_mcconf").toString());
     mLastAppConfigXMLPath = (mSettings.value("mainwindow/mLastAppConfigXMLPath", "./vesc_appconf").toString());
@@ -877,9 +887,12 @@ static void restyle(const QList<QWidget*> &widgets, bool compact)
     }
     for (QWidget *w: widgets) {
         w->style()->polish(w);
+    }
+    // The children hear of it before their parents, which can then rely on the sizes of what is in them
+    for (int i = widgets.size() - 1;i >= 0;i--) {
         QEvent change(QEvent::StyleChange);
-        QCoreApplication::sendEvent(w, &change);
-        w->updateGeometry();
+        QCoreApplication::sendEvent(widgets.at(i), &change);
+        widgets.at(i)->updateGeometry();
     }
 }
 
@@ -889,9 +902,20 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
 
-    // The other pages are restyled once the window has stopped changing size, so that dragging stays smooth
+    // A window that gets too small is compact at once, as the normal state needs the room. One that is dragged
+    // larger stays compact until it stops, so that it does not switch back and forth at the limit, which takes a
+    // moment each time. A single change of size sets the state at once, and so does every one before the window is
+    // shown.
+    if (!property("compact").toBool() || mResizeTime.hasExpired(150) || !testAttribute(Qt::WA_Mapped)) {
+        updateCompact();
+    }
+    mResizeTime.start();
     mPolishTimer->start(150);
+}
 
+// Sets the state for the size of the window. True if that changed it.
+bool MainWindow::updateCompact()
+{
     // Below 1200 x 640 and at the smallest size of the normal state, which larger fonts make larger, the window is
     // compact, so that shrinking it always gets there. The limit has some play, so that a window near it does not
     // switch back and forth and is not made larger by the normal state.
@@ -905,6 +929,8 @@ void MainWindow::resizeEvent(QResizeEvent *event)
         // later, one in each turn of the event loop. Cached sizes are dropped, as a hidden page does not redo its
         // layout by itself.
         setProperty("compact", compact);
+        // Showing a widget lays out the window at once: it is laid out once, when all of it has changed
+        ui->gridLayout->setEnabled(false);
         QList<QWidget*> frame({this});
         for (QWidget *w: findChildren<QWidget*>()) {
             if (w->window() == this && !ui->pageWidget->isAncestorOf(w)) {
@@ -913,6 +939,9 @@ void MainWindow::resizeEvent(QResizeEvent *event)
         }
         restyle(frame, compact);
         polishPage(ui->pageWidget->currentWidget());
+        // The other pages keep the sizes of the normal state until they are restyled, which would stop the window
+        // on its way to the smallest size. The pages get the smallest size they had the last time meanwhile.
+        ui->pageWidget->setMinimumSize(compact ? mCompactMin : QSize(0, 0));
 
         // The keys of the toolbar are in one column, where the drawing of the CAN forward key is too wide. The page
         // list is narrower with lower rows and there is less room around the pages and the bottom bar.
@@ -944,9 +973,17 @@ void MainWindow::resizeEvent(QResizeEvent *event)
                 l->invalidate();
             }
         }
-        // The counts on the write keys move with them
-        QTimer::singleShot(0, this, &MainWindow::updateConfigChanges);
+        ui->gridLayout->setEnabled(true);
+        // The window gets its new layout now and not in a later turn of the event loop, so that it is not painted
+        // in between. Not before it is shown, when the request would do nothing and be lost. The counts on the
+        // write keys move with them.
+        if (isVisible()) {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        }
+        updateConfigChanges();
+        return true;
     }
+    return false;
 }
 
 // Restyles a page for the state of the window, if it is not styled for it yet, and drops its cached sizes
@@ -966,6 +1003,11 @@ void MainWindow::polishPage(QWidget *page)
 // Restyles the next page that is not styled for the state of the window, and comes back for the one after it
 void MainWindow::polishPages()
 {
+    // The window has stopped changing size. A new state is painted before the other pages follow.
+    if (updateCompact()) {
+        mPolishTimer->start(150);
+        return;
+    }
     for (int i = 0;i < ui->pageWidget->count();i++) {
         QWidget *page = ui->pageWidget->widget(i);
         if (page->property("compactStyle").toBool() != property("compact").toBool()) {
@@ -973,6 +1015,11 @@ void MainWindow::polishPages()
             mPolishTimer->start(0);
             return;
         }
+    }
+    // Every page is restyled and they have their own smallest size again
+    ui->pageWidget->setMinimumSize(0, 0);
+    if (property("compact").toBool()) {
+        mCompactMin = ui->pageWidget->minimumSizeHint();
     }
 }
 

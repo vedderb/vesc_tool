@@ -32,7 +32,7 @@
 #include <QMouseEvent>
 #include <QScrollBar>
 #include <QTextBlock>
-#include <QTextEdit>
+#include <QPlainTextEdit>
 #include <QAbstractTextDocumentLayout>
 #include <QDesktopServices>
 #include <QLineEdit>
@@ -523,7 +523,7 @@ void QLispCompleter::showDocWindow(const QRect &geo, const QString &title)
 
 void QLispCompleter::showDocAtCursor()
 {
-    auto edit = qobject_cast<QTextEdit*>(widget());
+    auto edit = qobject_cast<QPlainTextEdit*>(widget());
     auto cursor = edit->textCursor();
     QString line = cursor.block().text();
     QString separators = " \t()[]{}'\"`,";

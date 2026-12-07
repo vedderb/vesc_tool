@@ -1,7 +1,8 @@
 #pragma once
 
 // Qt
-#include <QTextEdit> // Required for inheritance
+#include <QPlainTextEdit> // Required for inheritance
+#include <QTextEdit>
 
 class QCompleter;
 class QLineNumberArea;
@@ -13,9 +14,12 @@ class QRegularExpression;
 /**
  * @brief Class, that describes code editor.
  */
-class QCodeEditor : public QTextEdit
+class QCodeEditor : public QPlainTextEdit
 {
     Q_OBJECT
+
+    // The line numbers are painted from the protected block geometry of QPlainTextEdit
+    friend class QLineNumberArea;
 
 public:
     /**
@@ -27,8 +31,6 @@ public:
     // Disable copying
     QCodeEditor(const QCodeEditor&) = delete;
     QCodeEditor& operator=(const QCodeEditor&) = delete;
-
-    int getFirstVisibleBlock();
 
     void setHighlighter(QStyleSyntaxHighlighter* highlighter);
     void setSyntaxStyle(QSyntaxStyle* style);

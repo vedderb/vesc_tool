@@ -102,7 +102,7 @@
       <bool>false</bool>
      </property>
      <property name="lineWrapMode">
-      <enum>QTextEdit::LineWrapMode::NoWrap</enum>
+      <enum>QPlainTextEdit::LineWrapMode::NoWrap</enum>
      </property>
     </widget>
    </item>

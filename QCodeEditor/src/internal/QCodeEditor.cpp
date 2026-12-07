@@ -29,7 +29,7 @@ static QVector<QPair<QString, QString>> parentheses = {
 };
 
 QCodeEditor::QCodeEditor(QWidget* widget) :
-    QTextEdit(widget),
+    QPlainTextEdit(widget),
     m_highlighter(nullptr),
     m_syntaxStyle(nullptr),
     m_lineNumberArea(new QLineNumberArea(this)),
@@ -83,7 +83,7 @@ void QCodeEditor::performConnections()
 
     connect(
         this,
-        &QTextEdit::cursorPositionChanged,
+        &QPlainTextEdit::cursorPositionChanged,
         this,
         &QCodeEditor::updateExtraSelection
     );
@@ -150,13 +150,13 @@ void QCodeEditor::updateStyle()
 
 void QCodeEditor::resizeEvent(QResizeEvent* e)
 {
-    QTextEdit::resizeEvent(e);
+    QPlainTextEdit::resizeEvent(e);
     updateLineGeometry();
 }
 
 void QCodeEditor::showEvent(QShowEvent* e)
 {
-    QTextEdit::showEvent(e);
+    QPlainTextEdit::showEvent(e);
     updateExtraSelection();
 }
 
@@ -279,7 +279,7 @@ void QCodeEditor::highlightParenthesis(
 
         // Found
         if (counter == 0) {
-            ExtraSelection selection{};
+            QTextEdit::ExtraSelection selection{};
 
             auto directionEnum =
                  direction < 0 ?
@@ -314,7 +314,7 @@ void QCodeEditor::highlightParenthesis(
 
             selectedParantheses.append(selection);
         } else {
-            ExtraSelection selection{};
+            QTextEdit::ExtraSelection selection{};
             selection.format = m_syntaxStyle->getFormat("ParenthesesMismatch");
             selection.cursor = textCursor();
             selection.cursor.clearSelection();
@@ -378,7 +378,7 @@ void QCodeEditor::highlightOccurrences(QList<QTextEdit::ExtraSelection> &extraSe
         }
 
         auto match = matches.next();
-        ExtraSelection sel;
+        QTextEdit::ExtraSelection sel;
         sel.cursor = textCursor();
         sel.cursor.setPosition(match.capturedStart());
         sel.cursor.setPosition(match.capturedEnd(), QTextCursor::KeepAnchor);
@@ -408,7 +408,7 @@ void QCodeEditor::highlightSearch(QList<QTextEdit::ExtraSelection> &extraSelecti
     m_searchMatches = 0;
 
     while (!tc2.isNull()) {
-        ExtraSelection sel;
+        QTextEdit::ExtraSelection sel;
         sel.cursor = tc2;
         sel.format = format;
         extraSelection.append(sel);
@@ -472,14 +472,7 @@ void QCodeEditor::highlightCurrentLine(QList<QTextEdit::ExtraSelection>& extraSe
 void QCodeEditor::paintEvent(QPaintEvent* e)
 {
     updateLineNumberArea(e->rect());
-    QTextEdit::paintEvent(e);
-}
-
-int QCodeEditor::getFirstVisibleBlock()
-{
-    // The layout finds the block at a position without walking through the blocks above it, which
-    // matters in large files where this runs on every repaint of the line numbers
-    return cursorForPosition(QPoint(0, 0)).blockNumber();
+    QPlainTextEdit::paintEvent(e);
 }
 
 bool QCodeEditor::proceedCompleterBegin(QKeyEvent *e)
@@ -889,7 +882,7 @@ void QCodeEditor::keyPressEvent(QKeyEvent* e) {
             return;
         }
 
-        QTextEdit::keyPressEvent(e);
+        QPlainTextEdit::keyPressEvent(e);
 
         if (m_autoIndentation && (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)) {
             if (m_replaceTab)
@@ -997,7 +990,7 @@ void QCodeEditor::focusInEvent(QFocusEvent *e)
         m_completer->setWidget(this);
     }
 
-    QTextEdit::focusInEvent(e);
+    QPlainTextEdit::focusInEvent(e);
 }
 
 void QCodeEditor::insertCompletion(QString s)
@@ -1224,7 +1217,7 @@ QRegularExpression QCodeEditor::symbolRegex(const QString &symbol)
 
 void QCodeEditor::mouseReleaseEvent(QMouseEvent *e)
 {
-    QTextEdit::mouseReleaseEvent(e);
+    QPlainTextEdit::mouseReleaseEvent(e);
 
     if (e->button() == Qt::LeftButton && e->modifiers() == Qt::ControlModifier && !textCursor().hasSelection()) {
         emit gotoDefinitionTriggered();

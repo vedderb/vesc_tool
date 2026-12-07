@@ -7,6 +7,7 @@
 // Qt
 #include <QRegularExpression>
 #include <QVector>
+#include <QHash>
 
 // std
 #include <functional>
@@ -42,7 +43,7 @@ protected:
 
 private:
     QVector<QHighlightRule> m_highlightRules;
-    QVector<QHighlightRule> m_highlightRulesLang;
+    QHash<QString, QString> m_keywords;
     QRegularExpression m_keyRegex;
 
 };

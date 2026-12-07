@@ -11,7 +11,7 @@
 LispHighlighter::LispHighlighter(const QStringList &docPaths, QTextDocument* document) :
     QStyleSyntaxHighlighter(document),
     m_highlightRules(),
-    m_highlightRulesLang(),
+    m_keywords(),
     m_keyRegex(R"(("[^\r\n:]+?")\s*:)")
 {
     Q_INIT_RESOURCE(qcodeeditor_resources);
@@ -29,29 +29,20 @@ LispHighlighter::LispHighlighter(const QStringList &docPaths, QTextDocument* doc
         return;
     }
 
-    QStringList allNames;
-    auto addRule = [&](QString name, const QString &key) {
-        allNames.append(name);
-        m_highlightRulesLang.append({
-            QRegularExpression(QString(R"(\b%1\b)").arg(name.replace("-", "_").replace("?", "_"))),
-            key
-        });
-    };
-
     auto keys = language.keys();
     for (auto&& key : keys)
     {
         for (auto&& name : language.names(key))
         {
-            addRule(name, key);
+            m_keywords[name] = key;
         }
     }
 
     for (auto &entry: QLispCompleter::readDoc(docPaths))
     {
-        if (!allNames.contains(entry.name))
+        if (!m_keywords.contains(entry.name))
         {
-            addRule(entry.name, "Type");
+            m_keywords[entry.name] = "Type";
         }
     }
 
@@ -74,17 +65,16 @@ bool LispHighlighter::forEachMatch(const QString& text,
                                    const std::function<void(int, int, const QString&)>& apply,
                                    bool inString) const
 {
-    for (auto&& rule : m_highlightRulesLang) {
-        auto matchIterator = rule.pattern.globalMatch(QString(text).replace("-", "_").replace("#", "_").replace("?", "_"));
+    // Looking up each symbol is hundreds of times faster than matching one expression per keyword
+    static const QRegularExpression symbolRegex(R"([^\s()\[\]{}"'`,;]+)");
+    auto symbols = symbolRegex.globalMatch(text);
 
-        while (matchIterator.hasNext()) {
-            auto match = matchIterator.next();
+    while (symbols.hasNext()) {
+        auto match = symbols.next();
+        auto keyword = m_keywords.constFind(match.captured());
 
-            apply(
-                match.capturedStart(),
-                match.capturedLength(),
-                rule.formatName
-            );
+        if (keyword != m_keywords.constEnd()) {
+            apply(match.capturedStart(), match.capturedLength(), keyword.value());
         }
     }
 

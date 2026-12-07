@@ -369,16 +369,24 @@ void QCodeEditor::highlightOccurrences(QList<QTextEdit::ExtraSelection> &extraSe
         return;
     }
 
+    // Thousands of extra selections make every cursor movement freeze the editor
+    QList<QTextEdit::ExtraSelection> occurrences;
     auto matches = symbolRegex(symbol).globalMatch(toPlainText());
     while (matches.hasNext()) {
+        if (occurrences.size() >= 1000) {
+            return;
+        }
+
         auto match = matches.next();
         ExtraSelection sel;
         sel.cursor = textCursor();
         sel.cursor.setPosition(match.capturedStart());
         sel.cursor.setPosition(match.capturedEnd(), QTextCursor::KeepAnchor);
         sel.format = m_syntaxStyle->getFormat("Occurrences");
-        extraSelection.append(sel);
+        occurrences.append(sel);
     }
+
+    extraSelection.append(occurrences);
 }
 
 void QCodeEditor::highlightSearch(QList<QTextEdit::ExtraSelection> &extraSelection)

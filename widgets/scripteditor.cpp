@@ -121,7 +121,13 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
         auto definition = lispDefinitionRegex(symbol);
         auto imports = QRegularExpression("(?m)^\\s*\\(\\s*import\\s+\"([^\"]+)\"").globalMatch(ui->codeEdit->toPlainText());
         while (imports.hasNext()) {
-            QFile file(QFileInfo(QFileInfo(fileNow()).dir(), imports.next().captured(1)).absoluteFilePath());
+            // Only regular lisp files, as reading a device such as /dev/zero would never end
+            QFileInfo fi(QFileInfo(fileNow()).dir(), imports.next().captured(1));
+            if (!fi.isFile() || !QStringList({"lbm", "lisp"}).contains(fi.suffix(), Qt::CaseInsensitive)) {
+                continue;
+            }
+
+            QFile file(fi.absoluteFilePath());
             if (file.open(QIODevice::ReadOnly) && definition.match(QString::fromUtf8(file.readAll())).hasMatch()) {
                 emit navigatedFrom(from);
                 emit gotoDefinitionInFile(file.fileName(), symbol);

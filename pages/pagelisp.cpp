@@ -491,8 +491,8 @@ void PageLisp::navigate(NavHistory &from, NavHistory &to)
     while (!from.isEmpty()) {
         auto entry = from.takeLast();
 
-        // Entries of closed tabs are skipped
-        if (!entry.first) {
+        // Closed tabs are removed from the tab widget without being deleted
+        if (!entry.first || ui->fileTabs->indexOf(entry.first) < 0) {
             continue;
         }
 

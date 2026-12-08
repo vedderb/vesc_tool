@@ -1137,6 +1137,13 @@ void MainWindow::timerSlot()
         }
     }
 
+    // Rounded up so that 0.0 is never shown while the motor is still blocked
+    qint64 estopLeft = (mEstopDeadline.remainingTime() + 99) / 100;
+    QString stopText = estopLeft > 0 ? QString(" %1 s").arg(estopLeft / 10.0, 0, 'f', 1) : tr(" STOP");
+    if (ui->stopButton->text() != stopText) {
+        ui->stopButton->setText(stopText);
+    }
+
     // Scan can bus on connect
     if (mVesc->isPortConnected() && ui->canList->count() == 0 &&
             ui->scanCanButton->isEnabled() && mVesc->fwRx() && mVesc->customConfigRxDone()) {
@@ -1466,9 +1473,8 @@ void MainWindow::on_stopButton_clicked()
 {
     mVesc->commands()->setCurrent(0);
     int estopMs = mSettings.value("estop_ms", 5000).toInt();
-    if (estopMs > 0) {
-        mVesc->commands()->motorEstop(estopMs);
-    }
+    mVesc->commands()->motorEstop(estopMs);
+    mEstopDeadline.setRemainingTime(estopMs);
     mPageExperiments->stop();
     ui->actionSendAlive->setChecked(false);
 }

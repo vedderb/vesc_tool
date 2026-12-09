@@ -189,6 +189,7 @@ public:
     Q_INVOKABLE static QString md2html(QString md);
 
     Q_INVOKABLE static QByteArray readAllFromFile(const QString &filePath);
+    Q_INVOKABLE static QVariantList parseHexFile(QString path);
 
     static QByteArray removeFirmwareHeader(QByteArray in);
 

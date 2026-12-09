@@ -668,35 +668,6 @@ void Commands::processPacket(QByteArray data)
         emit imuCalibrationReceived(cal);
     } break;
 
-    case COMM_BM_CONNECT:
-        emit bmConnRes(vb.vbPopFrontInt16());
-        break;
-
-    case COMM_BM_ERASE_FLASH_ALL:
-        emit bmEraseFlashAllRes(vb.vbPopFrontInt16());
-        break;
-
-    case COMM_BM_WRITE_FLASH:
-    case COMM_BM_WRITE_FLASH_LZO:
-        emit bmWriteFlashRes(vb.vbPopFrontInt16());
-        break;
-
-    case COMM_BM_REBOOT:
-        emit bmRebootRes(vb.vbPopFrontInt16());
-        break;
-
-    case COMM_BM_DISCONNECT:
-        emit ackReceived("COMM_BM_DISCONNECT OK");
-        break;
-
-    case COMM_BM_MAP_PINS_DEFAULT:
-        emit bmMapPinsDefaultRes(vb.vbPopFrontInt16());
-        break;
-
-    case COMM_BM_MAP_PINS_NRF5X:
-        emit bmMapPinsNrf5xRes(vb.vbPopFrontInt16());
-        break;
-
     case COMM_PLOT_INIT: {
         QString xL = vb.vbPopFrontString();
         QString yL = vb.vbPopFrontString();
@@ -715,11 +686,6 @@ void Commands::processPacket(QByteArray data)
 
     case COMM_PLOT_SET_GRAPH: {
         emit plotSetGraphReceived(vb.vbPopFrontInt8());
-    } break;
-
-    case COMM_BM_MEM_READ: {
-        int res = vb.vbPopFrontInt16();
-        emit bmReadMemRes(res, vb);
     } break;
 
     case COMM_CAN_FWD_FRAME: {
@@ -1970,76 +1936,6 @@ void Commands::getImuCalibration(double yaw)
     emitData(vb);
 }
 
-void Commands::bmConnect()
-{
-    VByteArray vb;
-    vb.vbAppendInt8(COMM_BM_CONNECT);
-    emitData(vb);
-}
-
-void Commands::bmEraseFlashAll()
-{
-    VByteArray vb;
-    vb.vbAppendInt8(COMM_BM_ERASE_FLASH_ALL);
-    emitData(vb);
-}
-
-void Commands::bmWriteFlash(uint32_t addr, QByteArray data)
-{
-    VByteArray vb;
-    vb.vbAppendInt8(COMM_BM_WRITE_FLASH);
-    vb.vbAppendUint32(addr);
-    vb.append(data);
-    emitData(vb);
-}
-
-void Commands::bmWriteFlashLzo(uint32_t addr, quint16 decompressedLen, QByteArray data)
-{
-    VByteArray vb;
-    vb.vbAppendInt8(COMM_BM_WRITE_FLASH_LZO);
-    vb.vbAppendUint32(addr);
-    vb.vbAppendUint16(decompressedLen);
-    vb.append(data);
-    emitData(vb);
-}
-
-void Commands::bmReboot()
-{
-    VByteArray vb;
-    vb.vbAppendInt8(COMM_BM_REBOOT);
-    emitData(vb);
-}
-
-void Commands::bmDisconnect()
-{
-    VByteArray vb;
-    vb.vbAppendInt8(COMM_BM_DISCONNECT);
-    emitData(vb);
-}
-
-void Commands::bmMapPinsDefault()
-{
-    VByteArray vb;
-    vb.vbAppendInt8(COMM_BM_MAP_PINS_DEFAULT);
-    emitData(vb);
-}
-
-void Commands::bmMapPinsNrf5x()
-{
-    VByteArray vb;
-    vb.vbAppendInt8(COMM_BM_MAP_PINS_NRF5X);
-    emitData(vb);
-}
-
-void Commands::bmReadMem(uint32_t addr, quint16 size)
-{
-    VByteArray vb;
-    vb.vbAppendInt8(COMM_BM_MEM_READ);
-    vb.vbAppendUint32(addr);
-    vb.vbAppendUint16(size);
-    emitData(vb);
-}
-
 void Commands::setCurrentRel(double current)
 {
     VByteArray vb;
@@ -2883,53 +2779,6 @@ QString Commands::faultToStr(mc_fault_code fault)
     }
 
     return "Unknown fault";
-}
-
-QByteArray Commands::bmReadMemWait(uint32_t addr, quint16 size, int timeoutMs)
-{
-    bmReadMem(addr, size);
-
-    int res = -10;
-    QByteArray resData;
-
-    QEventLoop loop;
-    QTimer timeoutTimer;
-    timeoutTimer.setSingleShot(true);
-    timeoutTimer.start(timeoutMs);
-    auto conn = connect(this, &Commands::bmReadMemRes, [&res,&resData,&loop]
-                        (int rdRes, QByteArray data) {
-        res = rdRes;
-        resData = data;
-        loop.quit();
-    });
-
-    connect(&timeoutTimer, SIGNAL(timeout()), &loop, SLOT(quit()));
-    loop.exec();
-
-    disconnect(conn);
-    return resData;
-}
-
-int Commands::bmWriteMemWait(uint32_t addr, QByteArray data, int timeoutMs)
-{
-    bmWriteFlash(addr, data);
-
-    int res = -10;
-
-    QEventLoop loop;
-    QTimer timeoutTimer;
-    timeoutTimer.setSingleShot(true);
-    timeoutTimer.start(timeoutMs);
-    auto conn = connect(this, &Commands::bmWriteFlashRes, [&res,&loop](int wrRes) {
-        res = wrRes;
-        loop.quit();
-    });
-
-    connect(&timeoutTimer, SIGNAL(timeout()), &loop, SLOT(quit()));
-    loop.exec();
-
-    disconnect(conn);
-    return res;
 }
 
 void Commands::setAppConfig(ConfigParams *appConfig)

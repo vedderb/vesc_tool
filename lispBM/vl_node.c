@@ -39,6 +39,7 @@
 #define LBM_USE_TIME_QUOTA
 #define LBM_USE_ERROR_LINENO
 #define LBM_USE_MACRO_REST_ARGS
+#define LBM_USE_BYTECODE
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,6 +77,7 @@
 #undef indexed16_shift
 
 #include "lispBM/src/env.c"
+#include "lispBM/src/eval_bc.c"
 #include "lispBM/src/eval_cps.c"
 #include "lispBM/src/extensions.c"
 #include "lispBM/src/fundamental.c"

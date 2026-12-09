@@ -84,7 +84,7 @@ PageCanAnalyzer::PageCanAnalyzer(QWidget *parent) :
     ui->sendButton->setIcon(Utility::getIcon("icons/Send File-96.png"));
 
     layout()->setContentsMargins(0, 0, 0, 0);
-    ui->frameTree->header()->setSectionResizeMode(ColName, QHeaderView::Stretch);
+    ui->frameTree->setColumnWidth(ColName, 160);
     ui->frameTree->header()->setSectionResizeMode(ColData, QHeaderView::Stretch);
     ui->frameTree->setColumnWidth(ColId, 130);
     ui->frameTree->setColumnWidth(ColLen, 50);

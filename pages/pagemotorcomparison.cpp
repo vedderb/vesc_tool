@@ -80,8 +80,8 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
 
     for (QTableWidget *table: {ui->m1PlotTable, ui->m2PlotTable}) {
         table->verticalHeader()->hide();
-        table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-        // The names and values are never cut, the plot scale takes the room they leave
+        // The values are never cut, the plot scale takes the room they and the names leave
+        table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
         table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
         table->horizontalHeader()->setMinimumSectionSize(60);
     }
@@ -401,6 +401,8 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
     addDataItemBoth("wh/mi", false);
     addDataItemBoth("KV (BLDC)", false);
     addDataItemBoth("KV Noload (BLDC)", false);
+    ui->m1PlotTable->resizeColumnToContents(0);
+    ui->m2PlotTable->resizeColumnToContents(0);
 
     ui->splitter->setSizes(QList<int>({100, 6000}));
     // Room for all the settings of a motor in a window of the default size

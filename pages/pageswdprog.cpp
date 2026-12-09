@@ -73,7 +73,6 @@ PageSwdProg::PageSwdProg(QWidget *parent) :
     connect(mTimer, SIGNAL(timeout()), this, SLOT(timerSlot()));
 
     // UICR tab
-    ui->uicrTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     ui->uicrTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
 
     auto addDataItem = [this](QString name, QString offset, QString defaultValue) {
@@ -188,6 +187,7 @@ PageSwdProg::PageSwdProg(QWidget *parent) :
     addDataItem("NFCPINS", "0x20C", "0xFFFFFFFF");
     addDataItem("DEBUGCTRL", "0x210", "0xFFFFFFFF");
     addDataItem("REGOUT0", "0x304", "0xFFFFFFFF");
+    ui->uicrTable->resizeColumnToContents(0);
 }
 
 PageSwdProg::~PageSwdProg()

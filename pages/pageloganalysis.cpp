@@ -117,8 +117,7 @@ PageLogAnalysis::PageLogAnalysis(QWidget *parent) :
 
     ui->statTable->setColumnWidth(0, 140);
     for (auto t: {ui->logTable, ui->vescLogTable, ui->logLocalTable}) {
-        t->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-        t->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+        t->setColumnWidth(0, 250);
     }
 
     ui->dataTable->horizontalHeader()->setSectionResizeMode(dataTableColName, QHeaderView::Stretch);

@@ -1,0 +1,280 @@
+; Speed tests of LispBM bytecode against interpreted code. Every test is defined
+; twice, where the second one has ;; no-compile before it so that it stays
+; interpreted. Upload with Compile to Bytecode on Upload enabled in the
+; preferences, to firmware that supports bytecode (see the Bytecode button). With
+; firmware that does not, both versions are interpreted and run at the same speed.
+
+(def buf (bufcreate 256))
+(def sieve (bufcreate 4000))
+(def sbuf (bufcreate 600))
+(def ma (bufcreate 400))
+(def mb (bufcreate 400))
+(def mc (bufcreate 400))
+(looprange i 0 256 (bufset-u8 buf i (mod (* i 37) 256)))
+
+; The CRC of every byte value, for the table version of the CRC test
+(def crctab (bufcreate 512))
+(looprange i 0 256 {
+        (var crc (shl i 8))
+        (looprange b 0 8
+                (setq crc (bitwise-and 0xFFFF
+                        (if (> (bitwise-and crc 0x8000) 0) (bitwise-xor (shl crc 1) 0x1021) (shl crc 1)))))
+        (bufset-u16 crctab (* i 2) crc)
+})
+
+(defun fib (n) (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+
+;; no-compile
+(defun fib-i (n) (if (< n 2) n (+ (fib-i (- n 1)) (fib-i (- n 2)))))
+
+(defun sum-int (n) {
+        (var s 0)
+        (looprange i 0 n (setq s (+ s i)))
+        s
+})
+
+;; no-compile
+(defun sum-int-i (n) {
+        (var s 0)
+        (looprange i 0 n (setq s (+ s i)))
+        s
+})
+
+(defun float-math (n) {
+        (var x 0.0)
+        (looprange i 0 n (setq x (+ (* x 0.999) 1.5)))
+        x
+})
+
+;; no-compile
+(defun float-math-i (n) {
+        (var x 0.0)
+        (looprange i 0 n (setq x (+ (* x 0.999) 1.5)))
+        x
+})
+
+(defun buf-fill (n) {
+        (var s 0)
+        (looprange j 0 n {
+                (looprange i 0 256 (bufset-u8 buf i i))
+                (looprange i 0 256 (setq s (+ s (bufget-u8 buf i))))
+        })
+        s
+})
+
+;; no-compile
+(defun buf-fill-i (n) {
+        (var s 0)
+        (looprange j 0 n {
+                (looprange i 0 256 (bufset-u8 buf i i))
+                (looprange i 0 256 (setq s (+ s (bufget-u8 buf i))))
+        })
+        s
+})
+
+(defun list-sum (n) {
+        (var ls nil)
+        (var s 0)
+        (looprange i 0 n (setq ls (cons i ls)))
+        (loopforeach x ls (setq s (+ s x)))
+        s
+})
+
+;; no-compile
+(defun list-sum-i (n) {
+        (var ls nil)
+        (var s 0)
+        (looprange i 0 n (setq ls (cons i ls)))
+        (loopforeach x ls (setq s (+ s x)))
+        s
+})
+
+(defun crc-lisp (n) {
+        (var crc 0)
+        (looprange j 0 n {
+                (setq crc 0)
+                (looprange i 0 256 {
+                        (setq crc (bitwise-xor crc (shl (bufget-u8 buf i) 8)))
+                        (looprange b 0 8
+                                (setq crc (bitwise-and 0xFFFF
+                                        (if (> (bitwise-and crc 0x8000) 0)
+                                            (bitwise-xor (shl crc 1) 0x1021)
+                                            (shl crc 1)))))
+                })
+        })
+        crc
+})
+
+;; no-compile
+(defun crc-lisp-i (n) {
+        (var crc 0)
+        (looprange j 0 n {
+                (setq crc 0)
+                (looprange i 0 256 {
+                        (setq crc (bitwise-xor crc (shl (bufget-u8 buf i) 8)))
+                        (looprange b 0 8
+                                (setq crc (bitwise-and 0xFFFF
+                                        (if (> (bitwise-and crc 0x8000) 0)
+                                            (bitwise-xor (shl crc 1) 0x1021)
+                                            (shl crc 1)))))
+                })
+        })
+        crc
+})
+
+(defun crc-table (n) {
+        (var crc 0)
+        (looprange j 0 n {
+                (setq crc 0)
+                (looprange i 0 256
+                        (setq crc (bitwise-xor
+                                (bufget-u16 crctab (* 2 (bitwise-and (bitwise-xor (shr crc 8) (bufget-u8 buf i)) 0xFF)))
+                                (bitwise-and (shl crc 8) 0xFFFF))))
+        })
+        crc
+})
+
+;; no-compile
+(defun crc-table-i (n) {
+        (var crc 0)
+        (looprange j 0 n {
+                (setq crc 0)
+                (looprange i 0 256
+                        (setq crc (bitwise-xor
+                                (bufget-u16 crctab (* 2 (bitwise-and (bitwise-xor (shr crc 8) (bufget-u8 buf i)) 0xFF)))
+                                (bitwise-and (shl crc 8) 0xFFFF))))
+        })
+        crc
+})
+
+(defun primes (n) {
+        (var count 0)
+        (looprange i 0 n (bufset-u8 sieve i 1))
+        (looprange i 2 n
+                (if (= (bufget-u8 sieve i) 1) {
+                        (setq count (+ count 1))
+                        (loopfor k (* i i) (< k n) (+ k i) (bufset-u8 sieve k 0))
+                }))
+        count
+})
+
+;; no-compile
+(defun primes-i (n) {
+        (var count 0)
+        (looprange i 0 n (bufset-u8 sieve i 1))
+        (looprange i 2 n
+                (if (= (bufget-u8 sieve i) 1) {
+                        (setq count (+ count 1))
+                        (loopfor k (* i i) (< k n) (+ k i) (bufset-u8 sieve k 0))
+                }))
+        count
+})
+
+(defun isort (n) {
+        (var x 12345)
+        (looprange i 0 n {
+                (setq x (mod (+ (* x 75) 74) 65537))
+                (bufset-u16 sbuf (* i 2) (mod x 65536))
+        })
+        (looprange i 1 n {
+                (var v (bufget-u16 sbuf (* i 2)))
+                (var j (- i 1))
+                (loopwhile (and (>= j 0) (> (bufget-u16 sbuf (* j 2)) v)) {
+                        (bufset-u16 sbuf (* (+ j 1) 2) (bufget-u16 sbuf (* j 2)))
+                        (setq j (- j 1))
+                })
+                (bufset-u16 sbuf (* (+ j 1) 2) v)
+        })
+        (list (bufget-u16 sbuf 0) (bufget-u16 sbuf (* (- n 1) 2)))
+})
+
+;; no-compile
+(defun isort-i (n) {
+        (var x 12345)
+        (looprange i 0 n {
+                (setq x (mod (+ (* x 75) 74) 65537))
+                (bufset-u16 sbuf (* i 2) (mod x 65536))
+        })
+        (looprange i 1 n {
+                (var v (bufget-u16 sbuf (* i 2)))
+                (var j (- i 1))
+                (loopwhile (and (>= j 0) (> (bufget-u16 sbuf (* j 2)) v)) {
+                        (bufset-u16 sbuf (* (+ j 1) 2) (bufget-u16 sbuf (* j 2)))
+                        (setq j (- j 1))
+                })
+                (bufset-u16 sbuf (* (+ j 1) 2) v)
+        })
+        (list (bufget-u16 sbuf 0) (bufget-u16 sbuf (* (- n 1) 2)))
+})
+
+(defun matmul (m) {
+        (looprange i 0 (* m m) {
+                (bufset-f32 ma (* i 4) (* i 0.5))
+                (bufset-f32 mb (* i 4) (- 1.0 (* i 0.25)))
+        })
+        (looprange i 0 m
+                (looprange j 0 m {
+                        (var s 0.0)
+                        (looprange k 0 m
+                                (setq s (+ s (* (bufget-f32 ma (* (+ (* i m) k) 4))
+                                                (bufget-f32 mb (* (+ (* k m) j) 4))))))
+                        (bufset-f32 mc (* (+ (* i m) j) 4) s)
+                }))
+        (bufget-f32 mc (* (- (* m m) 1) 4))
+})
+
+;; no-compile
+(defun matmul-i (m) {
+        (looprange i 0 (* m m) {
+                (bufset-f32 ma (* i 4) (* i 0.5))
+                (bufset-f32 mb (* i 4) (- 1.0 (* i 0.25)))
+        })
+        (looprange i 0 m
+                (looprange j 0 m {
+                        (var s 0.0)
+                        (looprange k 0 m
+                                (setq s (+ s (* (bufget-f32 ma (* (+ (* i m) k) 4))
+                                                (bufget-f32 mb (* (+ (* k m) j) 4))))))
+                        (bufset-f32 mc (* (+ (* i m) j) 4) s)
+                }))
+        (bufget-f32 mc (* (- (* m m) 1) 4))
+})
+
+(defun tak (x y z)
+        (if (not (< y x)) z (tak (tak (- x 1) y z) (tak (- y 1) z x) (tak (- z 1) x y))))
+
+;; no-compile
+(defun tak-i (x y z)
+        (if (not (< y x)) z (tak-i (tak-i (- x 1) y z) (tak-i (- y 1) z x) (tak-i (- z 1) x y))))
+
+(defun tak-run (x) (tak x 12 6))
+
+;; no-compile
+(defun tak-run-i (x) (tak-i x 12 6))
+
+(defun bench (name f-bc f-int arg) {
+        (var t0 (systime))
+        (var res-bc (f-bc arg))
+        (var t-bc (secs-since t0))
+        (setq t0 (systime))
+        (var res-int (f-int arg))
+        (var t-int (secs-since t0))
+        (print (str-merge name ": "
+                (str-from-n t-int "%.3f") " s interpreted, "
+                (str-from-n t-bc "%.3f") " s bytecode, "
+                (str-from-n (/ t-int t-bc) "%.1f") "x"
+                (if (eq res-bc res-int) "" (str-merge " RESULTS DIFFER: "
+                        (to-str res-bc) " bytecode, " (to-str res-int) " interpreted"))))
+})
+
+(bench "fib 20      " fib fib-i 20)
+(bench "int loop    " sum-int sum-int-i 20000)
+(bench "float loop  " float-math float-math-i 20000)
+(bench "buffer      " buf-fill buf-fill-i 20)
+(bench "list        " list-sum list-sum-i 1000)
+(bench "crc16       " crc-lisp crc-lisp-i 4)
+(bench "crc16 table " crc-table crc-table-i 20)
+(bench "primes      " primes primes-i 4000)
+(bench "isort       " isort isort-i 300)
+(bench "matmul 10x10" matmul matmul-i 10)
+(bench "tak 18 12 6 " tak-run tak-run-i 18)

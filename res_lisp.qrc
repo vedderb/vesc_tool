@@ -86,6 +86,7 @@
         <file>res/LispBM/Examples/ppm_read.lbm</file>
         <file>res/LispBM/Examples/print_bms_data.lbm</file>
         <file>res/LispBM/Examples/speed_test.lbm</file>
+        <file>res/LispBM/Examples/bytecode_speed_test.lbm</file>
         <file>res/LispBM/Examples/loop.lbm</file>
         <file>res/LispBM/Examples/can_js.lbm</file>
         <file>res/LispBM/Examples/aux_out.lbm</file>

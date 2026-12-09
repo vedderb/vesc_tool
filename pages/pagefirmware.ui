@@ -565,22 +565,9 @@
      <property name="spacing">
       <number>16</number>
      </property>
-     <item>
-      <spacer name="topSpacer">
-       <property name="orientation">
-        <enum>Qt::Vertical</enum>
-       </property>
-       <property name="sizeType">
-        <enum>QSizePolicy::Preferred</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>0</width>
-         <height>51</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
+     <property name="topMargin">
+      <number>6</number>
+     </property>
      <item>
       <widget class="QGroupBox" name="groupBox_2">
        <property name="title">

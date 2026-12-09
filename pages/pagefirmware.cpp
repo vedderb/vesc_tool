@@ -216,8 +216,6 @@ void PageFirmware::fwRxChanged(bool rx, bool limited)
         rows.append({tr("UUID"), strUuid});
     }
 
-    // The rows above take the width of the card, the short ones below share a row in pairs
-    int wideRows = rows.size();
     rows.append({tr("Status"), params.isTestFw > 0 ? tr("Beta %1").arg(params.isTestFw) : tr("Stable")});
     rows.append({tr("Paired"), params.isPaired ? tr("Yes") : tr("No")});
     rows.append({tr("HW type"), params.hwTypeStr()});
@@ -228,14 +226,14 @@ void PageFirmware::fwRxChanged(bool rx, bool limited)
     rows.append({tr("NRF pin"), params.nrfPinSupported ? tr("Yes") : tr("No")});
     rows.append({tr("LBM bytecode"), params.lbmBcVersion > 0 ? tr("Version %1").arg(params.lbmBcVersion) : tr("No")});
 
-    setDeviceRows(rows, wideRows);
+    setDeviceRows(rows);
     updateHwList(params);
     updateBlList(params);
     updateArchFwList();
     update();
 }
 
-void PageFirmware::setDeviceRows(const QList<QPair<QString, QString>> &rows, int wideRows)
+void PageFirmware::setDeviceRows(const QList<QPair<QString, QString>> &rows)
 {
     QLayoutItem *item;
     while ((item = ui->currentLayout->takeAt(0))) {
@@ -244,21 +242,17 @@ void PageFirmware::setDeviceRows(const QList<QPair<QString, QString>> &rows, int
     }
 
     for (int i = 0;i < rows.size();i++) {
-        bool wide = i < wideRows;
-        int row = wide ? i : (i + wideRows) / 2;
-        int col = wide ? 0 : (i - wideRows) % 2 * 3;
         auto key = new QLabel(rows.at(i).first);
         auto value = new QLabel(rows.at(i).second);
         key->setProperty("muted", true);
         value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         value->setWordWrap(true);
         for (auto l: {key, value}) {
-            l->setProperty("kv", row == 0 ? "first" : "row");
+            l->setProperty("kv", i == 0 ? "first" : "row");
         }
-        ui->currentLayout->addWidget(key, row, col);
-        ui->currentLayout->addWidget(value, row, col + 1, 1, wide ? 4 : 1);
+        ui->currentLayout->addWidget(key, i, 0);
+        ui->currentLayout->addWidget(value, i, 1);
     }
-    ui->currentLayout->setColumnMinimumWidth(2, 16);
 }
 
 void PageFirmware::updateHwList(FW_RX_PARAMS params)

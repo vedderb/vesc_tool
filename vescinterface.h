@@ -122,13 +122,6 @@ public:
     Q_INVOKABLE int getLastCANbusBitrate() const;
 #endif
 
-    // SWD Programming
-    bool swdEraseFlash();
-    bool swdUploadFw(QByteArray newFirmware, uint32_t startAddr = 0,
-                     bool verify = false, bool isLzo = true);
-    void swdCancel();
-    bool swdReboot();
-
     // Firmware Updates
     bool fwEraseNewApp(bool fwdCan, quint32 fwSize);
     bool fwEraseBootloader(bool fwdCan);
@@ -427,7 +420,6 @@ private:
     bool mFwSupportsConfiguration;
 
     // FW Upload
-    bool mCancelSwdUpload;
     bool mCancelFwUpload;
     double mFwUploadProgress;
     QString mFwUploadStatus;

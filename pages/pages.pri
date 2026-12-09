@@ -34,7 +34,6 @@ FORMS += \
     $$PWD/pagegpd.ui \
     $$PWD/pageexperiments.ui \
     $$PWD/pageimu.ui \
-    $$PWD/pageswdprog.ui \
     $$PWD/pageappimu.ui \
     $$PWD/pageloganalysis.ui
 
@@ -75,7 +74,6 @@ HEADERS += \
     $$PWD/pagegpd.h \
     $$PWD/pageexperiments.h \
     $$PWD/pageimu.h \
-    $$PWD/pageswdprog.h \
     $$PWD/pageappimu.h \
     $$PWD/pageloganalysis.h
 
@@ -116,6 +114,5 @@ SOURCES += \
     $$PWD/pagegpd.cpp \
     $$PWD/pageexperiments.cpp \
     $$PWD/pageimu.cpp \
-    $$PWD/pageswdprog.cpp \
     $$PWD/pageappimu.cpp \
     $$PWD/pageloganalysis.cpp

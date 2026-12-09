@@ -2252,11 +2252,6 @@ void MainWindow::reloadPages()
     ui->pageWidget->addWidget(mPageDebugPrint);
     addPageItem(tr("Debug Console"),  theme + "icons/Bug-96.png", "", false, true);
 
-    mPageSwdProg = new PageSwdProg(this);
-    mPageSwdProg->setVesc(mVesc);
-    ui->pageWidget->addWidget(mPageSwdProg);
-    addPageItem(tr("SWD Programmer"),  theme + "icons/Electronics-96.png", "", true);
-
     mPageEspProg = new PageEspProg(this);
     mPageEspProg->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageEspProg);

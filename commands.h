@@ -59,8 +59,6 @@ public:
 
     Q_INVOKABLE static QString faultToStr(mc_fault_code fault);
 
-    Q_INVOKABLE QByteArray bmReadMemWait(uint32_t addr, quint16 size, int timeoutMs = 3000);
-    Q_INVOKABLE int bmWriteMemWait(uint32_t addr, QByteArray data, int timeoutMs = 3000);
 
     Q_INVOKABLE void setOdometer(unsigned odometer_meters);
 
@@ -128,17 +126,10 @@ signals:
     void pingCanRx(QVector<int> devs, bool isTimeout);
     void valuesImuReceived(IMU_VALUES values, unsigned int mask);
     void imuCalibrationReceived(QVector<double> cal);
-    void bmConnRes(int res);
-    void bmEraseFlashAllRes(int res);
-    void bmWriteFlashRes(int res);
-    void bmRebootRes(int res);
-    void bmMapPinsDefaultRes(bool ok);
-    void bmMapPinsNrf5xRes(bool ok);
     void plotInitReceived(QString xLabel, QString yLabel);
     void plotDataReceived(double x, double y);
     void plotAddGraphReceived(QString name);
     void plotSetGraphReceived(int graph);
-    void bmReadMemRes(int res, QByteArray data);
     void deserializeConfigFailed(bool isMc, bool isApp);
     void canFrameRx(QByteArray data, quint32 id, bool isExtended);
     void bmsValuesRx(BMS_VALUES val);
@@ -247,15 +238,6 @@ public slots:
     void disableAppOutput(int time_ms, bool fwdCan);
     void getImuData(unsigned int mask);
     void getImuCalibration(double yaw);
-    void bmConnect();
-    void bmEraseFlashAll();
-    void bmWriteFlash(uint32_t addr, QByteArray data);
-    void bmWriteFlashLzo(uint32_t addr, quint16 decompressedLen, QByteArray data);
-    void bmReboot();
-    void bmDisconnect();
-    void bmMapPinsDefault();
-    void bmMapPinsNrf5x();
-    void bmReadMem(uint32_t addr, quint16 size);
     void setCurrentRel(double current);
     void forwardCanFrame(QByteArray data, quint32 id, bool isExtended);
     void setCanMode(int mode, bool store, bool ack);

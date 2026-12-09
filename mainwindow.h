@@ -62,7 +62,6 @@
 #include "pages/pagegpd.h"
 #include "pages/pageexperiments.h"
 #include "pages/pageimu.h"
-#include "pages/pageswdprog.h"
 #include "pages/pageappimu.h"
 #include "pages/pageloganalysis.h"
 #include "pages/pagecananalyzer.h"
@@ -247,7 +246,6 @@ private:
     PageCanAnalyzer *mPageCanAnalyzer;
     PageTerminal *mPageTerminal;
     PageAppPas *mPageAppPas;
-    PageSwdProg *mPageSwdProg;
     PageAppImu *mPageAppImu;
     PageLogAnalysis *mPageLogAnalysis;
     PageBms *mPageBms;

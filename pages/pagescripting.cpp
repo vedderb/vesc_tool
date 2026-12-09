@@ -441,8 +441,13 @@ void PageScripting::updateRecentList()
 
 void PageScripting::makeEditorConnections(ScriptEditor *editor)
 {
-    connect(editor->codeEditor(), &QCodeEditor::textChanged, [editor, this]() {
-       setEditorDirty(editor);
+    // Not textChanged, as the highlighter also emits it when it colors the text again
+    connect(editor->codeEditor()->document(), &QTextDocument::modificationChanged, [editor, this](bool modified) {
+        if (modified) {
+            setEditorDirty(editor);
+        } else {
+            setEditorClean(editor);
+        }
     });
     connect(editor->codeEditor(), &QCodeEditor::runEmbeddedTriggered, [this]() {
         on_runButton_clicked();
@@ -592,6 +597,7 @@ void PageScripting::setEditorClean(ScriptEditor *editor)
     if (editor->isDirty == true) {
         // Set editor as clean
         editor->isDirty = false;
+        editor->codeEditor()->document()->setModified(false);
 
         // Get editor index
         int tabIdx = ui->fileTabs->indexOf(editor);
@@ -747,22 +753,28 @@ bool PageScripting::eraseQml(int size, bool reload)
 
 void PageScripting::on_helpButton_clicked()
 {
-    QString html = "<b>Keyboard Commands</b><br>"
-                   "Ctrl + '+'         : Increase font size<br>"
-                   "Ctrl + '-'         : Decrease font size<br>"
-                   "Ctrl + space       : Show auto-complete suggestions<br>"
-                   "Ctrl + '/'         : Toggle auto-comment on line or block<br>"
-                   "Ctrl + '#'         : Toggle auto-comment on line or block<br>"
-                   "Ctrl + 'i'         : Auto-indent selected line or block<br>"
-                   "Ctrl + 'f'         : Open search (and replace) bar<br>"
-                   "Ctrl + 'e'         : Run or restart embedded<br>"
-                   "Ctrl + 'w'         : Run or restart window<br>"
-                   "Ctrl + 'q'         : Stop code<br>"
-                   "Ctrl + 'd'         : Clear console<br>"
-                   "Ctrl + 's'         : Save file<br>"
-                   "Ctrl + Shift + 'd' : Duplicate current line<br>";
+    QList<QPair<QString, QString>> keys = {
+        {"Ctrl + +", "Increase font size"},
+        {"Ctrl + -", "Decrease font size"},
+        {"Ctrl + Space", "Show auto-complete suggestions"},
+        {"Ctrl + / or Ctrl + #", "Toggle auto-comment on line or block"},
+        {"Ctrl + I", "Auto-indent selected line or block"},
+        {"Ctrl + F", "Open search (and replace) bar"},
+        {"Ctrl + E", "Run or restart embedded"},
+        {"Ctrl + W", "Run or restart window"},
+        {"Ctrl + Q", "Stop code"},
+        {"Ctrl + D", "Clear console"},
+        {"Ctrl + S", "Save file"},
+        {"Ctrl + Shift + D", "Duplicate current line"},
+    };
 
-    HelpDialog::showHelpMonospace(this, "VESC Tool Script Editor", html);
+    QString html = HelpDialog::tableStyle() + "<b>Keyboard Commands</b><table><tr><th><span>Keys</span></th><th><span>Action</span></th></tr>";
+    for (const auto &[key, action]: keys) {
+        html += QString("<tr><td><b>%1</b></td><td>%2</td></tr>").arg(key.toHtmlEscaped(), action);
+    }
+    html += "</table>";
+
+    HelpDialog::showHelp(this, "VESC Tool Script Editor", html);
 }
 
 void PageScripting::on_exportCArrayHwButton_clicked()

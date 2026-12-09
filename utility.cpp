@@ -54,6 +54,7 @@
 
 #include "maddy/parser.h"
 #include "heatshrink/heatshrinkif.h"
+#include "hexfile.h"
 
 #ifdef Q_OS_ANDROID
 #include <QtCore/private/qandroidextras_p.h>
@@ -3177,6 +3178,22 @@ QString Utility::md2html(QString md)
     result.append("</body></html>");
 
     return result;
+}
+
+QVariantList Utility::parseHexFile(QString path)
+{
+    if (path.startsWith("file:")) {
+        path = QUrl(path).toLocalFile();
+    }
+
+    QVariantList res;
+    QMap<quint32, QByteArray> segments;
+    if (HexFile::parseFile(path, segments)) {
+        for (auto it = segments.cbegin();it != segments.cend();++it) {
+            res.append(QVariantMap{{"addr", it.key()}, {"data", it.value()}});
+        }
+    }
+    return res;
 }
 
 QByteArray Utility::readAllFromFile(const QString &filePath)

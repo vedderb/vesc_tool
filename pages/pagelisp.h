@@ -67,6 +67,7 @@ private slots:
     void on_recentFilterEdit_textChanged(const QString &arg1);
     void on_exampleFilterEdit_textChanged(const QString &arg1);
     void on_infoButton_clicked();
+    void on_bytecodeButton_clicked();
 
 private:
     Ui::PageLisp *ui;
@@ -84,6 +85,7 @@ private:
     void updateRecentList();
     void makeEditorConnections(ScriptEditor *editor);
     void createEditorTab(QString fileName, QString content);
+    void showLine(ScriptEditor *editor, QString fileName, int line);
     void removeEditor(ScriptEditor *editor);
     void setEditorDirty(ScriptEditor * editor);
     void setEditorClean(ScriptEditor * editor);

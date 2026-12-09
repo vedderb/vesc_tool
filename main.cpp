@@ -1692,6 +1692,7 @@ int main(int argc, char *argv[])
                         fwStr += ", isTestFw: " + QString::number(params.isTestFw);
                         fwStr += ", hwType: " + params.hwTypeStr();
                         fwStr += ", hwConfCrc: " + QString::number(params.hwConfCrc);
+                        fwStr += ", lbmBcVersion: " + QString::number(params.lbmBcVersion);
                     }
                     qInfo() << fwStr;
                 }

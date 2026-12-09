@@ -42,6 +42,7 @@ public:
     static void showHelp(QWidget *parent, QString title, QString text);
     static void showHelpMonospace(QWidget *parent, QString title, QString text);
     static void setReadingSpacing(QTextEdit *edit);
+    static QString tableStyle();
 
 private slots:
     void on_okButton_clicked();

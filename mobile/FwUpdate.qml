@@ -1061,6 +1061,7 @@ Item {
 
         versionText.text =
                 "FW v" + params.major + "." + (1e5 + params.minor + '').slice(-2) + fwNameStr + testFwStr +
-                " · HW " + params.hw + " · UUID " + Utility.uuid2Str(params.uuid, false)
+                " · HW " + params.hw + " · UUID " + Utility.uuid2Str(params.uuid, false) +
+                " · LBM bytecode " + (params.lbmBcVersion > 0 ? "v" + params.lbmBcVersion : "no")
     }
 }

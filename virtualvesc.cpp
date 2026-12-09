@@ -21,6 +21,7 @@
 #include "commands.h"
 #include "utility.h"
 #include "phoneimu.h"
+#include "lispBM/lispBM/include/lbm_bc_format.h"
 
 #include <QDir>
 #include <QDirIterator>
@@ -282,7 +283,12 @@ void VirtualVesc::processPacket(QByteArray &data)
         reply.vbAppendUint8(qmlFlags); // QML APP
         reply.vbAppendUint8(0); // NRF flags
         reply.vbAppendString(VIRTUAL_FW_NAME);
-        // Note: No HW config CRC so that VESC Tool does not cache custom configs
+        reply.vbAppendUint32(0); // No HW config CRC so that VESC Tool does not cache custom configs
+#ifdef HAS_LISPBM
+        reply.vbAppendUint8(LBM_BC_FORMAT_VERSION);
+#else
+        reply.vbAppendUint8(0);
+#endif
         sendReply(reply);
     } break;
 

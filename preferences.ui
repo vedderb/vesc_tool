@@ -810,9 +810,6 @@
        </item>
        <item>
         <widget class="QGroupBox" name="groupBox_4">
-         <property name="toolTip">
-          <string>Remove comments, spaces and imports on upload. This saves space, but makes the code less readable when reading it back.</string>
-         </property>
          <property name="title">
           <string>LispBM Editor</string>
          </property>
@@ -873,6 +870,29 @@
            <widget class="QLabel" name="label_16">
             <property name="text">
              <string>Remove comments, spaces and imports on upload. This saves space, but makes the code less readable when reading it back.</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="indent">
+             <number>24</number>
+            </property>
+            <property name="hint" stdset="0">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="0">
+           <widget class="QCheckBox" name="compileLispBox">
+            <property name="text">
+             <string>Compile to Bytecode on Upload</string>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="0" colspan="2">
+           <widget class="QLabel" name="label_compileLisp">
+            <property name="text">
+             <string>Compile the functions of the code, its imports and installed packages to LispBM bytecode, which runs faster. Firmware that does not support this bytecode version always gets the code uncompiled.</string>
             </property>
             <property name="wordWrap">
              <bool>true</bool>

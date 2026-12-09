@@ -293,6 +293,8 @@ public:
 
     Q_INVOKABLE bool reconnectLastCan();
     Q_INVOKABLE void setReconnectLastCan(bool set);
+    Q_INVOKABLE bool compileLisp();
+    Q_INVOKABLE void setCompileLisp(bool set);
 
     Q_INVOKABLE bool scanCanOnConnect();
     Q_INVOKABLE void setScanCanOnConnect(bool set);

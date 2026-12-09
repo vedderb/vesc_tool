@@ -143,6 +143,18 @@ void HelpDialog::showHelpMonospace(QWidget *parent, QString title, QString text)
 
 // Spaces long rich text for reading: taller lines of text, a smaller gap than a full line for an empty line
 // between sections, and list items close together
+// Translucent as the tables of the markdown help, so that they work in both themes. The text of a cell also gets
+// the background of the cell, which is twice as dark then, so the text of a header goes in a transparent span.
+QString HelpDialog::tableStyle()
+{
+    return "<style>"
+           "table { border-collapse: collapse; margin-top: 8px; }"
+           "th, td { border: 1px solid rgba(128, 128, 128, 0.5); padding: 4px 8px; }"
+           "th { background-color: rgba(128, 128, 128, 0.2); text-align: left; }"
+           "th span { background-color: transparent; }"
+           "</style>";
+}
+
 void HelpDialog::setReadingSpacing(QTextEdit *edit)
 {
     QTextCursor cursor(edit->document());

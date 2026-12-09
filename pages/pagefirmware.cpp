@@ -226,6 +226,7 @@ void PageFirmware::fwRxChanged(bool rx, bool limited)
     }
     rows.append({tr("NRF name"), params.nrfNameSupported ? tr("Yes") : tr("No")});
     rows.append({tr("NRF pin"), params.nrfPinSupported ? tr("Yes") : tr("No")});
+    rows.append({tr("LBM bytecode"), params.lbmBcVersion > 0 ? tr("Version %1").arg(params.lbmBcVersion) : tr("No")});
 
     setDeviceRows(rows, wideRows);
     updateHwList(params);

@@ -172,6 +172,10 @@ void Commands::processPacket(QByteArray data)
             params.hwConfCrc = vb.vbPopFrontUint32();
         }
 
+        if (vb.size() >= 1) {
+            params.lbmBcVersion = vb.vbPopFrontUint8();
+        }
+
         emit fwVersionReceived(params);
     } break;
 

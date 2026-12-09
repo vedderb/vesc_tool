@@ -194,6 +194,7 @@ build_mobile {
 SOURCES += main.cpp\
     bleuartdummy.cpp \
     codeloader.cpp \
+    lispbytecode.cpp \
     datatypes.cpp \
     dbcfile.cpp \
     mainwindow.cpp \
@@ -224,6 +225,7 @@ SOURCES += main.cpp\
 HEADERS  += mainwindow.h \
     bleuartdummy.h \
     codeloader.h \
+    lispbytecode.h \
     boardsetupwindow.h \
     packet.h \
     pollmanager.h \
@@ -278,6 +280,7 @@ ios: !lispbm: CONFIG += no_lispbm
     DEFINES += HAS_LISPBM
     include(lispBM/lispbm.pri)
 }
+include(lispBM/lbmc.pri)
 include(QCodeEditor/qcodeeditor.pri)
 include(esp32/esp32.pri)
 include(display_tool/display_tool.pri)

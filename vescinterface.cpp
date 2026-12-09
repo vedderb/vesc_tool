@@ -4755,6 +4755,16 @@ void VescInterface::setReconnectLastCan(bool set)
     mSettings.setValue("reconnectLastCan", set);
 }
 
+bool VescInterface::compileLisp()
+{
+    return mSettings.value("compileLisp", true).toBool();
+}
+
+void VescInterface::setCompileLisp(bool set)
+{
+    mSettings.setValue("compileLisp", set);
+}
+
 bool VescInterface::scanCanOnConnect()
 {
     return mSettings.value("scanCanOnConnect", true).toBool();

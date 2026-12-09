@@ -526,7 +526,7 @@ QAbstractItemView {
     color: @lightText;
     border: none;
     border-radius: 10px;
-    gridline-color: @line;
+    gridline-color: rgba(128, 128, 128, 0.5);
     outline: none;
 }
 
@@ -582,6 +582,14 @@ QTreeView {
     selection-background-color: transparent;
 }
 
+/* Trees have no grid as tables, so their items draw the lines of the cells as the tables of help texts
+   (HelpDialog::tableStyle). Only the right and bottom lines, as the lines of cells next to each other would add up. */
+QTreeWidget::item {
+    border: none;
+    border-right: 1px solid rgba(128, 128, 128, 0.5);
+    border-bottom: 1px solid rgba(128, 128, 128, 0.5);
+}
+
 /* The editor of a cell is in the place of its text. The selector is this long to come before the one for line
    edits without a frame in a well. */
 DbcEditor QFrame[well="true"] QTableView QLineEdit[frame="false"] {
@@ -597,10 +605,11 @@ QHeaderView {
 }
 
 QHeaderView::section {
-    background: transparent;
-    color: @mutedText;
+    background: rgba(128, 128, 128, 0.2);
+    color: @titleText;
     border: none;
-    border-bottom: 1px solid @lineStrong;
+    border-right: 1px solid rgba(128, 128, 128, 0.5);
+    border-bottom: 1px solid rgba(128, 128, 128, 0.5);
     padding: 5px 8px;
     font-size: 9pt;
     font-weight: 500;
@@ -612,8 +621,10 @@ MainWindow[compact="true"] QHeaderView::section {
 }
 
 QTableCornerButton::section {
-    background: transparent;
+    background: rgba(128, 128, 128, 0.2);
     border: none;
+    border-right: 1px solid rgba(128, 128, 128, 0.5);
+    border-bottom: 1px solid rgba(128, 128, 128, 0.5);
 }
 
 /* The parameter rows and their actions are on cards that the table draws */
@@ -1504,10 +1515,11 @@ HelpPanel QTextBrowser, HelpPanel QTextBrowser:focus {
     padding: 4px 6px;
 }
 
-/* The help of a parameter row is a child of its table, so the row key rules reach its button */
+/* The help of a parameter row is a child of its table, so the row key rules reach its button. Not the
+   largest widget size, as Qt adds the padding and border to it and warns about the overflow. */
 HelpDialog QPushButton {
     min-width: 84px;
-    max-width: 16777215px;
+    max-width: 1000px;
     padding: 4px 11px;
     qproperty-iconSize: 16px;
 }

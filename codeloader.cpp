@@ -18,6 +18,7 @@
     */
 
 #include "codeloader.h"
+#include "lispBM/lispBM/include/lbm_bc_format.h"
 #include "qqmlcontext.h"
 #include "utility.h"
 #include <QEventLoop>
@@ -118,6 +119,12 @@ QString CodeLoader::reduceLispFile(QString fileData)
     auto lines = fileData.split("\n");
 
     foreach (auto line, lines) {
+        // The bytecode compiler reads it after the reduction
+        if (LispBytecode::isNoCompileFlag(line)) {
+            res.append(line.trimmed() + "\n");
+            continue;
+        }
+
         bool insideString = false;
         int indComment = -1;
 
@@ -174,20 +181,18 @@ QString CodeLoader::reduceLispFile(QString fileData)
     return res;
 }
 
+bool CodeLoader::lispBytecodeSupported()
+{
+    return mVesc && mVesc->getLastFwRxParams().lbmBcVersion == LBM_BC_FORMAT_VERSION;
+}
+
+bool CodeLoader::lispCompileOnUpload()
+{
+    return lispBytecodeSupported() && mVesc->compileLisp();
+}
+
 QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool reduceLisp)
 {
-    VByteArray vb;
-    vb.vbAppendUint16(0); // Flags: 0
-    if (reduceLisp) {
-        vb.append(reduceLispFile(codeStr).toUtf8());
-    } else {
-        vb.append(codeStr.toUtf8());
-    }
-
-    if (vb.at(vb.size() - 1) != '\0') {
-        vb.append('\0');
-    }
-
     auto dbg = [this](QString title, QString msg, bool isGood) {
         if (mVesc) {
             mVesc->emitMessageDialog(title, msg, isGood);
@@ -200,9 +205,8 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
         }
     };
 
-    // Create and append data table
+    QList<QPair<QString, QByteArray> > files;
     {
-        QList<QPair<QString, QByteArray> > files;
         auto lines = codeStr.split("\n");
         int line_num = 0;
 
@@ -310,36 +314,106 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
             }
         }
 
-        int file_table_size = 0;
-        for (auto f: files) {
-            file_table_size += f.first.length() + 9;
+    }
+
+    return lispPack(reduceLisp ? reduceLispFile(codeStr) : codeStr, files);
+}
+
+QByteArray CodeLoader::lispPack(QString codeStr, QList<QPair<QString, QByteArray> > files)
+{
+    VByteArray vb;
+    vb.vbAppendUint16(0); // Flags: 0
+    vb.append(codeStr.toUtf8());
+
+    if (vb.at(vb.size() - 1) != '\0') {
+        vb.append('\0');
+    }
+
+    int file_table_size = 0;
+    for (auto f: files) {
+        file_table_size += f.first.length() + 9;
+    }
+
+    vb.vbAppendInt16(files.size());
+
+    int file_offset = vb.size() + file_table_size - 2;
+
+    for (auto f: files) {
+        // Align on 4 bytes in case this is loaded as code
+        while (file_offset % 4 != 0) {
+            file_offset++;
         }
 
-        vb.vbAppendInt16(files.size());
+        vb.vbAppendString(f.first);
+        vb.vbAppendInt32(file_offset);
+        vb.vbAppendInt32(f.second.size());
+        file_offset += f.second.size();
+    }
 
-        int file_offset = vb.size() + file_table_size - 2;
-
-        for (auto f: files) {
-            // Align on 4 bytes in case this is loaded as code
-            while (file_offset % 4 != 0) {
-                file_offset++;
-            }
-
-            vb.vbAppendString(f.first);
-            vb.vbAppendInt32(file_offset);
-            vb.vbAppendInt32(f.second.size());
-            file_offset += f.second.size();
+    for (auto f: files) {
+        while ((vb.size() - 2) % 4 != 0) {
+            vb.append('\0');
         }
-
-        for (auto f: files) {
-            while ((vb.size() - 2) % 4 != 0) {
-                vb.append('\0');
-            }
-            vb.append(f.second);
-        }
+        vb.append(f.second);
     }
 
     return std::move(vb);
+}
+
+QByteArray CodeLoader::lispCompile(QByteArray packed, QList<QPair<QString, LispBytecode> > *units)
+{
+    auto unpacked = lispUnpackImports(packed);
+
+    // One blob that the program imports, as reading the code back only finds the imports of the program.
+    // Code that was read back already imports it, then new code is appended so that the old offsets stay.
+    const QString tag = "lbmc-main";
+    QByteArray lbc;
+    bool imported = false;
+    for (const auto &i: unpacked.second) {
+        if (i.first == tag) {
+            lbc = i.second;
+            imported = true;
+        }
+    }
+
+    bool compiled = false;
+    QList<QPair<QString, QByteArray> > files;
+    for (const auto &i: unpacked.second) {
+        if (i.first == tag) {
+            continue;
+        }
+
+        // Imports are also images, fonts and other data, which are not valid UTF-8 or Lisp
+        LispBytecode bc;
+        if (!i.second.contains('\0') && QString::fromUtf8(i.second).toUtf8() == i.second) {
+            bc = LispBytecode::compile(QString::fromUtf8(i.second), tag, lbc, false);
+        }
+
+        if (units && bc.error.isEmpty() && !bc.functions.isEmpty()) {
+            units->append(qMakePair(i.first, bc));
+        }
+
+        if (bc.error.isEmpty() && bc.compiledNum() > 0) {
+            files.append(qMakePair(i.first, bc.lisp.toUtf8() + '\0'));
+            lbc = bc.lbc;
+            compiled = true;
+        } else {
+            files.append(qMakePair(i.first, i.second + '\0'));
+        }
+    }
+
+    auto prog = LispBytecode::compile(unpacked.first, tag, lbc, !imported);
+    if (units) {
+        units->prepend(qMakePair(tr("Program"), prog));
+    }
+
+    // Without the import of the program the compiled imports cannot run either
+    if (!prog.error.isEmpty() || (!compiled && prog.compiledNum() == 0)) {
+        return packed;
+    }
+
+    files.append(qMakePair(tag, prog.lbc + '\0'));
+    return lispPack(prog.lisp, files);
 }
 
 QPair<QString, QList<QPair<QString, QByteArray> > > CodeLoader::lispUnpackImports(QByteArray data)
@@ -477,6 +551,9 @@ bool CodeLoader::lispCheckSize(int size)
 bool CodeLoader::lispUploadString(QString codeStr, QString editorPath, bool reduceLisp)
 {
     VByteArray vb = lispPackImports(codeStr, editorPath, reduceLisp);
+    if (lispCompileOnUpload()) {
+        vb = lispCompile(vb);
+    }
 
     if (vb.isEmpty() || !lispCheckSize(vb.size())) {
         return false;
@@ -488,20 +565,11 @@ bool CodeLoader::lispUploadString(QString codeStr, QString editorPath, bool redu
 bool CodeLoader::lispUploadFromPath(QString path, bool reduceLisp)
 {
     QFile f(path);
-    if (f.open(QIODevice::ReadOnly)) {
-        QFileInfo fi(f);
-        VByteArray lispData = lispPackImports(f.readAll(), fi.canonicalPath(), reduceLisp);
-        f.close();
-
-        if (!lispData.isEmpty() && lispCheckSize(lispData.size())) {
-            bool ok = lispErase(lispData.size() + 100);
-            if (ok) {
-                return lispUpload(lispData);
-            }
-        }
+    if (!f.open(QIODevice::ReadOnly)) {
+        return false;
     }
 
-    return false;
+    return lispUploadString(f.readAll(), QFileInfo(f).canonicalPath(), reduceLisp);
 }
 
 bool CodeLoader::lispStream(VByteArray vb, qint8 mode)
@@ -1048,6 +1116,10 @@ bool CodeLoader::installVescPackage(VescPackage pkg)
 
     mVesc->holdBleHighPriority();
     auto releaseBleGuard = qScopeGuard([this] { mVesc->releaseBleHighPriority(); });
+
+    if (!pkg.lispData.isEmpty() && lispCompileOnUpload()) {
+        pkg.lispData = lispCompile(pkg.lispData);
+    }
 
     bool res = true;
     QByteArray qmlData;
@@ -1614,11 +1686,12 @@ bool CodeLoader::getImportFromLine(QString line, QString &path, QString &tag, bo
 
     if (line.startsWith("(import ", Qt::CaseInsensitive)) {
         int start = line.indexOf("\"");
-        int end = line.lastIndexOf("\"");
+        int end = line.indexOf("\"", start + 1);
 
         if (start > 0 && end > start) {
             path = line.mid(start + 1, end - start - 1);
-            tag = line.mid(end + 1).replace("\r", "").replace(" ", "").replace(")", "").replace("'", "");
+            // The bytecode compiler puts the first code after the import on the same line
+            tag = line.mid(end + 1).section(')', 0, 0).replace("\r", "").replace(" ", "").replace("'", "");
             if (tag.indexOf(";") >= 0) {
                 tag = tag.mid(0, tag.indexOf(";"));
             }

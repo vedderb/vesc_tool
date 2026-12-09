@@ -25,6 +25,7 @@
 #include "qqmlengine.h"
 #include "vescinterface.h"
 #include "datatypes.h"
+#include "lispbytecode.h"
 
 class CodeLoader : public QObject
 {
@@ -37,7 +38,14 @@ public:
 
     Q_INVOKABLE bool lispErase(int size);
     QString reduceLispFile(QString fileData);
+    Q_INVOKABLE bool lispBytecodeSupported();
+    bool lispCompileOnUpload();
     QByteArray lispPackImports(QString codeStr, QString editorPath = QDir::currentPath(), bool reduceLisp = false);
+    QByteArray lispPack(QString codeStr, QList<QPair<QString, QByteArray> > files);
+    bool getImportFromLine(QString line, QString &path, QString &tag, bool &isInvalid);
+    // Compiles the program and the imports that are Lisp code to bytecode. units gets the result of each, also
+    // of those where nothing could be compiled.
+    QByteArray lispCompile(QByteArray packed, QList<QPair<QString, LispBytecode> > *units = nullptr);
     QPair<QString, QList<QPair<QString, QByteArray> > > lispUnpackImports(QByteArray data);
     bool lispCheckSize(int size);
     bool lispUpload(VByteArray vb);
@@ -84,7 +92,6 @@ private:
     void downloadLispDocs(QString docDir);
     VescInterface *mVesc;
     bool mAbortDownloadUpload;
-    bool getImportFromLine(QString line, QString &path, QString &tag, bool &isInvalid);
     QQmlEngine *mQmlEngine;
 
 };

@@ -615,6 +615,7 @@ struct FW_RX_PARAMS {
     Q_PROPERTY(bool nrfNameSupported MEMBER nrfNameSupported)
     Q_PROPERTY(bool nrfPinSupported MEMBER nrfPinSupported)
     Q_PROPERTY(quint32 hwConfCrc MEMBER hwConfCrc)
+    Q_PROPERTY(int lbmBcVersion MEMBER lbmBcVersion)
 
 public:
     FW_RX_PARAMS() {
@@ -632,6 +633,7 @@ public:
         nrfNameSupported = false;
         nrfPinSupported = false;
         hwConfCrc = 0;
+        lbmBcVersion = 0;
     }
 
     Q_INVOKABLE QString hwTypeStr() {
@@ -670,6 +672,8 @@ public:
     bool nrfNameSupported;
     bool nrfPinSupported;
     quint32 hwConfCrc;
+    // LispBM bytecode format version, 0 when the bytecode compiler cannot be used
+    int lbmBcVersion;
 
 };
 

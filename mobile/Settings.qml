@@ -266,6 +266,19 @@ Item {
                 }
 
                 SectionHeader {
+                    text: "Scripting"
+                }
+
+                SettingGroup {
+                    SettingSwitch {
+                        id: compileLispBox
+                        text: "Compile LispBM to bytecode"
+                        hint: qsTr("Faster scripts and packages, when the firmware supports it")
+                        checked: VescIf.compileLisp()
+                    }
+                }
+
+                SectionHeader {
                     text: "Custom UI & Notifications"
                 }
 
@@ -308,6 +321,7 @@ Item {
             qmlUiAskBox.checked = VescIf.askQmlLoad()
             qmlUiShowBox.checked = VescIf.showQmlUiOnConnect()
             reconnectLastCanBox.checked = VescIf.reconnectLastCan()
+            compileLispBox.checked = VescIf.compileLisp()
             scanCanConnectBox.checked = VescIf.scanCanOnConnect()
             bleHighPriorityBox.checked = VescIf.bleAlwaysHighPriority()
             bleReconnectBox.currentIndex = bleReconnectBox.indexOfValue(VescIf.bleReconnectMinutes())
@@ -324,6 +338,7 @@ Item {
             VescIf.setAskQmlLoad(qmlUiAskBox.checked)
             VescIf.setShowQmlUiOnConnect(qmlUiShowBox.checked)
             VescIf.setReconnectLastCan(reconnectLastCanBox.checked)
+            VescIf.setCompileLisp(compileLispBox.checked)
             VescIf.setScanCanOnConnect(scanCanConnectBox.checked)
             VescIf.setBleAlwaysHighPriority(bleHighPriorityBox.checked)
             VescIf.setBleReconnectMinutes(bleReconnectBox.currentValue)

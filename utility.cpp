@@ -3163,6 +3163,9 @@ QString Utility::md2html(QString md)
 
                      "table { border-collapse: collapse; margin-top: 8px; margin-bottom: 8px; }\n"
                      "th, td { border: 1px solid rgba(128, 128, 128, 0.5); padding: 4px 8px; }\n"
+                     "th { background-color: rgba(128, 128, 128, 0.2); }\n"
+                     // The text of a cell also gets the background of the cell, which is twice as dark then
+                     "th span { background-color: transparent; }\n"
                      "td.code { border: none; padding: 8px 12px; white-space: pre; font-family: 'DejaVu Sans Mono', monospace; }\n"
                      "td.quote { border: none; border-left: 4px solid rgba(128, 128, 128, 0.5); padding: 0px 12px; }\n"
                      "td.quote p { margin-top: 4px; margin-bottom: 4px; }\n"

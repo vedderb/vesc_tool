@@ -25,7 +25,30 @@
 #include "ui_pagelisp.h"
 #include "utility.h"
 #include "widgets/helpdialog.h"
+#include "lispbytecode.h"
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFontDatabase>
+#include <QHeaderView>
+#include <QPlainTextEdit>
+#include <QSplitter>
+#include <QPointer>
+#include <QTreeWidget>
 #include <QScrollBar>
+#include <QStyledItemDelegate>
+
+// A tree puts the widget of an item in the place of its text, which is narrower than the cell, so a button
+// sized to the cell does not fit. This gives it the whole cell, less a gap to the buttons next to it.
+class CellWidgetDelegate : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &) const override
+    {
+        editor->setGeometry(option.rect.adjusted(2, 2, -2, -2));
+    }
+};
 
 PageLisp::PageLisp(QWidget *parent) :
     QWidget(parent),
@@ -41,6 +64,7 @@ PageLisp::PageLisp(QWidget *parent) :
     ui->runButton->setIcon(Utility::getIcon("icons/Circled Play-96.png"));
     ui->stopButton->setIcon(Utility::getIcon("icons/Shutdown-96.png"));
     ui->infoButton->setIcon(Utility::getIcon("icons/About-96.png"));
+    ui->bytecodeButton->setIcon(Utility::getIcon("icons/Process-96.png"));
     ui->helpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
     ui->docButton->setIcon(Utility::getIcon("icons/Document-96.png"));
     ui->clearConsoleButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
@@ -143,8 +167,7 @@ PageLisp::PageLisp(QWidget *parent) :
     });
 
     ui->bindingTable->horizontalHeaderItem(1)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    ui->bindingTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    ui->bindingTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    ui->bindingTable->setColumnWidth(0, 200);
 
     mPollTimer.start(1000 / ui->pollRateBox->value());
     connect(&mPollTimer, &QTimer::timeout, [this]() {
@@ -363,8 +386,13 @@ void PageLisp::updateRecentList()
 
 void PageLisp::makeEditorConnections(ScriptEditor *editor)
 {
-    connect(editor->codeEditor(), &QCodeEditor::textChanged, [editor, this]() {
-        setEditorDirty(editor);
+    // Not textChanged, as the highlighter also emits it when it colors the text again
+    connect(editor->codeEditor()->document(), &QTextDocument::modificationChanged, [editor, this](bool modified) {
+        if (modified) {
+            setEditorDirty(editor);
+        } else {
+            setEditorClean(editor);
+        }
     });
     connect(editor->codeEditor(), &QCodeEditor::clearConsoleTriggered, [this]() {
         ui->debugEdit->clear();
@@ -484,6 +512,28 @@ void PageLisp::createEditorTab(QString fileName, QString content)
     setEditorClean(editor);
 }
 
+void PageLisp::showLine(ScriptEditor *editor, QString fileName, int line)
+{
+    for (int i = 0;!editor && i < ui->fileTabs->count();i++) {
+        auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
+        if (e && QFileInfo(e->fileNow()) == QFileInfo(fileName)) {
+            editor = e;
+        }
+    }
+
+    if (!editor && openFileTab(fileName)) {
+        editor = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+    }
+
+    if (editor) {
+        ui->fileTabs->setCurrentWidget(editor);
+        QTextCursor c(editor->codeEditor()->document()->findBlockByNumber(line - 1));
+        c.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+        editor->codeEditor()->setTextCursor(c);
+        editor->codeEditor()->centerCursor();
+    }
+}
+
 void PageLisp::navigate(NavHistory &from, NavHistory &to)
 {
     auto current = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
@@ -562,6 +612,7 @@ void PageLisp::setEditorClean(ScriptEditor *editor)
     if (editor->isDirty == true) {
         // Set editor as clean
         editor->isDirty = false;
+        editor->codeEditor()->document()->setModified(false);
 
         // Get editor index
         int tabIdx = ui->fileTabs->indexOf(editor);
@@ -730,6 +781,9 @@ void PageLisp::on_uploadButton_clicked()
     QSettings set;
     VByteArray vb = mLoader.lispPackImports(
         codeStr, editorPath, set.value("reduceLisp", false).toBool());
+    if (mLoader.lispCompileOnUpload() && !vb.isEmpty()) {
+        vb = mLoader.lispCompile(vb);
+    }
     if (vb.isEmpty() || !mLoader.lispCheckSize(vb.size())) {
         return;
     }
@@ -814,7 +868,7 @@ void PageLisp::on_rescaleButton_clicked()
 
 void PageLisp::on_helpButton_clicked()
 {
-    QString html = "<b>VESC LispBM Editor</b><br><br>"
+    QString html = HelpDialog::tableStyle() + "<b>VESC LispBM Editor</b><br><br>"
                    ""
                    "For documentation, go to<br>"
                    "<a href=\"https://github.com/vedderb/bldc/blob/master/lispBM/README.md\">https://github.com/vedderb/bldc/blob/master/lispBM/README.md</a><br><br>"
@@ -822,27 +876,43 @@ void PageLisp::on_helpButton_clicked()
                    "You can also join the unofficial VESC Discord server and ask questions "
                    "in the lisp-and-qml-scripting chat at<br>"
                    "<a href=\"https://discord.gg/JgvV5NwYts\">https://discord.gg/JgvV5NwYts</a><br><br>"
-                   "<b>Keyboard Commands</b><br>"
-                   "Ctrl + '+'         : Increase font size<br>"
-                   "Ctrl + '-'         : Decrease font size<br>"
-                   "Ctrl + space       : Show auto-complete suggestions<br>"
-                   "Ctrl + '/'         : Toggle auto-comment on line or block<br>"
-                   "Ctrl + '#'         : Toggle auto-comment on line or block<br>"
-                   "Ctrl + 'i'         : Auto-indent selected lines<br>"
-                   "Ctrl + 'f'         : Open search (and replace) bar<br>"
-                   "Ctrl + 'e'         : Upload (and run if set) application<br>"
-                   "Ctrl + 'w'         : Stream application<br>"
-                   "Ctrl + 'q'         : Stop application<br>"
-                   "Ctrl + 'd'         : Clear console<br>"
-                   "Ctrl + 's'         : Save file<br>"
-                   "Ctrl + 'r'         : Run selected block in REPL<br>"
-                   "Ctrl + Shift + 'd' : Duplicate current line<br>"
-                   "F1                 : Show documentation for symbol<br>"
-                   "F2 / Ctrl + click  : Go to definition of symbol<br>"
-                   "Shift + F2         : Rename symbol in file<br>"
-                   "Alt + Left/Right   : Navigate back/forward<br>";
+                   "<b>Bytecode</b><br>"
+                   "When Compile to Bytecode on Upload is enabled in the preferences and the firmware supports "
+                   "it, the function definitions of the code and its imports are compiled to bytecode, which "
+                   "runs faster. The Bytecode button shows which functions were compiled and why the others "
+                   "were not.<br><br>"
+                   "To keep code interpreted, put a comment line with<br>"
+                   "<code>;; no-compile</code> right before a definition, for that definition only<br>"
+                   "<code>;; no-compile-file</code> anywhere in a file, for all definitions of that file<br><br>"
+                   "<b>Keyboard Commands</b>";
 
-    HelpDialog::showHelpMonospace(this, "VESC Tool Script Editor", html);
+    QList<QPair<QString, QString>> keys = {
+        {"Ctrl + +", "Increase font size"},
+        {"Ctrl + -", "Decrease font size"},
+        {"Ctrl + Space", "Show auto-complete suggestions"},
+        {"Ctrl + / or Ctrl + #", "Toggle auto-comment on line or block"},
+        {"Ctrl + I", "Auto-indent selected lines"},
+        {"Ctrl + F", "Open search (and replace) bar"},
+        {"Ctrl + E", "Upload (and run if set) application"},
+        {"Ctrl + W", "Stream application"},
+        {"Ctrl + Q", "Stop application"},
+        {"Ctrl + D", "Clear console"},
+        {"Ctrl + S", "Save file"},
+        {"Ctrl + R", "Run selected block in REPL"},
+        {"Ctrl + Shift + D", "Duplicate current line"},
+        {"F1", "Show documentation for symbol"},
+        {"F2 or Ctrl + click", "Go to definition of symbol"},
+        {"Shift + F2", "Rename symbol in file"},
+        {"Alt + Left/Right", "Navigate back/forward"},
+    };
+
+    html += "<table><tr><th><span>Keys</span></th><th><span>Action</span></th></tr>";
+    for (const auto &[key, action]: keys) {
+        html += QString("<tr><td><b>%1</b></td><td>%2</td></tr>").arg(key.toHtmlEscaped(), action);
+    }
+    html += "</table>";
+
+    HelpDialog::showHelp(this, "VESC Tool Script Editor", html);
 }
 
 void PageLisp::on_docButton_clicked()
@@ -936,21 +1006,160 @@ void PageLisp::on_infoButton_clicked()
 
     VByteArray vbNoReduce = mLoader.lispPackImports(codeStr, editorPath, false);
     VByteArray vbReduce = mLoader.lispPackImports(codeStr, editorPath, true);
+    VByteArray vbCompiled = mLoader.lispCompile(vbNoReduce);
+    VByteArray vbReduceCompiled = mLoader.lispCompile(vbReduce);
     bool reduceEnabled = QSettings().value("reduceLisp", false).toBool();
 
-    QString html = QString(
-                       "<b>File Info</b><br>"
-                       "<br>"
-                       "Size                : %1<br>"
-                       "Size after reduction: %2<br>"
-                       "Reduction enabled   : %3<br>"
-                       "<br>"
-                       "The sizes include the size of all imports. All "
+    QString html = HelpDialog::tableStyle() +
+                   QString(
+                       "<table>"
+                       "<tr><th></th><th><span>Size</span></th><th><span>After reduction</span></th></tr>"
+                       "<tr><th><span>Source</span></th><td>%1</td><td>%2</td></tr>"
+                       "<tr><th><span>Bytecode</span></th><td>%3</td><td>%4</td></tr>"
+                       "</table>"
+                       "<br><br>"
+                       "Reduction enabled: %5<br>"
+                       "Bytecode on upload: %6<br><br>"
+                       "The sizes are in bytes and include the size of all imports. All "
                        "imports that end with .lbm or .lisp are also reduced. "
-                       "The reduction option can be enabled in the preferences."
+                       "Both options can be enabled in the preferences, and bytecode is "
+                       "only used when the firmware supports it."
                        ).arg(vbNoReduce.size()).
                    arg(vbReduce.size()).
-                   arg(reduceEnabled);
+                   arg(vbCompiled.size()).
+                   arg(vbReduceCompiled.size()).
+                   arg(reduceEnabled ? tr("Yes") : tr("No")).
+                   arg(mLoader.lispCompileOnUpload() ? tr("Yes") : tr("No"));
 
-    HelpDialog::showHelpMonospace(this, "File Info", html);
+    // Not the help panel, as this is about the open file rather than help
+    auto d = new HelpDialog("File Info", html, this);
+    d->exec();
+}
+
+void PageLisp::on_bytecodeButton_clicked()
+{
+    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+    if (e == nullptr) {
+        mVesc->emitMessageDialog(tr("No tab is open"), "", false);
+        return;
+    }
+
+    QFileInfo fi(e->fileNow());
+    auto path = fi.exists() ? fi.canonicalPath() : QDir::currentPath();
+    auto vb = mLoader.lispPackImports(e->contentAsText(), path, QSettings().value("reduceLisp", false).toBool());
+    if (vb.isEmpty()) {
+        return;
+    }
+
+    // The functions come from the code without reduction, as the reduction moves the lines of the editor
+    QList<QPair<QString, LispBytecode>> units;
+    mLoader.lispCompile(mLoader.lispPackImports(e->contentAsText(), path, false), &units);
+    auto packed = mLoader.lispCompile(vb);
+    int compiled = 0, total = 0;
+    for (const auto &u: units) {
+        compiled += u.second.compiledNum();
+        total += u.second.functions.size();
+    }
+
+    // Not modal, so that the lines can be looked at in the editor with the dialog open
+    auto dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Bytecode"));
+    dialog->resize(1000, 650);
+    auto layout = new QVBoxLayout(dialog);
+
+    auto summary = new QLabel(tr("Compiled %1 of %2 function definitions, which makes the upload %3 bytes instead of %4. %5").
+                              arg(compiled).arg(total).arg(packed.size()).arg(vb.size()).
+                              arg(mLoader.lispBytecodeSupported() ?
+                                      tr("The firmware supports this bytecode version.") :
+                                      tr("The firmware does not support this bytecode version, so the code is uploaded uncompiled.")));
+    summary->setWordWrap(true);
+    layout->addWidget(summary);
+
+    auto tree = new QTreeWidget;
+    tree->setHeaderLabels({tr("Function"), tr("Line"), tr("Result"), ""});
+    tree->setItemDelegateForColumn(3, new CellWidgetDelegate(tree));
+
+    auto text = new QPlainTextEdit;
+    text->setReadOnly(true);
+    text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+
+    // Package imports are not files, so their lines cannot be shown
+    QHash<QString, QString> importFiles;
+    for (const auto &line: e->contentAsText().split("\n")) {
+        QString importPath, tag;
+        bool isInvalid;
+        if (mLoader.getImportFromLine(line, importPath, tag, isInvalid) && !isInvalid) {
+            QFileInfo f(path + "/" + importPath);
+            if (!f.exists()) {
+                f = QFileInfo(importPath);
+            }
+            if (f.exists()) {
+                importFiles[tag] = f.canonicalFilePath();
+            }
+        }
+    }
+
+    QSize cell;
+    for (const auto &[name, bc]: units) {
+        auto unit = new QTreeWidgetItem(tree, {name, "", bc.error.isEmpty() ?
+                                               tr("%1 of %2 compiled").arg(bc.compiledNum()).arg(bc.functions.size()) :
+                                               tr("Not compiled")});
+        unit->setData(0, Qt::UserRole, bc.error.isEmpty() ? bc.lisp : bc.error);
+        unit->setExpanded(true);
+        for (const auto &f: bc.functions) {
+            auto item = new QTreeWidgetItem(unit, {f.name, QString::number(f.line),
+                                                   f.compiled ? tr("%1 bytes").arg(f.code.size()) : f.reason});
+            item->setData(0, Qt::UserRole, f.compiled ?
+                              LispBytecode::disassemble(f.code) + "\nconsts: " + f.consts :
+                              tr("Not compiled: %1\nAt line %2, column %3:\n\n%4").
+                              arg(f.reason).arg(f.atLine).arg(f.atCol).arg(f.atSrc));
+
+            // The program is the tab itself, as it can be unsaved
+            bool isProgram = unit == tree->topLevelItem(0);
+            auto file = importFiles.value(name);
+            if (isProgram || !file.isEmpty()) {
+                auto go = new QPushButton(tr("Go to line"));
+                go->setAutoDefault(false);
+                connect(go, &QPushButton::clicked, this, [this, editor = QPointer<ScriptEditor>(isProgram ? e : nullptr),
+                        isProgram, file, line = f.line]() {
+                    if (!isProgram || editor) {
+                        showLine(editor, file, line);
+                    }
+                });
+                tree->setItemWidget(item, 3, go);
+                // Its size is only known once the style sheet is applied. The cell has room for the gap.
+                go->ensurePolished();
+                cell = go->sizeHint() + QSize(4, 4);
+            }
+        }
+    }
+    // Every row, also those without a button, gets the height of the ones with
+    if (cell.isValid()) {
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+            (*it)->setSizeHint(3, cell);
+        }
+    }
+    connect(tree, &QTreeWidget::currentItemChanged, text, [text](QTreeWidgetItem *item) {
+        text->setPlainText(item ? item->data(0, Qt::UserRole).toString() : "");
+    });
+    tree->resizeColumnToContents(0);
+    tree->resizeColumnToContents(1);
+    tree->resizeColumnToContents(2);
+    // As the last column it would only get the space that is left, which can be less than the button
+    tree->header()->setStretchLastSection(false);
+    tree->resizeColumnToContents(3);
+    tree->setCurrentItem(tree->topLevelItem(0));
+
+    auto splitter = new QSplitter;
+    splitter->addWidget(tree);
+    splitter->addWidget(text);
+    splitter->setSizes({500, 500});
+    layout->addWidget(splitter, 1);
+
+    auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+
+    dialog->show();
 }

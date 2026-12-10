@@ -217,18 +217,21 @@ void QCodeEditor::highlightParenthesis(
 
     m_highlightedBlock.clear();
 
-    // Brackets in strings and comments do not count
+    // Brackets in strings do not count, and brackets in comments only match each other so
+    // that commented out code can be highlighted with ctrl and run with ctrl+r
+    enum class Kind { Code, String, Comment };
     auto string = m_syntaxStyle->getFormat("String");
     auto comment = m_syntaxStyle->getFormat("Comment");
-    auto isCode = [&](int position) {
+    auto kindAt = [&](int position) {
         auto block = document()->findBlock(position);
         for (auto& range : block.layout()->formats()) {
             if (position - block.position() >= range.start &&
                 position - block.position() < range.start + range.length) {
-                return range.format != string && range.format != comment;
+                return range.format == string ? Kind::String :
+                       range.format == comment ? Kind::Comment : Kind::Code;
             }
         }
-        return true;
+        return Kind::Code;
     };
 
     for (auto& pair : parentheses) {
@@ -251,7 +254,8 @@ void QCodeEditor::highlightParenthesis(
             continue;
         }
 
-        if (!isCode(position)) {
+        auto kind = kindAt(position);
+        if (kind == Kind::String || (kind == Kind::Comment && !selectBlock)) {
             continue;
         }
 
@@ -266,9 +270,9 @@ void QCodeEditor::highlightParenthesis(
 
             auto character = document()->characterAt(position);
             // Checking symbol under position
-            if (character == activeSymbol && isCode(position)) {
+            if (character == activeSymbol && kindAt(position) == kind) {
                 ++counter;
-            } else if (character == counterSymbol && isCode(position)) {
+            } else if (character == counterSymbol && kindAt(position) == kind) {
                 --counter;
             }
         }
@@ -353,6 +357,10 @@ void QCodeEditor::highlightParenthesis(
                 selection.cursor = tc;
                 extraSelection.append(selection);
                 m_highlightedBlock = tc.selectedText().replace("\u2029", "\n");
+                if (kind == Kind::Comment) {
+                    m_highlightedBlock.replace(QRegularExpression("\n\\s*(" +
+                        QRegularExpression::escape(m_commentStr) + ")+"), "\n");
+                }
             }
         }
 

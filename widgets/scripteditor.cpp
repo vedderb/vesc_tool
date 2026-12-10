@@ -38,7 +38,7 @@
 
 static QRegularExpression lispDefinitionRegex(QString symbol)
 {
-    return QRegularExpression("(?m)^[^;\\n]*\\((?:define|def|defun|defunret|defmacro|defstruct)\\s+(" +
+    return QRegularExpression("(?m)^[^;\\n]*\\((?:define|def|var|defun|defunret|defmacro|defstruct)\\s+(" +
                               QRegularExpression::escape(symbol) + ")(?=[\\s()]|$)");
 }
 

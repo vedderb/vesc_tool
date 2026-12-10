@@ -165,7 +165,7 @@ protected:
       return;
     }
 
-    result << "<table>";
+    result << "<table class=\"grid\">";
 
     for (size_t row = 0; row < this->lines.size(); row++)
     {

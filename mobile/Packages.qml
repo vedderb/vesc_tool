@@ -355,13 +355,17 @@ Item {
 
     // HERE install
     function openPkgDialog(pkg, ind) {
+        // The stored HTML comes from the tool that built the package, so render the markdown with the current styling when it is there
         var line1 = pkg.description.slice(0, pkg.description.indexOf("\n"))
-        if (line1.toUpperCase().includes("<!DOCTYPE HTML PUBLIC")) {
+        if (pkg.description_md !== "") {
+            installFromPathText.text = Utility.md2html(pkg.description_md)
+        } else if (line1.toUpperCase().includes("<!DOCTYPE HTML PUBLIC")) {
             installFromPathText.text = pkg.description
         } else {
             installFromPathText.text = Utility.md2html(pkg.description)
         }
 
+        installFromPathDialog.iconSource = pkg.iconSrc()
         installPkgCompatibleText.visible = !mLoader.shouldShowPackage(pkg)
         workaroundTimerInstall.pkg = pkg
 

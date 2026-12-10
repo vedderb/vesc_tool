@@ -3164,6 +3164,8 @@ QString Utility::md2html(QString md)
 
                      "table { border-collapse: collapse; margin-top: 8px; margin-bottom: 8px; }\n"
                      "th, td { border: 1px solid rgba(128, 128, 128, 0.5); padding: 4px 8px; }\n"
+                     // Qt Quick ignores cell borders and draws the grid from the table border instead
+                     "table.grid { border: 1px solid rgba(128, 128, 128, 0.5); }\n"
                      "th { background-color: rgba(128, 128, 128, 0.2); }\n"
                      // The text of a cell also gets the background of the cell, which is twice as dark then
                      "th span { background-color: transparent; }\n"

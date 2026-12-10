@@ -242,7 +242,7 @@ struct Compiler {
         auto head = f->elems[0]->name;
         auto val = f->elems[2];
         if (head == "defmacro" ||
-                (head == "define" && val->kind == LBMC_NODE_LIST &&
+                ((head == "define" || head == "def") && val->kind == LBMC_NODE_LIST &&
                  !val->elems.empty() && val->elems[0]->name == "macro")) {
             macros.insert(f->elems[1]->name);
         }

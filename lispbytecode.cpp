@@ -329,7 +329,10 @@ const lbmc_sink_t sink = {
         return true;
     },
     [](void *c, lbmc_node form, lbmc_reason_t why, lbmc_node at) {
-        C(c)->notApplied(N(form), lbmc_reason_str(why), N(at));
+        // The reason names eval, setvar and rest-args together, so the one that is used is named instead
+        auto sym = N(at)->kind == LBMC_NODE_LIST && !N(at)->elems.empty() ? N(at)->elems[0] : N(at);
+        C(c)->notApplied(N(form), why == LBMC_ENV_DEPENDENT ? "uses " + QString::fromUtf8(sym->name) :
+                                                              QString(lbmc_reason_str(why)), N(at));
         return true;
     }
 };

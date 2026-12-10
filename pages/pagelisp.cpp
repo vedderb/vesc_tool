@@ -1044,23 +1044,6 @@ void PageLisp::on_bytecodeButton_clicked()
         return;
     }
 
-    QFileInfo fi(e->fileNow());
-    auto path = fi.exists() ? fi.canonicalPath() : QDir::currentPath();
-    auto vb = mLoader.lispPackImports(e->contentAsText(), path, QSettings().value("reduceLisp", false).toBool());
-    if (vb.isEmpty()) {
-        return;
-    }
-
-    // The functions come from the code without reduction, as the reduction moves the lines of the editor
-    QList<QPair<QString, LispBytecode>> units;
-    mLoader.lispCompile(mLoader.lispPackImports(e->contentAsText(), path, false), &units);
-    auto packed = mLoader.lispCompile(vb);
-    int compiled = 0, total = 0;
-    for (const auto &u: units) {
-        compiled += u.second.compiledNum();
-        total += u.second.functions.size();
-    }
-
     // Not modal, so that the lines can be looked at in the editor with the dialog open
     auto dialog = new QDialog(this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -1068,87 +1051,119 @@ void PageLisp::on_bytecodeButton_clicked()
     dialog->resize(1000, 650);
     auto layout = new QVBoxLayout(dialog);
 
-    auto summary = new QLabel(tr("Compiled %1 of %2 function definitions, which makes the upload %3 bytes instead of %4. %5").
-                              arg(compiled).arg(total).arg(packed.size()).arg(vb.size()).
-                              arg(mLoader.lispBytecodeSupported() ?
-                                      tr("The firmware supports this bytecode version.") :
-                                      tr("The firmware does not support this bytecode version, so the code is uploaded uncompiled.")));
+    auto summary = new QLabel;
     summary->setWordWrap(true);
     layout->addWidget(summary);
 
     auto tree = new QTreeWidget;
     tree->setHeaderLabels({tr("Function"), tr("Line"), tr("Result"), ""});
     tree->setItemDelegateForColumn(3, new CellWidgetDelegate(tree));
+    // As the last column it would only get the space that is left, which can be less than the button
+    tree->header()->setStretchLastSection(false);
 
     auto text = new QPlainTextEdit;
     text->setReadOnly(true);
     text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
 
-    // Package imports are not files, so their lines cannot be shown
-    QHash<QString, QString> importFiles;
-    for (const auto &line: e->contentAsText().split("\n")) {
-        QString importPath, tag;
-        bool isInvalid;
-        if (mLoader.getImportFromLine(line, importPath, tag, isInvalid) && !isInvalid) {
-            QFileInfo f(path + "/" + importPath);
-            if (!f.exists()) {
-                f = QFileInfo(importPath);
-            }
-            if (f.exists()) {
-                importFiles[tag] = f.canonicalFilePath();
-            }
-        }
-    }
-
-    QSize cell;
-    for (const auto &[name, bc]: units) {
-        auto unit = new QTreeWidgetItem(tree, {name, "", bc.error.isEmpty() ?
-                                               tr("%1 of %2 compiled").arg(bc.compiledNum()).arg(bc.functions.size()) :
-                                               tr("Not compiled")});
-        unit->setData(0, Qt::UserRole, bc.error.isEmpty() ? bc.lisp : bc.error);
-        unit->setExpanded(true);
-        for (const auto &f: bc.functions) {
-            auto item = new QTreeWidgetItem(unit, {f.name, QString::number(f.line),
-                                                   f.compiled ? tr("%1 bytes").arg(f.code.size()) : f.reason});
-            item->setData(0, Qt::UserRole, f.compiled ?
-                              LispBytecode::disassemble(f.code) + "\nconsts: " + f.consts :
-                              tr("Not compiled: %1\nAt line %2, column %3:\n\n%4").
-                              arg(f.reason).arg(f.atLine).arg(f.atCol).arg(f.atSrc));
-
-            // The program is the tab itself, as it can be unsaved
-            bool isProgram = unit == tree->topLevelItem(0);
-            auto file = importFiles.value(name);
-            if (isProgram || !file.isEmpty()) {
-                auto go = new QPushButton(tr("Go to line"));
-                go->setAutoDefault(false);
-                connect(go, &QPushButton::clicked, this, [this, editor = QPointer<ScriptEditor>(isProgram ? e : nullptr),
-                        isProgram, file, line = f.line]() {
-                    if (!isProgram || editor) {
-                        showLine(editor, file, line);
-                    }
-                });
-                tree->setItemWidget(item, 3, go);
-                // Its size is only known once the style sheet is applied. The cell has room for the gap.
-                go->ensurePolished();
-                cell = go->sizeHint() + QSize(4, 4);
-            }
-        }
-    }
-    // Every row, also those without a button, gets the height of the ones with
-    if (cell.isValid()) {
-        for (QTreeWidgetItemIterator it(tree); *it; ++it) {
-            (*it)->setSizeHint(3, cell);
-        }
-    }
     connect(tree, &QTreeWidget::currentItemChanged, text, [text](QTreeWidgetItem *item) {
         text->setPlainText(item ? item->data(0, Qt::UserRole).toString() : "");
     });
-    tree->resizeColumnToContents(0);
-    tree->resizeColumnToContents(1);
-    tree->resizeColumnToContents(2);
-    // As the last column it would only get the space that is left, which can be less than the button
-    tree->header()->setStretchLastSection(false);
-    tree->resizeColumnToContents(3);
+
+    auto fill = [this, e = QPointer<ScriptEditor>(e), summary, tree]() {
+        if (!e) {
+            return false;
+        }
+
+        QFileInfo fi(e->fileNow());
+        auto path = fi.exists() ? fi.canonicalPath() : QDir::currentPath();
+        auto vb = mLoader.lispPackImports(e->contentAsText(), path, QSettings().value("reduceLisp", false).toBool());
+        if (vb.isEmpty()) {
+            return false;
+        }
+
+        // The functions come from the code without reduction, as the reduction moves the lines of the editor
+        QList<QPair<QString, LispBytecode>> units;
+        mLoader.lispCompile(mLoader.lispPackImports(e->contentAsText(), path, false), &units);
+        auto packed = mLoader.lispCompile(vb);
+        int compiled = 0, total = 0;
+        for (const auto &u: units) {
+            compiled += u.second.compiledNum();
+            total += u.second.functions.size();
+        }
+
+        summary->setText(tr("Compiled %1 of %2 function definitions, which makes the upload %3 bytes instead of %4. %5").
+                         arg(compiled).arg(total).arg(packed.size()).arg(vb.size()).
+                         arg(mLoader.lispBytecodeSupported() ?
+                                 tr("The firmware supports this bytecode version.") :
+                                 tr("The firmware does not support this bytecode version, so the code is uploaded uncompiled.")));
+
+        // Package imports are not files, so their lines cannot be shown
+        QHash<QString, QString> importFiles;
+        for (const auto &line: e->contentAsText().split("\n")) {
+            QString importPath, tag;
+            bool isInvalid;
+            if (mLoader.getImportFromLine(line, importPath, tag, isInvalid) && !isInvalid) {
+                QFileInfo f(path + "/" + importPath);
+                if (!f.exists()) {
+                    f = QFileInfo(importPath);
+                }
+                if (f.exists()) {
+                    importFiles[tag] = f.canonicalFilePath();
+                }
+            }
+        }
+
+        tree->clear();
+        QSize cell;
+        for (const auto &[name, bc]: units) {
+            auto unit = new QTreeWidgetItem(tree, {name, "", bc.error.isEmpty() ?
+                                                   tr("%1 of %2 compiled").arg(bc.compiledNum()).arg(bc.functions.size()) :
+                                                   tr("Not compiled")});
+            unit->setData(0, Qt::UserRole, bc.error.isEmpty() ? bc.lisp : bc.error);
+            unit->setExpanded(true);
+            for (const auto &f: bc.functions) {
+                auto item = new QTreeWidgetItem(unit, {f.name, QString::number(f.line),
+                                                       f.compiled ? tr("%1 bytes").arg(f.code.size()) : f.reason});
+                item->setData(0, Qt::UserRole, f.compiled ?
+                                  LispBytecode::disassemble(f.code) + "\nconsts: " + f.consts :
+                                  tr("Not compiled: %1\nAt line %2, column %3:\n\n%4").
+                                  arg(f.reason).arg(f.atLine).arg(f.atCol).arg(f.atSrc));
+
+                // The program is the tab itself, as it can be unsaved
+                bool isProgram = unit == tree->topLevelItem(0);
+                auto file = importFiles.value(name);
+                if (isProgram || !file.isEmpty()) {
+                    auto go = new QPushButton(tr("Go to line"));
+                    go->setAutoDefault(false);
+                    connect(go, &QPushButton::clicked, this, [this, editor = QPointer<ScriptEditor>(isProgram ? e.data() : nullptr),
+                            isProgram, file, line = f.line]() {
+                        if (!isProgram || editor) {
+                            showLine(editor, file, line);
+                        }
+                    });
+                    tree->setItemWidget(item, 3, go);
+                    // Its size is only known once the style sheet is applied. The cell has room for the gap.
+                    go->ensurePolished();
+                    cell = go->sizeHint() + QSize(4, 4);
+                }
+            }
+        }
+        // Every row, also those without a button, gets the height of the ones with
+        if (cell.isValid()) {
+            for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+                (*it)->setSizeHint(3, cell);
+            }
+        }
+        for (int i = 0;i < 4;i++) {
+            tree->resizeColumnToContents(i);
+        }
+        return true;
+    };
+
+    if (!fill()) {
+        delete dialog;
+        return;
+    }
     tree->setCurrentItem(tree->topLevelItem(0));
 
     auto splitter = new QSplitter;
@@ -1158,7 +1173,27 @@ void PageLisp::on_bytecodeButton_clicked()
     layout->addWidget(splitter, 1);
 
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    auto refresh = buttons->addButton(tr("Refresh"), QDialogButtonBox::ActionRole);
+    refresh->setAutoDefault(false);
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(refresh, &QPushButton::clicked, dialog, [fill, tree, text]() {
+        auto cur = tree->currentIndex();
+        bool isUnit = !cur.parent().isValid();
+        int unitRow = isUnit ? cur.row() : cur.parent().row();
+        int treeScroll = tree->verticalScrollBar()->value();
+        int textScroll = text->verticalScrollBar()->value();
+
+        if (!fill()) {
+            return;
+        }
+
+        // The same row is selected again, as long as the functions stayed the same
+        auto unit = tree->topLevelItem(unitRow);
+        auto item = unit && !isUnit ? unit->child(cur.row()) : unit;
+        tree->setCurrentItem(item ? item : tree->topLevelItem(0));
+        tree->verticalScrollBar()->setValue(treeScroll);
+        text->verticalScrollBar()->setValue(textScroll);
+    });
     layout->addWidget(buttons);
 
     dialog->show();

@@ -45,6 +45,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+// Before eval_bc.c brings in stdnoreturn.h, whose noreturn macro breaks the MSVC setjmp.h
+#include <setjmp.h>
 #ifndef _WIN32
 #include <locale.h>
 #ifdef __APPLE__

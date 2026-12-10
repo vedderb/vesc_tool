@@ -606,6 +606,8 @@ void QCodeEditor::keyPressEvent(QKeyEvent* e) {
         if (e->text() == "\u001F" ||
                 ((e->modifiers() & Qt::ControlModifier) && keyText == "#") ||
                 ((e->modifiers() & Qt::ControlModifier) && keyText == "/")) {
+            auto editBlock = textCursor();
+            editBlock.beginEditBlock();
             for (int i = lineStart;i <= lineEnd;i++) {
                 auto tc = textCursor();
 
@@ -646,6 +648,7 @@ void QCodeEditor::keyPressEvent(QKeyEvent* e) {
 
                 tc.insertText(line);
             }
+            editBlock.endEditBlock();
 
             return;
         }

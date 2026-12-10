@@ -1378,23 +1378,48 @@ ApplicationWindow {
         acceptText: qsTr("OK")
         rejectText: ""
 
-        ScrollView {
-            id: vescDialogScroll
-            anchors.fill: parent
-            clip: true
-            contentWidth: availableWidth
+        // Also when closed by tapping outside or dragging it down
+        onClosed: {
+            if (fwNotice && fwUpdateHideBox.checked) {
+                VescIf.setShowFwUpdateAvailable(false)
+            }
+        }
 
-            Text {
-                id: vescDialogLabel
-                color: {color = Utility.getAppHexColor("lightText")}
-                linkColor: {linkColor = Utility.getAppHexColor("lightAccent")}
-                verticalAlignment: Text.AlignVCenter
-                width: vescDialogScroll.availableWidth
-                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                textFormat: Text.RichText
-                onLinkActivated: {
-                    Qt.openUrlExternally(link)
+        property bool fwNotice: false
+
+        // Not a layout, its size would follow the text a frame late and the sheet would jump in
+        Item {
+            anchors.fill: parent
+            implicitHeight: vescDialogScroll.implicitHeight + (vescDialog.fwNotice ? fwUpdateHideBox.implicitHeight : 0)
+
+            ScrollView {
+                id: vescDialogScroll
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: vescDialog.fwNotice ? fwUpdateHideBox.top : parent.bottom
+                clip: true
+                contentWidth: availableWidth
+
+                Text {
+                    id: vescDialogLabel
+                    color: {color = Utility.getAppHexColor("lightText")}
+                    linkColor: {linkColor = Utility.getAppHexColor("lightAccent")}
+                    verticalAlignment: Text.AlignVCenter
+                    width: vescDialogScroll.availableWidth
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                    textFormat: Text.RichText
+                    onLinkActivated: {
+                        Qt.openUrlExternally(link)
+                    }
                 }
+            }
+
+            CheckBox {
+                id: fwUpdateHideBox
+                anchors.bottom: parent.bottom
+                visible: vescDialog.fwNotice
+                text: qsTr("Don't show again")
             }
         }
     }
@@ -1634,6 +1659,17 @@ ApplicationWindow {
         }
 
         function onMessageDialog(title, msg, isGood, richText) {
+            vescDialog.fwNotice = false
+            showVescDialog(title, msg, richText)
+        }
+
+        function onFwUpdateAvailable(title, msg) {
+            vescDialog.fwNotice = true
+            fwUpdateHideBox.checked = false
+            showVescDialog(title, msg, false)
+        }
+
+        function showVescDialog(title, msg, richText) {
             if (!richText && msg.trim().startsWith("#")) {
                 vescDialogLabel.textFormat = Text.MarkdownText
             } else {

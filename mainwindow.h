@@ -98,6 +98,7 @@ private slots:
     void timerSlot();
     void showStatusInfo(QString info, bool isGood);
     void showMessageDialog(const QString &title, const QString &msg, bool isGood, bool richText);
+    void showFwUpdateAvailable(const QString &title, const QString &msg);
     void serialPortNotWritable(const QString &port);
     void valuesReceived(MC_VALUES values, unsigned int mask);
     void paramChangedDouble(QObject *src, QString name, double newParam);

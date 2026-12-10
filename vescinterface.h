@@ -306,6 +306,7 @@ public:
 signals:
     void statusMessage(const QString &msg, bool isGood);
     void messageDialog(const QString &title, const QString &msg, bool isGood, bool richText);
+    void fwUpdateAvailable(const QString &title, const QString &msg);
     void fwUploadStatus(const QString &status, double progress, bool isOngoing);
     void serialPortNotWritable(const QString &port);
     void fwRxChanged(bool rx, bool limited);

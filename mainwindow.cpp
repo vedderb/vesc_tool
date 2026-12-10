@@ -20,6 +20,7 @@
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
 #include <QMessageBox>
+#include <QCheckBox>
 #include <QScrollBar>
 #include <QQuickWidget>
 #include <QDebug>
@@ -259,6 +260,8 @@ MainWindow::MainWindow(QWidget *parent) :
             this, SLOT(showStatusInfo(QString,bool)));
     connect(mVesc, SIGNAL(messageDialog(QString,QString,bool,bool)),
             this, SLOT(showMessageDialog(QString,QString,bool,bool)));
+    connect(mVesc, SIGNAL(fwUpdateAvailable(QString,QString)),
+            this, SLOT(showFwUpdateAvailable(QString,QString)));
     connect(mVesc, SIGNAL(serialPortNotWritable(QString)),
             this, SLOT(serialPortNotWritable(QString)));
     connect(mVesc->commands(), SIGNAL(valuesReceived(MC_VALUES,unsigned int)),
@@ -1350,6 +1353,17 @@ void MainWindow::showMessageDialog(const QString &title, const QString &msg, boo
         QMessageBox::information(this, title, msg);
     } else {
         QMessageBox::warning(this, title, msg);
+    }
+}
+
+void MainWindow::showFwUpdateAvailable(const QString &title, const QString &msg)
+{
+    QMessageBox box(QMessageBox::Warning, title, msg, QMessageBox::Ok, this);
+    box.setCheckBox(new QCheckBox(tr("Don't show again")));
+    box.exec();
+
+    if (box.checkBox()->isChecked()) {
+        mVesc->setShowFwUpdateAvailable(false);
     }
 }
 

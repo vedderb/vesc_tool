@@ -3941,16 +3941,14 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
             if (!wasReceived) {
                 if (mFwSupportsConfiguration) {
                     if (params.hwType == HW_TYPE_VESC && mSettings.value("showFwUpdateAvailable", true).toBool()) {
-                        emit messageDialog(tr("Firmware Update Available"),
-                                           tr("The connected VESC-based ESC has old, but mostly compatible firmware. This is "
-                                              "fine if your setup works properly.<br><br>"
-                                              "Check out the firmware changelog (from the help menu or firmware page) to decide "
-                                              "if you want to use some of the new features that have been added after your "
-                                              "firmware version was released. Keep in mind that you only should upgrade firmware "
-                                              "if you have time to test it after the upgrade and carefully make sure that "
-                                              "everything works as expected.<br><br>"
-                                              "This message can be disabled from the settings."),
-                                           false, false);
+                        emit fwUpdateAvailable(tr("Firmware Update Available"),
+                                               tr("The connected VESC-based ESC has old, but mostly compatible firmware. This is "
+                                                  "fine if your setup works properly.<br><br>"
+                                                  "Check out the firmware changelog (from the help menu or firmware page) to decide "
+                                                  "if you want to use some of the new features that have been added after your "
+                                                  "firmware version was released. Keep in mind that you only should upgrade firmware "
+                                                  "if you have time to test it after the upgrade and carefully make sure that "
+                                                  "everything works as expected."));
                     }
                 } else {
                     if (params.hwType == HW_TYPE_VESC) {

@@ -1195,7 +1195,11 @@ static const QString symbolDelimiters = "()[]{}\"'`,;";
 
 QString QCodeEditor::symbolUnderCursor() const
 {
-    auto tc = textCursor();
+    return symbolCursor(textCursor()).selectedText();
+}
+
+QTextCursor QCodeEditor::symbolCursor(QTextCursor tc) const
+{
     auto line = tc.block().text();
     int start = tc.positionInBlock();
     int end = start;
@@ -1206,7 +1210,9 @@ QString QCodeEditor::symbolUnderCursor() const
     while (end < line.size() && isSymbolChar(line.at(end))) {
         end++;
     }
-    return line.mid(start, end - start);
+    tc.setPosition(tc.block().position() + start);
+    tc.setPosition(tc.block().position() + end, QTextCursor::KeepAnchor);
+    return tc;
 }
 
 QRegularExpression QCodeEditor::symbolRegex(const QString &symbol)
@@ -1221,6 +1227,23 @@ void QCodeEditor::mouseReleaseEvent(QMouseEvent *e)
 
     if (e->button() == Qt::LeftButton && e->modifiers() == Qt::ControlModifier && !textCursor().hasSelection()) {
         emit gotoDefinitionTriggered();
+    } else if (e->button() == Qt::BackButton) {
+        emit navigateBackTriggered();
+    } else if (e->button() == Qt::ForwardButton) {
+        emit navigateForwardTriggered();
+    }
+}
+
+// The default word selection stops at -, which is part of names in Lisp
+void QCodeEditor::mouseDoubleClickEvent(QMouseEvent *e)
+{
+    QPlainTextEdit::mouseDoubleClickEvent(e);
+
+    if (e->button() == Qt::LeftButton && m_commentStr == ";") {
+        auto tc = symbolCursor(cursorForPosition(e->position().toPoint()));
+        if (tc.hasSelection()) {
+            setTextCursor(tc);
+        }
     }
 }
 

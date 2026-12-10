@@ -158,6 +158,7 @@ protected:
     void keyPressEvent(QKeyEvent* e) override;
     void keyReleaseEvent(QKeyEvent* e) override;
     void mouseReleaseEvent(QMouseEvent* e) override;
+    void mouseDoubleClickEvent(QMouseEvent* e) override;
 
     /**
      * @brief Method, that's called on focus into widget.
@@ -207,6 +208,7 @@ private:
      * @return Word under cursor.
      */
     QString wordUnderCursor() const;
+    QTextCursor symbolCursor(QTextCursor tc) const;
 
     /**
      * @brief Method, that adds highlighting of

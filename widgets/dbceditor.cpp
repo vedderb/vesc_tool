@@ -32,6 +32,7 @@
 #include <QScrollBar>
 #include <QSet>
 #include <QSettings>
+#include <QShortcut>
 #include <QTextDocument>
 #include <QToolTip>
 
@@ -323,7 +324,43 @@ DbcEditor::DbcEditor(QWidget *parent) :
     ui->sigTable->horizontalHeaderItem(SigValue)->setToolTip(tr("The value in the frame that came last. A value can be typed to send it."));
     ui->sigTable->horizontalHeaderItem(SigOrder)->setToolTip(tr("Double click to change"));
     ui->sigTable->horizontalHeaderItem(SigSign)->setToolTip(tr("Double click to change"));
-    ui->textEdit->setTabStopDistance(4 * ui->textEdit->fontMetrics().horizontalAdvance(' '));
+    connect(ui->textFontBox, &QSpinBox::valueChanged, [this](int size) {
+        QFont f = ui->textEdit->font();
+        f.setPointSize(size);
+        ui->textEdit->setFont(f);
+        ui->textEdit->setTabStopDistance(4 * ui->textEdit->fontMetrics().horizontalAdvance(' '));
+        QSettings().setValue("dbceditor/textfontsize", size);
+    });
+    ui->textFontBox->setValue(QSettings().value("dbceditor/textfontsize", 9).toInt());
+    emit ui->textFontBox->valueChanged(ui->textFontBox->value());
+
+    // The search wraps around the end of the text, and typing searches from the start of the current match
+    auto find = [this](QTextDocument::FindFlags flags, int from) {
+        QTextDocument *doc = ui->textEdit->document();
+        QString text = ui->textSearchEdit->text();
+        QTextCursor found = doc->find(text, from, flags);
+        if (found.isNull()) {
+            found = doc->find(text, flags & QTextDocument::FindBackward ? doc->characterCount() : 0, flags);
+        }
+        if (!found.isNull()) {
+            ui->textEdit->setTextCursor(found);
+        }
+    };
+    connect(ui->textSearchEdit, &QLineEdit::textEdited, [this, find]() {
+        find({}, ui->textEdit->textCursor().selectionStart());
+    });
+    connect(ui->textSearchEdit, &QLineEdit::returnPressed, ui->textNextButton, &QPushButton::click);
+    connect(ui->textNextButton, &QPushButton::clicked, [this, find]() {
+        find({}, ui->textEdit->textCursor().selectionEnd());
+    });
+    connect(ui->textPrevButton, &QPushButton::clicked, [this, find]() {
+        find(QTextDocument::FindBackward, ui->textEdit->textCursor().selectionStart());
+    });
+    new QShortcut(QKeySequence::Find, ui->textPage, [this]() {
+        ui->textSearchEdit->setFocus();
+        ui->textSearchEdit->selectAll();
+    }, Qt::WidgetWithChildrenShortcut);
+
     ui->lispEdit->setModeLisp();
     ui->lispEdit->codeEditor()->setReadOnly(true);
 

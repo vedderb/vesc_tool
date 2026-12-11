@@ -20,6 +20,7 @@ public:
     ~QLispCompleter();
     static QList<LispDoc> readDoc(const QStringList &docPaths);
     void showDocAtCursor();
+    void setDefinitions(const QList<LispDoc> &definitions);
 
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override;

@@ -1285,28 +1285,39 @@ QList<int> QCodeEditor::codeBrackets(const QString &line, bool &inString) const
     return res;
 }
 
-bool QCodeEditor::isBracketUnbalanced(QChar open, QChar close)
+// A top-level form starts at a line that does not start with whitespace or a closing bracket
+static bool isFormStart(const QTextBlock &block)
 {
-    // Only the top-level form at the cursor is counted, so that typing stays fast in large files. A form
-    // starts at a line that does not start with whitespace or a closing bracket.
-    auto isFormStart = [](const QTextBlock &block) {
-        auto text = block.text();
-        return !text.isEmpty() && !text.at(0).isSpace() && !QStringLiteral(")]}").contains(text.at(0));
-    };
+    auto text = block.text();
+    return !text.isEmpty() && !text.at(0).isSpace() && !QStringLiteral(")]}").contains(text.at(0));
+}
 
-    const int maxLines = 1000;
-    int lines = 0;
+// The limit keeps this fast in large files, and an invalid block is returned when the start is further up
+QTextBlock QCodeEditor::topLevelFormStart(int maxLines) const
+{
     auto first = textCursor().block();
-    while (!isFormStart(first) && first.previous().isValid() && lines++ < maxLines) {
+    for (int lines = 0; !isFormStart(first) && first.previous().isValid(); lines++) {
+        if (lines == maxLines) {
+            return QTextBlock();
+        }
         first = first.previous();
     }
+    return first;
+}
+
+bool QCodeEditor::isBracketUnbalanced(QChar open, QChar close)
+{
+    // Only the top-level form at the cursor is counted, so that typing stays fast in large files
+    const int maxLines = 1000;
+    int lines = 0;
+    auto first = topLevelFormStart(maxLines);
     auto last = textCursor().block();
     while (last.next().isValid() && !isFormStart(last.next()) && lines++ < maxLines) {
         last = last.next();
     }
 
     // Without the whole form the balance is unknown, so the bracket is closed as usual
-    if (lines > maxLines) {
+    if (!first.isValid() || lines > maxLines) {
         return true;
     }
 

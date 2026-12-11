@@ -24,6 +24,8 @@
 #include <QTabWidget>
 #include <QCodeEditor>
 #include <QFileSystemWatcher>
+#include <QTimer>
+#include <QLispCompleter>
 
 namespace Ui {
 class ScriptEditor;
@@ -85,6 +87,12 @@ private:
     Ui::ScriptEditor *ui;
     bool mIsModeLisp;
     QFileSystemWatcher mFsWatcher;
+    QTimer mDefinitionTimer;
+    QList<LispDoc> mFileDefinitions;
+    QList<LispDoc> mLocalDefinitions;
+
+    QStringList importedLispFiles();
+    QString localScopeCode(int *start);
 
 };
 

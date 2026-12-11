@@ -31,15 +31,46 @@
 #include <QHBoxLayout>
 #include <QToolButton>
 #include <QToolTip>
+#include <QAbstractItemView>
 #include <QInputDialog>
 #include <QRegularExpression>
 #include "utility.h"
 #include "codeloader.h"
 
-static QRegularExpression lispDefinitionRegex(QString symbol)
+// var is kept apart as it defines a local
+static const QString lispDefinitionForms = "define|def|defun|defunret|defmacro|defstruct";
+
+// Without a symbol every definition matches
+static QRegularExpression lispDefinitionRegex(QString symbol = QString(), QString forms = lispDefinitionForms + "|var")
 {
-    return QRegularExpression("(?m)^[^;\\n]*\\((?:define|def|var|defun|defunret|defmacro|defstruct)\\s+(" +
-                              QRegularExpression::escape(symbol) + ")(?=[\\s()]|$)");
+    QString name = symbol.isEmpty() ? "[^\\s()\\[\\]{}\"'`,;]+" : QRegularExpression::escape(symbol);
+    return QRegularExpression("(?m)^[^;\\n]*\\((?:" + forms + ")\\s+(" + name + ")(?=[\\s()]|$)");
+}
+
+// The documentation of a definition is its first line and the comment lines right above it
+static void appendLispDefinitions(QList<LispDoc> &defs, const QString &code, const QString &fileName,
+                                  const QRegularExpression &rx, int firstLine = 0)
+{
+    auto lines = code.split('\n');
+    int line = 0;
+    int lastPos = 0;
+    auto matches = rx.globalMatch(code);
+
+    while (matches.hasNext()) {
+        auto match = matches.next();
+        line += QStringView(code).mid(lastPos, match.capturedStart() - lastPos).count('\n');
+        lastPos = match.capturedStart();
+
+        static const QRegularExpression commentStart("^;+ ?");
+        QStringList comment;
+        for (int i = line - 1; i >= 0 && lines.at(i).trimmed().startsWith(';'); i--) {
+            comment.prepend(lines.at(i).trimmed().remove(commentStart));
+        }
+
+        defs.append({match.captured(1), QString("### %1\n\n%2\n\n```clj\n%3\n```\n\n*%4, line %5*").
+                     arg(match.captured(1), comment.join('\n'), lines.at(line).trimmed(),
+                         QFileInfo(fileName).fileName(), QString::number(firstLine + line + 1)), QString()});
+    }
 }
 
 ScriptEditor::ScriptEditor(QWidget *parent) :
@@ -112,22 +143,29 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
         }
 
         int from = ui->codeEdit->textCursor().position();
+
+        // A var is local, so the closest one above the cursor in the same top-level form is the one in scope
+        int scopeStart = 0;
+        auto locals = lispDefinitionRegex(symbol, "var").globalMatch(localScopeCode(&scopeStart));
+        QRegularExpressionMatch local;
+        while (locals.hasNext()) {
+            local = locals.next();
+        }
+
+        if (local.hasMatch()) {
+            emit navigatedFrom(from);
+            jumpTo(scopeStart + local.capturedStart(1), scopeStart + local.capturedEnd(1));
+            return;
+        }
+
         if (gotoDefinition(symbol)) {
             emit navigatedFrom(from);
             return;
         }
 
-        // Imported lbm-files are usually loaded with read-eval-program, so their definitions are in scope too
         auto definition = lispDefinitionRegex(symbol);
-        auto imports = QRegularExpression("(?m)^\\s*\\(\\s*import\\s+\"([^\"]+)\"").globalMatch(ui->codeEdit->toPlainText());
-        while (imports.hasNext()) {
-            // Only regular lisp files, as reading a device such as /dev/zero would never end
-            QFileInfo fi(QFileInfo(fileNow()).dir(), imports.next().captured(1));
-            if (!fi.isFile() || !QStringList({"lbm", "lisp"}).contains(fi.suffix(), Qt::CaseInsensitive)) {
-                continue;
-            }
-
-            QFile file(fi.absoluteFilePath());
+        for (const auto &fileName: importedLispFiles()) {
+            QFile file(fileName);
             if (file.open(QIODevice::ReadOnly) && definition.match(QString::fromUtf8(file.readAll())).hasMatch()) {
                 emit navigatedFrom(from);
                 emit gotoDefinitionInFile(file.fileName(), symbol);
@@ -137,6 +175,56 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
 
         QToolTip::showText(ui->codeEdit->viewport()->mapToGlobal(ui->codeEdit->cursorRect().bottomLeft()),
                            tr("No definition of %1 found").arg(symbol), ui->codeEdit);
+    });
+
+    // Rescanning after a pause in typing keeps the completion of definitions current without slowing down typing
+    mDefinitionTimer.setSingleShot(true);
+    mDefinitionTimer.setInterval(500);
+    connect(ui->codeEdit, &QCodeEditor::textChanged, &mDefinitionTimer, qOverload<>(&QTimer::start));
+    connect(&mDefinitionTimer, &QTimer::timeout, [this]() {
+        auto completer = qobject_cast<QLispCompleter*>(ui->codeEdit->completer());
+        if (!mIsModeLisp || !completer) {
+            return;
+        }
+
+        // Replacing the items while the list is shown would change the selection under the user
+        if (completer->popup()->isVisible()) {
+            mDefinitionTimer.start();
+            return;
+        }
+
+        auto forms = lispDefinitionRegex(QString(), lispDefinitionForms);
+        mFileDefinitions.clear();
+        appendLispDefinitions(mFileDefinitions, ui->codeEdit->toPlainText(), fileNow(), forms);
+        for (const auto &fileName: importedLispFiles()) {
+            QFile file(fileName);
+            if (file.open(QIODevice::ReadOnly)) {
+                appendLispDefinitions(mFileDefinitions, QString::fromUtf8(file.readAll()), fileName, forms);
+            }
+        }
+        completer->setDefinitions(mLocalDefinitions + mFileDefinitions);
+    });
+
+    // A var is local, so only the ones above the cursor in the same top-level form are offered. They are
+    // updated right away, as moving to another function changes them.
+    connect(ui->codeEdit, &QCodeEditor::cursorPositionChanged, [this]() {
+        auto completer = qobject_cast<QLispCompleter*>(ui->codeEdit->completer());
+        if (!mIsModeLisp || !completer) {
+            return;
+        }
+
+        // The cursor line is left out, so that a var that is being typed does not complete itself
+        int start = 0;
+        auto code = localScopeCode(&start);
+        QList<LispDoc> defs;
+        appendLispDefinitions(defs, code.left(code.lastIndexOf('\n') + 1), fileNow(), lispDefinitionRegex(QString(), "var"),
+                              ui->codeEdit->document()->findBlock(start).blockNumber());
+
+        auto same = [](const LispDoc &a, const LispDoc &b) { return a.name == b.name && a.doc == b.doc; };
+        if (!std::equal(defs.begin(), defs.end(), mLocalDefinitions.begin(), mLocalDefinitions.end(), same)) {
+            mLocalDefinitions = defs;
+            completer->setDefinitions(mLocalDefinitions + mFileDefinitions);
+        }
     });
 
     connect(ui->codeEdit, &QCodeEditor::renameTriggered, [this]() {
@@ -263,6 +351,7 @@ void ScriptEditor::setModeLisp()
     ui->codeEdit->setHighlightBlocks(true);
     ui->codeEdit->setHighlightOccurrences(true);
     mIsModeLisp = true;
+    mDefinitionTimer.start();
 }
 
 void ScriptEditor::reloadLispDocs()
@@ -326,6 +415,35 @@ bool ScriptEditor::hasUnsavedContent()
     }
 
     return res;
+}
+
+// Imported lisp files are usually loaded with read-eval-program, so their definitions are in scope too
+QStringList ScriptEditor::importedLispFiles()
+{
+    QStringList res;
+    auto imports = QRegularExpression("(?m)^\\s*\\(\\s*import\\s+\"([^\"]+)\"").globalMatch(ui->codeEdit->toPlainText());
+
+    while (imports.hasNext()) {
+        // Only regular lisp files, as reading a device such as /dev/zero would never end
+        QFileInfo fi(QFileInfo(fileNow()).dir(), imports.next().captured(1));
+        if (fi.isFile() && QStringList({"lbm", "lisp"}).contains(fi.suffix(), Qt::CaseInsensitive)) {
+            res.append(fi.absoluteFilePath());
+        }
+    }
+
+    return res;
+}
+
+// The vars in scope are defined between the start of the top-level form at the cursor and the cursor
+QString ScriptEditor::localScopeCode(int *start)
+{
+    auto first = ui->codeEdit->topLevelFormStart(1000);
+    *start = first.isValid() ? first.position() : ui->codeEdit->textCursor().position();
+
+    auto tc = ui->codeEdit->textCursor();
+    tc.setPosition(*start);
+    tc.setPosition(ui->codeEdit->textCursor().position(), QTextCursor::KeepAnchor);
+    return tc.selectedText().replace(QChar::ParagraphSeparator, '\n');
 }
 
 bool ScriptEditor::gotoDefinition(QString symbol)

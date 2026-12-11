@@ -10,6 +10,7 @@ class QSyntaxStyle;
 class QStyleSyntaxHighlighter;
 class QFramedTextAttribute;
 class QRegularExpression;
+class QTextBlock;
 
 /**
  * @brief Class, that describes code editor.
@@ -70,6 +71,7 @@ public:
 
     void setHighlightOccurrences(bool enabled);
     QString symbolUnderCursor() const;
+    QTextBlock topLevelFormStart(int maxLines) const;
     static QRegularExpression symbolRegex(const QString &symbol);
 
 signals:

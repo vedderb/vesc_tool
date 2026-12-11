@@ -599,3 +599,32 @@ void QLispCompleter::updateDoc()
     m_doc->move(pos);
     m_doc->show();
 }
+
+void QLispCompleter::setDefinitions(const QList<LispDoc> &definitions)
+{
+    // Definitions are marked so that they can be replaced, and go first as they are what the user is working on
+    auto items = static_cast<QStandardItemModel*>(model());
+    for (int i = items->rowCount() - 1; i >= 0; i--) {
+        if (items->item(i)->data(Qt::UserRole + 2).toBool()) {
+            items->removeRow(i);
+        }
+    }
+
+    QSet<QString> names;
+    for (int i = 0; i < items->rowCount(); i++) {
+        names.insert(items->item(i)->text());
+    }
+
+    int row = 0;
+    for (const auto &def: definitions) {
+        if (names.contains(def.name)) {
+            continue;
+        }
+
+        names.insert(def.name);
+        auto item = new QStandardItem(def.name);
+        item->setData(def.doc, Qt::UserRole);
+        item->setData(true, Qt::UserRole + 2);
+        items->insertRow(row++, item);
+    }
+}

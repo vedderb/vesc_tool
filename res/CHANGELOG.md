@@ -41,6 +41,7 @@
 * LispBM documentation window with links between documents, back and forward, a searchable outline, pinning and a toolbar button for the symbol at the cursor.
 * LispBM documentation is downloaded together with the package archive.
 * LispBM editor: go to definition with F2 or Ctrl+click, also into imported files, back and forward with Alt+Left/Right, documentation for the symbol at the cursor with F1, rename with Shift+F2 and highlighting of all occurrences of the symbol at the cursor.
+* LispBM autocompletion includes definitions from the file and its imports, with the comments above them as documentation. Local vars are only offered and found with F2 where they are in scope.
 * LispBM auto-indentation (Ctrl+I) ignores brackets in strings, comments and character literals, is a single undo step and is much faster.
 * LispBM auto-brackets only insert the closing bracket when it is missing.
 * LispBM highlighting and bracket matching handle escaped quotes, multi-line strings and character literals.

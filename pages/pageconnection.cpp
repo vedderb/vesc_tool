@@ -265,14 +265,19 @@ void PageConnection::timerSlot()
 
         // Connect is the action to take while nothing is connected, Disconnect while something is
         for (auto b: {ui->serialConnectButton, ui->CANbusConnectButton, ui->tcpConnectButton, ui->udpConnectButton,
-                      ui->bleConnectButton, ui->tcpHubConnectButton, ui->virtualConnectButton}) {
+                      ui->bleConnectButton, ui->virtualConnectButton}) {
             Utility::setStyleProperty(b, "primary", !connected);
             Utility::setStyleProperty(b, "muted", connected);
         }
+        // As hub server the device connection is shared, so the hub buttons follow the server instead
+        bool hubActive = ui->hubServerButton->isChecked() ? mVesc->tcpServerIsClientConnected() : connected;
+        Utility::setStyleProperty(ui->tcpHubConnectButton, "primary", !hubActive);
+        Utility::setStyleProperty(ui->tcpHubConnectButton, "muted", hubActive);
+        Utility::setStyleProperty(ui->tcpHubDisconnectButton, "muted", !hubActive);
         Utility::setStyleProperty(ui->tcpDetectConnectButton, "muted", connected);
         for (auto b: {ui->serialDisconnectButton, ui->CANbusDisconnectButton, ui->tcpDisconnectButton,
                       ui->tcpDetectDisconnectButton, ui->udpDisconnectButton, ui->bleDisconnectButton,
-                      ui->tcpHubDisconnectButton, ui->virtualDisconnectButton}) {
+                      ui->virtualDisconnectButton}) {
             Utility::setStyleProperty(b, "muted", !connected);
         }
 

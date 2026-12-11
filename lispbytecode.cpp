@@ -417,7 +417,16 @@ LispBytecode LispBytecode::compile(const QString &program, const QString &tag, Q
         c.fn.line = form->line;
         c.text.clear();
 
-        auto r = lbmc_compile_toplevel(&astApi, &c, form, &sink, &c, &env);
+        // A top-level loopwhile-thd gets its loop compiled as a function of its own, which is spawned in its place
+        bool thread = form->kind == LBMC_NODE_LIST && form->elems.size() == 4 &&
+                form->elems[0]->kind == LBMC_NODE_SYMBOL && form->elems[0]->name == "loopwhile-thd";
+        auto thdName = "loopwhile-thd-" + QByteArray::number(form->line);
+        if (thread) {
+            c.fn.name = thdName;
+        }
+
+        auto r = thread ? lbmc_compile_thread(&astApi, &c, thdName.constData(), thdName.size(), form, &sink, &c, &env) :
+                          lbmc_compile_toplevel(&astApi, &c, form, &sink, &c, &env);
         if (r == LBMC_NO_MEMORY || r == LBMC_SINK_ERROR) {
             c.res.error = QString("Line %1: %2").arg(form->line).arg(lbmc_reason_str(r));
             return c.res;
@@ -433,6 +442,17 @@ LispBytecode LispBytecode::compile(const QString &program, const QString &tag, Q
             c.text = QString("(define %1 (list 'bytecode %2 %3 %4))").
                     arg(c.fn.name, tag, c.fn.consts, QString::number(lbc.size())).toUtf8();
             lbc.append(c.fn.code);
+
+            if (thread) {
+                // As the macro, which splices the stack argument when it is a list
+                auto stk = form->elems[1];
+                QByteArrayList args;
+                for (auto a: stk->kind == LBMC_NODE_LIST ? stk->elems : std::vector<const Node*>{stk}) {
+                    args << c.src(a);
+                }
+                args << thdName;
+                c.text += " (spawn " + args.join(' ') + ")";
+            }
         }
 
         if (r != LBMC_NOT_A_FUNCTION) {

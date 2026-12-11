@@ -1128,6 +1128,11 @@ void PageLisp::on_bytecodeButton_clicked()
                                   LispBytecode::disassemble(f.code) + "\nconsts: " + f.consts :
                                   tr("Not compiled: %1\nAt line %2, column %3:\n\n%4").
                                   arg(f.reason).arg(f.atLine).arg(f.atCol).arg(f.atSrc));
+                if (!f.compiled) {
+                    for (int i = 0;i < 3;i++) {
+                        item->setForeground(i, Utility::getAppQColor("red"));
+                    }
+                }
 
                 // The program is the tab itself, as it can be unsaved
                 bool isProgram = unit == tree->topLevelItem(0);

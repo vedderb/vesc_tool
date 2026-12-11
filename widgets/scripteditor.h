@@ -88,11 +88,14 @@ private:
     bool mIsModeLisp;
     QFileSystemWatcher mFsWatcher;
     QTimer mDefinitionTimer;
+    QTimer mCompileLispTimer;
+    bool mCompileLisp = true;
     QList<LispDoc> mFileDefinitions;
     QList<LispDoc> mLocalDefinitions;
 
     QStringList importedLispFiles();
     QString localScopeCode(int *start);
+    void updateBytecodeMarkers();
 
 };
 

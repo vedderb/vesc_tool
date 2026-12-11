@@ -71,6 +71,8 @@ public:
 
     void setHighlightOccurrences(bool enabled);
     QString symbolUnderCursor() const;
+    // Underlined parts of the code, with their tooltip shown on hover
+    void setMarkers(const QList<QTextEdit::ExtraSelection> &markers);
     QTextBlock topLevelFormStart(int maxLines) const;
     static QRegularExpression symbolRegex(const QString &symbol);
 
@@ -129,6 +131,8 @@ protected:
      * as plain text.
      */
     void insertFromMimeData(const QMimeData* source) override;
+
+    bool viewportEvent(QEvent *event) override;
 
     /**
      * @brief Method, that's called on editor painting. This
@@ -247,6 +251,7 @@ private:
     QLineNumberArea* m_lineNumberArea;
     QCompleter* m_completer;
     QString m_searchStrNow;
+    QList<QTextEdit::ExtraSelection> m_markers;
     int m_searchMatches;
     bool m_searchSelectNext;
     bool m_searchSelectPrev;

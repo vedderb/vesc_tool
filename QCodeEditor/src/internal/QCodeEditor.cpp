@@ -20,6 +20,7 @@
 #include <QMimeData>
 #include <QRegularExpression>
 #include <QDebug>
+#include <QToolTip>
 #include "utility.h"
 
 static QVector<QPair<QString, QString>> parentheses = {
@@ -199,6 +200,7 @@ void QCodeEditor::updateExtraSelection()
 
     highlightSearch(extra);
     highlightCurrentLine(extra);
+    extra.append(m_markers);
     highlightOccurrences(extra);
     highlightParenthesis(extra, false);
 
@@ -206,6 +208,29 @@ void QCodeEditor::updateExtraSelection()
     if (isVisible()) {
         setExtraSelections(extra);
     }
+}
+
+void QCodeEditor::setMarkers(const QList<QTextEdit::ExtraSelection> &markers)
+{
+    m_markers = markers;
+    updateExtraSelection();
+}
+
+bool QCodeEditor::viewportEvent(QEvent *event)
+{
+    if (event->type() == QEvent::ToolTip) {
+        auto help = static_cast<QHelpEvent*>(event);
+        int pos = cursorForPosition(help->pos()).position();
+        for (const auto &m: m_markers) {
+            if (pos >= m.cursor.selectionStart() && pos <= m.cursor.selectionEnd()) {
+                QToolTip::showText(help->globalPos(), m.format.toolTip(), viewport());
+                return true;
+            }
+        }
+        QToolTip::hideText();
+    }
+
+    return QPlainTextEdit::viewportEvent(event);
 }
 
 void QCodeEditor::highlightParenthesis(

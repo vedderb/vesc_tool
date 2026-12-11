@@ -36,6 +36,7 @@
 #include <QRegularExpression>
 #include "utility.h"
 #include "codeloader.h"
+#include "lispbytecode.h"
 
 // var is kept apart as it defines a local
 static const QString lispDefinitionForms = "define|def|defun|defunret|defmacro|defstruct";
@@ -181,6 +182,13 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
     mDefinitionTimer.setSingleShot(true);
     mDefinitionTimer.setInterval(500);
     connect(ui->codeEdit, &QCodeEditor::textChanged, &mDefinitionTimer, qOverload<>(&QTimer::start));
+    // QSettings does not notify about changes, so the setting from the preferences is polled
+    connect(&mCompileLispTimer, &QTimer::timeout, [this]() {
+        if (QSettings().value("compileLisp", true).toBool() != mCompileLisp) {
+            updateBytecodeMarkers();
+        }
+    });
+
     connect(&mDefinitionTimer, &QTimer::timeout, [this]() {
         auto completer = qobject_cast<QLispCompleter*>(ui->codeEdit->completer());
         if (!mIsModeLisp || !completer) {
@@ -203,6 +211,7 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
             }
         }
         completer->setDefinitions(mLocalDefinitions + mFileDefinitions);
+        updateBytecodeMarkers();
     });
 
     // A var is local, so only the ones above the cursor in the same top-level form are offered. They are
@@ -352,6 +361,7 @@ void ScriptEditor::setModeLisp()
     ui->codeEdit->setHighlightOccurrences(true);
     mIsModeLisp = true;
     mDefinitionTimer.start();
+    mCompileLispTimer.start(1000);
 }
 
 void ScriptEditor::reloadLispDocs()
@@ -432,6 +442,74 @@ QStringList ScriptEditor::importedLispFiles()
     }
 
     return res;
+}
+
+// Only the symbol that stops a definition from being compiled is underlined, as underlining the whole
+// expression would cover entire functions for e.g. recv
+void ScriptEditor::updateBytecodeMarkers()
+{
+    QList<QTextEdit::ExtraSelection> markers;
+    mCompileLisp = QSettings().value("compileLisp", true).toBool();
+    if (!mCompileLisp) {
+        ui->codeEdit->setMarkers(markers);
+        return;
+    }
+
+    auto code = ui->codeEdit->toPlainText();
+    static const QRegularExpression noCompileFile("(?m)^\\s*;+\\s*no-compile-file\\s*$");
+    if (code.contains(noCompileFile)) {
+        ui->codeEdit->setMarkers(markers);
+        return;
+    }
+
+    static const QRegularExpression symbolRe("[^\\s()\\[\\]{}\"'`,;]+");
+    for (const auto &fn: LispBytecode::compile(code, "editor").functions) {
+        // Underlines are applied again on every cursor move, so too many of them make the editor slow
+        if (markers.size() >= 200) {
+            break;
+        }
+
+        if (fn.compiled || fn.atLine < 1) {
+            continue;
+        }
+
+        // Definitions marked with no-compile are left uncompiled on purpose
+        auto prev = ui->codeEdit->document()->findBlockByNumber(fn.line - 2);
+        while (prev.isValid() && prev.text().trimmed().isEmpty()) {
+            prev = prev.previous();
+        }
+        if (prev.isValid() && LispBytecode::isNoCompileFlag(prev.text())) {
+            continue;
+        }
+
+        auto block = ui->codeEdit->document()->findBlockByNumber(fn.atLine - 1);
+        auto text = block.text();
+        // The column of the compiler counts UTF-8 bytes
+        int col = QString::fromUtf8(text.toUtf8().left(fn.atCol - 1)).size();
+        auto symbol = symbolRe.match(text, col);
+
+        // A reason that applies to the whole definition is shown on its name. Only the definition itself starts
+        // at the first character of its line.
+        static const QRegularExpression nonSpace("\\S");
+        if (fn.atLine == fn.line && col == text.indexOf(nonSpace)) {
+            symbol = symbolRe.match(text, symbol.capturedEnd());
+        }
+
+        if (!symbol.hasMatch()) {
+            continue;
+        }
+
+        QTextEdit::ExtraSelection m;
+        m.cursor = QTextCursor(block);
+        m.cursor.setPosition(block.position() + symbol.capturedStart());
+        m.cursor.setPosition(block.position() + symbol.capturedEnd(), QTextCursor::KeepAnchor);
+        m.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
+        m.format.setUnderlineColor(QColor(230, 150, 0));
+        m.format.setToolTip(tr("%1 is not compiled to bytecode: %2").arg(fn.name, fn.reason));
+        markers.append(m);
+    }
+
+    ui->codeEdit->setMarkers(markers);
 }
 
 // The vars in scope are defined between the start of the top-level form at the cursor and the cursor

@@ -100,6 +100,9 @@ CANListItem::CANListItem(FW_RX_PARAMS p,
     }
 
     mIconLabel->setScaledContents(true);
+    // Once, as the font of the item differs between the times the icon is set again on a selection change
+    int iconSize = QFontMetrics(font()).height() * 1.1;
+    mIconLabel->setFixedSize(iconSize, iconSize);
 
     setName(name);
     setIcon(icon);
@@ -140,11 +143,6 @@ void CANListItem::setIcon(const QString &path)
     mIconPath = path;
     if (!path.isEmpty()) {
         mIconLabel->setPixmap(Utility::tinted(QPixmap(path), Utility::getAppQColor(property("selected").toBool() ? "accentText" : "mutedText")));
-
-        QFontMetrics fm(this->font());
-        int height = fm.height()*1.1;
-
-        mIconLabel->setFixedSize(height, height);
     } else {
         mIconLabel->setPixmap(QPixmap());
     }
@@ -190,12 +188,11 @@ void CANListItem::resizeEvent(QResizeEvent *event)
     }
 }
 
-// The icon of the selected device is in the accent color. Sized again when polished, as the font in the
-// constructor is not yet the one of the list and the icons would change size when the selection resizes them.
+// The icon of the selected device is in the accent color
 bool CANListItem::event(QEvent *event)
 {
-    if (event->type() == QEvent::Polish || (event->type() == QEvent::DynamicPropertyChange &&
-            static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "selected")) {
+    if (event->type() == QEvent::DynamicPropertyChange &&
+            static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "selected") {
         setIcon(mIconPath);
     }
     return QWidget::event(event);

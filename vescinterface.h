@@ -259,8 +259,6 @@ public:
 
     Q_INVOKABLE bool qmlHwLoaded();
     Q_INVOKABLE bool qmlAppLoaded();
-    Q_INVOKABLE QString qmlHw();
-    Q_INVOKABLE QString qmlApp();
     Q_INVOKABLE QString qmlHwUrl();
     Q_INVOKABLE QString qmlAppUrl();
 

@@ -5252,24 +5252,6 @@ bool VescInterface::qmlAppLoaded()
 }
 
 /**
- * @brief VescInterface::qmlHw
- * The source of the HW UI, read from the file at qmlHwUrl().
- */
-QString VescInterface::qmlHw()
-{
-    return qmlHwLoaded() ? QString::fromUtf8(Utility::readAllFromFile(mQmlHwFile)) : "";
-}
-
-/**
- * @brief VescInterface::qmlApp
- * Like qmlHw(), for the App UI.
- */
-QString VescInterface::qmlApp()
-{
-    return qmlAppLoaded() ? QString::fromUtf8(Utility::readAllFromFile(mQmlAppFile)) : "";
-}
-
-/**
  * @brief VescInterface::qmlHwUrl
  * The URL of the file to load the HW UI from, see DeviceUiCache.
  *

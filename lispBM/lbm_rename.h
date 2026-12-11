@@ -230,6 +230,7 @@
 #define lbm_eval_init_events VL_NAME(lbm_eval_init_events)
 #define lbm_eval_num_apply_funs VL_NAME(lbm_eval_num_apply_funs)
 #define lbm_eval_push_trap VL_NAME(lbm_eval_push_trap)
+#define lbm_eval_set_atomic VL_NAME(lbm_eval_set_atomic)
 #define lbm_event VL_NAME(lbm_event)
 #define lbm_event_define VL_NAME(lbm_event_define)
 #define lbm_event_handler_exists VL_NAME(lbm_event_handler_exists)

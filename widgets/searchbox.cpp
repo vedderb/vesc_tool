@@ -150,15 +150,16 @@ public:
             }
             index.data(Qt::DecorationRole).value<QIcon>().paint(painter, QRect(r.left() + 10, r.center().y() - 8, 16, 16));
 
-            // Whole pixels, so that a value that fits is not elided
-            int valueWidth = value.isEmpty() ? 0 : qMin(qCeil(QFontMetricsF(option.font, painter->device()).horizontalAdvance(value)), r.width() / 3);
+            // The space of the value is what the painter drew, as the font metrics can measure it narrower than it is
+            // drawn on Windows, and a rectangle of that width would cut off its start
+            QRect drawn;
             painter->setPen(Utility::getAppQColor("lightText"));
-            painter->drawText(QRect(r.right() - 12 - valueWidth, r.top(), valueWidth, r.height()),
-                              Qt::AlignRight | Qt::AlignVCenter, fm.elidedText(value, Qt::ElideRight, valueWidth));
+            painter->drawText(r.adjusted(0, 0, -12, 0), Qt::AlignRight | Qt::AlignVCenter,
+                              fm.elidedText(value, Qt::ElideRight, r.width() / 3), &drawn);
 
             // The title with the parts that match the words in the accent text colour
             int x = r.left() + 36;
-            int right = r.right() - 12 - (valueWidth > 0 ? valueWidth + 12 : 0);
+            int right = value.isEmpty() ? r.right() - 12 : drawn.left() - 12;
             int top = r.top() + (r.height() - fm.height() - sfm.height()) / 2;
             QTextCharFormat hit;
             hit.setFontWeight(QFont::Medium);
@@ -194,9 +195,10 @@ public:
 
 SearchBox::SearchBox(QLineEdit *edit, QListWidget *pages, QStackedWidget *stack, QListWidget *canList,
                      VescInterface *vesc, QMainWindow *window) :
-    QFrame(window, Qt::ToolTip | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint)
+    QFrame(window, Qt::ToolTip | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint | Qt::WindowDoesNotAcceptFocus)
 {
-    // A window of its own, as a page with a native view would otherwise cover it. It never takes the focus.
+    // A window of its own, as a page with a native view would otherwise cover it. It never takes the focus, also
+    // not from a click on Windows, where that would deactivate the main window and so close the list before the click.
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_ShowWithoutActivating);
     mEdit = edit;

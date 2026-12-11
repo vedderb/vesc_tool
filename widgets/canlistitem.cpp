@@ -190,11 +190,12 @@ void CANListItem::resizeEvent(QResizeEvent *event)
     }
 }
 
-// The icon of the selected device is in the accent color
+// The icon of the selected device is in the accent color. Sized again when polished, as the font in the
+// constructor is not yet the one of the list and the icons would change size when the selection resizes them.
 bool CANListItem::event(QEvent *event)
 {
-    if (event->type() == QEvent::DynamicPropertyChange &&
-            static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "selected") {
+    if (event->type() == QEvent::Polish || (event->type() == QEvent::DynamicPropertyChange &&
+            static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "selected")) {
         setIcon(mIconPath);
     }
     return QWidget::event(event);

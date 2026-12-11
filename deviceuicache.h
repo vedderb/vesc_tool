@@ -29,9 +29,12 @@
  * of local files in its disk cache, which saves compiling the whole UI on
  * every connection.
  *
- * Each UI gets a directory named after the QML written into it, so the URL
- * changes exactly when the UI does. The engine caches components by URL for its
- * lifetime, so it would keep using an old UI from a reused URL.
+ * Each UI gets a directory named after the files written into it, so the
+ * URL changes exactly when the UI does. The engine caches components by URL
+ * for its lifetime, so it would keep using an old UI from a reused URL. The
+ * files of a QML bundle are extracted into the directory, the QML of a
+ * single-file UI as ui.qml. Bundles are loaded from their main.qml, which is
+ * how DeviceUi.js tells them apart.
  */
 class DeviceUiCache
 {

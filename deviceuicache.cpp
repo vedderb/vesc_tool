@@ -18,6 +18,7 @@
     */
 
 #include "deviceuicache.h"
+#include "qmlbundle.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -32,7 +33,7 @@
 
 namespace {
 
-const QString uiFile = "ui.qml";
+const QString singleFile = "ui.qml";
 const QString completeMarker = ".complete";
 const int uisToKeep = 20;
 
@@ -75,10 +76,11 @@ void removeOldUis(const QString &root, const QString &current)
  * missing or changed. Only the most recently used UIs are kept.
  *
  * @param data
- * The compressed QML of the UI.
+ * A QML bundle, or the compressed QML of a single-file UI.
  *
  * @param file
- * Set to the path of the extracted QML file, empty on failure.
+ * Set to the path of the file to load the UI from, empty on failure. That is
+ * main.qml for a bundle and ui.qml for a single-file UI.
  *
  * @param error
  * Set to the reason of the failure, if any.
@@ -98,51 +100,72 @@ DeviceUiCache::Result DeviceUiCache::extract(const QByteArray &data, QString &fi
 
     file.clear();
 
-    // qUncompress() validates the data by checking the zlib checksum
-    auto qml = qUncompress(data);
-    auto text = QString::fromUtf8(qml);
-    if (text.trimmed().isEmpty() || text.contains(QChar::Null) || !qml.isValidUtf8()) {
-        return fail(Result::InvalidData, "Invalid QML UI data");
+    QmlBundle::FileList files;
+    auto uiFile = singleFile;
+    if (QmlBundle::isBundle(data)) {
+        if (!QmlBundle::unpack(data, files, error)) {
+            return Result::InvalidData;
+        }
+        uiFile = QmlBundle::mainFile;
+    } else {
+        // qUncompress() validates the data by checking the zlib checksum
+        auto qml = qUncompress(data);
+        auto text = QString::fromUtf8(qml);
+        if (text.trimmed().isEmpty() || text.contains(QChar::Null) || !qml.isValidUtf8()) {
+            return fail(Result::InvalidData, "Invalid QML UI data");
+        }
+
+        // ApplicationWindow.overlay is gone in Qt 6. Popups of older packages
+        // would open on their page, out of view while their dim blocks the app.
+        // Older controls imports (e.g. Luna's 2.2) don't expose Overlay either.
+        if (text.contains("ApplicationWindow.overlay")) {
+            qWarning() << "ApplicationWindow.overlay is deprecated, use Overlay.overlay instead";
+            text.prepend("import QtQuick.Controls as VescControls;");
+            text.replace("ApplicationWindow.overlay", "VescControls.Overlay.overlay");
+            qml = text.toUtf8();
+        }
+
+        files.append(qMakePair(uiFile, qml));
     }
 
-    // ApplicationWindow.overlay is gone in Qt 6. Popups of older packages
-    // would open on their page, out of view while their dim blocks the app.
-    // Older controls imports (e.g. Luna's 2.2) don't expose Overlay either.
-    if (text.contains("ApplicationWindow.overlay")) {
-        qWarning() << "ApplicationWindow.overlay is deprecated, use Overlay.overlay instead";
-        text.prepend("import QtQuick.Controls as VescControls;");
-        text.replace("ApplicationWindow.overlay", "VescControls.Overlay.overlay");
-        qml = text.toUtf8();
+    QCryptographicHash hash(QCryptographicHash::Sha1);
+    for (const auto &f: files) {
+        // Paths cannot contain NUL, so it keeps path, size and data apart
+        hash.addData(f.first.toUtf8() + '\0' + QByteArray::number(f.second.size()) + '\0');
+        hash.addData(f.second);
     }
 
-    auto hash = QCryptographicHash::hash(qml, QCryptographicHash::Sha1).toHex().left(16);
     auto root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/device_ui";
-    auto uiDir = root + "/" + QString::fromLatin1(hash);
-    auto uiPath = uiDir + "/" + uiFile;
+    auto uiDir = root + "/" + QString::fromLatin1(hash.result().toHex().left(16));
     auto markerPath = uiDir + "/" + completeMarker;
 
     // Android deletes cache files oldest first when storage runs low, which
     // can leave the marker, touched on every use, without the UI. The user can
-    // also have edited the file, or added others, which the UI would find.
-    QFile existing(uiPath);
-    bool extracted = QFileInfo::exists(markerPath) && countFiles(uiDir) == 2 &&
-            existing.open(QIODevice::ReadOnly) && existing.readAll() == qml;
-    existing.close();
+    // also have edited the files, or added others, which the UI would find.
+    bool extracted = QFileInfo::exists(markerPath) && countFiles(uiDir) == files.size() + 1;
+    for (const auto &f: files) {
+        QFile existing(uiDir + "/" + f.first);
+        extracted = extracted && existing.open(QIODevice::ReadOnly) && existing.readAll() == f.second;
+    }
 
     if (!extracted) {
         // Leftovers of an interrupted extraction or deletion
         QDir(uiDir).removeRecursively();
-        QDir().mkpath(uiDir);
 
-        // commit() syncs the file to disk before moving it into place, so after
-        // a crash it exists either complete or not at all
-        QSaveFile out(uiPath);
-        if (!out.open(QIODevice::WriteOnly)) {
-            return fail(Result::WriteFailed, QString("Could not open %1 for writing").arg(uiPath));
-        }
+        for (const auto &f: files) {
+            auto path = uiDir + "/" + f.first;
+            QDir().mkpath(QFileInfo(path).path());
 
-        if (out.write(qml) != qml.size() || !out.commit()) {
-            return fail(Result::WriteFailed, QString("Could not write %1").arg(uiPath));
+            // commit() syncs the file to disk before moving it into place, so
+            // after a crash it exists either complete or not at all
+            QSaveFile out(path);
+            if (!out.open(QIODevice::WriteOnly)) {
+                return fail(Result::WriteFailed, QString("Could not open %1 for writing").arg(path));
+            }
+
+            if (out.write(f.second) != f.second.size() || !out.commit()) {
+                return fail(Result::WriteFailed, QString("Could not write %1").arg(path));
+            }
         }
     }
 
@@ -157,6 +180,6 @@ DeviceUiCache::Result DeviceUiCache::extract(const QByteArray &data, QString &fi
 
     removeOldUis(root, uiDir);
 
-    file = uiPath;
+    file = uiDir + "/" + uiFile;
     return Result::Ok;
 }

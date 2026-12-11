@@ -318,7 +318,7 @@
                </sizepolicy>
               </property>
               <property name="toolTip">
-               <string>Choose file...</string>
+               <string>Choose file or directory...</string>
               </property>
               <property name="text">
                <string/>

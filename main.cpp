@@ -27,6 +27,7 @@
 #include "tcpserversimple.h"
 #include "pages/pagemotorcomparison.h"
 #include "codeloader.h"
+#include "qmlbundle.h"
 #include "configparam.h"
 #include "utility.h"
 #include "docarchive.h"
@@ -269,7 +270,8 @@ static void showHelp()
     qDebug() << "--about : Show about text";
     qDebug() << "--version : Show VESC Tool version information on one line";
     qDebug() << "--tcpServer [port] : Connect to a device and start TCP server on [port]";
-    qDebug() << "--loadQml [file] : Load QML UI from file instead of the regular VESC Tool UI";
+    qDebug() << "--loadQml [file] : Load QML UI from file instead of the regular VESC Tool UI. "
+                "For a multi-file UI, give its directory, which has main.qml as the UI";
     qDebug() << "--loadQmlVesc : Load QML UI from the connected device instead of the regular VESC Tool UI";
     qDebug() << "--qmlAutoConn : Connect over USB before loading the QML UI";
     qDebug() << "--qmlFullscreen : Run QML UI in fullscreen mode";
@@ -279,7 +281,8 @@ static void showHelp()
     qDebug() << "--retryConn : Keep trying to reconnect to the device when the connection fails";
     qDebug() << "--useMobileUi : Start the mobile UI instead of the full desktop UI";
     qDebug() << "--tcpHub [port] : Start a TCP hub for remote access to connected devices";
-    qDebug() << "--buildPkg [pkgPath:lispPath:qmlPath:isFullscreen:optMd:optName] : Build VESC Package";
+    qDebug() << "--buildPkg [pkgPath:lispPath:qmlPath:isFullscreen:optMd:optName] : Build VESC Package. "
+                "For a multi-file UI, qmlPath is its directory, which has main.qml as the UI";
     qDebug() << "--buildPkgFromDesc [qmlDesc] : Build VESC Package from QML description file";
     qDebug() << "--testPkgDesc [hwtype:hwname:optfwname] : Test isCompatible from package QML description after build";
     qDebug() << "--useBoardSetupWindow : Start board setup window instead of the main UI";
@@ -1435,15 +1438,13 @@ int main(int argc, char *argv[])
         }
 
         if (!qmlPath.isEmpty()) {
-            QFile f(qmlPath);
-            if (!f.open(QIODevice::ReadOnly)) {
-                qWarning() << "Could not open qml file for reading.";
+            QString error;
+            if (!CodeLoader::readPackageQml(qmlPath, pkg, &error)) {
+                qWarning().noquote() << "Could not read qml:" << error;
                 return 1;
             }
 
-            pkg.qmlFile = f.readAll();
             pkg.qmlIsFullscreen =isFullscreen;
-            f.close();
 
             qDebug() << "Read qml script done";
         }
@@ -1459,8 +1460,8 @@ int main(int argc, char *argv[])
 
         const int flashBlockSize = 128 * 1024;
 
-        if (!pkg.qmlFile.isEmpty()) {
-            int compressedQmlSize = loader.qmlCompress(pkg.qmlFile).size();
+        int compressedQmlSize = loader.qmlUploadSize(pkg);
+        if (compressedQmlSize > 0) {
             qDebug().noquote() << QString("Compressed QML size : %1 / %2 bytes (%3%)")
                         .arg(compressedQmlSize).arg(flashBlockSize)
                         .arg(100.0 * compressedQmlSize / flashBlockSize, 0, 'f', 1);
@@ -2196,29 +2197,47 @@ int main(int argc, char *argv[])
 
                 connTimer.start();
             } else {
+                QFileInfo fi(loadQml);
                 QFile qmlFile(loadQml);
-                if (qmlFile.exists() && qmlFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
-                    QFileInfo fi(loadQml);
+                bool qmlOk = false;
+                QString error = QString("Could not open %1").arg(loadQml);
 
+                if (fi.isDir()) {
+                    // A multi-file UI is loaded from its main.qml, like it is
+                    // when installed from a package. It is packed first, for the
+                    // same errors as when building the package.
+                    if (!QmlBundle::pack(loadQml, &error).isEmpty()) {
+                        qmlUrl = QUrl::fromLocalFile(QDir(loadQml).absoluteFilePath(QmlBundle::mainFile)).toString();
+                        qmlOk = true;
+                    }
+                } else if (qmlFile.exists() && qmlFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
                     qmlStr = QString::fromUtf8(qmlFile.readAll());
                     qmlFile.close();
 
                     qmlStr.prepend("import \"qrc:/mobile\";");
                     qmlStr.prepend("import Vedder.vesc.vescinterface 1.0;");
                     qmlUrl = QUrl::fromLocalFile(fi.canonicalFilePath()).toString();
+                    qmlOk = true;
+                }
 
+                if (qmlOk) {
                     QTimer::singleShot(10, [&]() {
                         qmlUi->emitReloadCustomGui("qrc:/res/qml/DynamicLoader.qml");
                     });
 
                     QTimer::singleShot(1000, [&]() {
-                        qmlUi->emitReloadQml(qmlStr, qmlUrl);
+                        if (qmlStr.isEmpty()) {
+                            qmlUi->emitReloadQmlUrl(qmlUrl);
+                        } else {
+                            qmlUi->emitReloadQml(qmlStr, qmlUrl);
+                        }
+
                         if (qmlAutoConn) {
                             connTimer.start();
                         }
                     });
                 } else {
-                    qCritical() << "Could not open" << loadQml;
+                    qCritical().noquote() << error;
                     delete app;
                     delete vesc;
                     return -1;

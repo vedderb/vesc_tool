@@ -87,6 +87,7 @@ private:
     void updateRecentList();
     void makeEditorConnections(ScriptEditor *editor);
     void createEditorTab(QString fileName, QString content);
+    void openDeviceQml(QString tabName, QString uiName, QString url);
     void removeEditor(ScriptEditor *editor);
     void setEditorDirty(ScriptEditor *editor);
     void setEditorClean(ScriptEditor *editor);

@@ -114,6 +114,7 @@ QT       += quickcontrols2
 QT       += quickwidgets
 QT       += svg
 QT       += gui-private
+QT       += qml-private
 QT       += openglwidgets
 QT       += core5compat
 
@@ -212,6 +213,7 @@ SOURCES += main.cpp\
     boardsetupwindow.cpp \
     packet.cpp \
     pollmanager.cpp \
+    qmlbundle.cpp \
     preferences.cpp \
     tcphub.cpp \
     udpserversimple.cpp \
@@ -244,6 +246,7 @@ HEADERS  += mainwindow.h \
     boardsetupwindow.h \
     packet.h \
     pollmanager.h \
+    qmlbundle.h \
     preferences.h \
     tcphub.h \
     udpserversimple.h \

@@ -21,6 +21,7 @@
 #include "ctolisp.h"
 #include "lispBM/lispBM/include/lbm_bc_format.h"
 #include "qqmlcontext.h"
+#include "qmlbundle.h"
 #include "utility.h"
 #include "urls.h"
 #include <QEventLoop>
@@ -958,6 +959,64 @@ bool CodeLoader::qmlUpload(QByteArray script, bool isFullscreen)
     return ok;
 }
 
+/**
+ * @brief CodeLoader::qmlUploadSize
+ * The size of the QML UI of a package when uploaded to the VESC.
+ *
+ * @return
+ * The size in bytes, 0 if the package has no QML UI.
+ */
+int CodeLoader::qmlUploadSize(const VescPackage &pkg)
+{
+    if (!pkg.qmlBundle.isEmpty()) {
+        return pkg.qmlBundle.size();
+    }
+
+    if (!pkg.qmlFile.isEmpty()) {
+        return qmlCompress(pkg.qmlFile).size();
+    }
+
+    return 0;
+}
+
+/**
+ * @brief CodeLoader::readPackageQml
+ * Reads the QML UI of a package.
+ *
+ * @param path
+ * A QML file, which is stored as a single-file UI, or a directory, which is
+ * packed into a QML bundle with main.qml as the UI that gets loaded.
+ *
+ * @param pkg
+ * The package to store the UI in.
+ *
+ * @param error
+ * Set to the reason of the failure, if any.
+ *
+ * @return
+ * True on success.
+ */
+bool CodeLoader::readPackageQml(const QString &path, VescPackage &pkg, QString *error)
+{
+    if (QFileInfo(path).isDir()) {
+        pkg.qmlFile.clear();
+        pkg.qmlBundle = QmlBundle::pack(path, error);
+        return !pkg.qmlBundle.isEmpty();
+    }
+
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        if (error) {
+            *error = tr("Could not open QML file \"%1\" for reading.").arg(path);
+        }
+        return false;
+    }
+
+    pkg.qmlBundle.clear();
+    pkg.qmlFile = QString::fromUtf8(f.readAll());
+    return true;
+}
+
 QByteArray CodeLoader::packVescPackage(VescPackage pkg)
 {
     VByteArray data;
@@ -996,6 +1055,12 @@ QByteArray CodeLoader::packVescPackage(VescPackage pkg)
         data.vbAppendString("qmlFile");
         data.vbAppendInt32(dataRaw.size());
         data.append(dataRaw);
+    }
+
+    if (!pkg.qmlBundle.isEmpty()) {
+        data.vbAppendString("qmlBundle");
+        data.vbAppendInt32(pkg.qmlBundle.size());
+        data.append(pkg.qmlBundle);
     }
 
     if (!pkg.pkgDescQml.isEmpty()) {
@@ -1091,6 +1156,11 @@ VescPackage CodeLoader::unpackVescPackage(QByteArray data)
             vb.remove(0, len);
             pkg.qmlFile = QString::fromUtf8(dataRaw);
             pkg.loadOk = true;
+        } else if (name == "qmlBundle") {
+            auto len = vb.vbPopFrontInt32();
+            pkg.qmlBundle = vb.left(len);
+            vb.remove(0, len);
+            pkg.loadOk = true;
         } else if (name == "qmlIsFullscreen") {
             vb.vbPopFrontInt32(); // Discard length
             pkg.qmlIsFullscreen = vb.vbPopFrontInt8();
@@ -1184,7 +1254,11 @@ bool CodeLoader::installVescPackage(VescPackage pkg)
     bool res = true;
     QByteArray qmlData;
 
-    if (!pkg.qmlFile.isEmpty()) {
+    // A bundle is uploaded as is. When a package has both, which packages built
+    // by VESC Tool never do, the bundle is preferred.
+    if (!pkg.qmlBundle.isEmpty()) {
+        qmlData = pkg.qmlBundle;
+    } else if (!pkg.qmlFile.isEmpty()) {
         qmlData = qmlCompress(pkg.qmlFile);
     }
 
@@ -1526,13 +1600,11 @@ bool CodeLoader::createPackageFromDescription(QString path, VescPackage *pkgRes,
         auto qmlPath = prop.toString();
 
         if (!qmlPath.isEmpty()) {
-            QFile f(qmlPath);
-            if (f.open(QIODevice::ReadOnly)) {
-                pkg.qmlFile = f.readAll();
-                f.close();
+            QString error;
+            if (readPackageQml(qmlPath, pkg, &error)) {
                 qDebug() << "Package qml found!";
             } else {
-                qWarning() << "Could not open qml file.";
+                qWarning().noquote() << "Could not read qml:" << error;
                 result = false;
             }
         }
@@ -1595,8 +1667,8 @@ bool CodeLoader::createPackageFromDescription(QString path, VescPackage *pkgRes,
 
             const int flashBlockSize = 128 * 1024;
 
-            if (!pkg.qmlFile.isEmpty()) {
-                int compressedQmlSize = qmlCompress(pkg.qmlFile).size();
+            int compressedQmlSize = qmlUploadSize(pkg);
+            if (compressedQmlSize > 0) {
                 qDebug().noquote() << QString("Compressed QML size : %1 / %2 bytes (%3%)")
                             .arg(compressedQmlSize).arg(flashBlockSize)
                             .arg(100.0 * compressedQmlSize / flashBlockSize, 0, 'f', 1);

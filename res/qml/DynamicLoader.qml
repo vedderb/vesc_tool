@@ -85,7 +85,7 @@ Item {
         }
     }
 
-    // Device UIs are loaded from their files, see VescInterface::qmlHwUrl().
+    // Device UIs and multi-file UIs are loaded from a URL, see DeviceUi.js.
     // Only some of the objects set as QmlUi have this signal.
     Connections {
         target: QmlUi

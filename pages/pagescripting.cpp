@@ -20,6 +20,7 @@
 #include "pagescripting.h"
 #include "ui_pagescripting.h"
 #include "widgets/helpdialog.h"
+#include "qmlbundle.h"
 
 #include <QQmlEngine>
 #include <QQmlContext>
@@ -787,13 +788,7 @@ void PageScripting::on_exportCArrayAppButton_clicked()
 void PageScripting::on_openQmluiHwButton_clicked()
 {
     if (mVesc && mVesc->isPortConnected() && mVesc->qmlHwLoaded()) {
-        if (ui->mainEdit->codeEditor()->toPlainText().isEmpty()) {
-            ui->mainEdit->codeEditor()->setPlainText(mVesc->qmlHw());
-            ui->mainEdit->setFileNow("");
-            ui->fileTabs->setTabText(ui->fileTabs->indexOf(ui->mainEdit), "VESC Hw");
-        } else {
-            createEditorTab("VESC Hw", mVesc->qmlHw());
-        }
+        openDeviceQml("VESC Hw", "HW", mVesc->qmlHwUrl());
     } else {
         QMessageBox::critical(this, "Open Qmlui HW",
                               "No HW qmlui loaded.");
@@ -803,16 +798,59 @@ void PageScripting::on_openQmluiHwButton_clicked()
 void PageScripting::on_openQmluiAppButton_clicked()
 {
     if (mVesc && mVesc->isPortConnected() && mVesc->qmlAppLoaded()) {
-        if (ui->mainEdit->codeEditor()->toPlainText().isEmpty()) {
-            ui->mainEdit->codeEditor()->setPlainText(mVesc->qmlApp());
-            ui->mainEdit->setFileNow("");
-            ui->fileTabs->setTabText(ui->fileTabs->indexOf(ui->mainEdit), "VESC App");
-        } else {
-            createEditorTab("VESC App", mVesc->qmlApp());
-        }
+        openDeviceQml("VESC App", "App", mVesc->qmlAppUrl());
     } else {
         QMessageBox::critical(this, "Open Qmlui App",
                               "No App qmlui loaded.");
+    }
+}
+
+/**
+ * @brief PageScripting::openDeviceQml
+ * Opens a UI read from the device in the editor. Of a multi-file UI, only its
+ * main.qml is opened, and the user is told where the rest of its files are.
+ *
+ * @param tabName
+ * The name of the editor tab.
+ *
+ * @param uiName
+ * HW or App.
+ *
+ * @param url
+ * The URL of the UI, see VescInterface::qmlHwUrl().
+ */
+void PageScripting::openDeviceQml(QString tabName, QString uiName, QString url)
+{
+    QString title = "Open Qmlui " + uiName;
+
+    QFile f(QUrl(url).toLocalFile());
+    if (!f.open(QIODevice::ReadOnly)) {
+        QMessageBox::critical(this, title,
+                              tr("Could not open %1 for reading.").arg(f.fileName()));
+        return;
+    }
+
+    auto source = QString::fromUtf8(f.readAll());
+    f.close();
+
+    if (ui->mainEdit->codeEditor()->toPlainText().isEmpty()) {
+        ui->mainEdit->codeEditor()->setPlainText(source);
+        ui->mainEdit->setFileNow("");
+        ui->fileTabs->setTabText(ui->fileTabs->indexOf(ui->mainEdit), tabName);
+    } else {
+        createEditorTab(tabName, source);
+    }
+
+    // Only bundles are loaded from a main.qml, see DeviceUiCache
+    QFileInfo fi(f);
+    if (fi.fileName() == QmlBundle::mainFile) {
+        QMessageBox::information(this, title,
+                                 tr("The %1 UI on this device is a multi-file UI. Its main.qml has been "
+                                    "opened in the editor, the files of the UI are in:\n\n%2\n\n"
+                                    "Copy them to edit them, changes made there are overwritten. To "
+                                    "install the UI, build a package from it. Upload on this page would "
+                                    "replace it with main.qml alone.")
+                                 .arg(uiName, QDir::toNativeSeparators(fi.absolutePath())));
     }
 }
 

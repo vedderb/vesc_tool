@@ -121,8 +121,9 @@ struct Reader {
                 if (peek() == -1) {
                     return fail("unterminated list", n.line, n.col);
                 }
-                readingClause = n.elems.size() >= 2 && n.elems[0]->kind == LBMC_NODE_SYMBOL &&
-                        n.elems[0]->name == "match";
+                readingClause = !n.elems.empty() && n.elems[0]->kind == LBMC_NODE_SYMBOL &&
+                        ((n.elems.size() >= 2 && (n.elems[0]->name == "match" || n.elems[0]->name == "recv-to")) ||
+                         n.elems[0]->name == "recv");
                 bool pattern = clause && n.elems.empty();
                 patternDepth += pattern;
                 auto e = read();

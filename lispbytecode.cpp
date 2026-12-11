@@ -49,6 +49,9 @@ struct Reader {
     int line = 1;
     int col = 1;
     int quoteDepth = 0;
+    // lbmc compiles a dot in a match pattern, as in (ok . _)
+    int patternDepth = 0;
+    bool readingClause = false;
     std::deque<Node> nodes;
     QString error;
     // lbmc cannot see these, so the top-level form that has one is not compiled
@@ -111,16 +114,23 @@ struct Reader {
             if (c == '{') {
                 n.elems.push_back(symbol("progn"));
             }
+            bool clause = readingClause;
+            readingClause = false;
             // As in the LispBM reader, ) and } close lists opened with either
             for (skipWs();peek() != ')' && peek() != '}';skipWs()) {
                 if (peek() == -1) {
                     return fail("unterminated list", n.line, n.col);
                 }
+                readingClause = n.elems.size() >= 2 && n.elems[0]->kind == LBMC_NODE_SYMBOL &&
+                        n.elems[0]->name == "match";
+                bool pattern = clause && n.elems.empty();
+                patternDepth += pattern;
                 auto e = read();
+                patternDepth -= pattern;
                 if (!e) {
                     return nullptr;
                 }
-                if (e->kind == LBMC_NODE_SYMBOL && e->name == "." && quoteDepth == 0) {
+                if (e->kind == LBMC_NODE_SYMBOL && e->name == "." && quoteDepth == 0 && patternDepth == 0) {
                     unsupported = "dotted pair";
                 }
                 n.elems.push_back(e);

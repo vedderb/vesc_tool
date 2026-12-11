@@ -713,11 +713,17 @@ static void copy_local(comp_t *c, unsigned int from, unsigned int to) {
 static void comp_pattern(comp_t *c, lbmc_node p, size_t miss);
 
 /* A list pattern for the list in local v: as long as p, with each element
-   matching. The tail may also be a binder, as in (a ? rest). */
+   matching. The tail may also be a binder, as in (a ? rest), or a pattern
+   after a dot, as in (a . _). */
 static void comp_list_pattern(comp_t *c, lbmc_node *ps, unsigned int n, unsigned int v, size_t miss) {
   for (unsigned int i = 0; i < n; i ++) {
-    // A front end without dotted pairs may give the dot as a symbol
-    if (is_sym(c, ps[i], ".")) fail(c, LBMC_SYNTAX, ps[i]);
+    // The front ends have no dotted pairs and give the dot as a symbol
+    if (is_sym(c, ps[i], ".")) {
+      if (i == 0 || i != n - 2) fail(c, LBMC_SYNTAX, ps[i]);
+      emit_slot_op(c, LBM_BC_GET_LOCAL, v);
+      comp_pattern(c, ps[i + 1], miss);
+      return;
+    }
     if (n - i >= 2 && is_sym(c, ps[i], "?")) {
       copy_local(c, v, bind_local(c, ps[i + 1]));
       return;

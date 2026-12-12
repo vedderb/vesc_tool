@@ -345,6 +345,14 @@ const lbmc_sink_t sink = {
         C(c)->notApplied(N(form), why == LBMC_ENV_DEPENDENT ? "uses " + QString::fromUtf8(sym->name) :
                                                               QString(lbmc_reason_str(why)), N(at));
         return true;
+    },
+    [](void *c) {
+        C(c)->consts.append("(");
+        return true;
+    },
+    [](void *c) {
+        C(c)->consts.append(")");
+        return true;
     }
 };
 

@@ -78,8 +78,10 @@ Item {
     Connections {
         target: QmlUi
 
-        function onReloadQml(str) {
-            Qt.createQmlObject(str, container, "myCode");
+        // The QML is created as its file, if it has one, for relative URLs in
+        // it to resolve.
+        function onReloadQml(str, fileUrl) {
+            Qt.createQmlObject(str, container, fileUrl ? fileUrl : "myCode");
         }
     }
 

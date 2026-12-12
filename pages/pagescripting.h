@@ -50,7 +50,7 @@ public:
     bool openFileTab(QString fileName);
 
 signals:
-    void reloadQml(QString str);
+    void reloadQml(QString str, QString fileUrl);
 
 public slots:
     void debugMsgRx(QtMsgType type, const QString msg);
@@ -81,7 +81,6 @@ private:
     VescInterface *mVesc;
     QmlUi mQmlUi;
     QStringList mRecentFiles;
-    QString mDirNow;
     Utility mUtil;
     CodeLoader mLoader;
 
@@ -91,7 +90,8 @@ private:
     void removeEditor(ScriptEditor *editor);
     void setEditorDirty(ScriptEditor *editor);
     void setEditorClean(ScriptEditor *editor);
-    QString qmlToRun(bool importDir = true, bool prependImports = true);
+    QString qmlToRun(bool prependImports = true);
+    QString qmlFileUrl();
     bool exportCArray(QString name);
     bool eraseQml(int size, bool reload = true);
     void openExample(const QString &path);

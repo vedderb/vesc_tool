@@ -2194,14 +2194,14 @@ int main(int argc, char *argv[])
 
                     qmlStr.prepend("import \"qrc:/mobile\";");
                     qmlStr.prepend("import Vedder.vesc.vescinterface 1.0;");
-                    qmlStr.prepend("import \"file:/" + fi.canonicalPath() + "\";");
+                    qmlUrl = QUrl::fromLocalFile(fi.canonicalFilePath()).toString();
 
                     QTimer::singleShot(10, [&]() {
                         qmlUi->emitReloadCustomGui("qrc:/res/qml/DynamicLoader.qml");
                     });
 
                     QTimer::singleShot(1000, [&]() {
-                        qmlUi->emitReloadQml(qmlStr);
+                        qmlUi->emitReloadQml(qmlStr, qmlUrl);
                         if (qmlAutoConn) {
                             connTimer.start();
                         }

@@ -1280,11 +1280,6 @@ void PageMotorComparison::on_qmlRunButton_clicked()
     code.prepend("import \"qrc:/mobile\";");
     code.prepend("import Vedder.vesc.vescinterface 1.0;");
 
-    QFileInfo f(fi.path());
-    if (f.exists() && f.isDir()) {
-        code.prepend("import \"file:/" + fi.path() + "\";");
-    }
-
     QTimer::singleShot(500, [this]() {
         connect(getQmlComp(),
                 SIGNAL(testChanged()), this, SLOT(qmlTestChanged()));
@@ -1294,7 +1289,7 @@ void PageMotorComparison::on_qmlRunButton_clicked()
         on_testRunButton_clicked();
     });
 
-    emit reloadQml(code);
+    emit reloadQml(code, QUrl::fromLocalFile(fi.absoluteFilePath()).toString());
 
     mQmlXNameOk = true;
     mQmlXMinOk = true;

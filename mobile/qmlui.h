@@ -41,7 +41,7 @@ public:
     void stopCustomGui();
     bool isCustomGuiRunning();
     void emitReloadCustomGui(QString fileName);
-    void emitReloadQml(QString str);
+    void emitReloadQml(QString str, QString fileUrl);
     void emitReloadQmlUrl(QString url);
     void emitToggleFullscreen();
     void emitMoveToOtherScreen();
@@ -54,7 +54,7 @@ public:
 
 signals:
     void reloadFile(QString fileName);
-    void reloadQml(QString str);
+    void reloadQml(QString str, QString fileUrl);
     void reloadQmlUrl(QString url);
     void toggleFullscreen();
     void moveToOtherScreen();

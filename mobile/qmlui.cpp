@@ -148,9 +148,9 @@ void QmlUi::emitReloadCustomGui(QString fileName)
     emit reloadFile(fileName);
 }
 
-void QmlUi::emitReloadQml(QString str)
+void QmlUi::emitReloadQml(QString str, QString fileUrl)
 {
-    emit reloadQml(str);
+    emit reloadQml(str, fileUrl);
 }
 
 void QmlUi::emitReloadQmlUrl(QString url)

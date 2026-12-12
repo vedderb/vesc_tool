@@ -495,7 +495,7 @@ public:
     void setVesc(VescInterface *vesc);
 
 signals:
-    void reloadQml(QString str);
+    void reloadQml(QString str, QString fileUrl);
 
 protected:
     void changeEvent(QEvent *event) override;

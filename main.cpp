@@ -592,6 +592,17 @@ int main(int argc, char *argv[])
     qmlRegisterType<SystemCommandExecutor>("Vedder.vesc.syscmd", 1, 0, "SysCmd");
 #endif
 
+    // Widgets for device UIs. The module, not the qrc:/mobile path, is their
+    // interface, so that the files can move.
+    for (auto name: {"DoubleSpinBox", "LabeledSpinBox", "InputField", "HistoryInputField",
+                     "InputBackground", "SegmentedBar", "Chip", "ImageButton", "ValueTile",
+                     "WarningBanner", "SectionHeader", "PageHeader", "CustomGauge",
+                     "CustomGaugeV2", "BatteryGauge", "SheetDialog", "BusyDialog", "PopupMenu",
+                     "MenuEntry", "ParamEditors", "ParamList", "RtDataSetup", "UiMetrics"}) {
+        qmlRegisterType(QUrl(QString("qrc:/mobile/%1.qml").arg(name)),
+                        "Vedder.vesc.widgets", 1, 0, name);
+    }
+
     // QtQuick.Dialogs 1.x is provided by the Qt 5 compatibility shim in res/qml_compat. Without
     // the module version registered here, every import of it makes the engine retry the type
     // registration of the Qt 6 QtQuick.Dialogs module, which prints a warning per type.

@@ -56,7 +56,7 @@ bool QmlUi::startQmlUi()
 #if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
     auto *vesc = mEngine->singletonInstance<VescInterface *>(
                 qmlTypeId("Vedder.vesc.vescinterface", 1, 0, "VescIf"));
-    mEngine->rootContext()->setContextProperty("RideSession", new RideSession(vesc, mEngine));
+    mEngine->setInitialProperties({{"rideSession", QVariant::fromValue(new RideSession(vesc, mEngine))}});
 #endif
 
     mEngine->load(QUrl(QLatin1String("qrc:/mobile/main.qml")));

@@ -217,8 +217,8 @@ ApplicationWindow {
         dialogParent: mainSwipeView
     }
 
-    // Feeds the Live Activity (iOS) or the ride notification (Android)
-    readonly property var rideSession: Qt.platform.os === "ios" || Qt.platform.os === "android" ? RideSession : null
+    // Feeds the Live Activity (iOS) or the ride notification (Android), set by QmlUi there
+    property var rideSession: null
 
     onCanMotorIdChanged: {
         if (rideSession && canMotorId >= 0) {

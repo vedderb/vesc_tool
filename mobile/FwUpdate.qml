@@ -145,8 +145,8 @@ Item {
 
                         Chip {
                             visible: !updater.showChangelog
-                            text: FirmwareSession.updateAvailable ? qsTr("What's new") : qsTr("Changelog")
-                            tinted: FirmwareSession.updateAvailable
+                            text: tinted ? qsTr("What's new") : qsTr("Changelog")
+                            tinted: FirmwareSession.updateAvailable && FirmwareSession.isVesc
                             onClicked: VescIf.emitMessageDialog("Firmware Changelog", Utility.fwChangeLog(), true)
                         }
                     }

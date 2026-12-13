@@ -1271,13 +1271,9 @@ void MainWindow::timerSlot()
 
         if (ui->canList->isEnabled()) {
             if (mVesc->commands()->getSendCan()) {
-                int id_set = mVesc->commands()->getCanSendId();
-                for (int i = 1; i <  ui->canList->count(); i++) {
-                    int id = 0;
-                    auto current = ui->canList->itemWidget(ui->canList->item(i));
-                    bool ok = QMetaObject::invokeMethod(current, "getID", Q_RETURN_ARG(int, id));
-
-                    if (ok && id == id_set) {
+                const int id = mVesc->commands()->getCanSendId();
+                for (int i = 1; i < ui->canList->count(); i++) {
+                    if (ui->canList->item(i)->data(Qt::UserRole).toInt() == id) {
                         ui->canList->setCurrentRow(i);
                         break;
                     }
@@ -1332,17 +1328,14 @@ void MainWindow::timerSlot()
         }
     }
 
-    if (disconected_cnt >= 40 && ui->canList->count() > 0) {
+    if (disconected_cnt >= 40 && (ui->canList->count() > 0 || !ui->scanCanButton->isEnabled())) {
         ui->canList->clear();
+        ui->canListLabel->setText(tr("CAN DEVICES"));
         mVesc->commands()->setSendCan(false);
         ui->scanCanButton->setEnabled(true);
         ui->pageList->item(mPageNameIdList.value("app_custom_config_0"))->setHidden(true);
         ui->pageList->item(mPageNameIdList.value("app_custom_config_1"))->setHidden(true);
         ui->pageList->item(mPageNameIdList.value("app_custom_config_2"))->setHidden(true);
-    }
-
-    if (disconected_cnt >= 40 && !mVesc->isPortConnected()) {
-        ui->scanCanButton->setEnabled(true);
     }
 
     // Disable all data streaming when uploading firmware
@@ -2812,14 +2805,15 @@ void MainWindow::on_actionRestoreConfigurationsCAN_triggered()
 void MainWindow::on_scanCanButton_clicked()
 {
     mPageWelcome->setCanMotorId(-1);
+    ui->canList->clear();
     if (mVesc->isPortConnected()) {
+        ui->canListLabel->setText(tr("Scanning CAN…"));
         ui->scanCanButton->setEnabled(false);
         mVesc->canTmpOverride(false, -1);
         mVesc->commands()->pingCan();
         mVesc->canTmpOverrideEnd();
-        ui->canList->clear();
     } else {
-        ui->canList->clear();
+        ui->canListLabel->setText(tr("CAN DEVICES"));
         mVesc->emitMessageDialog(
                     "Scan CAN",
                     "Please connect before scanning", false);
@@ -2828,17 +2822,19 @@ void MainWindow::on_scanCanButton_clicked()
 
 void MainWindow::pingCanRx(QVector<int> devs, bool isTimeout)
 {
-    (void)isTimeout;
-
-    if (ui->canList->count() > 0) {
+    // Other pages can also request a CAN scan.
+    if (ui->scanCanButton->isEnabled() || ui->canList->count() > 0) {
+        return;
+    }
+    if (!mVesc->isPortConnected()) {
+        ui->canListLabel->setText(tr("CAN DEVICES"));
+        ui->scanCanButton->setEnabled(true);
         return;
     }
 
-    ui->scanCanButton->setEnabled(false);
     ui->canList->setEnabled(false);
-    ui->actionCanFwd->setEnabled(ui->canList->isEnabled());
+    ui->actionCanFwd->setEnabled(false);
 
-    ui->canList->clear();
     QFontMetrics fm(this->font());
     int width = fm.horizontalAdvance("Welcome & Wizards++++++++++");
     int height = fm.height()*1.1;
@@ -2862,8 +2858,32 @@ void MainWindow::pingCanRx(QVector<int> devs, bool isTimeout)
         auto item = new QListWidgetItem();
         // No width of its own, so that the row is as wide as the list and the ID at its right is not cut off
         item->setSizeHint(QSize(1, height));
+        item->setData(Qt::UserRole, dev);
+
+        const QString address = dev < 0 ? tr("Local device") : tr("CAN ID %1").arg(dev);
+        auto *device = new CANListItem(params, dev, ok, ui->canList);
+        QString description;
+        if (ok) {
+            const QString name = params.fwName.isEmpty() ? params.hw : params.hw + "-" + params.fwName;
+            description = tr("%1 · %2 · FW %3.%4").arg(address, name)
+                    .arg(params.major).arg(params.minor, 2, 10, QLatin1Char('0'));
+        } else {
+            device->setName(tr("No response"));
+            description = tr("%1 · No response").arg(address);
+        }
+        item->setToolTip(description);
+        item->setData(Qt::AccessibleTextRole, description);
         ui->canList->insertItem(dev < 0 ? 0 : ui->canList->count(), item);
-        ui->canList->setItemWidget(item, new CANListItem(params, dev, ok, ui->canList));
+        ui->canList->setItemWidget(item, device);
+    }
+
+    if (ui->canList->count() == 0) {
+        ui->canListLabel->setText(tr("CAN DEVICES"));
+    } else if (isTimeout) {
+        ui->canListLabel->setText(tr("Scan timed out"));
+        showStatusInfo(tr("CAN scan timed out"), false);
+    } else {
+        ui->canListLabel->setText(tr("CAN DEVICES (%1)").arg(ui->canList->count() - 1));
     }
 
     ui->canList->setIconSize(QSize(20,20));
@@ -2881,31 +2901,22 @@ void MainWindow::on_canList_currentRowChanged(int currentRow)
         Utility::setStyleProperty(ui->canList->itemWidget(ui->canList->item(i)), "selected", i == currentRow);
     }
 
-    if (!ui->canList->isEnabled()) {
+    const auto *item = ui->canList->item(currentRow);
+    if (!item || !ui->canList->isEnabled()) {
+        return;
+    }
+
+    const int id = item->data(Qt::UserRole).toInt();
+    auto *commands = mVesc->commands();
+    const int currentId = commands->getSendCan() ? commands->getCanSendId() : -1;
+    if (id == currentId || id < -1 || id >= 255) {
         return;
     }
 
     ui->canList->setEnabled(false);
-    ui->actionCanFwd->setEnabled(ui->canList->isEnabled());
-
-    if (currentRow >= 0) {
-        if (currentRow == 0) {
-            if (mVesc->commands()->getSendCan()) {
-                mVesc->commands()->setSendCan(false);
-                mPageLogAnalysis->clearVescLogList();
-            }
-        } else {
-            QWidget *current = ui->canList->itemWidget(ui->canList->currentItem());
-            int id;
-            bool ok = QMetaObject::invokeMethod(current, "getID", Q_RETURN_ARG(int, id));
-            if (id >= 0 && id < 255  && ok) {
-                if (!mVesc->commands()->getSendCan() || mVesc->commands()->getCanSendId() != id) {
-                    mVesc->commands()->setSendCan(true, quint32(id));
-                    mPageLogAnalysis->clearVescLogList();
-                }
-            }
-        }
-    }
+    ui->actionCanFwd->setEnabled(false);
+    commands->setSendCan(id >= 0, id);
+    mPageLogAnalysis->clearVescLogList();
 }
 
 void MainWindow::on_actionRestartLispBM_triggered()

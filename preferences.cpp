@@ -22,6 +22,7 @@
 #include <QDebug>
 #include <cmath>
 #include <QFileDialog>
+#include <QColorDialog>
 #include "utility.h"
 
 // Default poll rates in Hz of realtime data, app data, IMU data and BMS data
@@ -56,8 +57,38 @@ Preferences::Preferences(QWidget *parent) :
     ui->pollAppDataBox->setValue(mSettings.value("poll_rate_app_data", pollDefaults[1]).toDouble());
     ui->pollImuDataBox->setValue(mSettings.value("poll_rate_imu_data", pollDefaults[2]).toDouble());
     ui->pollBmsDataBox->setValue(mSettings.value("poll_rate_bms_data", pollDefaults[3]).toDouble());
-    // Theme indices: odd is light, from 2 on classic
-    ui->themeBox->setCurrentIndex((Utility::isDarkMode() ? 0 : 1) + (mSettings.value("classicColors", false).toBool() ? 2 : 0));
+    mBackground = QColor(mSettings.value("appearance/background").toString());
+    if (!mBackground.isValid()) {
+        mBackground = Utility::getAppQColor("darkBackground");
+    }
+    mAccent = QColor(mSettings.value("appearance/accent").toString());
+    const int theme = mSettings.value("classicColors", false).toBool() ? 2 : 0;
+    ui->themeBox->setCurrentIndex(mSettings.value("appearance/custom", false).toBool()
+                                  ? CustomTheme : theme + (Utility::isDarkMode() ? 0 : 1));
+    updateColorPreviews();
+    connect(ui->backgroundButton, &QPushButton::clicked, this, [this] {
+        const QColor chosen = QColorDialog::getColor(mBackground, this, tr("Choose background color"));
+        if (chosen.isValid()) {
+            mBackground = chosen;
+            updateColorPreviews();
+        }
+    });
+    connect(ui->backgroundResetButton, &QPushButton::clicked, this, [this] {
+        mBackground = defaultBackground();
+        updateColorPreviews();
+    });
+    connect(ui->accentButton, &QPushButton::clicked, this, [this] {
+        QColor chosen = QColorDialog::getColor(accentColor(),
+                                               this, tr("Choose accent color"));
+        if (chosen.isValid()) {
+            mAccent = chosen;
+            updateColorPreviews();
+        }
+    });
+    connect(ui->accentResetButton, &QPushButton::clicked, this, [this] {
+        mAccent = QColor();
+        updateColorPreviews();
+    });
     ui->estopTimeBox->setValue(mSettings.value("estop_ms", 5000).toInt());
 
     ui->uploadContentEditorButton->setChecked(mSettings.value("scripting/uploadContentEditor", true).toBool());
@@ -101,7 +132,9 @@ void Preferences::setVesc(VescInterface *vesc)
 
 void Preferences::closeEvent(QCloseEvent *event)
 {
-    if (ui->themeBox->currentIndex() != mLastTheme) {
+    if (ui->themeBox->currentIndex() != mLastTheme ||
+            (mLastTheme == CustomTheme && mBackground.name() != mSettings.value("appearance/background").toString()) ||
+            mAccent != QColor(mSettings.value("appearance/accent").toString())) {
         mVesc->emitMessageDialog("Theme Changed",
                                  "Please restart VESC Tool for the theme changes to take effect.",
                                  false, false);
@@ -150,7 +183,7 @@ void Preferences::fitToTab()
 
     int pageHeight = page->hasHeightForWidth() ?
                 page->heightForWidth(page->width()) : page->minimumSizeHint().height();
-    resize(width(), height() - page->height() + pageHeight);
+    resize(width(), qMax(minimumHeight(), height() - page->height() + pageHeight));
 }
 
 void Preferences::on_uiScaleBox_valueChanged(double arg1)
@@ -260,7 +293,45 @@ void Preferences::on_pollRestoreButton_clicked()
 
 void Preferences::on_themeBox_currentIndexChanged(int index)
 {
-    Utility::setDarkMode(index % 2 == 0);
+    Q_UNUSED(index)
+    updateColorPreviews();
+}
+
+QColor Preferences::defaultBackground() const
+{
+    return Utility::isDarkBackground(mBackground) ? QColor(25,24,28) : QColor(250,250,251);
+}
+
+QColor Preferences::accentColor() const
+{
+    if (mAccent.isValid()) {
+        return mAccent;
+    }
+
+    const int theme = ui->themeBox->currentIndex();
+    const bool classic = theme == 2 || theme == 3;
+    const bool dark = theme == CustomTheme ? Utility::isDarkBackground(mBackground) : theme % 2 == 0;
+    return classic ? (dark ? QColor(0,161,221) : QColor(0,114,178))
+                   : (dark ? QColor(240,90,34) : QColor(232,80,26));
+}
+
+void Preferences::updateColorPreviews()
+{
+    const int theme = ui->themeBox->currentIndex();
+    const bool custom = theme == CustomTheme;
+    ui->backgroundLabel->setVisible(custom);
+    ui->backgroundButton->setVisible(custom);
+    ui->backgroundResetButton->setVisible(custom);
+    ui->backgroundResetButton->setEnabled(mBackground.rgb() != defaultBackground().rgb());
+    QPixmap swatch(16, 16);
+    swatch.fill(mBackground);
+    ui->backgroundButton->setIcon(QIcon(swatch));
+    ui->backgroundButton->setText(mBackground.name().toUpper());
+
+    swatch.fill(accentColor());
+    ui->accentButton->setIcon(QIcon(swatch));
+    ui->accentButton->setText(mAccent.isValid() ? mAccent.name().toUpper() : tr("Choose…"));
+    ui->accentResetButton->setEnabled(mAccent.isValid());
 }
 
 void Preferences::on_okButton_clicked(){
@@ -271,7 +342,17 @@ void Preferences::saveSettingsChanged()
 {
     mLastScaling = mSettings.value("app_scale_factor", 1.0).toDouble();
     mLastTheme = ui->themeBox->currentIndex();
-    mSettings.setValue("classicColors", mLastTheme >= 2);
+    Utility::setDarkMode(mLastTheme == CustomTheme ? Utility::isDarkBackground(mBackground) : mLastTheme % 2 == 0);
+    mSettings.setValue("classicColors", mLastTheme == 2 || mLastTheme == 3);
+    mSettings.setValue("appearance/custom", mLastTheme == CustomTheme);
+    if (mLastTheme == CustomTheme) {
+        mSettings.setValue("appearance/background", mBackground.name());
+    }
+    if (mAccent.isValid()) {
+        mSettings.setValue("appearance/accent", mAccent.name());
+    } else {
+        mSettings.remove("appearance/accent");
+    }
     mSettings.setValue("scripting/uploadContentEditor", ui->uploadContentEditorButton->isChecked());
     mSettings.setValue("reconnectLastCan", ui->reconnectCanBox->isChecked());
     mSettings.setValue("reduceLisp", ui->reduceLispBox->isChecked());

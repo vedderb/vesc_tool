@@ -383,6 +383,117 @@ static void repairSettings(QSettings &set)
     }
 }
 
+static void applyAppearance(const QSettings &settings, QColor background)
+{
+    const bool dark = Utility::isDarkMode();
+    auto mix = [](QColor a, QColor b, int percent) {
+        auto channel = [percent](int x, int y) { return (x * (100 - percent) + y * percent + 50) / 100; };
+        return QColor(channel(a.red(), b.red()), channel(a.green(), b.green()), channel(a.blue(), b.blue()));
+    };
+
+    if (background.isValid()) {
+        // Use vivid colors as a tint on large surfaces. Leave muted backgrounds unchanged.
+        const int chroma = qRound(background.value() * background.hsvSaturationF());
+        if (chroma > 64) {
+            const QColor neutral = dark ? QColor(25, 24, 28) : QColor(250, 250, 251);
+            background = mix(background, neutral, qRound(90.0 * (chroma - 64) / (255 - 64)));
+        }
+
+        const QColor edge = dark ? Qt::white : Qt::black;
+        // Keep panels on the same side of the light/dark threshold as the page.
+        const double luminance = Utility::relativeLuminance(background);
+        const bool midtone = luminance > 0.11 && luminance < 0.30;
+        const QColor recess = !dark && midtone ? Qt::white : Qt::black;
+        const QColor frame = mix(background, recess, dark ? 40 : 7);
+        const QColor well = mix(background, recess, dark ? 28 : 4);
+        const QColor card = dark && midtone ? mix(background, Qt::black, 12)
+                                            : mix(background, Qt::white, dark ? 3 : 30);
+        const QColor raised = mix(card, edge, dark ? 4 : 6);
+        Utility::setAppQColor("darkBackground", background);
+        Utility::setAppQColor("frameBackground", frame);
+        Utility::setAppQColor("wellBackground", well);
+        Utility::setAppQColor("plotBackground", well);
+        Utility::setAppQColor("normalBackground", card);
+        Utility::setAppQColor("cardBackground", card);
+        Utility::setAppQColor("lightBackground", raised);
+        Utility::setAppQColor("raisedBackground", raised);
+        Utility::setAppQColor("lightestBackground", mix(raised, edge, 5));
+
+        // Match the opaque widget borders to the surfaces on either side.
+        const int line = dark ? 7 : 9;
+        const int strong = dark ? 16 : 20;
+        Utility::setAppQColor("lineKey", mix(mix(raised, card, 50), edge, line));
+        Utility::setAppQColor("lineField", mix(mix(well, card, 50), edge, line));
+        Utility::setAppQColor("lineCard", mix(mix(card, background, 50), edge, line));
+        Utility::setAppQColor("lineFrame", mix(mix(background, frame, 50), edge, line));
+        Utility::setAppQColor("lineStrongSolid", mix(raised, edge, strong));
+        Utility::setAppQColor("lineStrongCard", mix(card, edge, strong));
+        Utility::setAppQColor("lineStrongWell", mix(well, edge, strong));
+    }
+
+    const QString hex = settings.value("appearance/accent").toString();
+    const QColor chosen(hex);
+    const bool customAccent = chosen.isValid() && hex.size() == 7 && hex.startsWith('#');
+    if (!background.isValid() && !customAccent) {
+        return;
+    }
+
+    // Only shift a foreground color when it lacks contrast on the actual surfaces.
+    auto shade = [&](QColor color, bool lighter, double limit) {
+        for (int p = 0; p < 100; p += 5) {
+            const QColor c = mix(color, lighter ? Qt::white : Qt::black, p);
+            const double luminance = Utility::relativeLuminance(c);
+            if (lighter ? luminance >= limit : luminance <= limit) {
+                return c;
+            }
+        }
+        return QColor(lighter ? Qt::white : Qt::black);
+    };
+
+    double surface = Utility::relativeLuminance(Utility::getAppQColor("darkBackground"));
+    for (const auto *role : {"frameBackground", "wellBackground", "cardBackground", "raisedBackground"}) {
+        const double luminance = Utility::relativeLuminance(Utility::getAppQColor(role));
+        surface = dark ? qMax(surface, luminance) : qMin(surface, luminance);
+    }
+    auto limit = [dark](double luminance, double ratio) {
+        return (luminance + 0.05) * (dark ? ratio : 1.0 / ratio) - 0.05;
+    };
+    const double textLimit = limit(surface, 4.5);
+    const double controlLimit = limit(surface, 3.0);
+    if (background.isValid()) {
+        for (const auto *role : {"titleText", "lightText", "normalText", "mutedText", "infoText",
+                                 "positiveText", "warningText", "dangerText", "lightAccent"}) {
+            Utility::setAppQColor(role, shade(Utility::getAppQColor(role), dark, textLimit));
+        }
+        Utility::setAppQColor("disabledText", shade(Utility::getAppQColor("disabledText"), dark, controlLimit));
+
+        const double plotLimit = limit(Utility::relativeLuminance(Utility::getAppQColor("plotBackground")), 3.0);
+        for (int i = 1; i <= 11; ++i) {
+            const QString role = QString("plot_graph%1").arg(i);
+            Utility::setAppQColor(role, shade(Utility::getAppQColor(role), dark, plotLimit));
+        }
+    }
+
+    const QColor base = customAccent ? chosen : Utility::getAppQColor("accent");
+    const QColor accent = shade(base, dark, controlLimit);
+    const QColor button = customAccent ? chosen : Utility::getAppQColor("accentFill");
+    const QColor fill = shade(button, false, dark ? 0.18 : qMin(0.18, controlLimit));
+    const QColor text = shade(customAccent ? chosen : Utility::getAppQColor("accentText"), dark, textLimit);
+    QColor dim = accent;
+    dim.setAlpha(dark ? 38 : 31);
+    Utility::setAppQColor("accent", accent);
+    Utility::setAppQColor("accentFill", fill);
+    Utility::setAppQColor("accentHoverText", Utility::isDarkBackground(accent) ? Qt::white : Qt::black);
+    Utility::setAppQColor("accentText", text);
+    Utility::setAppQColor("accentDim", dim);
+    Utility::setAppQColor("accentEdge", mix(accent, Utility::getAppQColor("raisedBackground"), 45));
+    if (customAccent) {
+        Utility::setAppQColor("lightAccent", text);
+        Utility::setAppQColor("midAccent", fill);
+    }
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", accent.name().toLatin1());
+}
+
 int main(int argc, char *argv[])
 {
     // Settings
@@ -391,7 +502,10 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName("VESC Tool");
     QSettings set;
     repairSettings(set);
-    bool isDark = set.value("darkMode", true).toBool();
+    const QColor customBackground = set.value("appearance/custom", false).toBool()
+            ? QColor(set.value("appearance/background").toString()) : QColor();
+    const bool isDark = customBackground.isValid() ? Utility::isDarkBackground(customBackground)
+                                                   : set.value("darkMode", true).toBool();
     Utility::setDarkMode(isDark);
     QPixmapCache::setCacheLimit(256000);
 
@@ -1309,6 +1423,7 @@ int main(int argc, char *argv[])
     QCoreApplication *app;
 
 #ifdef USE_MOBILE
+    applyAppearance(set, customBackground);
     QApplication *a = new QApplication(argc, argv);
     app = a;
 
@@ -1935,6 +2050,8 @@ int main(int argc, char *argv[])
         Utility::setAppQColor("lineStrongSolid", isDark ? QColor(78,77,82) : QColor(192,192,195));
         Utility::setAppQColor("lineStrongCard", isDark ? QColor(69,68,72) : QColor(205,205,205));
         Utility::setAppQColor("lineStrongWell", isDark ? QColor(55,54,58) : QColor(194,194,196));
+        Utility::setAppQColor("accentHoverText", Qt::white);
+        applyAppearance(set, customBackground);
         Utility::setAppQColor("gaugeBackground", isDark ? QColor(6,6,8) : Utility::getAppQColor("wellBackground"));
 
         // Style

@@ -141,6 +141,8 @@ public:
     Q_INVOKABLE static void setAppQColor(QString colorName, QColor color);
     Q_INVOKABLE static QColor getAppQColor(QString colorName);
     Q_INVOKABLE static QString getAppHexColor(QString colorName);
+    static double relativeLuminance(const QColor &color);
+    Q_INVOKABLE static bool isDarkBackground(const QColor &color);
     Q_INVOKABLE static void setDarkMode(bool isDark);
     Q_INVOKABLE static bool isDarkMode();
     Q_INVOKABLE static QString getThemePath();

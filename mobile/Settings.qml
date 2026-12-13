@@ -20,6 +20,7 @@
 import QtQuick 2.7
 import QtQuick.Controls 2.10
 import QtQuick.Layouts
+import QtQuick.Dialogs as Dialogs
 
 import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.utility 1.0
@@ -28,12 +29,93 @@ Item {
     id: settingsPage
     UiMetrics { id: metrics; item: settingsPage }
     property var rideSession: null
-    property bool mLastDarkMode: false
     property var dialogParent: Overlay.overlay
 
+    readonly property bool customTheme: themeBar.currentIndex === 2
+    readonly property bool darkTheme: customTheme ? Utility.isDarkBackground(backgroundRow.swatch) :
+                                                   themeBar.currentIndex === 0
+
+    function savedCustomTheme() {
+        // INI profiles can return a string for a stored boolean.
+        return String(Utility.getSetting("appearance/custom", false)) === "true"
+    }
+
+    function defaultBackground(dark) {
+        return dark ? "#19181c" : "#fafafb"
+    }
+
     function openDialog() {
-        mLastDarkMode = Utility.isDarkMode()
+        themeBar.currentIndex = savedCustomTheme() ? 2 : (Utility.isDarkMode() ? 0 : 1)
+        accentRow.value = Utility.getSetting("appearance/accent", "")
+        backgroundRow.value = Utility.getSetting("appearance/background", defaultBackground(Utility.isDarkMode()))
         dialog.open()
+    }
+
+    function saveAppearance() {
+        const customChanged = customTheme !== savedCustomTheme()
+        const backgroundChanged = customTheme && backgroundRow.value !== Utility.getSetting("appearance/background", "")
+        const accentChanged = accentRow.value !== Utility.getSetting("appearance/accent", "")
+        if (darkTheme === Utility.isDarkMode() && !customChanged && !backgroundChanged && !accentChanged)
+            return
+
+        Utility.setDarkMode(darkTheme)
+        Utility.setSetting("appearance/custom", customTheme)
+        if (customTheme) {
+            Utility.setSetting("appearance/background", backgroundRow.value)
+            Utility.setSetting("classicColors", false)
+        }
+        Utility.setSetting("appearance/accent", accentRow.value)
+        darkChangedDialog.open()
+    }
+
+    Dialogs.ColorDialog {
+        id: colorPicker
+        property ColorRow targetRow
+        onAccepted: targetRow.value = selectedColor.toString()
+    }
+
+    component ColorRow: RowLayout {
+        id: row
+        property string label
+        property string value
+        property string resetValue: ""
+        property color swatch: value || "#19181c"
+
+        Layout.fillWidth: true
+        Layout.leftMargin: 16
+        Layout.rightMargin: 8
+        spacing: 4
+
+        Text {
+            Layout.fillWidth: true
+            text: row.label
+            color: Utility.getAppHexColor("titleText")
+            wrapMode: Text.WordWrap
+        }
+
+        Button {
+            Accessible.name: row.label
+            implicitWidth: 56
+            contentItem: Rectangle {
+                implicitHeight: 20
+                radius: 5
+                color: row.swatch
+                border.color: Utility.getAppHexColor("mutedText")
+            }
+            onClicked: {
+                colorPicker.targetRow = row
+                colorPicker.title = row.label
+                colorPicker.selectedColor = row.swatch
+                colorPicker.open()
+            }
+        }
+
+        Button {
+            text: qsTr("Default")
+            flat: true
+            enabled: row.value !== row.resetValue
+            onClicked: row.value = row.resetValue
+        }
     }
 
     component SettingSwitch: SwitchDelegate {
@@ -160,14 +242,25 @@ Item {
                 }
 
                 SettingGroup {
-                    SettingSwitch {
-                        id: darkModeBox
-                        text: "Use Dark Mode"
-                        hint: qsTr("Applies after restart")
-                        checked: Utility.isDarkMode()
-                        onCheckedChanged: {
-                            Utility.setDarkMode(checked)
-                        }
+                    SegmentedBar {
+                        id: themeBar
+                        Layout.fillWidth: true
+                        Layout.margins: 8
+                        model: [qsTr("Dark"), qsTr("Light"), qsTr("Custom")]
+                        onActivated: function(index) { currentIndex = index }
+                    }
+
+                    ColorRow {
+                        id: accentRow
+                        label: qsTr("Accent color")
+                        swatch: value || (settingsPage.darkTheme ? "#f05a22" : "#e8501a")
+                    }
+
+                    ColorRow {
+                        id: backgroundRow
+                        visible: settingsPage.customTheme
+                        label: qsTr("Background")
+                        resetValue: settingsPage.defaultBackground(settingsPage.darkTheme)
                     }
 
                     SettingSwitch {
@@ -346,16 +439,13 @@ Item {
             VescIf.setBleAlwaysHighPriority(bleHighPriorityBox.checked)
             VescIf.setBleReconnectMinutes(bleReconnectBox.currentValue)
             VescIf.setShowFwUpdateAvailable(fwUpdateAvailableBox.checked)
+            settingsPage.saveAppearance()
             VescIf.storeSettings()
 
             Utility.keepScreenOn(VescIf.keepScreenOn())
 
             if (VescIf.useWakeLock()) {
                 VescIf.setWakeLock(VescIf.isPortConnected())
-            }
-
-            if (Utility.isDarkMode() !== mLastDarkMode) {
-                darkChangedDialog.open()
             }
 
             VescIf.commands().emitEmptySetupValues()

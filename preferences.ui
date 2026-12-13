@@ -47,7 +47,7 @@
                </size>
               </property>
               <property name="text">
-               <string>UI Scale Factor (restart required)</string>
+               <string>UI Scale</string>
               </property>
              </widget>
             </item>
@@ -80,7 +80,7 @@
             <item>
              <widget class="QLabel" name="themeLabel">
               <property name="text">
-               <string>Theme (restart required)</string>
+               <string>Theme</string>
               </property>
              </widget>
             </item>
@@ -113,6 +113,11 @@
               <item>
                <property name="text">
                 <string>Classic Light</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
+                <string>Custom</string>
                </property>
               </item>
              </widget>
@@ -159,9 +164,93 @@
            </layout>
           </item>
           <item row="1" column="1">
+           <layout class="QHBoxLayout" name="accentLayout" stretch="1,0,0">
+            <property name="spacing">
+             <number>6</number>
+            </property>
+            <item>
+             <widget class="QLabel" name="accentLabel">
+              <property name="text">
+               <string>Accent color</string>
+              </property>
+              <property name="buddy">
+               <cstring>accentButton</cstring>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="accentButton">
+              <property name="toolTip">
+               <string>Choose the color for selections and active controls.</string>
+              </property>
+              <property name="accessibleName">
+               <string>Choose accent color</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="accentResetButton">
+              <property name="text">
+               <string>Default</string>
+              </property>
+              <property name="toolTip">
+               <string>Use the theme’s accent color</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item row="2" column="1">
+           <layout class="QHBoxLayout" name="backgroundLayout" stretch="1,0,0">
+            <property name="spacing">
+             <number>6</number>
+            </property>
+            <item>
+             <widget class="QLabel" name="backgroundLabel">
+              <property name="text">
+               <string>Background</string>
+              </property>
+              <property name="buddy">
+               <cstring>backgroundButton</cstring>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="backgroundButton">
+              <property name="toolTip">
+               <string>Choose a background color. Text and icons adapt to its brightness.</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="backgroundResetButton">
+              <property name="text">
+               <string>Default</string>
+              </property>
+              <property name="toolTip">
+               <string>Restore the default background for the selected brightness.</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item row="2" column="0">
            <widget class="QCheckBox" name="useImperialBox">
             <property name="text">
              <string>Use Imperial Units</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="0" colspan="2">
+           <widget class="QLabel" name="restartHint">
+            <property name="hint" stdset="0">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>Restart VESC Tool to apply changes to UI scale, theme or colors.</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
             </property>
            </widget>
           </item>

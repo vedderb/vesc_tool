@@ -92,6 +92,13 @@ private:
 
     double mLastScaling;
     int mLastTheme;
+    static constexpr int CustomTheme = 4;
+    QColor mBackground;
+    QColor mAccent;
+
+    QColor defaultBackground() const;
+    QColor accentColor() const;
+    void updateColorPreviews();
 
     void saveSettingsChanged();
     void fitToTab();

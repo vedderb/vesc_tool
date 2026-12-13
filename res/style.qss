@@ -186,6 +186,7 @@ QPushButton:default, QPushButton[primary="true"], #pageWriteButton {
 
 QPushButton:default:hover, QPushButton[primary="true"]:hover, #pageWriteButton:hover {
     background: @accent;
+    color: @accentHoverText;
 }
 
 QPushButton:default:disabled, QPushButton[primary="true"]:disabled {

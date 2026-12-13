@@ -3441,6 +3441,22 @@ QString Utility::configPath(QString subPath)
     }
 }
 
+double Utility::relativeLuminance(const QColor &color)
+{
+    auto linear = [](double x) {
+        return x <= 0.04045 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) +
+            0.0722 * linear(color.blueF());
+}
+
+bool Utility::isDarkBackground(const QColor &color)
+{
+    // Use light text when it has more contrast than black text.
+    const double luminance = relativeLuminance(color) + 0.05;
+    return 1.05 / luminance > luminance / 0.05;
+}
+
 void Utility::setDarkMode(bool isDarkSetting)
 {
     isDark = isDarkSetting;

@@ -262,7 +262,8 @@
         (print (str-merge name ": "
                 (str-from-n t-int "%.3f") " s interpreted, "
                 (str-from-n t-bc "%.3f") " s bytecode, "
-                (str-from-n (/ t-int t-bc) "%.1f") "x"
+                ; On a fast host, such as the Virtual VESC, bytecode can finish within one systime tick
+                (if (> t-bc 0) (str-merge (str-from-n (/ t-int t-bc) "%.1f") "x") "too fast to time")
                 (if (eq res-bc res-int) "" (str-merge " RESULTS DIFFER: "
                         (to-str res-bc) " bytecode, " (to-str res-int) " interpreted"))))
 })

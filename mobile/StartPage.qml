@@ -21,6 +21,8 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts
 import QtCore as Core
+import "firmware"
+import "UiText.js" as UiText
 
 import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.bleuart 1.0
@@ -29,9 +31,22 @@ import Vedder.vesc.utility 1.0
 
 Item {
     id: topItem
+    UiMetrics { id: metrics; item: topItem }
+    property Item dialogParent: Overlay.overlay
+    property bool connected: false
+    property LastDevice recentDevice: null
+    property int reconnectLeft: 0
+    property int localId: -1
+    property var rideSession: null
+    property alias device: deviceCard
+    signal disconnectRequested()
+    signal reconnectRequested()
+    signal canRequested()
+    signal changesRequested()
+    signal logsRequested()
     property Commands mCommands: VescIf.commands()
     property bool isHorizontal: width > height
-    readonly property int cols: mainIsTablet && width >= 1040 ? 3 : isHorizontal || mainIsTablet ? 2 : 1
+    readonly property int cols: metrics.tablet && width >= 1040 ? 3 : isHorizontal || metrics.tablet ? 2 : 1
     signal requestOpenControls()
     signal requestConnect()
     signal requestOpenMultiSettings()
@@ -61,7 +76,7 @@ Item {
 
                 Image {
                     // No room for the logo next to the device card on a phone in landscape
-                    visible: !connected || !phoneLandscape
+                    visible: !connected || !metrics.phoneLandscape
                     Layout.alignment: Qt.AlignHCenter
                     Layout.preferredWidth: Math.min(parent.width * (connected ? 0.45 : 0.7), 400)
                     Layout.preferredHeight: (sourceSize.height * Layout.preferredWidth) / sourceSize.width
@@ -71,15 +86,13 @@ Item {
                 }
 
                 DeviceCard {
+                    id: deviceCard
                     Layout.fillWidth: true
-                    visible: connected
-                    onDisconnectClicked: requestDisconnect()
-                    onCanClicked: canDrawerLoader.item.open()
+                    visible: topItem.connected
+                    onDisconnectClicked: topItem.disconnectRequested()
+                    onCanClicked: topItem.canRequested()
                     onUpdateClicked: firmwareDialog.open()
-                    onChangesClicked: {
-                        var conf = dirtyConfigs()[0]
-                        reviewChanges(conf === mMcConf ? confPageMotor : conf === mAppConf ? confPageApp : confCustomPage)
-                    }
+                    onChangesClicked: topItem.changesRequested()
                 }
 
                 Button {
@@ -96,7 +109,7 @@ Item {
                     Layout.fillWidth: true
                     implicitHeight: 52
                     radius: 12
-                    visible: !connected && lastDeviceName !== ""
+                    visible: !connected && topItem.recentDevice !== null && topItem.recentDevice.name !== ""
                     color: Utility.getAppHexColor("cardBackground")
                     border.color: Utility.getAppHexColor("raisedBackground")
 
@@ -111,15 +124,15 @@ Item {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: lastDeviceName
+                                text: topItem.recentDevice ? topItem.recentDevice.name : ""
                                 elide: Text.ElideRight
                                 font.weight: Font.Medium
                                 color: Utility.getAppHexColor("titleText")
                             }
 
                             Text {
-                                text: reconnectLeft > 0 ? qsTr("Reconnecting, %1 left").arg(reconnectLeftText) :
-                                                          qsTr("Last connected · %1").arg(timeAgo(lastDeviceTime))
+                                text: reconnectLeft > 0 ? qsTr("Reconnecting, %1 left").arg(UiText.countdown(topItem.reconnectLeft)) :
+                                                          qsTr("Last connected · %1").arg(UiText.timeAgo(topItem.recentDevice ? topItem.recentDevice.time : 0))
                                 font.pointSize: 9
                                 color: Utility.getAppHexColor(reconnectLeft > 0 ? "warningText" : "normalText")
                             }
@@ -136,7 +149,7 @@ Item {
 
                                 // The connecting dialog, like Connect in the list
                                 reconnectDialog.open()
-                                Qt.callLater(reconnectLastDevice)
+                                Qt.callLater(topItem.reconnectRequested)
                             }
                         }
                     }
@@ -240,8 +253,8 @@ Item {
                 id: toolsBox
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
-                Layout.rowSpan: cols === 2 && !phoneLandscape ? 2 : 1
-                Layout.columnSpan: phoneLandscape ? 2 : 1
+                Layout.rowSpan: cols === 2 && !metrics.phoneLandscape ? 2 : 1
+                Layout.columnSpan: metrics.phoneLandscape ? 2 : 1
 
                 SectionHeader {
                     text: qsTr("Tools and Operations")
@@ -249,7 +262,7 @@ Item {
 
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: phoneLandscape ? 4 : 2
+                    columns: metrics.phoneLandscape ? 4 : 2
                     columnSpacing: 8
                     rowSpacing: 8
 
@@ -286,34 +299,34 @@ Item {
                     }
 
                     ImageButton {
-                        id: backupConfButton
                         Layout.fillWidth: true
                         Layout.preferredWidth: 500
                         Layout.preferredHeight: 62
 
                         buttonText: "Backup Configs"
                         hintText: qsTr("Local and CAN")
+                        enabled: FirmwareSession.canManageConfigs
                         locked: !connected
                         imageSrc: "qrc" + Utility.getThemePath() + "icons/Save-96.png"
 
                         onClicked: {
-                            backupConfigDialog.open()
+                            FirmwareSession.backup(topItem.Overlay.overlay, topItem.localId)
                         }
                     }
 
                     ImageButton {
-                        id: restoreConfButton
                         Layout.fillWidth: true
                         Layout.preferredWidth: 500
                         Layout.preferredHeight: 62
 
                         buttonText: "Restore Configs"
                         hintText: qsTr("By UUID")
+                        enabled: FirmwareSession.canManageConfigs
                         locked: !connected
                         imageSrc: "qrc" + Utility.getThemePath() + "icons/Open Folder-96.png"
 
                         onClicked: {
-                            restoreConfigDialog.open()
+                            FirmwareSession.restore(topItem.Overlay.overlay, false, true)
                         }
                     }
 
@@ -357,8 +370,8 @@ Item {
                         Layout.preferredHeight: 62
 
                         buttonText: "Update Firmware"
-                        hintText: badge ? "%1 → %2".arg(fwVersion).arg(fwLatest) : qsTr("Firmware and bootloader")
-                        badge: connected && fwUpdateAvailable
+                        hintText: badge ? "%1 → %2".arg(FirmwareSession.installed).arg(FirmwareSession.latest) : qsTr("Firmware and bootloader")
+                        badge: connected && FirmwareSession.updateAvailable
                         imageSrc: "qrc" + Utility.getThemePath() + "icons/Electronics-96.png"
 
                         onClicked: {
@@ -387,8 +400,6 @@ Item {
                     repeat: true
                     running: true
                     onTriggered: {
-                        restoreConfButton.enabled = VescIf.customConfigRxDone()
-                        backupConfButton.enabled = VescIf.customConfigRxDone()
                         logSection.status = VescIf.isRtLogOpen() ? qsTr("On") : qsTr("Off")
                         tcpSection.status = !VescIf.tcpServerIsRunning() ? qsTr("Off") :
                                             VescIf.tcpServerIsClientConnected() ? VescIf.tcpServerClientIp() : qsTr("On")
@@ -398,11 +409,13 @@ Item {
 
             CollapsibleSection {
                 id: logSection
-                Layout.alignment: cols > 2 || phoneLandscape ? Qt.AlignTop : 0
+                Layout.alignment: cols > 2 || metrics.phoneLandscape ? Qt.AlignTop : 0
                 title: qsTr("Realtime Data Logging")
                 iconSource: "qrc" + Utility.getThemePath() + "icons/Line Chart-96.png"
 
                 LogBox {
+                    rideSession: topItem.rideSession
+                    onLogsRequested: topItem.logsRequested()
                     Layout.fillWidth: true
                     dialogParent: topItem
                 }
@@ -410,7 +423,7 @@ Item {
 
             CollapsibleSection {
                 id: tcpSection
-                Layout.alignment: cols > 2 || phoneLandscape ? Qt.AlignTop : 0
+                Layout.alignment: cols > 2 || metrics.phoneLandscape ? Qt.AlignTop : 0
                 title: qsTr("Wireless Bridge to Computer (TCP)")
                 iconSource: "qrc" + Utility.getThemePath() + "icons/LAN-96.png"
 
@@ -490,29 +503,30 @@ Item {
 
     SetupWizardFoc {
         id: wizardFoc
-        dialogParent: mainSwipeView
-        isHorizontal: mainIsHorizontal
+        inputVoltage: deviceCard.rtVin
+        dialogParent: topItem.dialogParent
+        isHorizontal: metrics.horizontal
     }
 
     SetupWizardInput {
         id: wizardInput
-        dialogParent: mainSwipeView
-        isHorizontal: mainIsHorizontal
+        dialogParent: topItem.dialogParent
+        isHorizontal: metrics.horizontal
     }
 
     PairingDialog {
         id: pairDialog
-        dialogParent: mainSwipeView
+        dialogParent: topItem.dialogParent
     }
 
     BleSetupDialog {
         id: bleSetupDialog
-        dialogParent: mainSwipeView
+        dialogParent: topItem.dialogParent
     }
 
     SetupWizardIMU {
         id: wizardIMU
-        dialogParent: mainSwipeView
+        dialogParent: topItem.dialogParent
     }
 
     SheetDialog {
@@ -546,93 +560,6 @@ Item {
             nrfPair.visible = true
             nrfPair.startPairing()
         }
-    }
-
-    SheetDialog {
-        id: backupConfigDialog
-        property var canDevs: []
-
-        title: "Back up configurations"
-        iconSource: "qrc" + Utility.getThemePath() + "icons/Save-96.png"
-        acceptText: canDevs.length > 0 ? qsTr("Back up %1 devices").arg(canDevs.length + 1) : qsTr("Back up")
-        onAboutToShow: canDevs = VescIf.getCanDevsLast()
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 6
-
-            Repeater {
-                model: [localCanId >= 0 ? qsTr("This device · ID %1").arg(localCanId) : qsTr("This device")].concat(
-                           backupConfigDialog.canDevs.map(function(id) { return qsTr("CAN bus · ID %1").arg(id) }))
-
-                Text {
-                    text: "✓  " + modelData
-                    color: Utility.getAppHexColor("lightText")
-                }
-            }
-
-            Text {
-                Layout.fillWidth: true
-                Layout.topMargin: 6
-                text: "Stored per device UUID. Replaces the previous backup."
-                wrapMode: Text.WordWrap
-                font.pointSize: 10
-                color: Utility.getAppHexColor("normalText")
-            }
-        }
-
-        onAccepted: {
-            progDialog.open()
-            workaroundTimerBackup.start()
-        }
-        Timer {
-            id: workaroundTimerBackup
-            interval: 0
-            repeat: false
-            running: false
-            onTriggered: {
-                VescIf.confStoreBackup(true, "")
-                progDialog.close()
-            }
-        }
-    }
-
-    SheetDialog {
-        id: restoreConfigDialog
-        title: "Restore configurations"
-        iconSource: "qrc" + Utility.getThemePath() + "icons/Open Folder-96.png"
-        acceptText: qsTr("Restore")
-
-        Text {
-            color: Utility.getAppHexColor("lightText")
-            verticalAlignment: Text.AlignVCenter
-            anchors.fill: parent
-            wrapMode: Text.WordWrap
-            text:
-                "This will restore the configuration of the connected device, as well as the devices connected over CAN bus " +
-                "if a backup exists for their UUID in this instance of VESC Tool. If no backup is found for the UUID of " +
-                "the devices nothing will be changed. Continue?"
-        }
-
-        onAccepted: {
-            progDialog.open()
-            workaroundTimerRestore.start()
-        }
-        Timer {
-            id: workaroundTimerRestore
-            interval: 0
-            repeat: false
-            running: false
-            onTriggered: {
-                VescIf.confRestoreBackup(true)
-                progDialog.close()
-            }
-        }
-    }
-
-    BusyDialog {
-        id: progDialog
-        title: "Processing..."
     }
 
     BusyDialog {
@@ -683,16 +610,16 @@ Item {
         title: qsTr("Update Firmware")
 
         // Landscape phones: over the app bars too, only inside the safe area
-        readonly property bool fullWindow: phoneLandscape
-        parent: fullWindow ? Overlay.overlay : mainSwipeView
-        x: fullWindow ? notchLeft : 0
-        y: fullWindow ? notchTop : 0
-        width: parent.width - (fullWindow ? notchLeft + notchRight : 0)
-        height: parent.height - (fullWindow ? notchTop + notchBot : 0)
-        leftInset: fullWindow ? -notchLeft : 0
-        rightInset: fullWindow ? -notchRight : 0
-        topInset: fullWindow ? -notchTop : 0
-        bottomInset: fullWindow ? -notchBot : 0
+        readonly property bool fullWindow: metrics.phoneLandscape
+        parent: fullWindow ? Overlay.overlay : topItem.dialogParent
+        x: fullWindow ? metrics.left : 0
+        y: fullWindow ? metrics.top : 0
+        width: parent.width - (fullWindow ? metrics.left + metrics.right : 0)
+        height: parent.height - (fullWindow ? metrics.top + metrics.bottom : 0)
+        leftInset: fullWindow ? -metrics.left : 0
+        rightInset: fullWindow ? -metrics.right : 0
+        topInset: fullWindow ? -metrics.top : 0
+        bottomInset: fullWindow ? -metrics.bottom : 0
 
         Overlay.modal: Rectangle {
             color: Utility.getAppHexColor("overlay")
@@ -704,6 +631,7 @@ Item {
 
         contentItem: FwUpdate {
             id: fwUpdate
+            localId: topItem.localId
             anchors.fill: parent
             anchors.topMargin: firmwareDialog.header.height
         }
@@ -716,14 +644,14 @@ Item {
 
     SheetDialog {
         id: packageDialog
-        title: phoneLandscape ? "" : qsTr("Package Store")
+        title: metrics.phoneLandscape ? "" : qsTr("Package Store")
         iconSource: "qrc" + Utility.getThemePath() + "icons/Package-96.png"
         fullHeight: true
-        sheetWidth: Math.min(parent.width, mainIsTablet ? 1000 : 640)
+        sheetWidth: Math.min(parentWidth, metrics.tablet ? 1000 : 640)
 
         Packages {
             anchors.fill: parent
-            dialogParent: mainSwipeView
+            dialogParent: topItem.dialogParent
         }
     }
 }

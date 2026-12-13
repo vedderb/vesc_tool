@@ -27,6 +27,9 @@ import Vedder.vesc.configparams 1.0
 import Vedder.vesc.utility 1.0
 
 Item {
+    id: topItem
+    UiMetrics { id: metrics; item: topItem }
+
     property var dialogParent: Overlay.overlay
     // Wizard step title. When set, it and the hint go beside the list on landscape phones
     property string title: ""
@@ -75,7 +78,7 @@ Item {
     GridLayout {
         id: column
         anchors.fill: parent
-        columns: phoneLandscape && title !== "" ? 2 : 1
+        columns: metrics.phoneLandscape && title !== "" ? 2 : 1
         columnSpacing: 12
 
         ColumnLayout {

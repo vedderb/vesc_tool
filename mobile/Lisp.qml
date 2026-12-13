@@ -14,6 +14,7 @@ import Vedder.vesc.logwriter 1.0
 
 Item {
     id: lispPageItem
+    UiMetrics { id: metrics; item: lispPageItem }
 
     property var dialogParent: Overlay.overlay
     property Commands mCommands: VescIf.commands()
@@ -303,8 +304,8 @@ Item {
             GridLayout {
                 id: editorTab
                 // On phones in landscape the options and the buttons share the top row
-                readonly property bool oneRow: phoneLandscape
-                visible: mainIsTablet || lispTabBar.currentIndex === 0
+                readonly property bool oneRow: metrics.phoneLandscape
+                visible: metrics.tablet || lispTabBar.currentIndex === 0
                 Layout.preferredWidth: parent.width * 0.6
                 Layout.preferredHeight: parent.height * 0.6
                 flow: GridLayout.TopToBottom

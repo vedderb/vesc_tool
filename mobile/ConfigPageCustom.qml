@@ -33,6 +33,11 @@ Item {
     property bool isHorizontal: width > height
     property int confInd: 0
     property ConfigParams conf: null
+    property alias writeReady: writeButton.writeReady
+    property alias showToast: writeButton.showToast
+    property alias fwCanId: writeButton.fwCanId
+
+    UiMetrics { id: metrics; item: appPageItem }
 
     ParamEditors {
         id: editors
@@ -104,7 +109,7 @@ Item {
         id: column
         anchors.fill: parent
         // Phone landscape: buttons stacked right of the parameters
-        columns: phoneLandscape ? 2 : 1
+        columns: metrics.phoneLandscape ? 2 : 1
 
         SubgroupBar {
             id: tabBox
@@ -135,8 +140,8 @@ Item {
         }
 
         GridLayout {
-            columns: phoneLandscape ? 1 : 3
-            Layout.fillWidth: !phoneLandscape
+            columns: metrics.phoneLandscape ? 1 : 3
+            Layout.fillWidth: !metrics.phoneLandscape
             Layout.alignment: Qt.AlignTop
             WriteButton {
                 id: writeButton
@@ -164,7 +169,7 @@ Item {
 
             Button {
                 Layout.preferredWidth: 56
-                Layout.fillWidth: phoneLandscape
+                Layout.fillWidth: metrics.phoneLandscape
                 text: "..."
                 onClicked: menu.open()
 

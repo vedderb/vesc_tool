@@ -21,17 +21,31 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Vedder.vesc.utility 1.0
+import "firmware"
 
 // Summary of the connected device for the start page
 Rectangle {
     id: card
+    property string connName: ""
+    property string connLink: ""
+    property string hwName: ""
+    property string hwType: ""
+    property int canMotorId: -1
+    property var bmsValues: null
+    property real rtVin: 0
+    property real rtBattery: -1
+    property real rtTempMos: 0
+    property real rtTempMotor: 0
+    property string faultText: ""
+    property int canCount: 0
+    property int changedCount: 0
     signal disconnectClicked()
     signal canClicked()
     signal updateClicked()
     signal changesClicked()
-    readonly property bool hasMotorData: hwType === "VESC" || canMotorId >= 0
+    readonly property bool hasMotorData: card.hwType === "VESC" || card.canMotorId >= 0
     // Battery values from a BMS, shown when there is no motor controller
-    readonly property var bms: hasMotorData ? null : bmsValues
+    readonly property var bms: hasMotorData ? null : card.bmsValues
 
     implicitHeight: column.implicitHeight + 28
     radius: 12
@@ -51,7 +65,7 @@ Rectangle {
             // Battery ring in the style of the gauges
             Canvas {
                 id: ring
-                property real level: card.bms ? card.bms.soc : rtBattery
+                property real level: card.bms ? card.bms.soc : card.rtBattery
 
                 visible: card.hasMotorData || card.bms !== null
                 Layout.preferredWidth: 88
@@ -91,7 +105,7 @@ Rectangle {
 
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: (card.bms ? card.bms.v_tot : rtVin).toFixed(1) + " V"
+                        text: (card.bms ? card.bms.v_tot : card.rtVin).toFixed(1) + " V"
                         font.pointSize: 9
                         color: Utility.getAppHexColor("normalText")
                     }
@@ -104,7 +118,7 @@ Rectangle {
 
                 Text {
                     Layout.fillWidth: true
-                    text: connName
+                    text: card.connName
                     elide: Text.ElideRight
                     font.pointSize: 15
                     font.weight: Font.Medium
@@ -113,8 +127,9 @@ Rectangle {
 
                 Text {
                     Layout.fillWidth: true
-                    text: [hwName.replace(/_/g, " ") !== connName ? "HW " + hwName : "", "FW " + fwVersion, connLink,
-                           hwType !== "VESC" && canMotorId >= 0 ? qsTr("motor on CAN %1").arg(canMotorId) : ""].filter(Boolean).join(" · ")
+                    text: [card.hwName.replace(/_/g, " ") !== card.connName ? "HW " + card.hwName : "",
+                           FirmwareSession.installed ? "FW " + FirmwareSession.installed : "", card.connLink,
+                           card.hwType !== "VESC" && card.canMotorId >= 0 ? qsTr("motor on CAN %1").arg(card.canMotorId) : ""].filter(Boolean).join(" · ")
                     elide: Text.ElideRight
                     font.pointSize: 10
                     color: Utility.getAppHexColor("normalText")
@@ -130,7 +145,7 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: hwType !== "" && !card.hasMotorData && card.bms === null
+            visible: card.hwType !== "" && !card.hasMotorData && card.bms === null
             spacing: 10
 
             Text {
@@ -157,7 +172,7 @@ Rectangle {
                 color: Utility.getAppHexColor("darkBackground")
                 border.width: 0
                 title: qsTr("MOSFET")
-                value: rtTempMos.toFixed(0)
+                value: card.rtTempMos.toFixed(0)
                 unit: "°C"
             }
 
@@ -166,7 +181,7 @@ Rectangle {
                 color: Utility.getAppHexColor("darkBackground")
                 border.width: 0
                 title: qsTr("Motor")
-                value: rtTempMotor.toFixed(0)
+                value: card.rtTempMotor.toFixed(0)
                 unit: "°C"
             }
 
@@ -175,8 +190,8 @@ Rectangle {
                 color: Utility.getAppHexColor("darkBackground")
                 border.width: 0
                 title: qsTr("Faults")
-                value: faultText !== "" ? qsTr("Fault") : qsTr("None")
-                valueColor: faultText !== "" ? Utility.getAppHexColor("dangerText") : Utility.getAppHexColor("positiveText")
+                value: card.faultText !== "" ? qsTr("Fault") : qsTr("None")
+                valueColor: card.faultText !== "" ? Utility.getAppHexColor("dangerText") : Utility.getAppHexColor("positiveText")
             }
         }
 
@@ -206,29 +221,29 @@ Rectangle {
             Layout.topMargin: -6
             Layout.bottomMargin: -6
             spacing: 6
-            visible: canCount > 0 || fwUpdateAvailable || changedCount > 0
+            visible: card.canCount > 0 || FirmwareSession.updateAvailable || card.changedCount > 0
 
             Chip {
-                visible: canCount > 0
+                visible: card.canCount > 0
                 tinted: true
                 tint: Utility.getAppHexColor("lightAccent")
                 tintText: Utility.getAppHexColor("infoText")
-                text: qsTr("%1 on CAN").arg(canCount)
+                text: qsTr("%1 on CAN").arg(card.canCount)
                 iconSource: "qrc" + Utility.getThemePath() + "icons/can_off.png"
                 onClicked: card.canClicked()
             }
 
             Chip {
-                visible: fwUpdateAvailable
+                visible: FirmwareSession.updateAvailable
                 tinted: true
-                text: qsTr("FW %1 available").arg(fwLatest)
+                text: qsTr("FW %1 available").arg(FirmwareSession.latest)
                 onClicked: card.updateClicked()
             }
 
             Chip {
-                visible: changedCount > 0
+                visible: card.changedCount > 0
                 tinted: true
-                text: qsTr("%1 unwritten").arg(changedCount)
+                text: qsTr("%1 unwritten").arg(card.changedCount)
                 onClicked: card.changesClicked()
             }
         }

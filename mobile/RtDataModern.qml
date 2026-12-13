@@ -24,11 +24,14 @@ import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.utility 1.0
 import Vedder.vesc.commands 1.0
 import Vedder.vesc.configparams 1.0
+import "UiText.js" as UiText
 
 // Dashboard layout with speed as the only dial. Battery on top, temperatures beside the dial,
 // bars and tiles for the rest. Large screens in landscape also get the recent speed and power
 Rectangle {
     id: rtData
+    UiMetrics { id: metrics; item: rtData }
+
     property alias updateData: commandsUpdate.enabled
     property bool isHorizontal: width > height
 
@@ -217,18 +220,20 @@ Rectangle {
 
     // Grey while fine. The tick is where the current starts to be reduced
     component Thermometer: Item {
+        id: thermometer
+        required property bool tablet
         property string label: ""
         property real value: 0
         property real start: 85
         property real end: 100
-        property real bulb: compact ? 32 : mainIsTablet ? 44 : 36
-        property real stem: mainIsTablet ? 24 : 20
+        property real bulb: compact ? 32 : tablet ? 44 : 36
+        property real stem: tablet ? 24 : 20
         property int level: value >= start ? 2 : value >= start - 10 ? 1 : 0
         property real bulbY: readout.y - 2 - bulb / 2
         property real zeroY: bulbY - bulb / 2 + 4
         property real fill: fraction(value, 0, end)
         property color liquid: levelFill[level]
-        width: mainIsTablet ? 56 : 44
+        width: tablet ? 56 : 44
         height: hero.height / scale
         scale: page.big
         transformOrigin: Item.TopLeft
@@ -290,7 +295,7 @@ Rectangle {
                 Value {
                     id: tempText
                     text: Math.round(value)
-                    font.pixelSize: mainIsTablet ? 26 : 22
+                    font.pixelSize: thermometer.tablet ? 26 : 22
                     color: levelText[level]
                 }
 
@@ -446,7 +451,7 @@ Rectangle {
         transformOrigin: Item.TopLeft
 
         // Battery and thermometers are larger on tablets
-        property real big: mainIsTablet ? 1.115 : 1
+        property real big: metrics.tablet ? 1.115 : 1
         property real thermW: escTemp.width * big
         property real batteryH: battery.height * big
         // Right of the dial
@@ -568,15 +573,17 @@ Rectangle {
 
         Thermometer {
             id: escTemp
+            tablet: metrics.tablet
             // At the edges on tablets in portrait, next to the dial otherwise
-            x: isHorizontal && !wide ? 12 : mainIsTablet && !wide ? 31 : hero.x - page.thermW - 6
+            x: isHorizontal && !wide ? 12 : metrics.tablet && !wide ? 31 : hero.x - page.thermW - 6
             y: hero.y
             label: qsTr("ESC")
         }
 
         Thermometer {
             id: motorTemp
-            x: mainIsTablet && !isHorizontal ? page.width - 31 - page.thermW : hero.x + hero.width + 6
+            tablet: metrics.tablet
+            x: metrics.tablet && !isHorizontal ? page.width - 31 - page.thermW : hero.x + hero.width + 6
             y: hero.y
             label: qsTr("Motor")
         }
@@ -727,7 +734,7 @@ Rectangle {
         Rectangle {
             x: hero.x + 4
             y: hero.y + hero.height - height
-            width: compact ? 30 : mainIsTablet ? 40 : 34
+            width: compact ? 30 : metrics.tablet ? 40 : 34
             height: width
             radius: width / 2
             color: Utility.getAppHexColor("cardBackground")
@@ -1113,7 +1120,7 @@ Rectangle {
 
             Text {
                 width: parent.width
-                text: faultDescription(faultName)
+                text: UiText.faultDescription(VescIf.commands(), Utility, faultName)
                 wrapMode: Text.Wrap
                 color: Utility.getAppHexColor("normalText")
             }

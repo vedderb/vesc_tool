@@ -31,12 +31,15 @@ ListView {
     property ComboBox box
     property ConfigParams params: null
     readonly property var changedParams: params ? params.changedParams : []
+    signal searchRequested()
+
+    UiMetrics { id: metrics; item: list }
 
     y: 5
-    width: phoneLandscape ? 150 : 180
+    width: metrics.phoneLandscape ? 150 : 180
     height: parent.height - y
-    visible: mainIsTablet && parent.width >= 900 || phoneLandscape
-    model: visible ? box.model : null
+    visible: metrics.tablet && parent.width >= 900 || metrics.phoneLandscape
+    model: visible && box ? box.model : null
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
@@ -51,12 +54,12 @@ ListView {
         width: list.width
         text: qsTr("Search")
         icon.source: "qrc" + Utility.getThemePath() + "icons/Search-96.png"
-        onClicked: paramSearch.open()
+        onClicked: list.searchRequested()
     }
 
     delegate: ItemDelegate {
         width: list.width
-        height: phoneLandscape ? 40 : 44
+        height: metrics.phoneLandscape ? 40 : 44
         highlighted: index === list.box.currentIndex
         onClicked: list.box.currentIndex = index
 

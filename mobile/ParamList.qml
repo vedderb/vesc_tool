@@ -23,11 +23,14 @@ import QtQuick.Layouts 1.3
 import QtQuick.Window 2.0
 
 Item {
+    id: topItem
+    UiMetrics { id: metrics; item: topItem }
+
     implicitHeight: scrollCol.implicitHeight
     property var editorsVisible: []
     property var paramNames: []
     property var paramNamesAll: []
-    property bool isHorizontal: (Screen.width > Screen.height || mainIsTablet) & parent.width > Screen.width/2
+    property bool isHorizontal: (Screen.width > Screen.height || metrics.tablet) && parent && parent.width > Screen.width/2
 
     onIsHorizontalChanged: {
         updateEditors()

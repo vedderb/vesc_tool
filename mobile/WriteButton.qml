@@ -31,11 +31,16 @@ Button {
     id: writeButton
     property ConfigParams params: null
     property string ackText: ""
+    // Only the host knows which configuration was read from the selected CAN target.
+    property var writeReady: null
+    property int fwCanId: -1
+    property var showToast: null
     readonly property var changedParams: params ? params.changedParams : []
     property var undoParams: []
     signal writeRequested(bool undo)
 
     text: qsTr("Write")
+    enabled: params !== null && typeof writeReady === "function"
     highlighted: changedParams.length > 0
     rightPadding: changedParams.length > 0 ? badge.width + 20 : leftPadding
 
@@ -44,8 +49,12 @@ Button {
         return changedParams.map(function(p) { return [p, params.getReference().getParamCopy(p)] })
     }
 
+    function canWrite() {
+        return params !== null && typeof writeReady === "function" && writeReady(params)
+    }
+
     function write() {
-        if (!writeReady(params)) return
+        if (!canWrite()) return
         undoParams = referenceValues()
         writeRequested(false)
     }
@@ -75,21 +84,23 @@ Button {
 
         function onStatusMessage(msg, isGood) {
             if (msg === ackText && undoParams.length > 0) {
-                var undo = undoParams
-                var target = VescIf.getConnectedUuid() + fwCanId
+                const undo = undoParams
                 undoParams = []
-                showToast(msg, qsTr("%1 changed").arg(undo.length === 1 ?
-                                                              params.getLongName(undo[0][0]) :
-                                                              qsTr("%1 parameters").arg(undo.length)),
-                          "ok", qsTr("Undo"), function() {
-                              if (target !== VescIf.getConnectedUuid() + fwCanId || !writeReady(params)) return
-                              // The device gets its previous values back, the edits (also any made since) stay unwritten
-                              var list = referenceValues().concat(undo)
-                              var edits = list.map(function(u) { return [u[0], params.getParamCopy(u[0])] })
-                              revert(list)
-                              writeRequested(true)
-                              revert(edits)
-                          })
+                if (!writeButton.showToast) return
+
+                const uuid = VescIf.getConnectedUuid()
+                const canId = writeButton.fwCanId
+                const detail = undo.length === 1 ? params.getLongName(undo[0][0]) : qsTr("%1 parameters").arg(undo.length)
+                writeButton.showToast(msg, qsTr("%1 changed").arg(detail), "ok", qsTr("Undo"), function() {
+                    if (!writeButton) return
+                    if (uuid !== VescIf.getConnectedUuid() || canId !== writeButton.fwCanId || !writeButton.canWrite()) return
+                    // The device gets its previous values back, the edits (also any made since) stay unwritten
+                    var list = referenceValues().concat(undo)
+                    var edits = list.map(function(u) { return [u[0], params.getParamCopy(u[0])] })
+                    revert(list)
+                    writeRequested(true)
+                    revert(edits)
+                })
             }
         }
     }

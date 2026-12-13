@@ -26,10 +26,13 @@ import QtQuick.Dialogs
 import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.commands 1.0
 import Vedder.vesc.configparams 1.0
-import Vedder.vesc.fwhelper 1.0
 import Vedder.vesc.utility 1.0
+import "firmware"
 
 Item {
+    id: updater
+    UiMetrics { id: metrics; item: updater }
+    property int localId: -1
     property Commands mCommands: VescIf.commands()
     property ConfigParams mInfoConf: VescIf.infoConfig()
     property bool showUploadAllButton: true
@@ -37,15 +40,10 @@ Item {
     property real uploadStart: 0
     property real uploadStartProgress: 0
     property real etaUpdated: 0
-    // Configs of this VESC backed up since it connected. Restoring them is then offered when it is back after the update
-    property bool backedUp: false
-    property string restoreUuid: ""
-    readonly property bool wide: mainIsTablet && width >= 900
+    readonly property bool wide: metrics.tablet && width >= 900
+    // In short desktop panels let the form scroll and open the changelog from the chip.
+    readonly property bool showChangelog: wide || (metrics.tablet && height >= 660)
     anchors.fill: parent
-
-    FwHelper {
-        id: fwHelper
-    }
 
     component FieldLabel: Text {
         Layout.topMargin: 4
@@ -82,14 +80,14 @@ Item {
         anchors.fill: parent
         rowSpacing: 0
         columnSpacing: 0
-        columns: wide || phoneLandscape ? 2 : 1
+        columns: wide || metrics.phoneLandscape ? 2 : 1
 
         ScrollView {
             id: scroll
-            Layout.fillWidth: !wide && !phoneLandscape
-            Layout.fillHeight: wide || !mainIsTablet
-            Layout.preferredWidth: phoneLandscape ? parent.width / 2 : 520
-            Layout.rowSpan: phoneLandscape ? 2 : 1
+            Layout.fillWidth: !wide && !metrics.phoneLandscape
+            Layout.fillHeight: wide || !showChangelog
+            Layout.preferredWidth: metrics.phoneLandscape ? parent.width / 2 : 520
+            Layout.rowSpan: metrics.phoneLandscape ? 2 : 1
             contentWidth: availableWidth
             clip: true
 
@@ -121,10 +119,10 @@ Item {
                         }
 
                         Repeater {
-                            model: [[qsTr("Installed"), fwVersion !== "" ? fwVersion : "-"], [qsTr("Available"), fwLatest]]
+                            model: [[qsTr("Installed"), FirmwareSession.installed || "-"], [qsTr("Available"), FirmwareSession.latest]]
 
                             ColumnLayout {
-                                visible: index === 0 || fwUpdateAvailable
+                                visible: index === 0 || FirmwareSession.updateAvailable
                                 spacing: 0
 
                                 FieldLabel {
@@ -146,9 +144,9 @@ Item {
                         }
 
                         Chip {
-                            visible: !mainIsTablet
-                            text: fwUpdateAvailable ? qsTr("What's new") : qsTr("Changelog")
-                            tinted: fwUpdateAvailable
+                            visible: !updater.showChangelog
+                            text: FirmwareSession.updateAvailable ? qsTr("What's new") : qsTr("Changelog")
+                            tinted: FirmwareSession.updateAvailable
                             onClicked: VescIf.emitMessageDialog("Firmware Changelog", Utility.fwChangeLog(), true)
                         }
                     }
@@ -174,13 +172,13 @@ Item {
                 // The selected tab goes here, or beside the form in phone landscape
                 ColumnLayout {
                     id: tabSlot
-                    visible: !phoneLandscape
+                    visible: !metrics.phoneLandscape
                     Layout.fillWidth: true
                 }
 
                 StackLayout {
                     id: swipeView
-                    parent: phoneLandscape ? tabColumn : tabSlot
+                    parent: metrics.phoneLandscape ? tabColumn : tabSlot
                     Layout.fillWidth: true
                     Layout.preferredHeight: children[currentIndex].implicitHeight
 
@@ -226,7 +224,7 @@ Item {
                                         return
                                     }
 
-                                    var fws = fwHelper.getFirmwares(hwItems.get(hwBox.currentIndex).value)
+                                    var fws = FirmwareSession.helper.getFirmwares(hwItems.get(hwBox.currentIndex).value)
 
                                     fwItems.clear()
 
@@ -280,7 +278,7 @@ Item {
                                     onTriggered: {
                                         VescIf.downloadFwLatest()
                                         VescIf.downloadConfigs()
-                                        fwHelper.reloadLatest()
+                                        FirmwareSession.reloadLatest()
                                         updateFwText()
                                         changelogText.text = Utility.fwChangeLog()
                                         latestUpdateButton.enabled = true
@@ -405,7 +403,7 @@ Item {
                                 }
 
                                 archFwItems.clear()
-                                var fws = fwHelper.getArchiveFirmwares(
+                                var fws = FirmwareSession.helper.getArchiveFirmwares(
                                             archVerItems.get(archVerBox.currentIndex).value,
                                             VescIf.getLastFwRxParams())
 
@@ -550,7 +548,7 @@ Item {
 
         // Changelog beside the form, or below it in portrait
         Card {
-            visible: mainIsTablet
+            visible: updater.showChangelog
             Layout.rowSpan: wide ? 2 : 1
             Layout.fillHeight: true
             // Not the height of the whole changelog, the form goes first
@@ -586,7 +584,7 @@ Item {
         // Phone landscape: the selected tab beside the form, above the buttons
         ScrollView {
             id: tabScroll
-            visible: phoneLandscape
+            visible: metrics.phoneLandscape
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: availableWidth
@@ -604,7 +602,7 @@ Item {
             Layout.fillWidth: true
             Layout.maximumWidth: wide ? scroll.Layout.preferredWidth - 28 : -1
             Layout.margins: 14
-            Layout.leftMargin: phoneLandscape ? 0 : 14
+            Layout.leftMargin: metrics.phoneLandscape ? 0 : 14
             Layout.topMargin: 8
 
             Button {
@@ -624,23 +622,24 @@ Item {
             // The step to take next is highlighted: back up first, then upload
             Button {
                 id: backupButton
-                text: backedUp ? "✓ " + qsTr("Backed up") : qsTr("Back up configs")
+                text: FirmwareSession.backedUp ? "✓ " + qsTr("Backed up") : qsTr("Back up configs")
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 visible: !cancelButton.visible
-                enabled: connected && backupConfButton.enabled && VescIf.getFwSupportsConfiguration()
-                flat: backedUp
-                highlighted: !backedUp
-                onClicked: backupConfigDialog.open()
+                enabled: FirmwareSession.canManageConfigs
+                flat: FirmwareSession.backedUp
+                highlighted: !FirmwareSession.backedUp
+                onClicked: FirmwareSession.backup(updater.Overlay.overlay, updater.localId)
             }
 
             Button {
                 id: uploadButton
+                enabled: !FirmwareSession.uploading && !cancelButton.enabled
                 text: uploadAllButton.checked && uploadAllButton.enabled && VescIf.getCanDevsLast().length > 0 ?
                           qsTr("Upload to %1 devices").arg(VescIf.getCanDevsLast().length + 1) : qsTr("Upload")
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                highlighted: backedUp || !backupButton.enabled
+                highlighted: FirmwareSession.backedUp || !backupButton.enabled
 
                 onClicked: {
                     uploadFw(uploadAllButton.checked && uploadAllButton.enabled)
@@ -663,21 +662,23 @@ Item {
         }
 
         onAccepted: {
-            var okUploadFw = false
-            if (swipeView.currentIndex == 0) {
+            var path
+            var bootloader = ""
+            if (swipeView.currentIndex === 0) {
+                path = fwItems.get(fwBox.currentIndex).value
                 if (mCommands.getLimitedSupportsEraseBootloader() && blItems.count > 0) {
-                    fwHelper.uploadFirmwareSingleShotTimer(fwItems.get(fwBox.currentIndex).value, VescIf, false, false,
-                                                           fwdCan, blItems.get(blBox.currentIndex).value)
-                } else {
-                    okUploadFw = fwHelper.uploadFirmwareSingleShotTimer(fwItems.get(fwBox.currentIndex).value, VescIf, false, false, fwdCan, "")
+                    bootloader = blItems.get(blBox.currentIndex).value
                 }
-            } else if (swipeView.currentIndex == 1) {
-                okUploadFw = fwHelper.uploadFirmwareSingleShotTimer(customFwText.text, VescIf, false, Qt.platform.os != "android", fwdCan,"")
-            } else if (swipeView.currentIndex == 2) {
-                fwHelper.uploadFirmwareSingleShotTimer(blItems.get(blBox.currentIndex).value, VescIf, true, false, fwdCan,"")
-            } else if (swipeView.currentIndex == 3) {
-                okUploadFw = fwHelper.uploadFirmwareSingleShotTimer(archFwItems.get(archFwBox.currentIndex).value, VescIf, false, false, fwdCan, "")
+            } else if (swipeView.currentIndex === 1) {
+                path = customFwText.text
+            } else if (swipeView.currentIndex === 2) {
+                path = blItems.get(blBox.currentIndex).value
+            } else {
+                path = archFwItems.get(archFwBox.currentIndex).value
             }
+
+            FirmwareSession.upload(updater.Overlay.overlay, path, swipeView.currentIndex === 2,
+                                   swipeView.currentIndex === 1 && Qt.platform.os !== "android", fwdCan, bootloader)
         }
     }
 
@@ -700,38 +701,6 @@ Item {
         }
     }
 
-    SheetDialog {
-        id: restoreDialog
-        property bool can: false
-        title: qsTr("Restore configuration")
-        iconSource: "qrc" + Utility.getThemePath() + "icons/Open Folder-96.png"
-        acceptText: qsTr("Restore")
-        rejectText: qsTr("Not now")
-
-        Text {
-            color: Utility.getAppHexColor("lightText")
-            text: qsTr("The firmware update cleared the settings of this device. Restore the backup you made before the update?") +
-                  (restoreDialog.can ? " " + qsTr("The devices on the CAN bus are restored as well.") : "")
-            verticalAlignment: Text.AlignVCenter
-            anchors.fill: parent
-            wrapMode: Text.WordWrap
-        }
-
-        onAccepted: {
-            progDialog.open()
-            restoreTimer.start()
-        }
-
-        Timer {
-            id: restoreTimer
-            interval: 0
-            onTriggered: {
-                VescIf.confRestoreBackup(restoreDialog.can)
-                progDialog.close()
-            }
-        }
-    }
-
     Timer {
         id: workaroundTimerDl
         interval: 0
@@ -746,7 +715,7 @@ Item {
     }
 
     function updateHw(params) {
-        var hws = fwHelper.getHardwares(params, params.hw)
+        var hws = FirmwareSession.helper.getHardwares(params, params.hw)
 
         hwItems.clear()
         fwItems.clear()
@@ -760,7 +729,7 @@ Item {
     }
 
     function updateBl(params) {
-        var bls = fwHelper.getBootloaders(params, params.hw)
+        var bls = FirmwareSession.helper.getBootloaders(params, params.hw)
 
         blItems.clear()
 
@@ -776,7 +745,7 @@ Item {
     }
 
     function updateArch() {
-        var fws = fwHelper.getArchiveDirs()
+        var fws = FirmwareSession.helper.getArchiveDirs()
 
         archVerItems.clear()
         archFwItems.clear()
@@ -835,7 +804,7 @@ Item {
                 if (VescIf.getFwSupportsConfiguration()) {
                     msg += "\n\n" +
                             "Uploading new firmware will clear all settings in the VESC firmware. " +
-                            (backedUp ? "They are backed up, and you can restore them when you reconnect after the update." :
+                            (FirmwareSession.backedUp ? "They are backed up, and you can restore them when you reconnect after the update." :
                                         "Cancel and use Back up configs first to keep them. You can then restore " +
                                         "them when you reconnect after the update.")
                 } else {
@@ -966,31 +935,7 @@ Item {
             }
 
             uploadProgress.value = progress
-            uploadButton.enabled = !isOngoing
             cancelButton.enabled = isOngoing
-        }
-    }
-
-    Connections {
-        target: fwHelper
-
-        function onFwUploadRes(res, isBootloader) {
-            if (res) {
-                if(isBootloader) {
-                    VescIf.emitMessageDialog("Bootloader Finished",
-                                             "Bootloader upload is done.",
-                                             true, false)
-                } else {
-                    restoreUuid = backedUp ? uuid() : ""
-                    restoreDialog.can = uploadDialog.fwdCan
-                    VescIf.disconnectPort()
-                    VescIf.emitMessageDialog("Warning",
-                                             "The firmware upload is done. The device should reboot automatically within 10 seconds. Do " +
-                                             "NOT remove power before the reboot is done as that can brick the CPU and requires a programmer " +
-                                             "to fix." + (backedUp ? "\n\nReconnect when it is back to restore the configuration backup." : ""),
-                                             true, false)
-                }
-            }
         }
     }
 
@@ -999,22 +944,9 @@ Item {
 
         function onFwRxChanged(rx, limited) {
             if (rx) {
-                backedUp = false
                 updateFwText()
-            }
-        }
-
-        function onConfigurationBackupsChanged() {
-            backedUp = VescIf.confListBackups().indexOf(uuid()) >= 0
-        }
-
-        // Last step of reading a VESC after it connects, so the restore can read all its configs
-        function onCustomConfigLoadDone() {
-            if (restoreUuid !== "" && restoreUuid === uuid()) {
-                restoreUuid = ""
-                if (VescIf.getFwSupportsConfiguration()) {
-                    restoreDialog.open()
-                }
+            } else {
+                uploadDialog.close()
             }
         }
 
@@ -1025,16 +957,12 @@ Item {
         }
     }
 
-    function uuid() {
-        return Utility.uuid2Str(VescIf.getLastFwRxParams().uuid, false)
-    }
-
     function updateFwText() {
         var params = VescIf.getLastFwRxParams()
 
         updateHw(params)
 
-        var dlText = fwHelper.fwDlText(VescIf)
+        var dlText = FirmwareSession.helper.fwDlText(VescIf)
         fwIncludedText.text = dlText
 
         if (dlText.length > 0) {

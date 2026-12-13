@@ -27,6 +27,8 @@ import Vedder.vesc.utility 1.0
 
 Item {
     id: page
+    UiMetrics { id: metrics; item: page }
+
     property Commands mCommands: VescIf.commands()
     // The two sections side by side where they fit, the tiles are too narrow to read otherwise
     property bool isHorizontal: width > height && width >= 600
@@ -119,7 +121,7 @@ Item {
                     values: tripValues
                     compact: page.compact
                     // Three rows like Since Start on landscape phones, which are short
-                    columns: phoneLandscape || compact ? 3 : 2
+                    columns: metrics.phoneLandscape || compact ? 3 : 2
                 }
 
                 Button {

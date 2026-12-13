@@ -45,10 +45,6 @@ Item {
     property Commands mCommands: VescIf.commands()
     property ConfigParams mAppConf: VescIf.appConfig()
 
-    function openDialog() {
-        dialog.open()
-    }
-
     function isValid() {
         return (vMax - vMin) > 0.3
     }
@@ -123,7 +119,7 @@ Item {
         repeat: true
 
         onTriggered: {
-            if (VescIf.isPortConnected() && visible) {
+            if (VescIf.isPortConnected() && root.visible) {
                 mCommands.getDecodedAdc()
             }
         }

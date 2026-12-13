@@ -32,6 +32,14 @@ Item {
     property Commands mCommands: VescIf.commands()
     property bool isHorizontal: width > height
     property var dialogParent: Overlay.overlay
+    property alias writeReady: writeButton.writeReady
+    property alias showToast: writeButton.showToast
+    property alias fwCanId: writeButton.fwCanId
+    signal searchRequested()
+    signal multiSettingsRequested()
+    signal controlsRequested()
+
+    UiMetrics { id: metrics; item: confPageMotorItem }
 
     ParamEditors {
         id: editors
@@ -145,6 +153,7 @@ Item {
         id: groupList
         box: pageBox
         params: VescIf.mcConfig()
+        onSearchRequested: confPageMotorItem.searchRequested()
     }
 
     GridLayout {
@@ -152,7 +161,7 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: groupList.visible ? groupList.width + 10 : 0
         // Phone landscape: buttons stacked right of the parameters
-        columns: phoneLandscape ? 2 : 1
+        columns: metrics.phoneLandscape ? 2 : 1
 
         GridLayout {
             Layout.columnSpan: column.columns
@@ -186,7 +195,7 @@ Item {
                 ToolButton {
                     icon.source: "qrc" + Utility.getThemePath() + "icons/Search-96.png"
                     Accessible.name: qsTr("Search parameters")
-                    onClicked: paramSearch.open()
+                    onClicked: confPageMotorItem.searchRequested()
                 }
             }
 
@@ -220,8 +229,8 @@ Item {
         }
 
         GridLayout {
-            columns: phoneLandscape ? 1 : 3
-            Layout.fillWidth: !phoneLandscape
+            columns: metrics.phoneLandscape ? 1 : 3
+            Layout.fillWidth: !metrics.phoneLandscape
             Layout.alignment: Qt.AlignTop
             WriteButton {
                 id: writeButton
@@ -249,7 +258,7 @@ Item {
             Button {
                 id: menuButton
                 Layout.preferredWidth: 56
-                Layout.fillWidth: phoneLandscape
+                Layout.fillWidth: metrics.phoneLandscape
                 text: "..."
                 onClicked: menu.open()
 
@@ -315,16 +324,12 @@ Item {
                     MenuEntry {
                         text: "Multi Settings..."
                         iconFile: "Horizontal Settings Mixer-96.png"
-                        onTriggered: {
-                            multiSettings.openDialog()
-                        }
+                        onTriggered: confPageMotorItem.multiSettingsRequested()
                     }
                     MenuEntry {
                         text: "Controls..."
                         iconFile: "Controller-96.png"
-                        onTriggered: {
-                            controls.openDialog()
-                        }
+                        onTriggered: confPageMotorItem.controlsRequested()
                     }
                     MenuSeparator {}
                     MenuEntry {
@@ -426,7 +431,7 @@ Item {
                                 "write failed you can try writing them again:\n"
 
                 for (var i = 0;i < paramsNotSet.length;i++) {
-                    notUpdated += mMcConf.getLongName(paramsNotSet[i]) + "\n"
+                    notUpdated += VescIf.mcConfig().getLongName(paramsNotSet[i]) + "\n"
                 }
 
                 VescIf.emitMessageDialog("Parameters truncated", notUpdated, false, false)

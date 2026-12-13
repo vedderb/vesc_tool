@@ -31,7 +31,7 @@ Dialog {
 
     parent: Overlay.overlay
     anchors.centerIn: parent
-    width: Math.min(parent.width - 64, 320)
+    width: parent ? Math.min(parent.width - 64, 320) : 0
     modal: true
     closePolicy: Popup.NoAutoClose
     padding: 24

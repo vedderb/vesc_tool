@@ -4337,8 +4337,13 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
 
     // ApplicationWindow.overlay is gone in Qt 6. Popups of older packages, such as the dialogs of
     // Refloat 1.3, would open on their page, out of view while their dim blocks the app.
-    mQmlHw.replace("ApplicationWindow.overlay", "Overlay.overlay");
-    mQmlApp.replace("ApplicationWindow.overlay", "Overlay.overlay");
+    // Older controls imports (e.g. Luna's 2.2) don't expose Overlay either.
+    for (auto qml : {&mQmlHw, &mQmlApp}) {
+        if (qml->contains("ApplicationWindow.overlay")) {
+            qml->prepend("import QtQuick.Controls as VescControls;");
+            qml->replace("ApplicationWindow.overlay", "VescControls.Overlay.overlay");
+        }
+    }
 
     // Store the QML as files, so that the UI can be loaded from a file URL. The
     // QML engine keeps the compiled form of local files in its disk cache, which

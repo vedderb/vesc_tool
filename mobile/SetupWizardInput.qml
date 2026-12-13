@@ -30,6 +30,8 @@ import Vedder.vesc.utility 1.0
 
 Item {
     id: topItem
+    UiMetrics { id: metrics; item: topItem }
+
     property var dialogParent: Overlay.overlay
     property ConfigParams mAppConf: VescIf.appConfig()
     property Commands mCommands: VescIf.commands()
@@ -39,7 +41,7 @@ Item {
     // Set by the desktop: a dialog in the look of the desktop pages
     property bool desktop: false
     // The layout for landscape phones, never on the desktop
-    readonly property bool landscapePhone: phoneLandscape && !desktop
+    readonly property bool landscapePhone: metrics.phoneLandscape && !desktop
 
     property alias opened: dialog.opened
     // An NRF nunchuk reads -1 until its remote has sent something, so the joystick shows once it moves
@@ -171,10 +173,10 @@ Item {
         focus: true
         // Covers the app bars on landscape phones
         readonly property bool fullWindow: landscapePhone
-        width: parent.width - 10 - notchLeft - notchRight
-        height: parent.height - 10 - (fullWindow ? notchTop + notchBot : 0)
-        x: 5 + notchLeft
-        y: 5 + (fullWindow ? notchTop : 0)
+        width: parent.width - 10 - metrics.left - metrics.right
+        height: parent.height - 10 - (fullWindow ? metrics.top + metrics.bottom : 0)
+        x: 5 + metrics.left
+        y: 5 + (fullWindow ? metrics.top : 0)
         closePolicy: Popup.NoAutoClose
         parent: fullWindow ? Overlay.overlay : dialogParent
         bottomMargin: 0
@@ -620,7 +622,7 @@ Item {
             anchors.right: parent.right
             width: 360
             enabled: false
-            visible: mainIsTablet && isHorizontal && stackLayout.currentIndex === 3 && stackLayout.enabled &&
+            visible: metrics.tablet && isHorizontal && stackLayout.currentIndex === 3 && stackLayout.enabled &&
                      [4, 5].includes(inputModel.get(inputList.currentIndex).apptype)
         }
 

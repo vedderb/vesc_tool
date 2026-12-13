@@ -28,6 +28,9 @@ import Vedder.vesc.configparams 1.0
 import Vedder.vesc.utility 1.0
 
 Item {
+    id: controls
+    UiMetrics { id: metrics; item: controls }
+    property real reservedWidth: 0
     property var dialogParent: Overlay.overlay
     property Commands mCommands: VescIf.commands()
     property ConfigParams mMcConf: VescIf.mcConfig()
@@ -74,14 +77,14 @@ Item {
 
     SheetDialog {
         id: dialog
-        parent: phoneLandscape ? Overlay.overlay : dialogParent
-        sheetWidth: phoneLandscape ? parent.width : Math.min(parent.width, 640)
-        insetLeft: phoneLandscape ? notchLeft : 0
-        insetRight: phoneLandscape ? notchRight : 0
-        title: phoneLandscape ? "" : "Controls"
+        parent: metrics.phoneLandscape ? Overlay.overlay : dialogParent
+        sheetWidth: metrics.phoneLandscape ? parentWidth : Math.min(parentWidth, 640)
+        insetLeft: metrics.phoneLandscape ? metrics.left : 0
+        insetRight: metrics.phoneLandscape ? metrics.right : 0
+        title: metrics.phoneLandscape ? "" : "Controls"
         modal: false
         closePolicy: Popup.CloseOnEscape
-        dockWidth: mainIsTablet && mainIsHorizontal && appWindow.width - canDockWidth >= 1080 ? 380 : 0
+        dockWidth: metrics.tablet && metrics.horizontal && metrics.window.width - controls.reservedWidth >= 1080 ? 380 : 0
         // The cards fade with the sheet, so that the page shows through, while the controls stay solid
         readonly property real fade: dockWidth > 0 ? 1 : opacitySlider.value
         background.opacity: fade
@@ -95,7 +98,7 @@ Item {
             GridLayout {
                 width: parent.width
                 flow: GridLayout.TopToBottom
-                rows: phoneLandscape ? 4 : 7
+                rows: metrics.phoneLandscape ? 4 : 7
                 rowSpacing: 10
                 columnSpacing: 16
                 uniformCellWidths: true
@@ -112,7 +115,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.rowSpan: phoneLandscape ? 3 : 1
+                    Layout.rowSpan: metrics.phoneLandscape ? 3 : 1
                     implicitHeight: setpoint.implicitHeight + 28
                     radius: 12
                     color: Qt.alpha(Utility.getAppHexColor("cardBackground"), dialog.fade)

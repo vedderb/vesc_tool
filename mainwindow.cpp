@@ -2703,6 +2703,7 @@ void MainWindow::on_actionRestoreConfigurationsCAN_triggered()
 
 void MainWindow::on_scanCanButton_clicked()
 {
+    mPageWelcome->setCanMotorId(-1);
     if (mVesc->isPortConnected()) {
         ui->scanCanButton->setEnabled(false);
         mVesc->canTmpOverride(false, -1);
@@ -2730,32 +2731,36 @@ void MainWindow::pingCanRx(QVector<int> devs, bool isTimeout)
     ui->actionCanFwd->setEnabled(ui->canList->isEnabled());
 
     ui->canList->clear();
-    FW_RX_PARAMS params;
-    bool ok = false;
-    QListWidgetItem *item = nullptr;
     QFontMetrics fm(this->font());
     int width = fm.horizontalAdvance("Welcome & Wizards++++++++++");
     int height = fm.height()*1.1;
+    int canMotorId = -1;
+
+    // Read the local firmware last for the firmware pages, but show it first in the list.
+    devs.append(-1);
     for (int dev: devs) {
-        ok = Utility::getFwVersionBlockingCan(mVesc, &params, dev);
-        item = new QListWidgetItem();
+        FW_RX_PARAMS params;
+        bool ok = Utility::getFwVersionBlockingCan(mVesc, &params, dev);
+        // The blocking read processes events. A reconnect invalidates the whole scan.
+        if (!mVesc->fwRx()) {
+            ui->canList->clear();
+            canMotorId = -1;
+            break;
+        }
+        // Like the mobile CAN page, use the first identified motor for profiles on an Express or BMS.
+        if (dev >= 0 && ok && params.hwType == HW_TYPE_VESC && canMotorId < 0) {
+            canMotorId = dev;
+        }
+        auto item = new QListWidgetItem();
         // No width of its own, so that the row is as wide as the list and the ID at its right is not cut off
         item->setSizeHint(QSize(1, height));
-        ui->canList->addItem(item);
-        CANListItem *li = new CANListItem(params, dev, ok, ui->canList);
-        ui->canList->setItemWidget(item, li);
-        ui->canList->addItem(item);
+        ui->canList->insertItem(dev < 0 ? 0 : ui->canList->count(), item);
+        ui->canList->setItemWidget(item, new CANListItem(params, dev, ok, ui->canList));
     }
 
-    // Read local firmware version last so that firmware pages show the correct info.
-    ok = Utility::getFwVersionBlockingCan(mVesc, &params, -1);
-    item = new QListWidgetItem();
-    item->setSizeHint(QSize(1, height));
-    ui->canList->insertItem(0, item);
-    CANListItem *li = new CANListItem(params, -1, ok, ui->canList);
-    ui->canList->setItemWidget(item, li);
     ui->canList->setIconSize(QSize(20,20));
     ui->canList->setGridSize(QSize(0.85*width , 1.25*height));
+    mPageWelcome->setCanMotorId(canMotorId);
 
     ui->canList->setEnabled(true);
     ui->actionCanFwd->setEnabled(ui->canList->isEnabled());

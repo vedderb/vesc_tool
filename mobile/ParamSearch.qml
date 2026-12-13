@@ -28,11 +28,14 @@ SheetDialog {
     id: search
     // Configs to search, each with title, params, pageIndex and optionally the groups to include
     property var sources: []
+    property list<string> pageTitles
     signal paramSelected(int sourceIndex, string group, string subgroup, string name)
     signal pageSelected(string title)
 
+    UiMetrics { id: metrics; item: search.parent }
+
     // No title on landscape phones, which leaves room for results above the keyboard
-    title: phoneLandscape ? "" : qsTr("Search")
+    title: metrics.phoneLandscape ? "" : qsTr("Search")
     rejectText: ""
     fullHeight: true
     onOpened: field.forceActiveFocus()
@@ -88,12 +91,7 @@ SheetDialog {
             addConfig(s, query)
         }
 
-        var pages = ["Controls", "Multi Settings", "Settings"]
-        for (var i = 0;i < tabBar.count;i++) {
-            pages.push(tabBar.itemAt(i).text)
-        }
-
-        pages.forEach(function(p) {
+        pageTitles.forEach(function(p) {
             if (p.toLowerCase().indexOf(query) >= 0) {
                 resultModel.append({"section": qsTr("Pages and tools"), "label": p, "path": "",
                                     "sourceIndex": -1, "group": "", "subgroup": "", "param": ""})

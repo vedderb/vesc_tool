@@ -26,8 +26,12 @@ import Qt.labs.platform 1.1
 
 import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.utility 1.0
+import "UiText.js" as UiText
 
 Item {
+    id: logBox
+    property var rideSession: null
+    signal logsRequested()
     implicitHeight: column.implicitHeight
     property var dialogParent: Overlay.overlay
     // Folders picked outside of the app are not accessible after a restart on iOS
@@ -61,7 +65,7 @@ Item {
             if (showDialogs) {
                 VescIf.emitMessageDialog("Logging Started",
                                          "Motor data together with your location is now being logged to:\n\n" +
-                                         displayPath(VescIf.rtLogFilePath()) + "\n\n" +
+                                         UiText.displayPath(VescIf.rtLogFilePath()) + "\n\n" +
                                          "You can open it in LogView, or transfer the file to a computer for " +
                                          "analysis in the desktop version of VESC Tool (under Data Analysis->Log Analysis).",
                                          true, false)
@@ -122,8 +126,8 @@ Item {
 
                 onClicked: {
                     VescIf.emitMessageDialog(
-                                mInfoConf.getLongName("help_rt_logging"),
-                                mInfoConf.getDescription("help_rt_logging"),
+                                VescIf.infoConfig().getLongName("help_rt_logging"),
+                                VescIf.infoConfig().getDescription("help_rt_logging"),
                                 true, true)
                 }
             }
@@ -135,7 +139,7 @@ Item {
             Layout.margins: 4
             wrapMode: Text.Wrap
             text: logging ? qsTr("Logging to %1. The data is saved while logging.").arg(logName) :
-                            qsTr("Logs are saved to %1").arg(displayPath(rtLogFileText.text))
+                            qsTr("Logs are saved to %1").arg(UiText.displayPath(rtLogFileText.text))
             color: Utility.getAppHexColor(logging ? "lightText" : "disabledText")
         }
 
@@ -167,10 +171,7 @@ Item {
                 Layout.fillWidth: true
                 focusPolicy: Qt.NoFocus
 
-                onClicked: {
-                    mainSwipeView.setCurrentIndex(logViewPage.SwipeView.index)
-                    logViewLoader.item.openRtLogBrowser()
-                }
+                onClicked: logBox.logsRequested()
             }
 
             Button {

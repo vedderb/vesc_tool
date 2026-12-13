@@ -25,6 +25,9 @@ import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.utility 1.0
 
 Item {
+    id: settingsPage
+    UiMetrics { id: metrics; item: settingsPage }
+    property var rideSession: null
     property bool mLastDarkMode: false
     property var dialogParent: Overlay.overlay
 
@@ -95,16 +98,16 @@ Item {
         }
 
         // Landscape phones: over the app bars too, only inside the safe area
-        readonly property bool fullWindow: phoneLandscape
+        readonly property bool fullWindow: metrics.phoneLandscape
         parent: fullWindow ? Overlay.overlay : dialogParent
-        x: fullWindow ? notchLeft : 0
-        y: fullWindow ? notchTop : 0
-        width: parent.width - (fullWindow ? notchLeft + notchRight : 0)
-        height: parent.height - (fullWindow ? notchTop + notchBot : 0)
-        leftInset: fullWindow ? -notchLeft : 0
-        rightInset: fullWindow ? -notchRight : 0
-        topInset: fullWindow ? -notchTop : 0
-        bottomInset: fullWindow ? -notchBot : 0
+        x: fullWindow ? metrics.left : 0
+        y: fullWindow ? metrics.top : 0
+        width: parent.width - (fullWindow ? metrics.left + metrics.right : 0)
+        height: parent.height - (fullWindow ? metrics.top + metrics.bottom : 0)
+        leftInset: fullWindow ? -metrics.left : 0
+        rightInset: fullWindow ? -metrics.right : 0
+        topInset: fullWindow ? -metrics.top : 0
+        bottomInset: fullWindow ? -metrics.bottom : 0
         closePolicy: Popup.CloseOnEscape
         leftPadding: 14
         rightPadding: 14
@@ -127,7 +130,7 @@ Item {
                 width: parent.width
                 flow: GridLayout.TopToBottom
                 // Four header and group pairs, two pairs per column on tablets and in landscape
-                rows: mainIsTablet || mainIsHorizontal ? 4 : 8
+                rows: metrics.tablet || metrics.horizontal ? 4 : 8
                 uniformCellWidths: true
                 columnSpacing: 14
                 rowSpacing: 8

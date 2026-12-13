@@ -28,6 +28,7 @@ import Vedder.vesc.configparams 1.0
 import Vedder.vesc.utility 1.0
 
 Item {
+    id: profile
     property var dialogParent: Overlay.overlay
     property alias name: nameText.text
     property ConfigParams mMcConf: VescIf.mcConfig()
@@ -35,8 +36,10 @@ Item {
     property int index: 0
     property bool active: false
     property var stats: []
-    // A motor controller to send profiles to, from mobile/main.qml. The scripting example has no hwType.
-    readonly property bool canApply: typeof hwType === "undefined" || hwType === "VESC" || canMotorId >= 0
+    property int canMotorId: -1
+    property var showToast: null
+    property string hwType: VescIf.fwRx() ? VescIf.getLastFwRxParams().hwTypeStr() : ""
+    readonly property bool canApply: hwType === "VESC" || (hwType !== "" && canMotorId >= 0)
     signal editRequested(int index)
     signal deleteRequested(int index)
 
@@ -65,7 +68,8 @@ Item {
 
     // An Express or BMS ignores profiles, so they go to the motor controller found on CAN
     function sendProfile(store) {
-        if (VescIf.getLastFwRxParams().hwTypeStr() === "VESC") {
+        if (!canApply) return
+        if (hwType === "VESC") {
             mCommands.setMcconfTemp(VescIf.getProfile(index), true, store, true, false, true)
             // Read back what the VESC runs now, so the profile does not show as unwritten changes
             mCommands.getMcconf()
@@ -121,12 +125,16 @@ Item {
 
                 Button {
                     text: qsTr("Apply")
-                    enabled: canApply
+                    enabled: profile.canApply
                     onClicked: {
-                        sendProfile(false)
-                        showToast(qsTr("Applied until reboot"), name, "ok", qsTr("Use permanently"), function() {
-                            permanentDialog.open()
-                        })
+                        profile.sendProfile(false)
+                        if (profile.showToast) {
+                            profile.showToast(qsTr("Applied until reboot"), profile.name, "ok", qsTr("Use permanently"), function() {
+                                permanentDialog.open()
+                            })
+                        } else {
+                            VescIf.emitStatusMessage(qsTr("Applied until reboot") + ": " + profile.name, true)
+                        }
                     }
                 }
 
@@ -141,7 +149,7 @@ Item {
                         MenuEntry {
                             text: "Use permanently"
                             iconFile: "Ok-96.png"
-                            enabled: canApply
+                            enabled: profile.canApply
                             onTriggered: {
                                 permanentDialog.open()
                             }
@@ -232,6 +240,10 @@ Item {
 
     Connections {
         target: VescIf
+
+        function onFwRxChanged(rx, limited) {
+            profile.hwType = rx ? VescIf.getLastFwRxParams().hwTypeStr() : ""
+        }
 
         function onUseImperialUnitsChanged(useImperialUnits) {
             setFromMcConfTemp(VescIf.getProfile(index))

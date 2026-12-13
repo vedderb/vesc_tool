@@ -79,9 +79,15 @@ Item {
             const pending = restoreDialog.pending
             if (!pending || !configsReady || pending.uuid !== VescIf.getConnectedUuid()) return
             restoreDialog.pending = null
+            if (!VescIf.confListBackups().includes(pending.uuid)) return
+
             const overlay = pending.overlay as Item
-            if (overlay && VescIf.confListBackups().includes(pending.uuid)) {
+            if (overlay && overlay.Window.visibility !== Window.Hidden) {
                 session.restore(overlay, true, pending.can)
+            } else {
+                VescIf.emitMessageDialog(qsTr("Restore configuration"),
+                                         qsTr("Your backup from before the update is available. Restore Configs also restores matching backups on the CAN bus."),
+                                         true, false)
             }
         }
     }
@@ -102,8 +108,12 @@ Item {
     }
 
     function upload(parentOverlay, path, bootloader, checkName, can, bootloaderPath) {
+        if (uploading || VescIf.getFwUploadProgress() >= 0) {
+            VescIf.emitStatusMessage(qsTr("A firmware upload is already in progress."), false)
+            return
+        }
+
         // Capture the target before disconnect clears the current device and its backup flag.
-        if (uploading || VescIf.getFwUploadProgress() >= 0) return
         const uuid = backedUp && !bootloader ? VescIf.getConnectedUuid() : ""
         device.upload = { uuid: uuid, can: can, overlay: parentOverlay }
         fwHelper.uploadFirmwareSingleShotTimer(path, VescIf, bootloader, checkName, can, bootloaderPath)

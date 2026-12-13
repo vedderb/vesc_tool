@@ -92,6 +92,7 @@ Button {
                 const canId = writeButton.fwCanId
                 const detail = undo.length === 1 ? params.getLongName(undo[0][0]) : qsTr("%1 parameters").arg(undo.length)
                 writeButton.showToast(msg, qsTr("%1 changed").arg(detail), "ok", qsTr("Undo"), function() {
+                    if (!writeButton) return
                     if (uuid !== VescIf.getConnectedUuid() || canId !== writeButton.fwCanId || !writeButton.canWrite()) return
                     // The device gets its previous values back, the edits (also any made since) stay unwritten
                     var list = referenceValues().concat(undo)

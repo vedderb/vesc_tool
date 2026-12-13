@@ -29,6 +29,7 @@
 namespace VescLogFile {
 
 bool hasBinarySuffix(QStringView name);
+void parseInfo(FILE_LIST_ENTRY &entry, QByteArrayView info);
 
 class Reader
 {

@@ -19,6 +19,7 @@
 
 #include "commands.h"
 #include "qelapsedtimer.h"
+#include "vesclogfile.h"
 #include "utility.h"
 #include <QDebug>
 #include <QEventLoop>
@@ -1055,16 +1056,22 @@ void Commands::processPacket(QByteArray data)
     } break;
 
     case COMM_FILE_LIST: {
-        auto hasMore = vb.vbPopFrontInt8();
+        // Bit 7 set: every entry is followed by a log summary
+        auto hasMore = vb.vbPopFrontUint8();
         QList<FILE_LIST_ENTRY> files;
         while (vb.size() > 0) {
             FILE_LIST_ENTRY f;
             f.isDir = vb.vbPopFrontInt8();
             f.size = vb.vbPopFrontInt32();
             f.name = vb.vbPopFrontString();
+            if (hasMore & 0x80) {
+                int len = vb.vbPopFrontUint8();
+                VescLogFile::parseInfo(f, vb.left(len));
+                vb.remove(0, len);
+            }
             files.append(f);
         }
-        emit fileListRx(hasMore, files);
+        emit fileListRx(hasMore & 1, files);
     } break;
 
     case COMM_FILE_READ: {
@@ -2269,6 +2276,7 @@ void Commands::fileList(QString path, QString from)
     vb.vbAppendUint8(COMM_FILE_LIST);
     vb.vbAppendString(path);
     vb.vbAppendString(from);
+    vb.vbAppendUint8(1); // Request log summaries
     emitData(vb);
 }
 

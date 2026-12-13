@@ -24,6 +24,7 @@
 #include <QBuffer>
 #include <QStringTokenizer>
 #include <QtMath>
+#include <QtEndian>
 #include <cmath>
 
 namespace {
@@ -106,6 +107,34 @@ bool readBinary(const QByteArray &data, QString &warning, Visitor visit)
 bool VescLogFile::hasBinarySuffix(QStringView name)
 {
     return name.endsWith(u".vesclog", Qt::CaseInsensitive);
+}
+
+void VescLogFile::parseInfo(FILE_LIST_ENTRY &entry, QByteArrayView info)
+{
+    if (info.size() < 6 || info[0] != 1) {
+        return;
+    }
+
+    const auto *p = bytes(info);
+    entry.cleanEnd = p[1] & 1;
+    entry.startUnix = qFromLittleEndian<quint32>(p + 2);
+
+    vesclog_summary_t s;
+    if (!vesclog_summary_read(&s, p + 6, info.size() - 6)) {
+        return;
+    }
+    entry.hasSummary = true;
+    entry.durationMs = s.elapsed_ms;
+    // Valid bit n marks float field n: 0 dist_m, 1 wh, ..., 6 gnss_dist_m.
+    // Keep the same preference as CSV logs in Utility::logDistance.
+    if ((s.valid & (1 << 6)) && std::isfinite(s.gnss_dist_m) && s.gnss_dist_m > 0.0f) {
+        entry.distance = s.gnss_dist_m;
+    } else if ((s.valid & 1) && std::isfinite(s.dist_m)) {
+        entry.distance = qMax(0.0f, s.dist_m);
+    }
+    if ((s.valid & 2) && std::isfinite(s.wh)) {
+        entry.wh = s.wh;
+    }
 }
 
 VescLogFile::Reader::Reader(const QByteArray &data, const QString &name) :

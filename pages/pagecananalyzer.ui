@@ -170,17 +170,26 @@
                  </widget>
                 </item>
                 <item>
-                 <spacer name="horizontalSpacer">
-                  <property name="orientation">
-                   <enum>Qt::Orientation::Horizontal</enum>
+                 <widget class="QLineEdit" name="frameFilter">
+                  <property name="sizePolicy">
+                   <sizepolicy hsizetype="Ignored" vsizetype="Fixed">
+                    <horstretch>1</horstretch>
+                    <verstretch>0</verstretch>
+                   </sizepolicy>
                   </property>
-                  <property name="sizeHint" stdset="0">
-                   <size>
-                    <width>20</width>
-                    <height>20</height>
-                   </size>
+                  <property name="accessibleName">
+                   <string>Filter frames</string>
                   </property>
-                 </spacer>
+                  <property name="placeholderText">
+                   <string>Filter frames</string>
+                  </property>
+                  <property name="toolTip">
+                   <string>Filter by hexadecimal ID, message or signal</string>
+                  </property>
+                  <property name="clearButtonEnabled">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
                 </item>
                 <item>
                  <widget class="QPushButton" name="changesButton">

@@ -36,6 +36,21 @@ enum {
     ColData
 };
 
+bool matchesFilter(const QTreeWidgetItem *item, const QString &filter)
+{
+    if (filter.isEmpty() || item->text(ColId).contains(filter, Qt::CaseInsensitive) ||
+            item->text(ColName).contains(filter, Qt::CaseInsensitive)) {
+        return true;
+    }
+
+    for (int i = 0; i < item->childCount(); i++) {
+        if (item->child(i)->text(ColName).contains(filter, Qt::CaseInsensitive)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The data bytes of a frame, the ones that changed a moment ago in the accent color. Which ones is in the user
 // role of the item, a byte for each.
 class DataDelegate : public QStyledItemDelegate
@@ -275,6 +290,7 @@ void PageCanAnalyzer::updateFrames()
     const DbcFile &dbc = ui->dbcEditor->dbc();
     qint64 now = mLoaded ? mLast : mTime.elapsed() + mOffset;
     bool newChanges = ui->changesButton->isChecked();
+    const QString filter = ui->frameFilter->text().trimmed();
     int row = 0;
 
     for (auto it = mFrames.begin();it != mFrames.end();it++, row++) {
@@ -329,8 +345,14 @@ void PageCanAnalyzer::updateFrames()
             changed[i] = newChanges ? i < 8 && ((f.fresh >> (8 * i)) & 0xFF) != 0 : now - f.changed.at(i) < 1000;
         }
         item->setData(ColData, Qt::UserRole, changed);
-        if (item->isHidden() != (newChanges && f.fresh == 0)) {
-            item->setHidden(!item->isHidden());
+
+        const bool hidden = (newChanges && f.fresh == 0) || !matchesFilter(item, filter);
+        if (item->isHidden() != hidden) {
+            auto *current = ui->frameTree->currentItem();
+            if (hidden && current && (current == item || current->parent() == item)) {
+                ui->frameTree->setCurrentItem(nullptr);
+            }
+            item->setHidden(hidden);
         }
 
         if (!f.shown) {

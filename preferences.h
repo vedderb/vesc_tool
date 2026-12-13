@@ -58,6 +58,7 @@ public:
 
 signals:
     void underlinedTabsChanged(bool enabled);
+    void pollRateChanged();
 
 protected:
     void closeEvent(QCloseEvent *event);

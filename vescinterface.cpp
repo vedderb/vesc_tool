@@ -2966,6 +2966,12 @@ bool VescInterface::isIgnoringCanChanges()
     return mIgnoreCanChange;
 }
 
+bool VescInterface::canTargetChanged() const
+{
+    return mSendCanBefore != mCommands->getSendCan() ||
+            (mCommands->getSendCan() && mCanIdBefore != mCommands->getCanSendId());
+}
+
 
 /**
  * @brief VescInterface::canTmpOverride
@@ -3368,9 +3374,7 @@ void VescInterface::timerSlot()
 
     if (!mIgnoreCanChange) {
         if (isPortConnected()) {
-            if (mSendCanBefore != mCommands->getSendCan() ||
-                    (mCommands->getSendCan() &&
-                     mCanIdBefore != mCommands->getCanSendId())) {
+            if (canTargetChanged()) {
                 updateFwRx(false);
                 mFwRetries = 0;
             }

@@ -22,6 +22,7 @@
 
 #include "vescinterface.h"
 #include <QObject>
+#include <QPointer>
 
 class PollManager : public QObject
 {
@@ -30,14 +31,14 @@ public:
     explicit PollManager(QObject *parent = nullptr, VescInterface *vesc = nullptr);
     Q_INVOKABLE void setVesc(VescInterface *vesc);
     Q_INVOKABLE void pollField(COMM_PACKET_ID id);
-
-signals:
+    void cancelField(COMM_PACKET_ID id);
 
 private:
-    VescInterface *mVesc;
+    QPointer<VescInterface> mVesc;
     QList<COMM_PACKET_ID> mPollList;
     QTimer mPollTimer;
 
+    bool canPoll() const;
 };
 
 #endif // POLLMANAGER_H

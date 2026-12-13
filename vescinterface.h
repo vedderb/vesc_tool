@@ -216,6 +216,7 @@ public:
     Q_INVOKABLE QVector<int> getCanDevsLast() const;
     Q_INVOKABLE void ignoreCanChange(bool ignore);
     Q_INVOKABLE bool isIgnoringCanChanges();
+    bool canTargetChanged() const;
     Q_INVOKABLE void canTmpOverride(bool fwdCan, int canId);
     Q_INVOKABLE void canTmpOverrideEnd();
 

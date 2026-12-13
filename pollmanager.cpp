@@ -22,10 +22,19 @@
 PollManager::PollManager(QObject *parent, VescInterface *vesc)
     : QObject{parent}, mVesc {vesc}
 {
-    connect(&mPollTimer, &QTimer::timeout, [this]() {
-        if (!mPollList.isEmpty() && mVesc != nullptr) {
-            auto id = mPollList.first();
-            mPollList.removeAll(id);
+    mPollTimer.setInterval(10);
+    connect(&mPollTimer, &QTimer::timeout, this, [this]() {
+        if (!canPoll()) {
+            mPollTimer.stop();
+            mPollList.clear();
+            return;
+        }
+
+        if (!mPollList.isEmpty()) {
+            const auto id = mPollList.takeFirst();
+            if (mPollList.isEmpty()) {
+                mPollTimer.stop();
+            }
             auto commands = mVesc->commands();
 
             switch (id) {
@@ -87,16 +96,36 @@ PollManager::PollManager(QObject *parent, VescInterface *vesc)
             }
         }
     });
-
-    mPollTimer.start(10);
 }
 
 void PollManager::setVesc(VescInterface *vesc)
 {
+    mPollTimer.stop();
+    mPollList.clear();
     mVesc = vesc;
 }
 
 void PollManager::pollField(COMM_PACKET_ID id)
 {
+    if (mPollList.contains(id) || !canPoll()) {
+        return;
+    }
+
     mPollList.append(id);
+    if (!mPollTimer.isActive()) {
+        mPollTimer.start();
+    }
+}
+
+void PollManager::cancelField(COMM_PACKET_ID id)
+{
+    if (mPollList.removeOne(id) && mPollList.isEmpty()) {
+        mPollTimer.stop();
+    }
+}
+
+bool PollManager::canPoll() const
+{
+    return mVesc && mVesc->isPortConnected() && !mVesc->isIgnoringCanChanges() &&
+            !mVesc->canTargetChanged();
 }

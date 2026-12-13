@@ -677,42 +677,44 @@ MainWindow::MainWindow(QWidget *parent) :
     mDebugTimer->start(10);
     mTimer->start(20);
 
-    mPollRtTimer.start(int(1000.0 / mSettings.value("poll_rate_rt_data", 50).toDouble()));
-    mPollAppTimer.start(int(1000.0 / mSettings.value("poll_rate_app_data", 50).toDouble()));
-    mPollImuTimer.start(int(1000.0 / mSettings.value("poll_rate_imu_data", 50).toDouble()));
-    mPollBmsTimer.start(int(1000.0 / mSettings.value("poll_rate_bms_data", 10).toDouble()));
+    auto setupPolling = [this](QAction *action, QTimer *timer, const QString &key,
+                               int defaultRate, const QList<COMM_PACKET_ID> &fields) {
+        auto refresh = [this, action, timer, key, defaultRate, fields]() {
+            if (action->isChecked() && mVesc->isPortConnected() && mVesc->fwRx()) {
+                const double rate = qBound(0.1, mSettings.value(key, defaultRate).toDouble(), 200.0);
+                const int interval = qRound(1000.0 / rate);
+                if (timer->isActive() && timer->interval() == interval) {
+                    return;
+                }
+                timer->start(interval);
+            } else {
+                timer->stop();
+            }
 
-    connect(&mPollRtTimer, &QTimer::timeout, [this]() {
-        if (ui->actionRtData->isChecked()) {
-            mPollManager.pollField(COMM_GET_STATS);
-            mPollManager.pollField(COMM_GET_VALUES);
-            mPollManager.pollField(COMM_GET_VALUES_SETUP);
-            mPollRtTimer.setInterval(int(1000.0 / mSettings.value("poll_rate_rt_data", 50).toDouble()));
-        }
-    });
+            // Drop requests queued at the previous rate or for the previous device.
+            for (auto id : fields) {
+                mPollManager.cancelField(id);
+            }
+        };
 
-    connect(&mPollAppTimer, &QTimer::timeout, [this]() {
-        if (ui->actionRtDataApp->isChecked()) {
-            mPollManager.pollField(COMM_GET_DECODED_ADC);
-            mPollManager.pollField(COMM_GET_DECODED_CHUK);
-            mPollManager.pollField(COMM_GET_DECODED_PPM);
-            mPollAppTimer.setInterval(int(1000.0 / mSettings.value("poll_rate_app_data", 50).toDouble()));
-        }
-    });
+        connect(action, &QAction::toggled, this, refresh);
+        connect(mPreferences, &Preferences::pollRateChanged, this, refresh);
+        connect(mVesc, &VescInterface::fwRxChanged, this, refresh);
+        connect(mVesc, &VescInterface::portConnectedChanged, this, refresh);
+        connect(timer, &QTimer::timeout, this, [this, fields]() {
+            for (auto id : fields) {
+                mPollManager.pollField(id);
+            }
+        });
+        refresh();
+    };
 
-    connect(&mPollImuTimer, &QTimer::timeout, [this]() {
-        if (ui->actionIMU->isChecked()) {
-            mPollManager.pollField(COMM_GET_IMU_DATA);
-            mPollImuTimer.setInterval(int(1000.0 / mSettings.value("poll_rate_imu_data", 50).toDouble()));
-        }
-    });
-
-    connect(&mPollBmsTimer, &QTimer::timeout, [this]() {
-        if (ui->actionrtDataBms->isChecked()) {
-            mPollManager.pollField(COMM_BMS_GET_VALUES);
-            mPollBmsTimer.setInterval(int(1000.0 / mSettings.value("poll_rate_bms_data", 10).toDouble()));
-        }
-    });
+    setupPolling(ui->actionRtData, &mPollRtTimer, "poll_rate_rt_data", 50,
+                 {COMM_GET_STATS, COMM_GET_VALUES, COMM_GET_VALUES_SETUP});
+    setupPolling(ui->actionRtDataApp, &mPollAppTimer, "poll_rate_app_data", 50,
+                 {COMM_GET_DECODED_ADC, COMM_GET_DECODED_CHUK, COMM_GET_DECODED_PPM});
+    setupPolling(ui->actionIMU, &mPollImuTimer, "poll_rate_imu_data", 50, {COMM_GET_IMU_DATA});
+    setupPolling(ui->actionrtDataBms, &mPollBmsTimer, "poll_rate_bms_data", 10, {COMM_BMS_GET_VALUES});
 
     mPortTimer.start(1000);
     connect(&mPortTimer, &QTimer::timeout, [this]() {

@@ -269,25 +269,25 @@ void Preferences::on_pathScriptOutputEdit_textChanged(const QString &arg1)
 void Preferences::on_pollRtDataBox_valueChanged(double arg1)
 {
     mSettings.setValue("poll_rate_rt_data", arg1);
-    mSettings.sync();
+    emit pollRateChanged();
 }
 
 void Preferences::on_pollAppDataBox_valueChanged(double arg1)
 {
     mSettings.setValue("poll_rate_app_data", arg1);
-    mSettings.sync();
+    emit pollRateChanged();
 }
 
 void Preferences::on_pollImuDataBox_valueChanged(double arg1)
 {
     mSettings.setValue("poll_rate_imu_data", arg1);
-    mSettings.sync();
+    emit pollRateChanged();
 }
 
 void Preferences::on_pollBmsDataBox_valueChanged(double arg1)
 {
     mSettings.setValue("poll_rate_bms_data", arg1);
-    mSettings.sync();
+    emit pollRateChanged();
 }
 
 void Preferences::on_pollRestoreButton_clicked()

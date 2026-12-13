@@ -718,6 +718,16 @@
             </property>
            </widget>
           </item>
+          <item row="4" column="1" colspan="2">
+           <widget class="QCheckBox" name="binaryRtLogBox">
+            <property name="toolTip">
+             <string>Record smaller .vesclog files. Use Log Analysis to export CSV.</string>
+            </property>
+            <property name="text">
+             <string>Efficient binary logs for RT data</string>
+            </property>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>

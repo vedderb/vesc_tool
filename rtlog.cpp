@@ -19,11 +19,15 @@
 
 #include "rtlog.h"
 
+#include <QTextStream>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <type_traits>
 
 namespace {
+constexpr int columnCount = 55;
+
 struct Field {
     const char *key;
     const char *name;
@@ -112,6 +116,94 @@ void visitFields(Sample &d, Visitor visit)
     field({"gnss_hAcc", "H. Accuracy GNSS", "m", 8}, d.hAcc);
     field({"gnss_vAcc", "V. Accuracy GNSS", "m", 8}, d.vAcc);
 }
+
+bool writeBytes(void *ctx, const uint8_t *data, size_t len)
+{
+    auto file = static_cast<QFile *>(ctx);
+    return file->write(reinterpret_cast<const char *>(data), len) == qint64(len);
+}
+}
+
+bool RtLog::begin(bool binary, double rateHz)
+{
+    LOG_DATA sample;
+    if (!binary) {
+        mCsv = true;
+        QTextStream out(&mFile);
+        visitFields(sample, [&](Field f, auto &, bool) { out << f.key << ';'; });
+        out << '\n';
+        out.flush();
+        return out.status() == QTextStream::Ok && mFile.flush();
+    }
+
+    vesclog_column_t columns[columnCount] = {};
+    int c = 0;
+    visitFields(sample, [&](Field f, auto &, bool) {
+        auto &col = columns[c++];
+        col.key = col.name = f.key;
+        col.unit = "";
+        col.precision = f.precision;
+        col.is_timestamp = !std::strcmp(f.unit, "ms");
+    });
+    vesclog_assign_roles(columns, columnCount);
+    const auto now = QDateTime::currentDateTimeUtc();
+    vesclog_header_t h = {};
+    h.ncols = columnCount;
+    h.pat_max = 16;
+    h.flags = VESCLOG_FLAG_RT_CSV;
+    h.rate_mhz = qRound(qBound(0.0, rateHz, 10000.0) * 1000);
+    h.start_unix_s = now.toSecsSinceEpoch();
+    h.start_ms_today = now.time().msecsSinceStartOfDay();
+    QByteArray header(vesclog_header(nullptr, &h, columns), Qt::Uninitialized);
+    vesclog_header(reinterpret_cast<uint8_t *>(header.data()), &h, columns);
+    const auto size = vesclog_encoder_size(h.ncols, h.pat_max);
+    mStorage.resize((size + sizeof(quint64) - 1) / sizeof(quint64));
+    mBlock.resize(8192);
+    mEncoder = vesclog_begin(mStorage.data(), size, reinterpret_cast<uint8_t *>(mBlock.data()),
+                         mBlock.size(), &h, columns, writeBytes, &mFile);
+    mElapsed.start();
+    return mEncoder && mFile.write(header) == header.size() && mFile.flush();
+}
+
+bool RtLog::append(const LOG_DATA &sample)
+{
+    if (mCsv) {
+        QTextStream out(&mFile);
+        visitFields(sample, [&](Field f, auto value, bool) {
+            if (f.precision == 8) {
+                out << Qt::fixed << qSetRealNumberPrecision(8);
+            }
+            out << value << ';';
+        });
+        out << '\n';
+        out.flush();
+        return out.status() == QTextStream::Ok && mFile.error() == QFileDevice::NoError;
+    }
+
+    int64_t values[columnCount] = {};
+    uint8_t present[VESCLOG_BITMAP_BYTES(columnCount)] = {};
+    int i = 0;
+    visitFields(sample, [&](Field f, auto value, bool available) {
+        int c = i++;
+        if (available && vesclog_scale(value, f.precision, &values[c])) {
+            present[c / 8] |= 1 << (c % 8);
+        }
+    });
+    const qint64 now = mElapsed.elapsed();
+    if (!vesclog_row(mEncoder, values, present, now)) {
+        return false;
+    }
+    // Write out the open block regularly so that a crash loses at most a few seconds.
+    if (now - mLastSync >= 2000) {
+        mLastSync = now;
+        return vesclog_sync(mEncoder) && mFile.flush();
+    }
+    return true;
+}
+
+bool RtLog::finish()
+{
+    return (mCsv || vesclog_end(mEncoder)) && mFile.flush();
 }
 
 // Older recordings omit setup, IMU or GNSS. Map the keys once when opening

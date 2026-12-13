@@ -21,12 +21,31 @@
 #define RTLOG_H
 
 #include "datatypes.h"
+#include "vesclog/vesclog.h"
+#include <QElapsedTimer>
+#include <QFile>
 
+// A recording owns the encoder storage. The caller owns and closes the file.
 class RtLog
 {
 public:
+    explicit RtLog(QFile &file) : mFile(file) {}
+    bool begin(bool binary, double rateHz);
+    bool append(const LOG_DATA &sample);
+    bool finish();
+
     static QVector<int> mapFields(QVector<LOG_HEADER> &columns, QMap<int, QVector<int>> &groups);
     static LOG_DATA sample(const QVector<double> &values, const QVector<int> &fields);
+
+private:
+    Q_DISABLE_COPY_MOVE(RtLog)
+    QFile &mFile;
+    QElapsedTimer mElapsed;
+    qint64 mLastSync = 0;
+    QVector<quint64> mStorage;
+    QByteArray mBlock;
+    vesclog_encoder_t *mEncoder = nullptr;
+    bool mCsv = false;
 };
 
 #endif // RTLOG_H

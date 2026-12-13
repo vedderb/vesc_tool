@@ -34,6 +34,7 @@
 #include <cmath>
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
+#include "rtlog.h"
 #include "vesclogfile.h"
 #include "utility.h"
 #include "heatshrink/heatshrinkif.h"
@@ -543,7 +544,6 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
 #endif
 
             auto t = QDateTime::currentDateTimeUtc().time();
-            QTextStream os(&mRtLogFile);
 
             int msSetup = -1;
             if (mLastSetupTime.isValid()) {
@@ -554,67 +554,6 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
             if (mLastImuTime.isValid()) {
                 msImu = mLastImuTime.time().msecsSinceStartOfDay();
             }
-
-            os << t.msecsSinceStartOfDay() << ";";
-            os << v.v_in << ";";
-            os << v.temp_mos << ";";
-            os << v.temp_mos_1 << ";";
-            os << v.temp_mos_2 << ";";
-            os << v.temp_mos_3 << ";";
-            os << v.temp_motor << ";";
-            os << v.current_motor << ";";
-            os << v.current_in << ";";
-            os << v.id << ";";
-            os << v.iq << ";";
-            os << v.rpm << ";";
-            os << v.duty_now << ";";
-            os << v.amp_hours << ";";
-            os << v.amp_hours_charged << ";";
-            os << v.watt_hours << ";";
-            os << v.watt_hours_charged << ";";
-            os << v.tachometer << ";";
-            os << v.tachometer_abs << ";";
-            os << v.position << ";";
-            os << v.fault_code << ";";
-            os << v.vesc_id << ";";
-            os << v.vd << ";";
-            os << v.vq << ";";
-
-            os << msSetup << ";";
-            os << mLastSetupValues.amp_hours << ";";
-            os << mLastSetupValues.amp_hours_charged << ";";
-            os << mLastSetupValues.watt_hours << ";";
-            os << mLastSetupValues.watt_hours_charged << ";";
-            os << mLastSetupValues.battery_level << ";";
-            os << mLastSetupValues.battery_wh << ";";
-            os << mLastSetupValues.current_in << ";";
-            os << mLastSetupValues.current_motor << ";";
-            os << mLastSetupValues.speed << ";";
-            os << mLastSetupValues.tachometer << ";";
-            os << mLastSetupValues.tachometer_abs << ";";
-            os << mLastSetupValues.num_vescs << ";";
-
-            os << msImu << ";";
-            os << mLastImuValues.roll << ";";
-            os << mLastImuValues.pitch << ";";
-            os << mLastImuValues.yaw << ";";
-            os << mLastImuValues.accX << ";";
-            os << mLastImuValues.accY << ";";
-            os << mLastImuValues.accZ << ";";
-            os << mLastImuValues.gyroX << ";";
-            os << mLastImuValues.gyroY << ";";
-            os << mLastImuValues.gyroZ << ";";
-
-            os << msPos << ";";
-            os << Qt::fixed << qSetRealNumberPrecision(8) << lat << ";";
-            os << Qt::fixed << qSetRealNumberPrecision(8) << lon << ";";
-            os << alt << ";";
-            os << gVel << ";";
-            os << vVel << ";";
-            os << hAcc << ";";
-            os << vAcc << ";";
-            os << "\n";
-            os.flush();
 
             LOG_DATA d;
             d.values = v;
@@ -631,6 +570,9 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
             d.vVel = vVel;
             d.hAcc = hAcc;
             d.vAcc = vAcc;
+            if (!mRtWriter->append(d)) {
+                rtLogWriteFailed();
+            }
             mRtLogData.append(d);
         }
     });
@@ -1618,7 +1560,7 @@ bool VescInterface::isCurrentFwBootloader()
     return mIsLastFwBootloader;
 }
 
-bool VescInterface::openRtLogFile(QString outDirectory)
+bool VescInterface::openRtLogFile(QString outDirectory, bool binary, double rateHz)
 {
     if (outDirectory.startsWith("file:/")) {
         outDirectory = QUrl(outDirectory).toLocalFile();
@@ -1633,16 +1575,19 @@ bool VescInterface::openRtLogFile(QString outDirectory)
         return false;
     }
 
+    const QString suffix = binary ? ".vesclog" : ".csv";
+
 #ifdef Q_OS_ANDROID
     if (outDirectory.startsWith("content://")) {
         QDateTime d = QDateTime::currentDateTime();
-        QString fileName = QString("%1-%2-%3_%4-%5-%6.csv").
+        QString fileName = QString("%1-%2-%3_%4-%5-%6%7").
                            arg(d.date().year(), 2, 10, QChar('0')).
                            arg(d.date().month(), 2, 10, QChar('0')).
                            arg(d.date().day(), 2, 10, QChar('0')).
                            arg(d.time().hour(), 2, 10, QChar('0')).
                            arg(d.time().minute(), 2, 10, QChar('0')).
-                           arg(d.time().second(), 2, 10, QChar('0'));
+                           arg(d.time().second(), 2, 10, QChar('0')).
+                           arg(suffix);
 
         QJniObject context = QNativeInterface::QAndroidApplication::context();
         QJniObject treeUri = QJniObject::callStaticObjectMethod(
@@ -1669,7 +1614,7 @@ bool VescInterface::openRtLogFile(QString outDirectory)
             "(Landroid/content/ContentResolver;Landroid/net/Uri;Ljava/lang/String;Ljava/lang/String;)Landroid/net/Uri;",
             resolver.object<jobject>(),
             parentDocUri.object<jobject>(),
-            QJniObject::fromString("text/csv").object<jstring>(),
+            QJniObject::fromString(binary ? "application/octet-stream" : "text/csv").object<jstring>(),
             QJniObject::fromString(fileName).object<jstring>());
 
         if (newFileUri.isValid()) {
@@ -1683,84 +1628,34 @@ bool VescInterface::openRtLogFile(QString outDirectory)
     } else {
 #endif
         QDateTime d = QDateTime::currentDateTime();
-        QString fileName = QString("%1/%2-%3-%4_%5-%6-%7.csv").
+        QString fileName = QString("%1/%2-%3-%4_%5-%6-%7%8").
                            arg(outDirectory).
                            arg(d.date().year(), 2, 10, QChar('0')).
                            arg(d.date().month(), 2, 10, QChar('0')).
                            arg(d.date().day(), 2, 10, QChar('0')).
                            arg(d.time().hour(), 2, 10, QChar('0')).
                            arg(d.time().minute(), 2, 10, QChar('0')).
-                           arg(d.time().second(), 2, 10, QChar('0'));
+                           arg(d.time().second(), 2, 10, QChar('0')).
+                           arg(suffix);
 
         mRtLogFile.setFileName(fileName);
 #ifdef Q_OS_ANDROID
     }
 #endif
 
-    bool res = mRtLogFile.open(QIODevice::WriteOnly | QIODevice::Text);
+    bool res = mRtLogFile.open(binary ? QIODevice::WriteOnly : QIODevice::WriteOnly | QIODevice::Text);
 
-    if (mRtLogFile.isOpen()) {
-        QTextStream os(&mRtLogFile);
-        os << "ms_today" << ";";
-        os << "input_voltage" << ";";
-        os << "temp_mos_max" << ";";
-        os << "temp_mos_1" << ";";
-        os << "temp_mos_2" << ";";
-        os << "temp_mos_3" << ";";
-        os << "temp_motor" << ";";
-        os << "current_motor" << ";";
-        os << "current_in" << ";";
-        os << "d_axis_current" << ";";
-        os << "q_axis_current" << ";";
-        os << "erpm" << ";";
-        os << "duty_cycle" << ";";
-        os << "amp_hours_used" << ";";
-        os << "amp_hours_charged" << ";";
-        os << "watt_hours_used" << ";";
-        os << "watt_hours_charged" << ";";
-        os << "tachometer" << ";";
-        os << "tachometer_abs" << ";";
-        os << "encoder_position" << ";";
-        os << "fault_code" << ";";
-        os << "vesc_id" << ";";
-        os << "d_axis_voltage" << ";";
-        os << "q_axis_voltage" << ";";
+    if (res) {
+        mRtWriter = std::make_unique<RtLog>(mRtLogFile);
+        if (!mRtWriter->begin(binary, rateHz)) {
+            rtLogWriteFailed();
+            return false;
+        }
 
-        os << "ms_today_setup" << ";";
-        os << "amp_hours_setup" << ";";
-        os << "amp_hours_charged_setup" << ";";
-        os << "watt_hours_setup" << ";";
-        os << "watt_hours_charged_setup" << ";";
-        os << "battery_level" << ";";
-        os << "battery_wh_tot" << ";";
-        os << "current_in_setup" << ";";
-        os << "current_motor_setup" << ";";
-        os << "speed_meters_per_sec" << ";";
-        os << "tacho_meters" << ";";
-        os << "tacho_abs_meters" << ";";
-        os << "num_vescs" << ";";
-
-        os << "ms_today_imu" << ";";
-        os << "roll" << ";";
-        os << "pitch" << ";";
-        os << "yaw" << ";";
-        os << "accX" << ";";
-        os << "accY" << ";";
-        os << "accZ" << ";";
-        os << "gyroX" << ";";
-        os << "gyroY" << ";";
-        os << "gyroZ" << ";";
-
-        os << "gnss_posTime" << ";";
-        os << "gnss_lat" << ";";
-        os << "gnss_lon" << ";";
-        os << "gnss_alt" << ";";
-        os << "gnss_gVel" << ";";
-        os << "gnss_vVel" << ";";
-        os << "gnss_hAcc" << ";";
-        os << "gnss_vAcc" << ";";
-        os << "\n";
-        os.flush();
+        // The summary of a binary log starts from the first setup values
+        if (binary && mLastSetupTime.msecsTo(QDateTime::currentDateTimeUtc()) > 2000) {
+            mLastSetupTime = QDateTime();
+        }
     }
 
     if (!res) {
@@ -1806,8 +1701,22 @@ bool VescInterface::openRtLogFile(QString outDirectory)
     return res;
 }
 
+void VescInterface::rtLogWriteFailed()
+{
+    mRtWriter.reset();
+    closeRtLogFile();
+    emitMessageDialog(tr("Log to file"), tr("Logging stopped. Could not write the complete log to %1.")
+                      .arg(mRtLogFile.fileName()), false);
+}
+
 void VescInterface::closeRtLogFile()
 {
+    if (mRtWriter && !mRtWriter->finish()) {
+        rtLogWriteFailed();
+        return;
+    }
+    mRtWriter.reset();
+
     if (mRtLogFile.isOpen()) {
         mRtLogFile.close();
     }

@@ -31,6 +31,9 @@
 #include <QSettings>
 #include <QHash>
 #include <QFile>
+#include <memory>
+
+class RtLog;
 
 #ifdef HAS_SERIALPORT
 #include <QSerialPort>
@@ -133,7 +136,7 @@ public:
     Q_INVOKABLE bool isCurrentFwBootloader();
 
     // Logging
-    Q_INVOKABLE bool openRtLogFile(QString outDirectory);
+    Q_INVOKABLE bool openRtLogFile(QString outDirectory, bool binary = false, double rateHz = 20.0);
     Q_INVOKABLE void closeRtLogFile();
     Q_INVOKABLE bool isRtLogOpen();
     Q_INVOKABLE QString rtLogFilePath();
@@ -487,7 +490,9 @@ private:
     qint64 mBleReconnectStart;
     qint64 mBleReconnectNextTry;
 
+    void rtLogWriteFailed();
     QFile mRtLogFile;
+    std::unique_ptr<RtLog> mRtWriter;
     QVector<LOG_DATA> mRtLogData;
     IMU_VALUES mLastImuValues;
     QDateTime mLastImuTime;

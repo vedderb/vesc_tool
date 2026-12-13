@@ -21,6 +21,7 @@
 #include "ui_pagesampleddata.h"
 #include "digitalfiltering.h"
 #include "utility.h"
+#include "widgets/visibletimer.h"
 #include <QFileDialog>
 #include <QMessageBox>
 
@@ -75,8 +76,7 @@ PageSampledData::PageSampledData(QWidget *parent) :
     tmpSampleRetryCnt = 0;
 
     mSampleGetTimer = new QTimer(this);
-    mTimer = new QTimer(this);
-    mTimer->start(20);
+    mTimer = new VisibleTimer(this, 20);
 
     QCustomPlot *plots[4] = {ui->currentPlot, ui->voltagePlot,ui->filterPlot, ui->filterResponsePlot};
     for(int i = 0; i<4; i++)

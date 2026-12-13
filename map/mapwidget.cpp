@@ -185,7 +185,7 @@ MapWidget::MapWidget(QWidget *parent) : QWidget(parent)
     mInfoTraces.append(l);
 
     mTimer = new QTimer(this);
-    mTimer->start(20);
+    mTimer->setInterval(20);
 
     // Set this to the SP base station position for now
 //    mRefLat = 57.71495867;
@@ -569,6 +569,13 @@ void MapWidget::setFollowCar(int car)
 void MapWidget::setTraceCar(int car)
 {
     mTraceCar = car;
+
+    // A trace keeps recording even when the map is hidden.
+    if (car < 0) {
+        mTimer->stop();
+    } else if (!mTimer->isActive()) {
+        mTimer->start();
+    }
 }
 
 void MapWidget::setSelectedCar(int car)

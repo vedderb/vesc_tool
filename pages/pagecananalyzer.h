@@ -23,7 +23,6 @@
 #include <QWidget>
 #include <QElapsedTimer>
 #include <QMap>
-#include <QTimer>
 #include "vescinterface.h"
 #include "widgets/paramtable.h"
 
@@ -98,7 +97,6 @@ private:
     QMap<quint32, Frame> mFrames; // By ID, with bit 31 set for an extended one
     QVector<Trace> mTraces;
     QElapsedTimer mTime;
-    QTimer mUpdateTimer;
     qint64 mEpoch; // The time of day at time 0, in ms
     qint64 mOffset;
     qint64 mLast;

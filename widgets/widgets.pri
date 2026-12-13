@@ -26,6 +26,7 @@ HEADERS += \
     $$PWD/canlistitem.h \
     $$PWD/dbceditor.h \
     $$PWD/experimentplot.h \
+    $$PWD/visibletimer.h \
     $$PWD/parameditbitfield.h \
     $$PWD/parameditbool.h \
     $$PWD/parameditdouble.h \

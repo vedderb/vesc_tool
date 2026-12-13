@@ -20,6 +20,7 @@
 #include "pageespprog.h"
 #include "ui_pageespprog.h"
 #include "utility.h"
+#include "widgets/visibletimer.h"
 #include <QFileDialog>
 
 PageEspProg::PageEspProg(QWidget *parent) :
@@ -50,9 +51,8 @@ PageEspProg::PageEspProg(QWidget *parent) :
         ui->appEdit->setText(set.value("pageespprog/lastcustomappfile").toString());
     }
 
-    mTimer = new QTimer(this);
+    mTimer = new VisibleTimer(this, 50);
     connect(mTimer, SIGNAL(timeout()), this, SLOT(timerSlot()));
-    mTimer->start(50);
 
     connect(&mEspFlash, &Esp32Flash::flashProgress, [this](double progress) {
         ui->progWidget->setValue(progress * 100.0);
@@ -98,6 +98,12 @@ void PageEspProg::setVesc(VescInterface *vesc)
     });
 
     on_serialRefreshButton_clicked();
+}
+
+void PageEspProg::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    timerSlot();
 }
 
 void PageEspProg::timerSlot()

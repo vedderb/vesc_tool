@@ -41,6 +41,9 @@ public:
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private slots:
     void timerSlot();
     void on_serialRefreshButton_clicked();

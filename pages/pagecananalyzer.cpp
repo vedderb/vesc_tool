@@ -20,6 +20,7 @@
 #include "pagecananalyzer.h"
 #include "ui_pagecananalyzer.h"
 #include "utility.h"
+#include "widgets/visibletimer.h"
 #include <QDateTime>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -139,8 +140,7 @@ PageCanAnalyzer::PageCanAnalyzer(QWidget *parent) :
         }
     });
 
-    mUpdateTimer.start(100);
-    connect(&mUpdateTimer, &QTimer::timeout, this, &PageCanAnalyzer::updateFrames);
+    connect(new VisibleTimer(ui->frameTree, 100), &QTimer::timeout, this, &PageCanAnalyzer::updateFrames);
     connect(ui->dbcEditor, &DbcEditor::dbcChanged, [this]() {
         mDbcChanged = true;
     });
@@ -283,10 +283,6 @@ void PageCanAnalyzer::addFrame(const QByteArray &data, quint32 key, qint64 time)
 // A row for each ID in the order of the IDs, and under it the signals that the open DBC file has for it
 void PageCanAnalyzer::updateFrames()
 {
-    if (!ui->frameTree->isVisible()) {
-        return;
-    }
-
     const DbcFile &dbc = ui->dbcEditor->dbc();
     qint64 now = mLoaded ? mLast : mTime.elapsed() + mOffset;
     bool newChanges = ui->changesButton->isChecked();

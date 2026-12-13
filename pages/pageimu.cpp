@@ -20,6 +20,7 @@
 #include "pageimu.h"
 #include "ui_pageimu.h"
 #include "utility.h"
+#include "widgets/visibletimer.h"
 
 #include <cmath>
 
@@ -31,8 +32,7 @@ PageImu::PageImu(QWidget *parent) :
     layout()->setContentsMargins(0, 0, 0, 0);
     mVesc = 0;
 
-    mTimer = new QTimer(this);
-    mTimer->start(20);
+    mTimer = new VisibleTimer(this, 20);
     mUpdatePlots = false;
     mSecondCounter = 0.0;
     mLastUpdateTime = 0;
@@ -183,6 +183,19 @@ void PageImu::timerSlot()
     if (mUpdatePlots) {
         mUpdatePlots = false;
 
+        m3dView->setRollPitchYaw(mRollVec.last(), mPitchVec.last(),
+                                 ui->useYawBox->isChecked() ? mYawVec.last() : 0.0);
+
+        // The angles of the 3D view, with yaw dimmed while the view does not use it
+        QString angle = "%1 <font color=\"%2\">%3\u00B0</font>";
+        ui->anglesLabel->setText(
+                    angle.arg(tr("Roll"), Utility::getAppHexColor("titleText")).arg(mRollVec.last(), 0, 'f', 1) +
+                    "&nbsp;&nbsp;&nbsp;" +
+                    angle.arg(tr("Pitch"), Utility::getAppHexColor("titleText")).arg(mPitchVec.last(), 0, 'f', 1) +
+                    "&nbsp;&nbsp;&nbsp;" +
+                    angle.arg(tr("Yaw"), Utility::getAppHexColor(ui->useYawBox->isChecked() ? "titleText" : "disabledText")).
+                    arg(mYawVec.last(), 0, 'f', 1));
+
         int dataSize = mRollVec.size();
 
         QVector<double> xAxis(dataSize);
@@ -239,19 +252,6 @@ void PageImu::valuesReceived(IMU_VALUES values, unsigned int mask)
     (void)mask;
 
     const int maxS = 500;
-
-    m3dView->setRollPitchYaw(values.roll * 180.0 / M_PI, values.pitch * 180.0 / M_PI,
-                             ui->useYawBox->isChecked() ? values.yaw * 180.0 / M_PI : 0.0);
-
-    // The angles of the 3D view, with yaw dimmed while the view does not use it
-    QString angle = "%1 <font color=\"%2\">%3\u00B0</font>";
-    ui->anglesLabel->setText(
-                angle.arg(tr("Roll"), Utility::getAppHexColor("titleText")).arg(values.roll * 180.0 / M_PI, 0, 'f', 1) +
-                "&nbsp;&nbsp;&nbsp;" +
-                angle.arg(tr("Pitch"), Utility::getAppHexColor("titleText")).arg(values.pitch * 180.0 / M_PI, 0, 'f', 1) +
-                "&nbsp;&nbsp;&nbsp;" +
-                angle.arg(tr("Yaw"), Utility::getAppHexColor(ui->useYawBox->isChecked() ? "titleText" : "disabledText")).
-                arg(values.yaw * 180.0 / M_PI, 0, 'f', 1));
 
     appendDoubleAndTrunc(&mRollVec, values.roll * 180.0 / M_PI, maxS);
     appendDoubleAndTrunc(&mPitchVec, values.pitch * 180.0 / M_PI, maxS);

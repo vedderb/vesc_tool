@@ -22,6 +22,7 @@
 #include "experimentplot.h"
 #include "ui_experimentplot.h"
 #include "utility.h"
+#include "visibletimer.h"
 
 ExperimentPlot::ExperimentPlot(QWidget *parent) :
     QWidget(parent),
@@ -47,8 +48,7 @@ ExperimentPlot::ExperimentPlot(QWidget *parent) :
     mExperimentReplot = false;
     mExperimentPlotNow = 0;
 
-    mTimer = new QTimer(this);
-    mTimer->start(20);
+    mTimer = new VisibleTimer(this, 20);
 
     Utility::setPlotColors(ui->experimentPlot);
     ui->experimentPlot->setInteractions(QCP::iRangeDrag | QCP::iRangeZoom);

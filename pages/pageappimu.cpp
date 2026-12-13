@@ -20,6 +20,7 @@
 #include "pageappimu.h"
 #include "ui_pageappimu.h"
 #include "utility.h"
+#include "widgets/visibletimer.h"
 #include <QDateTime>
 #include <QQuickItem>
 #include <cmath>
@@ -31,8 +32,7 @@ PageAppImu::PageAppImu(QWidget *parent) :
     ui->setupUi(this);
     mVesc = nullptr;
 
-    mTimer = new QTimer(this);
-    mTimer->start(20);
+    mTimer = new VisibleTimer(this, 20);
     mUpdatePlots = false;
     mSecondCounter = 0.0;
     mLastUpdateTime = 0;
@@ -168,6 +168,9 @@ void PageAppImu::timerSlot()
     if (mUpdatePlots) {
         mUpdatePlots = false;
 
+        m3dView->setRollPitchYaw(mRollVec.last(), mPitchVec.last(),
+                                 mUseYawBox->isChecked() ? mYawVec.last() : 0.0);
+
         int dataSize = mRollVec.size();
 
         QVector<double> xAxis(dataSize);
@@ -223,9 +226,6 @@ void PageAppImu::valuesReceived(IMU_VALUES values, unsigned int mask)
     (void)mask;
 
     const int maxS = 500;
-
-    m3dView->setRollPitchYaw(values.roll * 180.0 / M_PI, values.pitch * 180.0 / M_PI,
-                             mUseYawBox->isChecked() ? values.yaw * 180.0 / M_PI : 0.0);
 
     appendDoubleAndTrunc(&mRollVec, values.roll * 180.0 / M_PI, maxS);
     appendDoubleAndTrunc(&mPitchVec, values.pitch * 180.0 / M_PI, maxS);

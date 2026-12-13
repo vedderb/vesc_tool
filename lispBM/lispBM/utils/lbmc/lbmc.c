@@ -1,5 +1,6 @@
 /*
     Copyright 2026 Joel Svensson        svenssonjoel@yahoo.se
+    Copyright 2026 Jeff Friesen
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -16,9 +17,8 @@
 */
 
 /*
-  lbmc compiler core. See lbmc.h for the API and
-  bc_compile/OPCODES.md for the instruction set and compilation
-  patterns.
+  lbmc compiler core. See lbmc.h for the API and lbm_bc_format.h for
+  the bytecode format and the instruction set.
 
   Error handling: any failure longjmps back to lbmc_compile_toplevel,
   which releases the arena and reports the reason. No memory is held
@@ -49,9 +49,16 @@
 /* ------------------------------------------------------------------ */
 /* Compiler state                                                     */
 
-typedef struct arena_hdr_s {
-  struct arena_hdr_s *next;
-  union { double d; uint64_t u; void *p; } align_;
+/* Each arena block is in a list from the newest to the oldest, linked both
+   ways so that a block can be freed before the arena is released. seq is
+   the block's allocation number << 1, with bit 0 set for a temporary
+   array (see list_elems). The union aligns what follows the header. */
+typedef union arena_hdr_u {
+  struct {
+    union arena_hdr_u *older, *newer;
+    unsigned int       seq;
+  } h;
+  double d; uint64_t u; void *p;
 } arena_hdr_t;
 
 typedef struct {
@@ -98,7 +105,8 @@ typedef struct {
   jmp_buf               jb;
   lbmc_reason_t         err;
   lbmc_node             err_at;
-  arena_hdr_t          *arena;
+  arena_hdr_t          *arena;     /* the newest block */
+  unsigned int          seq;       /* blocks allocated so far */
 
   lbmc_ir_t   *ir;          /* instruction list (see lbmc_internal.h) */
   unsigned int nir;
@@ -144,25 +152,58 @@ static void fail(comp_t *c, lbmc_reason_t r, lbmc_node at) {
   longjmp(c->jb, 1);
 }
 
-static void *c_alloc(comp_t *c, size_t n) {
+static void *arena_alloc(comp_t *c, size_t n, bool temp) {
   arena_hdr_t *h = (arena_hdr_t*)c->env->alloc(c->env->ctx, sizeof(arena_hdr_t) + n);
   if (!h) fail(c, LBMC_NO_MEMORY, NULL);
-  h->next = c->arena;
+  h->h.older = c->arena;
+  h->h.newer = NULL;
+  if (c->arena) c->arena->h.newer = h;
+  h->h.seq = (++c->seq << 1) | (temp ? 1u : 0u);
   c->arena = h;
   return (void*)(h + 1);
+}
+
+static void *c_alloc(comp_t *c, size_t n) {
+  return arena_alloc(c, n, false);
+}
+
+/* Free one block before the arena is released. */
+static void arena_free(comp_t *c, void *p) {
+  arena_hdr_t *h = (arena_hdr_t*)p - 1;
+  if (h->h.newer) h->h.newer->h.older = h->h.older;
+  else c->arena = h->h.older;
+  if (h->h.older) h->h.older->h.newer = h->h.newer;
+  c->env->free(c->env->ctx, h);
 }
 
 static void arena_release(comp_t *c) {
   arena_hdr_t *h = c->arena;
   while (h) {
-    arena_hdr_t *next = h->next;
+    arena_hdr_t *older = h->h.older;
     c->env->free(c->env->ctx, h);
-    h = next;
+    h = older;
   }
   c->arena = NULL;
 }
 
-/* Grow an arena allocated array to hold at least need elements. */
+/* Free the temporary arrays allocated after mark (a value of c->seq). */
+static void free_temps(comp_t *c, unsigned int mark) {
+  arena_hdr_t *h = c->arena;
+  while (h && (h->h.seq >> 1) > mark) {
+    arena_hdr_t *older = h->h.older;
+    if (h->h.seq & 1u) arena_free(c, h + 1);
+    h = older;
+  }
+}
+
+/* Keep an array from list_elems until the arena is released, for when
+   it is needed after the comp() that made it has returned. */
+static void keep_elems(lbmc_node *e) {
+  if (e) ((arena_hdr_t*)e - 1)->h.seq &= ~1u;
+}
+
+/* Grow an arena allocated array to hold at least need elements. The old
+   array is freed, so no pointer into it may be kept across a grow. */
 static void *grow(comp_t *c, void *arr, size_t elem, unsigned int n,
                   unsigned int *cap, unsigned int need) {
   if (need <= *cap) return arr;
@@ -170,8 +211,9 @@ static void *grow(comp_t *c, void *arr, size_t elem, unsigned int n,
   while (new_cap < need) new_cap *= 2;
   void *na = c_alloc(c, (size_t)new_cap * elem);
   if (n) memcpy(na, arr, (size_t)n * elem);
+  if (arr) arena_free(c, arr);
   *cap = new_cap;
-  return na;   /* the old array stays in the arena until release */
+  return na;
 }
 
 /* ------------------------------------------------------------------ */
@@ -197,18 +239,24 @@ static bool is_sym(comp_t *c, lbmc_node n, const char *name) {
   return name_eq(s, len, name);
 }
 
-/* Collect the elements of a list into an arena array. */
+/* Collect the elements of a list into a temporary arena array (NULL for
+   the empty list). The array is freed when the comp() it was made in
+   returns, so it must not be kept beyond that without keep_elems. */
 static unsigned int list_elems(comp_t *c, lbmc_node n, lbmc_node **out) {
   lbmc_iter_t it;
   if (kind_of(c, n) != LBMC_NODE_LIST || !c->ast->list_begin(c->fe, n, &it)) {
     fail(c, LBMC_SYNTAX, n);
   }
-  lbmc_node *arr = NULL;
-  unsigned int cnt = 0, cap = 0;
+  unsigned int cnt = 0;
   lbmc_node e;
-  while (c->ast->list_next(c->fe, &it, &e)) {
-    arr = (lbmc_node*)grow(c, arr, sizeof(lbmc_node), cnt, &cap, cnt + 1);
-    arr[cnt++] = e;
+  while (c->ast->list_next(c->fe, &it, &e)) cnt ++;
+  lbmc_node *arr = NULL;
+  if (cnt > 0) {
+    arr = (lbmc_node*)arena_alloc(c, (size_t)cnt * sizeof(lbmc_node), true);
+    if (!c->ast->list_begin(c->fe, n, &it)) fail(c, LBMC_SYNTAX, n);
+    for (unsigned int i = 0; i < cnt; i ++) {
+      if (!c->ast->list_next(c->fe, &it, &arr[i])) fail(c, LBMC_SYNTAX, n);
+    }
   }
   *out = arr;
   return cnt;
@@ -338,14 +386,22 @@ static void emit_slot_op(comp_t *c, lbm_bc_op_t op, unsigned int slot) {
 /* ------------------------------------------------------------------ */
 /* Constants                                                          */
 
+/* Same type and the same bits. Only the bytes of the type are compared:
+   an f32 sets just v.f, and the rest of the union is whatever the front
+   end left there. Bits rather than ==, so that -0.0 and 0.0 stay apart. */
+static bool num_eq(const lbmc_number_t *x, const lbmc_number_t *y) {
+  if (x->type != y->type) return false;
+  if (x->type == LBMC_NUM_F32) return memcmp(&x->v.f, &y->v.f, sizeof(x->v.f)) == 0;
+  return memcmp(&x->v, &y->v, sizeof(x->v)) == 0;
+}
+
 static unsigned int add_const(comp_t *c, const_t *k, lbmc_node at) {
   for (unsigned int i = 0; i < c->nconsts; i ++) {
     const_t *e = &c->consts[i];
     if (e->kind != k->kind) continue;
     if (k->kind == CONST_SYM && e->len == k->len &&
         memcmp(e->name, k->name, k->len) == 0) return i;
-    if (k->kind == CONST_NUM && e->num.type == k->num.type &&
-        memcmp(&e->num.v, &k->num.v, sizeof(k->num.v)) == 0) return i;
+    if (k->kind == CONST_NUM && num_eq(&e->num, &k->num)) return i;
   }
   if (c->nconsts >= MAX_CONSTS) fail(c, LBMC_LIMIT, at);
   c->consts = (const_t*)grow(c, c->consts, sizeof(const_t), c->nconsts,
@@ -726,13 +782,14 @@ static void comp_lambda(comp_t *c, lbmc_node *e, unsigned int k, bool tail) {
    is a list. The thread runs the closure, so its loop is interpreted. */
 static void comp_loopwhile_thd(comp_t *c, lbmc_node *e, unsigned int k, bool tail) {
   if (k != 4) fail(c, LBMC_SYNTAX, e[0]);
+  lbmc_node *stk = &e[1];
+  unsigned int argc = kind_of(c, e[1]) == LBMC_NODE_LIST ? list_elems(c, e[1], &stk) : 1;
+  comp_args(c, stk, argc);
+  /* After the arguments: caps points into c->scope, which comp() can grow */
   binding_t **caps = NULL;
   unsigned int ncaps = 0, cap = 0;
   find_captures(c, e[2], NULL, &caps, &ncaps, &cap);
   find_captures(c, e[3], NULL, &caps, &ncaps, &cap);
-  lbmc_node *stk = &e[1];
-  unsigned int argc = kind_of(c, e[1]) == LBMC_NODE_LIST ? list_elems(c, e[1], &stk) : 1;
-  comp_args(c, stk, argc);
   emit_push_const(c, const_sym(c, "closure", 7, e[0]));
   emit0(c, LBM_BC_PUSH_NIL);
   adjust(c, 1);
@@ -1211,6 +1268,7 @@ static void comp_recv(comp_t *c, lbmc_node *e, unsigned int k, bool tail, bool t
   memset(&q, 0, sizeof(q));
   q.kind = CONST_RECV;
   q.elems = e;
+  keep_elems(e);   /* delivered with the constants, after compiling */
   q.nelems = k;
   q.first = first;
   emit0(c, LBM_BC_PUSH_NIL);
@@ -1790,11 +1848,14 @@ static void comp_assign(comp_t *c, lbmc_node op, lbmc_node var, lbmc_node val, b
   binding_t *b = lookup(c, name, len);
   if (b && b->kind != BIND_LOCAL) fail(c, LBMC_HYGIENE, var);
   if (!b && builtin(name, len)) fail(c, LBMC_SYNTAX, var);
+  /* comp() can grow c->scope, which moves b */
+  bool local = b != NULL;
+  unsigned int slot = local ? b->slot : 0;
   comp(c, val, false);
-  if (b) {
+  if (local) {
     emit0(c, LBM_BC_DUP);
     adjust(c, 1);
-    emit_slot_op(c, LBM_BC_SET_LOCAL, b->slot);
+    emit_slot_op(c, LBM_BC_SET_LOCAL, slot);
   } else {
     emit1(c, LBM_BC_SETQ_GLOBAL, const_sym(c, name, len, var));
   }
@@ -2110,14 +2171,15 @@ static void comp_loopfor(comp_t *c, lbmc_node *e, unsigned int k, bool tail, boo
       size_t llen;
       const char *lname = sym_name(c, ce[2], &llen);
       binding_t *lb = lookup(c, lname, llen);
+      unsigned int lslot = lb ? lb->slot : 0; /* comp() can move lb */
       if (lb && lb->kind == BIND_LOCAL &&
-          (step_is_num || step_slot == it || step_slot == lb->slot) &&
+          (step_is_num || step_slot == it || step_slot == lslot) &&
           !has_unsafe_var_mutation(c, e[3], step_name, step_len) &&
           !has_unsafe_var_mutation(c, e[5], step_name, step_len)) {
         c->scope[it_scope].is_num = true;
         size_t jf = c->nlabels++;
         transient(c, 4);
-        emit(c, LBM_BC_JNLT_LL, (int32_t)it, (int32_t)lb->slot, (int32_t)jf);
+        emit(c, LBM_BC_JNLT_LL, (int32_t)it, (int32_t)lslot, (int32_t)jf);
         size_t body_lbl = here(c);
         if (!l->void_loop) {
           emit0(c, LBM_BC_POP);
@@ -2127,7 +2189,7 @@ static void comp_loopfor(comp_t *c, lbmc_node *e, unsigned int k, bool tail, boo
         else          comp(c, e[5], false);
         transient(c, 4);
         emit4(c, LBM_BC_ADD_JLT_LLL, (int32_t)it, (int32_t)step_slot,
-              (int32_t)lb->slot, (int32_t)body_lbl);
+              (int32_t)lslot, (int32_t)body_lbl);
         loop_end(c, l, jf, mark, tail);
         return;
       }
@@ -2426,12 +2488,14 @@ static void comp_list(comp_t *c, lbmc_node n, bool tail) {
 
 static void comp(comp_t *c, lbmc_node n, bool tail) {
   if (++c->rec > c->env->max_depth) fail(c, LBMC_DEPTH, n);
+  unsigned int mark = c->seq;
   switch (kind_of(c, n)) {
   case LBMC_NODE_NUMBER: comp_number(c, n); finish(c, tail); break;
   case LBMC_NODE_SYMBOL: comp_symbol(c, n); finish(c, tail); break;
   case LBMC_NODE_LIST:   comp_list(c, n, tail); break;
   default:               emit_push_const(c, const_datum(c, n)); finish(c, tail); break;
   }
+  free_temps(c, mark);   /* the list arrays made for n */
   c->rec --;
 }
 
@@ -2479,6 +2543,8 @@ static void comp_void(comp_t *c, lbmc_node n) {
           size_t vlen;
           const char *vname = sym_name(c, e[1], &vlen);
           binding_t *vb = lookup(c, vname, vlen);
+          /* comp() can grow c->scope, which moves vb */
+          unsigned int vslot = vb ? vb->slot : 0;
           if (vb && vb->kind == BIND_LOCAL) {
             if (vb->priv_f32) {
               lbmc_node k1, k2, ma, mb;
@@ -2489,7 +2555,7 @@ static void comp_void(comp_t *c, lbmc_node n) {
                 unsigned int c1 = const_num(c, &n1, k1);
                 unsigned int c2 = const_num(c, &n2, k2);
                 transient(c, 3);
-                emit(c, LBM_BC_FMA_LC_LOCAL, (int32_t)vb->slot, (int32_t)c1, (int32_t)c2);
+                emit(c, LBM_BC_FMA_LC_LOCAL, (int32_t)vslot, (int32_t)c1, (int32_t)c2);
                 c->rec --;
                 return;
               }
@@ -2497,7 +2563,7 @@ static void comp_void(comp_t *c, lbmc_node n) {
                 comp(c, ma, false);
                 comp(c, mb, false);
                 transient(c, 2);
-                emit1(c, LBM_BC_MADD_LOCAL, (int32_t)vb->slot);
+                emit1(c, LBM_BC_MADD_LOCAL, (int32_t)vslot);
                 adjust(c, -2);
                 c->rec --;
                 return;
@@ -2515,7 +2581,7 @@ static void comp_void(comp_t *c, lbmc_node n) {
                 if (!is_mul) {
                   comp(c, ae[2], false);
                   transient(c, 1);
-                  emit1(c, LBM_BC_ADD_TO_LOCAL, vb->slot);
+                  emit1(c, LBM_BC_ADD_TO_LOCAL, vslot);
                   adjust(c, -1);
                   c->rec --;
                   return;
@@ -2523,7 +2589,7 @@ static void comp_void(comp_t *c, lbmc_node n) {
               }
             }
             comp(c, e[2], false);
-            emit_slot_op(c, LBM_BC_SET_LOCAL, vb->slot);
+            emit_slot_op(c, LBM_BC_SET_LOCAL, vslot);
             c->rec --;
             return;
           }

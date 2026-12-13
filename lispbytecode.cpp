@@ -448,7 +448,7 @@ LispBytecode LispBytecode::compile(const QString &program, const QString &tag, Q
         }
 
         if (c.fn.compiled) {
-            c.text = QString("(define %1 (list 'bytecode %2 %3 %4))").
+            c.text = QString("(define %1 (bytecode %2 %3 %4))").
                     arg(c.fn.name, tag, c.fn.consts, QString::number(lbc.size())).toUtf8();
             lbc.append(c.fn.code);
 

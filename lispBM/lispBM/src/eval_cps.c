@@ -2009,14 +2009,21 @@ static void eval_callcc(eval_context_t *ctx) {
 #ifdef LBM_ALWAYS_GC
   gc();
 #endif
-  if (!lbm_heap_allocate_lisp_array(&cont_array, ctx->K.sp)) {
+  // The stack is saved in an opaque LBM_TYPE_CONT_STACK object, so
+  // that Lisp code cannot change the frames it is restored from. The
+  // last word is the size of the stack it was taken from.
+  lbm_uint sp = ctx->K.sp;
+  if (!lbm_heap_allocate_lisp_array(&cont_array, sp + 1)) {
     gc();
-    lbm_heap_allocate_lisp_array(&cont_array, ctx->K.sp);
+    lbm_heap_allocate_lisp_array(&cont_array, sp + 1);
   }
   if (lbm_is_ptr(cont_array)) {
     lbm_array_header_t *arr = assume_array(cont_array);
     // sp is small and sp*sizeof(lbm_uint) will now overflow.
-    memcpy(arr->data, ctx->K.data, ctx->K.sp * sizeof(lbm_uint));
+    memcpy(arr->data, ctx->K.data, sp * sizeof(lbm_uint));
+    arr->data[sp] = lbm_enc_u(ctx->K.size);
+    lbm_ref_cell(cont_array)->cdr = ENC_SYM_CONT_STACK_TYPE;
+    cont_array = (cont_array & ~LBM_PTR_TYPE_MASK) | LBM_TYPE_CONT_STACK;
     // The stored stack contains the is_atomic flag.
     // This flag is overwritten in the following execution path.
 
@@ -2626,9 +2633,9 @@ static lbm_value setup_cont(eval_context_t *ctx, lbm_value args) {
   /* Continuation created using call-cc.
    * ((SYM_CONT . cont-array) arg0 )
    */
-  lbm_value c = get_cdr(ctx->r); /* should be the continuation array*/
+  lbm_value c = get_cdr(ctx->r); /* should be the continuation stack */
 
-  if (!lbm_is_lisp_array_r(c)) {
+  if (lbm_type_of(c) != LBM_TYPE_CONT_STACK) {
     ERROR_CTX(ENC_SYM_FATAL_ERROR);
   }
 
@@ -2646,11 +2653,18 @@ static lbm_value setup_cont(eval_context_t *ctx, lbm_value args) {
     ERROR_CTX(ENC_SYM_EERROR);
   }
 
+  lbm_array_header_t *arr = assume_array(c);
+  lbm_uint n = arr->size / sizeof(lbm_uint) - 1;
+  // Bytecode frames were sized against the stack the continuation was
+  // taken from, so it may only be restored on a stack as large.
+  if (lbm_dec_u(arr->data[n]) > ctx->K.size || n > ctx->K.size) {
+    ERROR_CTX(ENC_SYM_STACK_ERROR);
+  }
+
   lbm_stack_clear(&ctx->K);
 
-  lbm_array_header_t *arr = assume_array(c);
-  ctx->K.sp = arr->size / sizeof(lbm_uint);
-  memcpy(ctx->K.data, arr->data, arr->size);
+  ctx->K.sp = n;
+  memcpy(ctx->K.data, arr->data, n * sizeof(lbm_uint));
 
   lbm_value atomic = ctx->K.data[--ctx->K.sp];
   is_atomic = atomic ? 1 : 0;
@@ -2918,7 +2932,7 @@ static void apply_read(lbm_value *args, lbm_uint nargs, eval_context_t *ctx) {
 
 static inline bool is_spawnable(lbm_value v) {
 #ifdef LBM_USE_BYTECODE
-  return lbm_is_closure(v) || lbm_bc_is_bytecode(v);
+  return lbm_is_closure(v) || lbm_is_bytecode(v);
 #else
   return lbm_is_closure(v);
 #endif
@@ -2960,9 +2974,9 @@ static void apply_spawn_base(lbm_value *args, lbm_uint nargs, eval_context_t *ct
   }
 
 #ifdef LBM_USE_BYTECODE
-  if (lbm_bc_is_bytecode(args[closure_pos])) {
-    // Program: ((bytecode ...) 'a1 ... 'aN). The bytecode object
-    // evaluates to itself and is then applied to the quoted arguments.
+  if (lbm_is_bytecode(args[closure_pos])) {
+    // Program: (bc 'a1 ... 'aN). The bytecode object evaluates to
+    // itself and is then applied to the quoted arguments.
     // Arguments are still on the stack and thus GC roots.
     lbm_value app = ENC_SYM_NIL;
     for (lbm_uint i = nargs; i > closure_pos + 1; i --) {
@@ -5175,13 +5189,6 @@ static void cont_application_start(eval_context_t *ctx) {
       ctx->curr_exp = setup_cont_sp(ctx, args);
       return;
     } break;
-#ifdef LBM_USE_BYTECODE
-    case ENC_SYM_BYTECODE: {
-      // Evaluate the arguments onto the stack, then enter the VM.
-      stack_reserve(ctx,1)[0] = lbm_enc_u(0);
-      cont_bc_application_args(ctx);
-    } break;
-#endif
     case ENC_SYM_MACRO:{
       lbm_value env = (lbm_value)sptr[0];
       pop_stack_ptr(ctx, 2);
@@ -5193,6 +5200,12 @@ static void cont_application_start(eval_context_t *ctx) {
   } else if (lbm_is_symbol(ctx->r)) {
     stack_reserve(ctx,1)[0] = lbm_enc_u(0);
     cont_application_args(ctx);
+#ifdef LBM_USE_BYTECODE
+  } else if (lbm_is_bytecode(ctx->r)) {
+    // Evaluate the arguments onto the stack, then enter the VM.
+    stack_reserve(ctx,1)[0] = lbm_enc_u(0);
+    cont_bc_application_args(ctx);
+#endif
   } else {
     lbm_set_error_reason(lbm_error_str_not_applicable);
     ERROR_AT_CTX(ENC_SYM_EERROR, ctx->r);
@@ -5367,8 +5380,55 @@ static void cont_move_val_to_flash_dispatch(eval_context_t *ctx) {
                          arr->size);
         ctx->r = flash_cell;
       } break;
+#ifdef LBM_USE_BYTECODE
+      case ENC_SYM_BYTECODE_TYPE: {
+        const lbm_bc_t *bc = (const lbm_bc_t*)ref->car;
+        lbm_uint nk = bc->size / sizeof(lbm_uint);
+        lbm_bc_t fbc;
+        memset(&fbc, 0, sizeof(fbc));
+        fbc = *bc;
+        fbc.index = 0;
+        fbc.flags = (uint8_t)(bc->flags & ~LBM_BC_FLAG_OWNS_CODE);
+        if (bc->flags & LBM_BC_FLAG_OWNS_CODE) {
+          // Borrowed code is already in the constant heap.
+          lbm_uint flash_code = 0;
+          handle_flash_status(lbm_write_const_array_padded((uint8_t*)(bc->code - LBM_BC_HDR_SIZE),
+                                                           LBM_BC_HDR_SIZE + lbm_bc_code_len(bc),
+                                                           &flash_code));
+          fbc.code = (const uint8_t*)flash_code + LBM_BC_HDR_SIZE;
+        }
+        lbm_uint flash_consts = 0;
+        if (nk > 0) handle_flash_status(lbm_allocate_const_raw(nk, &flash_consts));
+        fbc.consts = (lbm_value*)flash_consts;
+        lbm_uint flash_bc = 0;
+        handle_flash_status(lbm_write_const_raw((lbm_uint*)&fbc,
+                                                sizeof(lbm_bc_t) / sizeof(lbm_uint),
+                                                &flash_bc));
+        lbm_value flash_cell = ENC_SYM_NIL;
+        handle_flash_status(request_flash_storage_cell(val, &flash_cell));
+        handle_flash_status(write_const_car(flash_cell, flash_bc));
+        handle_flash_status(write_const_cdr(flash_cell, ENC_SYM_BYTECODE_TYPE));
+        if (nk == 0) {
+          ctx->r = flash_cell;
+          break;
+        }
+        // The header layouts match, so the constants are moved as
+        // the elements of a lisp array.
+        lbm_value *rptr = stack_reserve(ctx, 5);
+        rptr[0] = flash_cell;
+        rptr[1] = lbm_enc_u(0);
+        rptr[2] = val;
+        rptr[3] = MOVE_ARRAY_ELTS_TO_FLASH;
+        rptr[4] = MOVE_VAL_TO_FLASH_DISPATCH;
+        ctx->r = bc->consts[0];
+        ctx->app_cont = true;
+        return;
+      }
+#endif
+      case ENC_SYM_CONT_STACK_TYPE: /* fall through */
       case ENC_SYM_CHANNEL_TYPE: /* fall through */
-      case ENC_SYM_CUSTOM_TYPE:
+      case ENC_SYM_CUSTOM_TYPE: /* fall through */
+      default:
         lbm_set_error_reason((char *)lbm_error_str_flash_not_possible);
         ERROR_CTX(ENC_SYM_EERROR);
       }
@@ -5851,7 +5911,6 @@ static const evaluator_fun evaluators[] =
    eval_trap,
    eval_call_cc_unsafe,
    eval_selfevaluating, // cont_sp
-   eval_selfevaluating, // bytecode
   };
 
 
@@ -6017,24 +6076,23 @@ static void apply_apply(lbm_value *args, lbm_uint nargs, eval_context_t *ctx) {
         ctx->r = fun;
         setup_macro(ctx, arg_list, ctx->curr_env);
         return;
-#ifdef LBM_USE_BYTECODE
-      case ENC_SYM_BYTECODE: {
-        stack_reserve(ctx, 1)[0] = fun;
-        lbm_uint arg_count = 0;
-        for (lbm_value current = arg_list; lbm_is_cons(current);) {
-          lbm_cons_t *cell = lbm_ref_cell(current);
-          stack_reserve(ctx, 1)[0] = cell->car;
-          arg_count++;
-          current = cell->cdr;
-        }
-        lbm_bc_enter(ctx, arg_count);
-        return;
-      }
-#endif
       default:
         lbm_set_error_reason(lbm_error_str_not_applicable);
         ERROR_AT_CTX(ENC_SYM_EERROR, fun);
       }
+#ifdef LBM_USE_BYTECODE
+    } else if (lbm_is_bytecode(fun)) {
+      stack_reserve(ctx, 1)[0] = fun;
+      lbm_uint arg_count = 0;
+      for (lbm_value current = arg_list; lbm_is_cons(current);) {
+        lbm_cons_t *cell = lbm_ref_cell(current);
+        stack_reserve(ctx, 1)[0] = cell->car;
+        arg_count++;
+        current = cell->cdr;
+      }
+      lbm_bc_enter(ctx, arg_count);
+      return;
+#endif
     } else {
       lbm_set_error_reason(lbm_error_str_not_applicable);
       ERROR_AT_CTX(ENC_SYM_EERROR, fun);

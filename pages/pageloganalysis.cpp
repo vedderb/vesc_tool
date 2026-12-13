@@ -21,6 +21,7 @@
 #include "pageloganalysis.h"
 #include "ui_pageloganalysis.h"
 #include "utility.h"
+#include "vesclogfile.h"
 #include <QFileDialog>
 #include <QMessageBox>
 #include <algorithm>
@@ -59,6 +60,23 @@ static QIcon swatchIcon(const QColor &color)
     p.setBrush(color);
     p.drawRoundedRect(QRectF(4, 4, 16, 16), 4, 4);
     return QIcon(px);
+}
+
+// Duration, distance and energy of a .vesclog file from its summary, after its size
+static QString logSummary(const FILE_LIST_ENTRY &info)
+{
+    if (!info.hasSummary) {
+        return {};
+    }
+    int s = qRound(info.durationMs / 1000.0);
+    QString res = QString::asprintf(" · %d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+    if (info.distance >= 0.0) {
+        res += QString(" · %1 km").arg(info.distance / 1000.0, 0, 'f', 2);
+    }
+    if (!qIsNaN(info.wh)) {
+        res += QString(" · %1 Wh").arg(info.wh, 0, 'f', 2);
+    }
+    return info.cleanEnd ? res : res + " · " + QObject::tr("Partial");
 }
 
 PageLogAnalysis::PageLogAnalysis(QWidget *parent) :
@@ -395,6 +413,7 @@ void PageLogAnalysis::setVesc(VescInterface *vesc)
     mVesc = vesc;
 
     if (mVesc) {
+        connect(mVesc, &VescInterface::logAnalysisRequested, this, &PageLogAnalysis::openLog);
         auto updatePlots = [this]() {
             if (mLogRtFieldUpdatePending) {
                 return;
@@ -406,6 +425,7 @@ void PageLogAnalysis::setVesc(VescInterface *vesc)
 
             ui->dataTable->setRowCount(0);
 
+            mVescLogData.clear();
             mLogHeader = mLogRtHeader;
             mLog = mLogRt;
 
@@ -518,6 +538,7 @@ void PageLogAnalysis::setVesc(VescInterface *vesc)
             mLogRt.append(mLogRtSamplesNow);
 
             if (ui->updateRtBox->isChecked()) {
+                mVescLogData.clear();
                 mLogHeader = mLogRtHeader;
                 mLog = mLogRt;
 
@@ -681,7 +702,23 @@ void PageLogAnalysis::loadVescLog(QVector<LOG_DATA> log)
     bool prevSampleGnssSet = false;
     double metersGnss = 0.0;
 
+    // Values may arrive one poll before setup or IMU data. Anchor relative
+    // plots to the first real measurement, leaving the raw export untouched.
+    const auto firstSetup = std::find_if(log.cbegin(), log.cend(), [](const LOG_DATA &d) {
+        return d.setupValTime >= 0;
+    });
+    const auto firstImu = std::find_if(log.cbegin(), log.cend(), [](const LOG_DATA &d) {
+        return d.imuValTime >= 0;
+    });
+    auto setup = firstSetup != log.cend() ? &firstSetup->setupValues : &log.constFirst().setupValues;
+    auto imu = firstImu != log.cend() ? &firstImu->imuValues : &log.constFirst().imuValues;
     foreach (auto &d, log) {
+        if (d.setupValTime >= 0) {
+            setup = &d.setupValues;
+        }
+        if (d.imuValTime >= 0) {
+            imu = &d.imuValues;
+        }
         if (d.posTime >= 0 &&
             (!ui->filterOutlierBox->isChecked() ||
                                (
@@ -719,28 +756,28 @@ void PageLogAnalysis::loadVescLog(QVector<LOG_DATA> log)
         }
 
         QVector<double> e;
-        e.append(d.setupValues.speed * 3.6);
+        e.append(setup->speed * 3.6);
         e.append(d.gVel * 3.6);
         e.append(double(d.valTime) / 1000.0);
         e.append(double(d.posTime) / 1000.0);
         e.append(double(d.valTime) / 1000.0);
-        e.append(d.setupValues.tachometer);
-        e.append(d.setupValues.tachometer_abs);
+        e.append(setup->tachometer);
+        e.append(setup->tachometer_abs);
         e.append(metersGnss);
-        e.append(d.setupValues.current_motor);
-        e.append(d.setupValues.current_in);
-        e.append(d.setupValues.current_in * d.values.v_in);
+        e.append(setup->current_motor);
+        e.append(setup->current_in);
+        e.append(setup->current_in * d.values.v_in);
         e.append(d.values.rpm);
         e.append(d.values.duty_now * 100);
         e.append(d.values.fault_code);
         e.append(d.values.v_in);
-        e.append(d.setupValues.battery_level * 100.0);
+        e.append(setup->battery_level * 100.0);
         e.append(d.values.temp_mos);
         e.append(d.values.temp_motor);
-        e.append(d.setupValues.amp_hours);
-        e.append(d.setupValues.amp_hours_charged);
-        e.append(d.setupValues.watt_hours);
-        e.append(d.setupValues.watt_hours_charged);
+        e.append(setup->amp_hours);
+        e.append(setup->amp_hours_charged);
+        e.append(setup->watt_hours);
+        e.append(setup->watt_hours_charged);
         e.append(d.values.id);
         e.append(d.values.iq);
         e.append(d.values.vd);
@@ -749,15 +786,15 @@ void PageLogAnalysis::loadVescLog(QVector<LOG_DATA> log)
         e.append(d.values.temp_mos_2);
         e.append(d.values.temp_mos_3);
         e.append(d.values.position);
-        e.append(d.imuValues.roll);
-        e.append(d.imuValues.pitch);
-        e.append(d.imuValues.yaw);
-        e.append(d.imuValues.accX);
-        e.append(d.imuValues.accY);
-        e.append(d.imuValues.accZ);
-        e.append(d.imuValues.gyroX);
-        e.append(d.imuValues.gyroY);
-        e.append(d.imuValues.gyroZ);
+        e.append(imu->roll);
+        e.append(imu->pitch);
+        e.append(imu->yaw);
+        e.append(imu->accX);
+        e.append(imu->accY);
+        e.append(imu->accZ);
+        e.append(imu->gyroX);
+        e.append(imu->gyroY);
+        e.append(imu->gyroZ);
         e.append(d.values.current_motor);
         e.append(d.values.current_in);
         e.append(d.values.amp_hours);
@@ -816,8 +853,8 @@ void PageLogAnalysis::on_openCsvButton_clicked()
         }
 
         QString fileName = QFileDialog::getOpenFileName(this,
-                                                        tr("Load CSV File"), dirPath,
-                                                        tr("CSV files (*.csv)"));
+                                                        tr("Load Log File"), dirPath,
+                                                        tr("Log files (*.csv *.vesclog)"));
 
         if (!fileName.isEmpty()) {
             QSettings().setValue("pageloganalysis/lastdir",
@@ -828,7 +865,7 @@ void PageLogAnalysis::on_openCsvButton_clicked()
             }
 
             QFile inFile(fileName);
-            if (inFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            if (inFile.open(QIODevice::ReadOnly)) {
                 openLog("Local: " + fileName, inFile.readAll());
             }
         }
@@ -838,6 +875,7 @@ void PageLogAnalysis::on_openCsvButton_clicked()
 void PageLogAnalysis::on_openCurrentButton_clicked()
 {
     if (mVesc) {
+        mVescLogData.clear();
         loadVescLog(mVesc->getRtLogData());
     }
 }
@@ -1543,7 +1581,7 @@ void PageLogAnalysis::logListRefresh()
                 ui->logTable->setItem(ui->logTable->rowCount() - 1, 1,
                                       new QTableWidgetItem("Folder"));
             }
-            foreach (QFileInfo f, dir.entryInfoList(QStringList() << "*.csv" << "*.Csv" << "*.CSV",
+            foreach (QFileInfo f, dir.entryInfoList(QStringList() << "*.csv" << "*.Csv" << "*.CSV" << "*.vesclog",
                                                 QDir::Files, QDir::Name)) {
                 QTableWidgetItem *itName = new QTableWidgetItem(f.fileName());
                 itName->setData(Qt::UserRole, f.absoluteFilePath());
@@ -1553,7 +1591,8 @@ void PageLogAnalysis::logListRefresh()
                                       new QTableWidgetItem(QString("%1 MB").
                                                            arg(double(f.size())
                                                                / 1024.0 / 1024.0,
-                                                               0, 'f', 2)));
+                                                               0, 'f', 2) +
+                                                           logSummary(Utility::logFileInfo(f.absoluteFilePath()))));
             }
         }
     }
@@ -1618,68 +1657,26 @@ void PageLogAnalysis::addDataItem(QString name, bool hasScale, double scaleStep,
 
 void PageLogAnalysis::openLog(QString name, QByteArray data)
 {
+    VescLogFile::Reader log(data, name);
+    if (!log.error.isEmpty()) {
+        mVesc->emitMessageDialog(tr("Load Log"), log.error, false);
+        return;
+    }
+    mVescLogData = log.binary ? data : QByteArray();
+
     storeSelection();
     // get label for current open file
     ui->currentLog->setText(name);
-    QTextStream in(&data);
-    auto tokensLine1 = in.readLine().split(";");
-    if (tokensLine1.size() < 1) {
-        mVesc->emitStatusMessage("Invalid log file", false);
-        return;
-    }
-    auto entry1 = tokensLine1.first().split(":");
-    if (entry1.size() == 1) {
-        loadVescLog(mVesc->parseRtLogFile(data));
+    if (log.isRealtime()) {
+        loadVescLog(log.readSamples());
         ui->currentLog->setText(name);
     } else {
         resetInds();
 
         mLog.clear();
         mLogTruncated.clear();
-        mLogHeader.clear();
-
-        QVector<double> entryLastData;
-
-        foreach (auto &t, tokensLine1) {
-            auto token = t.split(":");
-            LOG_HEADER h;
-            for (int i = 0;i < token.size();i++) {
-                switch (i) {
-                case 0: h.key = token.at(i);
-                case 1: h.name = token.at(i);
-                case 2: h.unit = token.at(i);
-                case 3: h.precision = token.at(i).toDouble();
-                case 4: h.isRelativeToFirst = token.at(i).toInt();
-                case 5: h.isTimeStamp = token.at(i).toInt();
-                default: break;
-                }
-            }
-            mLogHeader.append(h);
-            entryLastData.append(0.0);
-        }
-
-        while (!in.atEnd()) {
-            QStringList tokens = in.readLine().split(";");
-            QVector<double> entry;
-
-            if (tokens.size() != entryLastData.size()) {
-                continue;
-            }
-
-            for (int i = 0;i < tokens.size();i++) {
-                if (i >= entryLastData.size()) {
-                   break;
-                }
-                if (!tokens.at(i).isEmpty()) {
-                    entryLastData[i] = tokens.at(i).toDouble();
-                }
-                entry.append(entryLastData.at(i));
-            }
-            while (entry.size() < entryLastData.size()) {
-                entry.append(entryLastData[entry.size()]);
-            }
-            mLog.append(entry);
-        }
+        mLogHeader = log.columns;
+        mLog = log.readRows();
 
         updateInds();
 
@@ -1699,6 +1696,10 @@ void PageLogAnalysis::openLog(QString name, QByteArray data)
         restoreSelection();
         showOpenedLog();
     }
+
+    if (!log.warning.isEmpty()) {
+        mVesc->emitMessageDialog(tr("Log Recovery"), log.warning, false);
+    }
 }
 
 void PageLogAnalysis::saveCsv(QString fileName)
@@ -1715,6 +1716,12 @@ void PageLogAnalysis::saveCsv(QString fileName)
     }
 
     mLastSaveCsvPath = fileName;
+
+    // The plot has held values and derived columns. Export the rows of a .vesclog file as they are.
+    if (!mVescLogData.isEmpty()) {
+        VescLogFile::Reader(mVescLogData).writeCsv(file);
+        return;
+    }
 
     QTextStream os(&file);
 
@@ -2039,7 +2046,7 @@ void PageLogAnalysis::on_logListOpenButton_clicked()
         }
 
         QFile inFile(fileName);
-        if (inFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        if (inFile.open(QIODevice::ReadOnly)) {
             openLog("Local: " + fileName, inFile.readAll());
         } 
     } else {
@@ -2078,7 +2085,7 @@ void PageLogAnalysis::on_vescLogListRefreshButton_clicked()
             fe = f.value<FILE_LIST_ENTRY>();
         }
 
-        if (!fe.isDir && !fe.name.toLower().endsWith(".csv")) {
+        if (!fe.isDir && !fe.name.toLower().endsWith(".csv") && !VescLogFile::hasBinarySuffix(fe.name)) {
             continue;
         }
 
@@ -2096,7 +2103,7 @@ void PageLogAnalysis::on_vescLogListRefreshButton_clicked()
                                       new QTableWidgetItem(QString("%1 MB").
                                                            arg(double(fe.size)
                                                                / 1024.0 / 1024.0,
-                                                               0, 'f', 2)));
+                                                               0, 'f', 2) + logSummary(fe)));
         }
     }
 }
@@ -2182,6 +2189,9 @@ void PageLogAnalysis::on_vescSaveAsButton_clicked()
                                               "files can be selected too.", false);
     } else {
         if (items.size() == 2) {
+            bool binary = VescLogFile::hasBinarySuffix(fe.name);
+            QString csv = tr("CSV files (*.csv)");
+            QString selected;
             QString path = "";
             if (!mLastSaveAsPath.isEmpty()) {
                 path = mLastSaveAsPath + "/" + fe.name;
@@ -2190,11 +2200,18 @@ void PageLogAnalysis::on_vescSaveAsButton_clicked()
             QString fileName = QFileDialog::getSaveFileName(this,
                                                             tr("Save Log File"),
                                                             path,
-                                                            tr("CSV files (*.csv)"));
+                                                            binary ? tr("VESC logs (*.vesclog)") + ";;" + csv : csv,
+                                                            &selected);
 
             if (!fileName.isEmpty()) {
-                if (!fileName.endsWith(".csv", Qt::CaseInsensitive)) {
-                    fileName += ".csv";
+                // A .vesclog file can be saved as it is or converted to CSV
+                bool convert = binary && (selected == csv || fileName.endsWith(".csv", Qt::CaseInsensitive));
+                if (convert && VescLogFile::hasBinarySuffix(fileName)) {
+                    fileName.chop(8);
+                }
+                QString suffix = binary && !convert ? ".vesclog" : ".csv";
+                if (!fileName.endsWith(suffix, Qt::CaseInsensitive)) {
+                    fileName += suffix;
                 }
 
                 QFileInfo fi(fileName);
@@ -2216,7 +2233,11 @@ void PageLogAnalysis::on_vescSaveAsButton_clicked()
                     return;
                 }
 
-                file.write(data);
+                if (convert) {
+                    VescLogFile::Reader(data, fe.name).writeCsv(file);
+                } else {
+                    file.write(data);
+                }
                 file.close();
             }
         } else {
@@ -2331,7 +2352,7 @@ void PageLogAnalysis::on_logLocalOpenButton_clicked()
                            first()->data(Qt::UserRole).toString();
 
         QFile inFile(fileName);
-        if (inFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        if (inFile.open(QIODevice::ReadOnly)) {
             openLog("Local: " + fileName, inFile.readAll());
         }
     } else {
@@ -2352,7 +2373,7 @@ void PageLogAnalysis::on_logLocalRefreshButton_clicked()
 
         QDir dir(dirPath);
         if (dir.exists()) {
-            foreach (QFileInfo f, dir.entryInfoList(QStringList() << "*.csv" << "*.Csv" << "*.CSV",
+            foreach (QFileInfo f, dir.entryInfoList(QStringList() << "*.csv" << "*.Csv" << "*.CSV" << "*.vesclog",
                                                     QDir::Files, QDir::Name)) {
                 QTableWidgetItem *itName = new QTableWidgetItem(f.fileName());
                 itName->setData(Qt::UserRole, f.absoluteFilePath());
@@ -2362,7 +2383,8 @@ void PageLogAnalysis::on_logLocalRefreshButton_clicked()
                                            new QTableWidgetItem(QString("%1 MB").
                                                                 arg(double(f.size())
                                                                         / 1024.0 / 1024.0,
-                                                                    0, 'f', 2)));
+                                                                    0, 'f', 2) +
+                                                                logSummary(Utility::logFileInfo(f.absoluteFilePath()))));
             }
         }
     }

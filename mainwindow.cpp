@@ -2223,6 +2223,9 @@ void MainWindow::reloadPages()
     mPageLogAnalysis = new PageLogAnalysis(this);
     mPageLogAnalysis->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageLogAnalysis);
+    connect(mVesc, &VescInterface::logAnalysisRequested, mPageLogAnalysis, [this]() {
+        ui->pageList->setCurrentRow(ui->pageWidget->indexOf(mPageLogAnalysis));
+    });
     addPageItem(tr("Log Analysis"),  theme + "icons/Waypoint Map-96.png", "", false, true);
 
     mPageMotorComparison = new PageMotorComparison(this);

@@ -141,6 +141,8 @@ public:
     Q_INVOKABLE bool isRtLogOpen();
     Q_INVOKABLE QString rtLogFilePath();
     Q_INVOKABLE QVector<LOG_DATA> getRtLogData();
+    // Returns true when the viewer receives the download. It reports any parse error.
+    Q_INVOKABLE bool openLogForAnalysis(const QString &name, const QByteArray &data);
     Q_INVOKABLE bool loadRtLogFile(QString file);
     Q_INVOKABLE bool loadRtLogFile(QByteArray data);
     QVector<LOG_DATA> parseRtLogFile(QByteArray data);
@@ -307,6 +309,7 @@ public:
     Q_INVOKABLE bool cacheAppConf();
 
 signals:
+    void logAnalysisRequested(const QString &name, const QByteArray &data);
     void statusMessage(const QString &msg, bool isGood);
     void messageDialog(const QString &title, const QString &msg, bool isGood, bool richText);
     void fwUpdateAvailable(const QString &title, const QString &msg);

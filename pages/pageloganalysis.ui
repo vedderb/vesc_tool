@@ -523,7 +523,7 @@
               <item>
                <widget class="QPushButton" name="openCsvButton">
                 <property name="toolTip">
-                 <string>Open CSV file...</string>
+                 <string>Open CSV or VESC log...</string>
                 </property>
                 <property name="text">
                  <string>Browse...</string>

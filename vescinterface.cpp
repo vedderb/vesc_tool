@@ -19,6 +19,7 @@
 
 #include <QDebug>
 #include <QHostInfo>
+#include <QMetaMethod>
 #include <QNetworkDatagram>
 #include <QFileInfo>
 #include <QThread>
@@ -1742,6 +1743,15 @@ QString VescInterface::rtLogFilePath()
 QVector<LOG_DATA> VescInterface::getRtLogData()
 {
     return mRtLogData;
+}
+
+bool VescInterface::openLogForAnalysis(const QString &name, const QByteArray &data)
+{
+    if (data.isEmpty() || !isSignalConnected(QMetaMethod::fromSignal(&VescInterface::logAnalysisRequested))) {
+        return false;
+    }
+    emit logAnalysisRequested(name, data);
+    return true;
 }
 
 bool VescInterface::loadRtLogFile(QString file)

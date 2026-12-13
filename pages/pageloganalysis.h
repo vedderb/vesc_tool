@@ -92,6 +92,7 @@ private:
     QString mLastSaveCsvPath;
     QString mLastSaveAsPath;
 
+    QByteArray mVescLogData;
     QVector<LOG_HEADER> mLogHeader;
     QVector<QVector<double> > mLog;
     QVector<QVector<double> > mLogTruncated;

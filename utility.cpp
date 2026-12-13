@@ -18,6 +18,7 @@
     */
 
 #include "utility.h"
+#include "vesclogfile.h"
 #include "widgets/vtextbrowser.h"
 #ifdef Q_OS_IOS
 #include "ios/src/setIosParameters.h"
@@ -3207,6 +3208,16 @@ QByteArray Utility::readAllFromFile(const QString &filePath)
     QByteArray data = file.readAll();
     file.close();
     return data;
+}
+
+FILE_LIST_ENTRY Utility::logFileInfo(QString path)
+{
+    if (path.startsWith("file:")) {
+        path = QUrl(path).toLocalFile();
+    }
+    FILE_LIST_ENTRY entry;
+    VescLogFile::parseInfo(entry, VescLogFile::fileInfo(path));
+    return entry;
 }
 
 QString Utility::readTextFile(QString path)

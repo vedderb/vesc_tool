@@ -22,6 +22,7 @@
 #include "rtlog.h"
 
 #include <QBuffer>
+#include <QFile>
 #include <QStringTokenizer>
 #include <QtMath>
 #include <QtEndian>
@@ -107,6 +108,45 @@ bool readBinary(const QByteArray &data, QString &warning, Visitor visit)
 bool VescLogFile::hasBinarySuffix(QStringView name)
 {
     return name.endsWith(u".vesclog", Qt::CaseInsensitive);
+}
+
+QByteArray VescLogFile::fileInfo(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+
+    QByteArray head = file.read(8);
+    if (head.size() != 8 || !head.startsWith("VLOG")) {
+        return {};
+    }
+    int len = qFromLittleEndian<quint16>(head.constData() + 6);
+    if (len < 26) {
+        return {};
+    }
+    head += file.read(len - 8);
+    vesclog_header_t header;
+    if (!vesclog_parse_header(bytes(head), head.size(), &header, nullptr)) {
+        return {};
+    }
+
+    // A clean END fits in a small read. After power loss look farther back for a KEY.
+    vesclog_scan_t scan = {};
+    for (int window : {4096, 128 * 1024, 1024 * 1024}) {
+        qint64 pos = qMax<qint64>(len, file.size() - window);
+        if (!file.seek(pos)) {
+            break;
+        }
+        QByteArray tail = file.read(window);
+        if (vesclog_scan(bytes(tail), tail.size(), &scan) || pos == len) {
+            break;
+        }
+    }
+
+    QByteArray info(VESCLOG_INFO_SIZE, Qt::Uninitialized);
+    vesclog_info(reinterpret_cast<uint8_t *>(info.data()), header.start_unix_s, &scan);
+    return info;
 }
 
 void VescLogFile::parseInfo(FILE_LIST_ENTRY &entry, QByteArrayView info)

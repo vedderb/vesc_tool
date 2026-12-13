@@ -24,6 +24,12 @@ import QtQuick.Controls.Material 2.2
 import Vedder.vesc.utility 1.0
 
 Item {
+    // Keep the inset names available to older package and hardware UIs.
+    property int notchLeft: 0
+    property int notchRight: 0
+    property int notchBot: 0
+    property int notchTop: 0
+
     Rectangle {
         anchors.fill: parent
         color: Material.background

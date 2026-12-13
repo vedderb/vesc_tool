@@ -31,6 +31,12 @@ Item {
     id: container
     width: 100
 
+    // Keep the inset names available to older package and hardware UIs.
+    property int notchLeft: 0
+    property int notchRight: 0
+    property int notchBot: 0
+    property int notchTop: 0
+
     // Set by PageWelcome: the window is compact and the header is lower
     property bool compact: false
     property int canMotorId: -1

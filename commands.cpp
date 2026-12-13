@@ -2490,63 +2490,83 @@ QByteArray Commands::fileBlockRead(QString path)
     emit longTransferStarted();
     auto finishedGuard = qScopeGuard([this] { emit longTransferFinished(); });
 
-    auto waitRes = [this](QByteArray &dataNow, qint32 offsetNow) {
-        qint32 sizeRet = -1.0;
-
-        QEventLoop loop;
-        QTimer timeoutTimer;
-        timeoutTimer.setSingleShot(true);
-        timeoutTimer.start(1500);
-        auto conn = connect(this, &Commands::fileReadRx,
-                            [&sizeRet,&loop,&dataNow,&offsetNow]
-                            (qint32 offset, qint32 size, QByteArray data) {
-            if (offset == offsetNow) {
-                sizeRet = size;
-                dataNow.append(data);
-            } else {
-                qWarning() << "Wrong offset";
-            }
-            loop.quit();
-        });
-
-        connect(&timeoutTimer, SIGNAL(timeout()), &loop, SLOT(quit()));
-        loop.exec();
-
-        disconnect(conn);
-        return sizeRet;
-    };
-
-    auto waitResRetry = [waitRes,path,this](QByteArray &dataNow, qint32 offsetNow) {
-        fileRead(path, offsetNow);
-        auto res = waitRes(dataNow, offsetNow);
-        int retries = 3;
-        while (res < 0 && retries > 0) {
-            fileRead(path, offsetNow);
-            res = waitRes(dataNow, offsetNow);
-            retries--;
-        }
-        return res;
-    };
-
     QElapsedTimer t;
     t.start();
 
     QByteArray data;
-    auto res = waitResRetry(data, 0);
+    qint32 total = -1;
+    qint32 chunk = 0;
+    qint32 sent = 0;
+    int retries = 0;
+    bool resent = false;
 
-    while (res >= 0 && data.size() < res) {
-        mFilePercentage = (double(data.size()) / double(res)) * 100.0;
-        mFileSpeed = (double(data.size()) / double(t.elapsed())) * 1000.0;
-        emit fileProgress(data.size(), res, mFilePercentage, mFileSpeed);
-        res = waitResRetry(data, data.size());
+    QEventLoop loop;
+    QTimer timeoutTimer;
+    timeoutTimer.setSingleShot(true);
 
-        if (mFileShouldCancel) {
-            return QByteArray();
-            break;
+    auto requestMore = [&]() {
+        // Keep several reads in flight, but only one through a CAN bridge or for chunks
+        // larger than a packet (Wi-Fi), which Express must send within one second
+        const int depth = mSendCan || chunk > 512 ? 1 : 4;
+        while (sent < total && sent < data.size() + depth * chunk) {
+            fileRead(path, sent);
+            sent += chunk;
         }
+        timeoutTimer.start(1500);
+    };
+
+    // Request again from the first missing offset. Replies to the older
+    // requests are ignored until that offset arrives.
+    auto retry = [&]() {
+        if (++retries > 3 || mFileShouldCancel) {
+            loop.quit();
+            return;
+        }
+        resent = true;
+        fileRead(path, data.size());
+        sent = data.size() + chunk;
+        requestMore();
+    };
+
+    connect(this, &Commands::fileReadRx, &loop,
+            [&](qint32 offset, qint32 size, QByteArray dataNow) {
+        if (offset != data.size()) {
+            // A later offset means that a reply was lost
+            if (offset > data.size() && chunk > 0 && !resent) {
+                retry();
+            }
+            return;
+        }
+
+        total = size;
+        data.append(dataNow);
+        chunk = qMax(chunk, qint32(dataNow.size()));
+        sent = qMax(sent, qint32(data.size()));
+        retries = 0;
+        resent = false;
+
+        if (data.size() >= total || dataNow.isEmpty() || mFileShouldCancel) {
+            loop.quit();
+            return;
+        }
+
+        mFilePercentage = (double(data.size()) / double(total)) * 100.0;
+        mFileSpeed = (double(data.size()) / double(t.elapsed())) * 1000.0;
+        emit fileProgress(data.size(), total, mFilePercentage, mFileSpeed);
+        requestMore();
+    });
+
+    connect(&timeoutTimer, &QTimer::timeout, &loop, retry);
+
+    fileRead(path, 0);
+    timeoutTimer.start(1500);
+    loop.exec();
+
+    if (mFileShouldCancel) {
+        return QByteArray();
     }
 
-    if (res < 0) {
+    if (total < 0 || data.size() < total) {
         qWarning() << "Could not read file";
         return QByteArray();
     }

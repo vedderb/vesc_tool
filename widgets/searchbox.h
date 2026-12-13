@@ -44,6 +44,7 @@ class SearchBox : public QFrame
 public:
     SearchBox(QLineEdit *edit, QListWidget *pages, QStackedWidget *stack, QListWidget *canList,
               VescInterface *vesc, QMainWindow *window);
+    void focusSearch();
     bool eventFilter(QObject *object, QEvent *event) override;
 
 protected:

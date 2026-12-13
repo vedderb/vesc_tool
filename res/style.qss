@@ -842,12 +842,12 @@ QFrame[keys="true"] {
 }
 
 /* In compact the keys are in one column, without the names of the groups */
-MainWindow[compact="true"] #rail QToolButton {
+#rail[compact="true"] QToolButton {
     min-height: 18px;
     max-height: 18px;
 }
 
-MainWindow[compact="true"] #rail #liveKeys QToolButton, MainWindow[compact="true"] #rail #helpKeys QToolButton {
+#rail[compact="true"] #liveKeys QToolButton, #rail[compact="true"] #helpKeys QToolButton {
     min-width: 24px;
     max-width: 24px;
     min-height: 18px;
@@ -855,7 +855,7 @@ MainWindow[compact="true"] #rail #liveKeys QToolButton, MainWindow[compact="true
     qproperty-iconSize: 18px;
 }
 
-MainWindow[compact="true"] #rail #liveKeys #actionCanFwdButton {
+#rail[compact="true"] #liveKeys #actionCanFwdButton {
     min-width: 24px;
     max-width: 24px;
     qproperty-iconSize: 14px;

@@ -262,6 +262,7 @@ private:
     void setRunning(QWidget *cell);
     void releaseKeys();
     bool updateCompact();
+    void updateToolbar();
     void setUnderlinedTabs(bool enabled);
     void polishPage(QWidget *page);
     void polishPages();

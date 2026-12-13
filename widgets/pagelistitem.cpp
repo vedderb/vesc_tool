@@ -92,6 +92,9 @@ void PageListItem::setIndented(bool indented)
 
 void PageListItem::setSelected(bool selected)
 {
+    if (mSelected == selected) {
+        return;
+    }
     mSelected = selected;
     updateColors();
     update();

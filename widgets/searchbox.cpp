@@ -39,7 +39,6 @@
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QScrollArea>
-#include <QShortcut>
 #include <QPainter>
 #include <QKeyEvent>
 #include <QRegularExpression>
@@ -240,14 +239,6 @@ SearchBox::SearchBox(QLineEdit *edit, QListWidget *pages, QStackedWidget *stack,
     mKey = new QLabel(mEdit);
     mKey->setObjectName("searchKey");
     mKey->setCursor(Qt::ArrowCursor);
-    QShortcut *shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_K), window);
-    connect(shortcut, &QShortcut::activated, this, [this]() {
-        // A move or resize of the window closes the list and keeps the focus, so the key opens it again
-        if (mEdit->hasFocus() && !isVisible()) {
-            refresh();
-        }
-        mEdit->setFocus(Qt::ShortcutFocusReason);
-    });
     connect(mEdit, &QLineEdit::textChanged, this, [this]() {
         updateKey();
         if (mEdit->hasFocus()) {
@@ -257,6 +248,15 @@ SearchBox::SearchBox(QLineEdit *edit, QListWidget *pages, QStackedWidget *stack,
     // On the application, to see the shortcut before the text fields of the window take it as their own key
     qApp->installEventFilter(this);
     updateKey();
+}
+
+void SearchBox::focusSearch()
+{
+    // Moving or resizing the window can hide the results while the field keeps focus.
+    if (mEdit->hasFocus() && !isVisible()) {
+        refresh();
+    }
+    mEdit->setFocus(Qt::ShortcutFocusReason);
 }
 
 bool SearchBox::eventFilter(QObject *object, QEvent *event)

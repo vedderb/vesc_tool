@@ -69,6 +69,8 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
     mM1ConfigLoaded = false;
     mM2ConfigLoaded = false;
     mRunDone = false;
+    mSettingUpdateTimer = new QTimer(this);
+    mSettingUpdateTimer->setSingleShot(true);
 
     Utility::setPlotColors(ui->plot);
     ui->plot->setInteractions(QCP::iRangeDrag | QCP::iRangeZoom);
@@ -332,42 +334,34 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
         addDataItem(name, ui->m2PlotTable, hasScale);
     };
 
-    mSettingUpdateRequired = false;
-    mSettingUpdateTimer = new QTimer(this);
-    mSettingUpdateTimer->start(20);
+    connect(mSettingUpdateTimer, &QTimer::timeout, this, [this]() {
+        ui->testTorqueBox->setEnabled(ui->testModeTorqueButton->isChecked() ||
+                                      ui->testModeRpmButton->isChecked() ||
+                                      ui->testModeVbusButton->isChecked() ||
+                                      ui->testModeVBFWButton->isChecked() ||
+                                      ui->testModeVBRPMButton->isChecked());
+        ui->testPowerBox->setEnabled(ui->testModeRpmPowerButton->isChecked() ||
+                                     ui->testModeExpButton->isChecked());
+        ui->testRpmStartBox->setEnabled(ui->testModeRpmPowerButton->isChecked() ||
+                                        ui->testModeExpButton->isChecked());
+        ui->testRpmBox->setEnabled(ui->testModeRpmPowerButton->isChecked() ||
+                                   ui->testModeExpButton->isChecked() ||
+                                   ui->testModeRpmButton->isChecked() ||
+                                   ui->testModeTorqueButton->isChecked() ||
+                                   ui->testModeVBFWButton->isChecked() ||
+                                   ui->testModeVBRPMButton->isChecked());
+        ui->testExpBox->setEnabled(ui->testModeExpButton->isChecked());
+        ui->testExpBaseTorqueBox->setEnabled(ui->testModeExpButton->isChecked());
+        ui->testVbusBox->setEnabled(ui->testModeVbusButton->isChecked() ||
+                                    ui->testModeVBFWButton->isChecked() ||
+                                    ui->testModeVBRPMButton->isChecked());
 
-    connect(mSettingUpdateTimer, &QTimer::timeout, [this]() {
-        if (mSettingUpdateRequired) {
-            ui->testTorqueBox->setEnabled(ui->testModeTorqueButton->isChecked() ||
-                                          ui->testModeRpmButton->isChecked() ||
-                                          ui->testModeVbusButton->isChecked() ||
-                                          ui->testModeVBFWButton->isChecked() ||
-                                          ui->testModeVBRPMButton->isChecked());
-            ui->testPowerBox->setEnabled(ui->testModeRpmPowerButton->isChecked() ||
-                                         ui->testModeExpButton->isChecked());
-            ui->testRpmStartBox->setEnabled(ui->testModeRpmPowerButton->isChecked() ||
-                                            ui->testModeExpButton->isChecked());
-            ui->testRpmBox->setEnabled(ui->testModeRpmPowerButton->isChecked() ||
-                                       ui->testModeExpButton->isChecked() ||
-                                       ui->testModeRpmButton->isChecked() ||
-                                       ui->testModeTorqueButton->isChecked() ||
-                                       ui->testModeVBFWButton->isChecked() ||
-                                       ui->testModeVBRPMButton->isChecked());
-            ui->testExpBox->setEnabled(ui->testModeExpButton->isChecked());
-            ui->testExpBaseTorqueBox->setEnabled(ui->testModeExpButton->isChecked());
-            ui->testVbusBox->setEnabled(ui->testModeVbusButton->isChecked() ||
-                                        ui->testModeVBFWButton->isChecked() ||
-                                        ui->testModeVBRPMButton->isChecked());
+        if (ui->tabWidget->currentIndex() == 1) {
+            setQmlMotorParams();
+        }
 
-            if (ui->tabWidget->currentIndex() == 1) {
-                setQmlMotorParams();
-            }
-
-            if (ui->testLiveUpdateBox->isChecked()) {
-                on_testRunButton_clicked();
-            }
-
-            mSettingUpdateRequired = false;
+        if (ui->testLiveUpdateBox->isChecked()) {
+            on_testRunButton_clicked();
         }
     });
 
@@ -490,7 +484,9 @@ void PageMotorComparison::setVesc(VescInterface *vesc)
 
 void PageMotorComparison::settingChanged()
 {
-    mSettingUpdateRequired = true;
+    if (!mSettingUpdateTimer->isActive()) {
+        mSettingUpdateTimer->start(20);
+    }
 }
 
 bool PageMotorComparison::reloadConfigs()

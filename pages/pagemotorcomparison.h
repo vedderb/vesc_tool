@@ -474,7 +474,6 @@ private:
     bool mRunDone;
     Utility mUtil;
     QTimer *mSettingUpdateTimer;
-    bool mSettingUpdateRequired;
 
     bool mQmlXNameOk = false;
     bool mQmlXMinOk = false;

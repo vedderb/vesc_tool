@@ -501,6 +501,38 @@ MainWindow[compact="true"] QTabWidget QTabWidget QTabBar::tab, MainWindow[compac
     min-height: 18px;
 }
 
+/* Optional underlined tabs */
+MainWindow[underlinedTabs="true"] QTabBar::tab {
+    border-radius: 0px;
+    border-top-width: 0px;
+    border-bottom-width: 2px;
+    padding: 1px 9px 2px;
+    margin: 3px 1px;
+    min-height: 26px;
+}
+
+MainWindow[underlinedTabs="true"] QTabBar::tab:selected {
+    border-color: @lightestBackground;
+    border-bottom-color: @accent;
+}
+
+MainWindow[underlinedTabs="true"] QTabWidget QTabWidget QTabBar::tab,
+MainWindow[underlinedTabs="true"] QDialog QTabBar::tab,
+MainWindow[underlinedTabs="true"] QSplitter QTabBar::tab,
+MainWindow[underlinedTabs="true"][compact="true"] QTabBar::tab {
+    border-radius: 0px;
+    padding: 1px 8px;
+    margin: 2px 1px;
+    min-height: 22px;
+}
+
+MainWindow[underlinedTabs="true"][compact="true"] QTabWidget QTabWidget QTabBar::tab,
+MainWindow[underlinedTabs="true"][compact="true"] QSplitter QTabBar::tab {
+    padding: 0px 7px;
+    margin: 1px;
+    min-height: 20px;
+}
+
 QTabBar QToolButton {
     background: @darkBackground;
     border: none;
@@ -1637,6 +1669,15 @@ MainWindow[compact="true"] PageFirmware QTabBar::tab {
 MainWindow[compact="true"] PageLisp #tabWidget QTabBar::tab {
     padding: 0px 5px;
     margin: 2px 1px;
+}
+
+MainWindow[underlinedTabs="true"][compact="true"] PageFirmware QTabBar::tab {
+    padding: 1px 5px;
+    margin: 2px 1px;
+}
+
+MainWindow[underlinedTabs="true"][compact="true"] PageLisp #tabWidget QTabBar::tab {
+    margin: 1px;
 }
 
 /* VESC Packages: the package descriptions get less inner padding, least in a compact window */

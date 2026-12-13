@@ -65,6 +65,8 @@ Preferences::Preferences(QWidget *parent) :
     const int theme = mSettings.value("classicColors", false).toBool() ? 2 : 0;
     ui->themeBox->setCurrentIndex(mSettings.value("appearance/custom", false).toBool()
                                   ? CustomTheme : theme + (Utility::isDarkMode() ? 0 : 1));
+    ui->underlinedTabsBox->setChecked(mSettings.value("appearance/underlinedTabs", false).toBool());
+    connect(ui->underlinedTabsBox, &QCheckBox::toggled, this, &Preferences::underlinedTabsChanged);
     updateColorPreviews();
     connect(ui->backgroundButton, &QPushButton::clicked, this, [this] {
         const QColor chosen = QColorDialog::getColor(mBackground, this, tr("Choose background color"));
@@ -128,6 +130,11 @@ void Preferences::setVesc(VescInterface *vesc)
             ui->useImperialBox->setChecked(useImperialUnits);
         });
     }
+}
+
+bool Preferences::underlinedTabs() const
+{
+    return ui->underlinedTabsBox->isChecked();
 }
 
 void Preferences::closeEvent(QCloseEvent *event)
@@ -344,6 +351,7 @@ void Preferences::saveSettingsChanged()
     mLastTheme = ui->themeBox->currentIndex();
     Utility::setDarkMode(mLastTheme == CustomTheme ? Utility::isDarkBackground(mBackground) : mLastTheme % 2 == 0);
     mSettings.setValue("classicColors", mLastTheme == 2 || mLastTheme == 3);
+    mSettings.setValue("appearance/underlinedTabs", underlinedTabs());
     mSettings.setValue("appearance/custom", mLastTheme == CustomTheme);
     if (mLastTheme == CustomTheme) {
         mSettings.setValue("appearance/background", mBackground.name());

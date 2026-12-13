@@ -262,6 +262,7 @@ private:
     void setRunning(QWidget *cell);
     void releaseKeys();
     bool updateCompact();
+    void setUnderlinedTabs(bool enabled);
     void polishPage(QWidget *page);
     void polishPages();
     void addPageItem(QString name,

@@ -54,6 +54,10 @@ public:
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
     void reject() override;
+    bool underlinedTabs() const;
+
+signals:
+    void underlinedTabsChanged(bool enabled);
 
 protected:
     void closeEvent(QCloseEvent *event);

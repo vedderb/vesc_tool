@@ -38,6 +38,12 @@ QmlUi::QmlUi(QObject *parent) : QObject(parent)
 #endif
 }
 
+QmlUi::~QmlUi()
+{
+    // Before mUtil, which is a context property of the engine
+    delete mEngine;
+}
+
 bool QmlUi::startQmlUi()
 {
     if (!mEngine) {

@@ -31,6 +31,7 @@ class QmlUi : public QObject
     Q_OBJECT
 public:
     explicit QmlUi(QObject *parent = nullptr);
+    ~QmlUi();
     bool startQmlUi();
     bool eventFilter(QObject *object, QEvent *e);
     void setVisible(bool visible);

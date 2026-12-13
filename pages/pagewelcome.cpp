@@ -32,7 +32,6 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QQmlEngine>
-#include <QQmlContext>
 #include <QSettings>
 #include <QmlHighlighter>
 #include <QLibraryInfo>
@@ -157,11 +156,8 @@ void PageWelcome::setVesc(VescInterface *vesc)
 {
     mVesc = vesc;
 
-    ui->qmlWidget->engine()->rootContext()->setContextProperty("VescIf", mVesc);
-    ui->qmlWidget->engine()->rootContext()->setContextProperty("QmlUi", this);
-    ui->qmlWidget->engine()->rootContext()->setContextProperty("Utility", mUtil);
-
-    ui->qmlWidget->setSource(QUrl(QLatin1String("qrc:/res/qml/WelcomeQmlPanel.qml")));
+    auto context = Utility::createQmlContext(ui->qmlWidget->engine(), mVesc, mUtil, this);
+    Utility::setQmlSource(ui->qmlWidget, context, QUrl(QLatin1String("qrc:/res/qml/WelcomeQmlPanel.qml")));
 }
 
 void PageWelcome::setCanMotorId(int id)

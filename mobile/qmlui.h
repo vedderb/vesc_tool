@@ -21,6 +21,7 @@
 #define QMLUI_H
 
 #include <QObject>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 
 #include "vescinterface.h"
@@ -66,6 +67,7 @@ public slots:
 
 private:
     QQmlApplicationEngine *mEngine;
+    QPointer<QObject> mCustomGuiRoot;
     QStringList mImportPathList;
     Utility mUtil;
 

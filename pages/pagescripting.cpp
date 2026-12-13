@@ -23,7 +23,6 @@
 #include "qmlbundle.h"
 
 #include <QQmlEngine>
-#include <QQmlContext>
 #include <QSettings>
 #include <QmlHighlighter>
 #include <QDateTime>
@@ -192,10 +191,7 @@ void PageScripting::setVesc(VescInterface *vesc)
 {
     mVesc = vesc;
     mLoader.setVesc(vesc);
-
-    ui->qmlWidget->engine()->rootContext()->setContextProperty("VescIf", mVesc);
-    ui->qmlWidget->engine()->rootContext()->setContextProperty("QmlUi", this);
-    ui->qmlWidget->engine()->rootContext()->setContextProperty("Utility", &mUtil);
+    mQmlContext = Utility::createQmlContext(ui->qmlWidget->engine(), mVesc, &mUtil, this);
 }
 
 void PageScripting::reloadParams()
@@ -252,7 +248,7 @@ void PageScripting::debugMsgRx(QtMsgType type, const QString msg)
 
 void PageScripting::on_runButton_clicked()
 {
-    ui->qmlWidget->setSource(QUrl(QLatin1String("qrc:/res/qml/DynamicLoader.qml")));
+    Utility::setQmlSource(ui->qmlWidget, mQmlContext, QUrl(QLatin1String("qrc:/res/qml/DynamicLoader.qml")));
     ui->qmlWidget->engine()->clearComponentCache();
     emit reloadQml(qmlToRun(), qmlFileUrl());
 }
@@ -266,9 +262,7 @@ void PageScripting::on_stopButton_clicked()
         ui->qmlWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
         Utility::sharpenQmlImages(ui->qmlWidget->engine());
         ui->qmlWidget->setClearColor(Utility::getAppQColor("wellBackground"));
-        ui->qmlWidget->engine()->rootContext()->setContextProperty("VescIf", mVesc);
-        ui->qmlWidget->engine()->rootContext()->setContextProperty("QmlUi", this);
-        ui->qmlWidget->engine()->rootContext()->setContextProperty("Utility", &mUtil);
+        mQmlContext = Utility::createQmlContext(ui->qmlWidget->engine(), mVesc, &mUtil, this);
     }
 
     mQmlUi.stopCustomGui();
@@ -288,7 +282,7 @@ void PageScripting::on_reloadAndRunButton_clicked()
 
     file.close();
 
-    ui->qmlWidget->setSource(QUrl(QLatin1String("qrc:/res/qml/DynamicLoader.qml")));
+    Utility::setQmlSource(ui->qmlWidget, mQmlContext, QUrl(QLatin1String("qrc:/res/qml/DynamicLoader.qml")));
     ui->qmlWidget->engine()->clearComponentCache();
     emit reloadQml(qmlToRun(), qmlFileUrl());
 }

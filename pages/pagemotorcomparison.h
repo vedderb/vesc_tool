@@ -28,6 +28,8 @@
 #include "widgets/qcustomplot.h"
 #include "utility.h"
 
+class QQmlContext;
+
 struct MotorDataParams {
     MotorDataParams() {
         gearing = 1.0;
@@ -567,6 +569,7 @@ private:
     QPair<double, double> mVerticalLineYLast;
     bool mRunDone;
     Utility mUtil;
+    QQmlContext *mQmlContext = nullptr;
     QTimer *mSettingUpdateTimer;
     bool mSettingUpdateRequired;
 

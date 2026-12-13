@@ -29,6 +29,8 @@
 #include "utility.h"
 #include "codeloader.h"
 
+class QQmlContext;
+
 namespace Ui {
 class PageScripting;
 }
@@ -82,6 +84,7 @@ private:
     QmlUi mQmlUi;
     QStringList mRecentFiles;
     Utility mUtil;
+    QQmlContext *mQmlContext = nullptr;
     CodeLoader mLoader;
 
     void updateRecentList();

@@ -26,7 +26,8 @@
 #include <QQuickStyle>
 #include <QApplication>
 #include <QQuickWindow>
-#include <QQmlContext>
+#include <QQmlComponent>
+#include <QQmlFileSelector>
 
 VescInterface *QmlUi::mVesc = nullptr;
 
@@ -40,6 +41,9 @@ QmlUi::QmlUi(QObject *parent) : QObject(parent)
 
 QmlUi::~QmlUi()
 {
+    // See stopCustomGui()
+    delete mCustomGuiRoot;
+
     // Before mUtil, which is a context property of the engine
     delete mEngine;
 }
@@ -74,6 +78,8 @@ bool QmlUi::eventFilter(QObject *object, QEvent *e)
         if (isPress && !keyEvent->isAutoRepeat()) {
             switch(keyEvent->key()) {
             case Qt::Key_F5:
+                // See stopCustomGui()
+                delete mCustomGuiRoot;
                 delete mEngine;
                 mEngine = new QQmlApplicationEngine(this);
 //                mEngine->load(QUrl(QLatin1String("mobile/main.qml")));
@@ -102,26 +108,36 @@ void QmlUi::setVisible(bool visible)
 
 void QmlUi::startCustomGui(VescInterface *vesc, QString qmlFile, int width, int height)
 {
-    if (mEngine) {
-        mEngine->deleteLater();
-        mEngine = nullptr;
-    }
+    stopCustomGui();
 
+    // load() can only create in the root context. Of what it does on its first use, the window needs
+    // quit() and exit() connected, file selectors, and its incubation controller set, for
+    // asynchronous loading.
     mEngine = new QQmlApplicationEngine(this);
     Utility::sharpenQmlImages(mEngine);
-    mEngine->rootContext()->setContextProperty("QmlUi", this);
-    mEngine->rootContext()->setContextProperty("VescIf", vesc);
-    mEngine->rootContext()->setContextProperty("Utility", &mUtil);
-    mEngine->load(QUrl(qmlFile));
+    connect(mEngine, &QQmlEngine::quit, qApp, &QCoreApplication::quit, Qt::QueuedConnection);
+    connect(mEngine, &QQmlEngine::exit, qApp, &QCoreApplication::exit, Qt::QueuedConnection);
+    new QQmlFileSelector(mEngine, mEngine);
 
-    auto objs = mEngine->rootObjects();
-    if (!objs.isEmpty()) {
+    auto context = Utility::createQmlContext(mEngine, vesc, &mUtil, this);
+    QQmlComponent component(mEngine, QUrl(qmlFile));
+    mCustomGuiRoot = component.isReady() ? component.beginCreate(context) : nullptr;
+    if (mCustomGuiRoot) {
+        if (auto window = qobject_cast<QQuickWindow *>(mCustomGuiRoot)) {
+            mEngine->setIncubationController(window->incubationController());
+        }
+        component.completeCreate();
+
         if (width > 0) {
-            objs.first()->setProperty("width", width);
+            mCustomGuiRoot->setProperty("width", width);
         }
 
         if (height > 0) {
-            objs.first()->setProperty("height", height);
+            mCustomGuiRoot->setProperty("height", height);
+        }
+    } else {
+        for (const auto &error: component.errors()) {
+            qWarning() << error;
         }
     }
 
@@ -132,6 +148,9 @@ void QmlUi::startCustomGui(VescInterface *vesc, QString qmlFile, int width, int 
 
 void QmlUi::stopCustomGui()
 {
+    // Before the engine, as QQmlApplicationEngine does with what load() creates
+    delete mCustomGuiRoot;
+
     if (mEngine) {
         mEngine->deleteLater();
         mEngine = nullptr;

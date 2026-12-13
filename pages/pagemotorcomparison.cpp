@@ -23,7 +23,6 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QQmlEngine>
-#include <QQmlContext>
 #include <QQuickItem>
 
 PageMotorComparison::PageMotorComparison(QWidget *parent) :
@@ -467,9 +466,7 @@ void PageMotorComparison::setVesc(VescInterface *vesc)
 {
     mVesc = vesc;
 
-    ui->qmlWidget->engine()->rootContext()->setContextProperty("VescIf", mVesc);
-    ui->qmlWidget->engine()->rootContext()->setContextProperty("QmlUi", this);
-    ui->qmlWidget->engine()->rootContext()->setContextProperty("Utility", &mUtil);
+    mQmlContext = Utility::createQmlContext(ui->qmlWidget->engine(), mVesc, &mUtil, this);
 
     connect(mVesc->mcConfig(), &ConfigParams::paramChanged, this, [this]() {
         if (ui->m1ConfLocalButton->isChecked()) {
@@ -1274,7 +1271,7 @@ void PageMotorComparison::on_qmlRunButton_clicked()
     QString code = file.readAll();
     file.close();
 
-    ui->qmlWidget->setSource(QUrl(QLatin1String("qrc:/res/qml/DynamicLoader.qml")));
+    Utility::setQmlSource(ui->qmlWidget, mQmlContext, QUrl(QLatin1String("qrc:/res/qml/DynamicLoader.qml")));
     ui->qmlWidget->engine()->clearComponentCache();
 
     code.prepend("import \"qrc:/mobile\";");

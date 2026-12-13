@@ -207,201 +207,213 @@ Item {
         ScrollView {
             anchors.fill: parent
             contentWidth: availableWidth
+            clip: true
 
             GridLayout {
+                id: settingsGrid
                 width: parent.width
-                flow: GridLayout.TopToBottom
-                // Four header and group pairs, two pairs per column on tablets and in landscape
-                rows: metrics.tablet || metrics.horizontal ? 4 : 8
+                columns: width >= 600 ? 2 : 1
                 uniformCellWidths: true
                 columnSpacing: 14
                 rowSpacing: 8
 
-                SectionHeader {
-                    text: "Units"
-                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    spacing: 8
 
-                SettingGroup {
-                    SettingSwitch {
-                        id: imperialBox
-                        text: "Use Imperial Units"
-                        hint: qsTr("Speed and distance in mph and miles")
-                        checked: VescIf.useImperialUnits()
+                    SectionHeader {
+                        text: "Units"
                     }
 
-                    SettingSwitch {
-                        id: negativeSpeedBox
-                        text: "Use Negative Speed"
-                        hint: qsTr("Show reverse as negative speed")
-                        checked: VescIf.speedGaugeUseNegativeValues()
-                    }
-                }
+                    SettingGroup {
+                        SettingSwitch {
+                            id: imperialBox
+                            text: "Use Imperial Units"
+                            hint: qsTr("Speed and distance in mph and miles")
+                            checked: VescIf.useImperialUnits()
+                        }
 
-                SectionHeader {
-                    text: "Display"
-                }
-
-                SettingGroup {
-                    SegmentedBar {
-                        id: themeBar
-                        Layout.fillWidth: true
-                        Layout.margins: 8
-                        model: [qsTr("Dark"), qsTr("Light"), qsTr("Custom")]
-                        onActivated: function(index) { currentIndex = index }
+                        SettingSwitch {
+                            id: negativeSpeedBox
+                            text: "Use Negative Speed"
+                            hint: qsTr("Show reverse as negative speed")
+                            checked: VescIf.speedGaugeUseNegativeValues()
+                        }
                     }
 
-                    ColorRow {
-                        id: accentRow
-                        label: qsTr("Accent color")
-                        swatch: value || (settingsPage.darkTheme ? "#f05a22" : "#e8501a")
+                    SectionHeader {
+                        text: "Display"
                     }
 
-                    ColorRow {
-                        id: backgroundRow
-                        visible: settingsPage.customTheme
-                        label: qsTr("Background")
-                        resetValue: settingsPage.defaultBackground(settingsPage.darkTheme)
-                    }
-
-                    SettingSwitch {
-                        id: wrapTabsBox
-                        text: qsTr("Wrap parameter tabs")
-                        hint: qsTr("All tabs of a parameter group on several rows instead of one sliding row")
-                        checked: VescIf.wrapSubgroupTabs()
-                    }
-
-                    SettingSwitch {
-                        id: screenOnBox
-                        text: "Keep Screen On"
-                        checked: VescIf.keepScreenOn()
-                        visible: Qt.platform.os !== "ios"
-                        enabled: Qt.platform.os !== "ios"
-                    }
-
-                    SettingSwitch {
-                        id: screenRotBox
-                        text: "Allow Screen Rotation"
-                        checked: VescIf.getAllowScreenRotation()
-                        visible: Qt.platform.os !== "ios"
-                        enabled: Qt.platform.os !== "ios"
-                    }
-                }
-
-                SectionHeader {
-                    text: "Connection"
-                }
-
-                SettingGroup {
-                    SettingSwitch {
-                        id: reconnectLastCanBox
-                        text: "Reconnect CAN on connect"
-                        checked: VescIf.reconnectLastCan()
-                    }
-
-                    SettingSwitch {
-                        id: scanCanConnectBox
-                        text: "Scan CAN on connect"
-                        checked: VescIf.scanCanOnConnect()
-                    }
-
-                    SettingSwitch {
-                        id: bleHighPriorityBox
-                        text: "Faster Bluetooth connection"
-                        hint: qsTr("Uses more battery")
-                        checked: VescIf.bleAlwaysHighPriority()
-                        visible: Qt.platform.os === "android"
-                        enabled: Qt.platform.os === "android"
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: reconnectLastCanBox.leftPadding
-                        Layout.rightMargin: reconnectLastCanBox.rightPadding
-                        Layout.topMargin: reconnectLastCanBox.topPadding
-                        Layout.bottomMargin: reconnectLastCanBox.bottomPadding
-
-                        Column {
+                    SettingGroup {
+                        SegmentedBar {
+                            id: themeBar
                             Layout.fillWidth: true
-                            spacing: 2
+                            Layout.margins: 8
+                            model: [qsTr("Dark"), qsTr("Light"), qsTr("Custom")]
+                            onActivated: function(index) { currentIndex = index }
+                        }
 
-                            Text {
-                                width: parent.width
-                                text: qsTr("Reconnect window")
-                                color: Utility.getAppHexColor("titleText")
-                                wrapMode: Text.WordWrap
+                        ColorRow {
+                            id: accentRow
+                            label: qsTr("Accent color")
+                            swatch: value || (settingsPage.darkTheme ? "#f05a22" : "#e8501a")
+                        }
+
+                        ColorRow {
+                            id: backgroundRow
+                            visible: settingsPage.customTheme
+                            label: qsTr("Background")
+                            resetValue: settingsPage.defaultBackground(settingsPage.darkTheme)
+                        }
+
+                        SettingSwitch {
+                            id: wrapTabsBox
+                            text: qsTr("Wrap parameter tabs")
+                            hint: qsTr("All tabs of a parameter group on several rows instead of one sliding row")
+                            checked: VescIf.wrapSubgroupTabs()
+                        }
+
+                        SettingSwitch {
+                            id: screenOnBox
+                            text: "Keep Screen On"
+                            checked: VescIf.keepScreenOn()
+                            visible: Qt.platform.os !== "ios"
+                            enabled: Qt.platform.os !== "ios"
+                        }
+
+                        SettingSwitch {
+                            id: screenRotBox
+                            text: "Allow Screen Rotation"
+                            checked: VescIf.getAllowScreenRotation()
+                            visible: Qt.platform.os !== "ios"
+                            enabled: Qt.platform.os !== "ios"
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    spacing: 8
+
+                    SectionHeader {
+                        text: "Connection"
+                    }
+
+                    SettingGroup {
+                        SettingSwitch {
+                            id: reconnectLastCanBox
+                            text: "Reconnect CAN on connect"
+                            checked: VescIf.reconnectLastCan()
+                        }
+
+                        SettingSwitch {
+                            id: scanCanConnectBox
+                            text: "Scan CAN on connect"
+                            checked: VescIf.scanCanOnConnect()
+                        }
+
+                        SettingSwitch {
+                            id: bleHighPriorityBox
+                            text: "Faster Bluetooth connection"
+                            hint: qsTr("Uses more battery")
+                            checked: VescIf.bleAlwaysHighPriority()
+                            visible: Qt.platform.os === "android"
+                            enabled: Qt.platform.os === "android"
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: reconnectLastCanBox.leftPadding
+                            Layout.rightMargin: reconnectLastCanBox.rightPadding
+                            Layout.topMargin: reconnectLastCanBox.topPadding
+                            Layout.bottomMargin: reconnectLastCanBox.bottomPadding
+
+                            Column {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    width: parent.width
+                                    text: qsTr("Reconnect window")
+                                    color: Utility.getAppHexColor("titleText")
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                Text {
+                                    width: parent.width
+                                    text: Qt.platform.os === "android" ?
+                                              qsTr("How long to wait for the board after the link drops. In the background this needs the ride display.") :
+                                              qsTr("How long to wait for the board after the link drops")
+                                    font.pointSize: 9
+                                    color: Utility.getAppHexColor("normalText")
+                                    wrapMode: Text.WordWrap
+                                }
                             }
 
-                            Text {
-                                width: parent.width
-                                text: Qt.platform.os === "android" ?
-                                          qsTr("How long to wait for the board after the link drops. In the background this needs the ride display.") :
-                                          qsTr("How long to wait for the board after the link drops")
-                                font.pointSize: 9
-                                color: Utility.getAppHexColor("normalText")
-                                wrapMode: Text.WordWrap
+                            ComboBox {
+                                id: bleReconnectBox
+                                model: [1, 5, 15, 30, 60].map(m => ({text: qsTr("%1 min").arg(m), value: m}))
+                                textRole: "text"
+                                valueRole: "value"
+                                currentIndex: indexOfValue(VescIf.bleReconnectMinutes())
                             }
                         }
 
-                        ComboBox {
-                            id: bleReconnectBox
-                            model: [1, 5, 15, 30, 60].map(m => ({text: qsTr("%1 min").arg(m), value: m}))
-                            textRole: "text"
-                            valueRole: "value"
-                            currentIndex: indexOfValue(VescIf.bleReconnectMinutes())
+                        SettingSwitch {
+                            visible: rideSession !== null && rideSession.supported
+                            text: qsTr("Ride display on connect")
+                            hint: Qt.platform.os === "android" ? qsTr("Notification with speed, battery and trip") :
+                                                                 qsTr("Live Activity with speed, battery and trip")
+                            checked: rideSession !== null && rideSession.autoStart
+                            onToggled: rideSession.autoStart = checked
                         }
                     }
 
-                    SettingSwitch {
-                        visible: rideSession !== null && rideSession.supported
-                        text: qsTr("Ride display on connect")
-                        hint: Qt.platform.os === "android" ? qsTr("Notification with speed, battery and trip") :
-                                                             qsTr("Live Activity with speed, battery and trip")
-                        checked: rideSession !== null && rideSession.autoStart
-                        onToggled: rideSession.autoStart = checked
-                    }
-                }
-
-                SectionHeader {
-                    text: "Scripting"
-                }
-
-                SettingGroup {
-                    SettingSwitch {
-                        id: compileLispBox
-                        text: "Compile LispBM to bytecode"
-                        hint: qsTr("Faster scripts and packages, when the firmware supports it")
-                        checked: VescIf.compileLisp()
-                    }
-                }
-
-                SectionHeader {
-                    text: "Custom UI & Notifications"
-                }
-
-                SettingGroup {
-                    SettingSwitch {
-                        id: qmlUiBox
-                        text: "Load QML UI on Connect"
-                        checked: VescIf.getLoadQmlUiOnConnect()
+                    SectionHeader {
+                        text: "Scripting"
                     }
 
-                    SettingSwitch {
-                        id: qmlUiAskBox
-                        text: "Ask before loading QML UI"
-                        hint: qsTr("Code from the device is not verified")
-                        checked: VescIf.askQmlLoad()
+                    SettingGroup {
+                        SettingSwitch {
+                            id: compileLispBox
+                            text: "Compile LispBM to bytecode"
+                            hint: qsTr("Faster scripts and packages, when the firmware supports it")
+                            checked: VescIf.compileLisp()
+                        }
                     }
 
-                    SettingSwitch {
-                        id: qmlUiShowBox
-                        text: "Switch to QML UI on Connect"
-                        checked: VescIf.showQmlUiOnConnect()
+                    SectionHeader {
+                        text: "Custom UI & Notifications"
                     }
 
-                    SettingSwitch {
-                        id: fwUpdateAvailableBox
-                        text: "Show firmware update message"
-                        checked: VescIf.showFwUpdateAvailable()
+                    SettingGroup {
+                        SettingSwitch {
+                            id: qmlUiBox
+                            text: "Load QML UI on Connect"
+                            checked: VescIf.getLoadQmlUiOnConnect()
+                        }
+
+                        SettingSwitch {
+                            id: qmlUiAskBox
+                            text: "Ask before loading QML UI"
+                            hint: qsTr("Code from the device is not verified")
+                            checked: VescIf.askQmlLoad()
+                        }
+
+                        SettingSwitch {
+                            id: qmlUiShowBox
+                            text: "Switch to QML UI on Connect"
+                            checked: VescIf.showQmlUiOnConnect()
+                        }
+
+                        SettingSwitch {
+                            id: fwUpdateAvailableBox
+                            text: "Show firmware update message"
+                            checked: VescIf.showFwUpdateAvailable()
+                        }
                     }
                 }
             }

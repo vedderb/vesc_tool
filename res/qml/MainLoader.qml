@@ -32,6 +32,12 @@ ApplicationWindow {
     height: 1080
     title: qsTr("VESC Custom GUI")
 
+    // Keep the inset names available to older package and hardware UIs.
+    property int notchLeft: 0
+    property int notchRight: 0
+    property int notchBot: 0
+    property int notchTop: 0
+
     property string lastFile: ""
     property string pendingQml: ""
     property bool wasFullscreen: false

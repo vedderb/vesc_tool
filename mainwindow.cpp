@@ -351,7 +351,8 @@ MainWindow::MainWindow(QWidget *parent) :
     find->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
     connect(find, &QAction::triggered, this, [sidebar, search]() {
         sidebar->setChecked(true);
-        search->focusSearch();
+        // Showing the sidebar can resize the window, which closes the results.
+        QTimer::singleShot(0, search, &SearchBox::focusSearch);
     });
     viewMenu->addSeparator();
     viewMenu->addAction(helpPanel->toggleViewAction());
@@ -1841,6 +1842,7 @@ void MainWindow::addPageItem(QString name, QString icon, QString groupIcon, bool
     ui->pageList->setItemWidget(item, li);
     // The search places an indented page under the page before it that is not indented
     item->setData(Qt::UserRole, indented);
+    item->setData(Qt::AccessibleTextRole, name);
 
     // The name of the page goes to the left of its tabs, or in a row above the page when it has none. The pages
     // of the motor and app configuration are named after it and get a write button.
@@ -2411,6 +2413,11 @@ void MainWindow::reloadPages()
     for(int i = 0; i < ui->pageList->count(); i++) {
         QListWidgetItem *item = ui->pageList->item(i);
         item->setSizeHint(QSize(item->sizeHint().width(), height));
+
+        // Keep pins independent of page order and translated labels.
+        const auto *page = ui->pageWidget->widget(i);
+        const QString id = mPageNameIdList.key(i, QString::fromLatin1(page->metaObject()->className()));
+        item->setData(SearchBox::PageIdRole, id);
     }
 
     ui->pageList->setMinimumWidth(width);

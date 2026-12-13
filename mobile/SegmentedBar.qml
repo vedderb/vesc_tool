@@ -55,6 +55,9 @@ Rectangle {
 
                 contentItem: Text {
                     text: modelData
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 10
+                    elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     font.weight: Font.Medium

@@ -28,14 +28,6 @@ import "qrc:/mobile"
 Item {
     id: container
 
-    // Globals that the mobile components expect from mobile/main.qml
-    property bool mainIsTablet: true
-    readonly property bool phoneLandscape: false
-    property int notchLeft: 0
-    property int notchRight: 0
-    property int notchBot: 0
-    property int notchTop: 0
-
     Rectangle {
         anchors.fill: parent
         color: Utility.getAppHexColor("darkBackground")

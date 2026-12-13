@@ -163,6 +163,13 @@ void PageWelcome::setVesc(VescInterface *vesc)
     ui->qmlWidget->setSource(QUrl(QLatin1String("qrc:/res/qml/WelcomeQmlPanel.qml")));
 }
 
+void PageWelcome::setCanMotorId(int id)
+{
+    if (auto panel = ui->qmlWidget->rootObject()) {
+        panel->setProperty("canMotorId", id);
+    }
+}
+
 void PageWelcome::autoConnect()
 {
     Utility::autoconnectBlockingWithProgress(mVesc, this);

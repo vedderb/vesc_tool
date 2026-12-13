@@ -30,20 +30,22 @@ import Vedder.vesc.utility 1.0
 
 Item {
     id: topItem
+    UiMetrics { id: metrics; item: topItem }
 
     property ConfigParams mMcConf: VescIf.mcConfig()
     property Commands mCommands: VescIf.commands()
     property var dialogParent: Overlay.overlay
     property bool isHorizontal: width > height
     property var canDevs: []
+    property real inputVoltage: 0
     property int battCells: mMcConf.getParamInt("si_battery_cells")
     property string detectResult: ""
     property bool detecting: false
     // Set by the desktop: a wide and low dialog in the look of the desktop pages
     property bool desktop: false
     // The layouts for landscape phones and for tablets, the desktop always has the tablet one
-    readonly property bool landscapePhone: phoneLandscape && !desktop
-    readonly property bool tablet: mainIsTablet || desktop
+    readonly property bool landscapePhone: metrics.phoneLandscape && !desktop
+    readonly property bool tablet: metrics.tablet || desktop
     // Title and hint per step, the direction step has its hint in DirectionSetup
     readonly property var stepHints: [
         [qsTr("What will the motor drive?"),
@@ -153,11 +155,11 @@ Item {
         property bool isHorizontal: topItem.isHorizontal
         // Covers the app bars on landscape phones
         readonly property bool fullWindow: landscapePhone
-        width: parent.width - 10 - notchLeft - notchRight
-        height: parent.height - 10 - (fullWindow ? notchTop + notchBot : 0)
+        width: parent.width - 10 - metrics.left - metrics.right
+        height: parent.height - 10 - (fullWindow ? metrics.top + metrics.bottom : 0)
         closePolicy: Popup.NoAutoClose
-        x: 5 + notchLeft
-        y: 5 + (fullWindow ? notchTop : 0)
+        x: 5 + metrics.left
+        y: 5 + (fullWindow ? metrics.top : 0)
         parent: fullWindow ? Overlay.overlay : dialogParent
         bottomMargin: 0
         rightMargin: 0
@@ -653,12 +655,12 @@ Item {
 
                             Text {
                                 Layout.fillWidth: true
-                                visible: rtVin > 0 && battCells > 0
+                                visible: topItem.inputVoltage > 0 && battCells > 0
                                 color: Utility.getAppHexColor("normalText")
                                 font.pointSize: desktop ? 12 : 11
                                 wrapMode: Text.WordWrap
-                                text: qsTr("Input %1 V = %2 V per cell at %3S").arg(rtVin.toFixed(1))
-                                      .arg((rtVin / battCells).toFixed(2)).arg(battCells)
+                                text: qsTr("Input %1 V = %2 V per cell at %3S").arg(topItem.inputVoltage.toFixed(1))
+                                      .arg((topItem.inputVoltage / battCells).toFixed(2)).arg(battCells)
                             }
                         }
                     }
@@ -1439,7 +1441,7 @@ Item {
         acceptText: qsTr("OK")
         rejectText: ""
         // Wide enough on the desktop for two cards with the hall plot beside the values
-        sheetWidth: desktop ? Math.min(parent.width - 10, 940) : Math.min(parent.width, 640)
+        sheetWidth: desktop ? Math.max(0, Math.min(parentWidth - 10, 940)) : Math.min(parentWidth, 640)
         iconSource: "qrc" + Utility.getThemePath() + "icons/Detect FOC-96.png"
 
         ScrollView {

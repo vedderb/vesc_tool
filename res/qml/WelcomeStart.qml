@@ -20,7 +20,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtCore as Core
+import "qrc:/mobile/UiText.js" as UiText
 
 import Vedder.vesc.utility 1.0
 
@@ -88,15 +88,7 @@ ScrollView {
         canId = app.getParamValueString("controller_id")
     }
 
-    Core.Settings {
-        id: lastDevice
-        category: "lastDevice"
-        property string name: ""
-        property real time: 0
-        property string icon: "icons/Connected-96.png"
-        property string addr: ""
-        property int port: 0
-    }
+    LastDevice { id: lastDevice }
 
     Connections {
         target: VescIf
@@ -787,8 +779,8 @@ ScrollView {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: start.narrow ? qsTr("Last connected %1").arg(panel.timeAgo(lastDevice.time)) :
-                                                         panel.timeAgo(lastDevice.time)
+                                    text: start.narrow ? qsTr("Last connected %1").arg(UiText.timeAgo(lastDevice.time)) :
+                                                         UiText.timeAgo(lastDevice.time)
                                     elide: Text.ElideRight
                                     font.pointSize: 9
                                     color: Utility.getAppHexColor("mutedText")

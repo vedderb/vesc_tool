@@ -27,6 +27,21 @@ import Vedder.vesc.utility 1.0
 Item {
     id: topItem
     property var dialogParent: Overlay.overlay
+    property int canMotorId: -1
+    property var showToast: null
+
+    UiMetrics { id: metrics; item: topItem }
+
+    Component {
+        id: profileComponent
+        ProfileDisplay {
+            dialogParent: topItem.dialogParent
+            canMotorId: topItem.canMotorId
+            showToast: topItem.showToast
+            onEditRequested: function(index) { topItem.handleProfileEdit(index) }
+            onDeleteRequested: function(index) { topItem.handleProfileDelete(index) }
+        }
+    }
 
     function updateVisibleProfiles() {
         for(var i = scrollCol.children.length;i > 0;i--) {
@@ -35,11 +50,8 @@ Item {
 
         var prof = VescIf.getProfiles()
         for (i = 0;i < prof.length;i++) {
-            var component = Qt.createComponent("ProfileDisplay.qml");
-            var disp = component.createObject(scrollCol, {"index": i, "dialogParent": dialogParent})
+            var disp = profileComponent.createObject(scrollCol, {"index": i}) as ProfileDisplay
             disp.setFromMcConfTemp(prof[i])
-            disp.editRequested.connect(handleProfileEdit)
-            disp.deleteRequested.connect(handleProfileDelete)
             disp.checkActive()
         }
     }
@@ -63,7 +75,7 @@ Item {
         id: editor
         dialogParent: topItem.dialogParent
 
-        onClosed: {
+        onClosed: function(ok) {
             if (ok) {
                 VescIf.addProfile(getMcConfTemp())
                 VescIf.storeSettings()
@@ -76,7 +88,7 @@ Item {
         dialogParent: topItem.dialogParent
         property int indexNow: 0
 
-        onClosed: {
+        onClosed: function(ok) {
             if (ok) {
                 VescIf.updateProfile(indexNow, getMcConfTemp())
                 VescIf.storeSettings()
@@ -133,7 +145,7 @@ Item {
                     id: scrollCol
                     Layout.fillWidth: true
                     Layout.topMargin: 10
-                    columns: mainIsTablet || scroll.width >= 700 ? 2 : 1
+                    columns: metrics.tablet || scroll.width >= 700 ? 2 : 1
                     uniformCellWidths: true
                     columnSpacing: 8
                     rowSpacing: 8

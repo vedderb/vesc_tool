@@ -33,9 +33,16 @@ Item {
     property Commands mCommands: VescIf.commands()
     property bool isHorizontal: width > height
     property var dialogParent: Overlay.overlay
+    property alias writeReady: writeButton.writeReady
+    property alias showToast: writeButton.showToast
+    property alias fwCanId: writeButton.fwCanId
+    signal searchRequested()
+
     property bool active: false
     // Group shown while this is the current page, to keep the live input idle otherwise
-    readonly property string mapGroup: mainIsTablet && groupList.visible && active ? pageBox.currentText : ""
+    readonly property string mapGroup: metrics.tablet && groupList.visible && active ? pageBox.currentText : ""
+
+    UiMetrics { id: metrics; item: appPageItem }
 
     ParamEditors {
         id: editors
@@ -138,6 +145,7 @@ Item {
         id: groupList
         box: pageBox
         params: VescIf.appConfig()
+        onSearchRequested: appPageItem.searchRequested()
     }
 
     ColumnLayout {
@@ -167,7 +175,7 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: groupList.visible ? groupList.width + 10 : 0
         // Phone landscape: buttons stacked right of the parameters
-        columns: phoneLandscape ? 2 : 1
+        columns: metrics.phoneLandscape ? 2 : 1
 
         GridLayout {
             Layout.columnSpan: column.columns
@@ -202,7 +210,7 @@ Item {
                 ToolButton {
                     icon.source: "qrc" + Utility.getThemePath() + "icons/Search-96.png"
                     Accessible.name: qsTr("Search parameters")
-                    onClicked: paramSearch.open()
+                    onClicked: appPageItem.searchRequested()
                 }
             }
 
@@ -237,8 +245,8 @@ Item {
         }
 
         GridLayout {
-            columns: phoneLandscape ? 1 : 3
-            Layout.fillWidth: !phoneLandscape
+            columns: metrics.phoneLandscape ? 1 : 3
+            Layout.fillWidth: !metrics.phoneLandscape
             Layout.alignment: Qt.AlignTop
             WriteButton {
                 id: writeButton
@@ -264,7 +272,7 @@ Item {
 
             Button {
                 Layout.preferredWidth: 56
-                Layout.fillWidth: phoneLandscape
+                Layout.fillWidth: metrics.phoneLandscape
                 text: "..."
                 onClicked: menu.open()
 
@@ -282,12 +290,12 @@ Item {
                     MenuEntry {
                         text: "PPM Mapping..."
                         iconFile: "Pulse Width-96.png"
-                        onTriggered: mainIsTablet && groupList.visible ? jumpTo("PPM", "Mapping", "") : ppmMap.open()
+                        onTriggered: metrics.tablet && groupList.visible ? jumpTo("PPM", "Mapping", "") : ppmMap.open()
                     }
                     MenuEntry {
                         text: "ADC Mapping..."
                         iconFile: "Potentiometer-96.png"
-                        onTriggered: mainIsTablet && groupList.visible ? jumpTo("ADC", "Mapping", "") : adcMap.open()
+                        onTriggered: metrics.tablet && groupList.visible ? jumpTo("ADC", "Mapping", "") : adcMap.open()
                     }
                     MenuEntry {
                         text: "Pair NRF..."

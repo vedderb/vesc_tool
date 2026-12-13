@@ -23,9 +23,12 @@ import Vedder.vesc.utility 1.0
 
 // Drop-down menu styled like the cards
 Menu {
+    id: menu
+    UiMetrics { id: metrics; item: menu.parent }
+
     margins: 16
-    leftMargin: 16 + notchLeft
-    rightMargin: 16 + notchRight
+    leftMargin: 16 + metrics.left
+    rightMargin: 16 + metrics.right
     horizontalPadding: 6
 
     background: Rectangle {

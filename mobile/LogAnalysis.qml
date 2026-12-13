@@ -31,13 +31,16 @@ import QtCore
 
 import Vedder.vesc.utility
 import Vedder.vesc.vescinterface
+import "UiText.js" as UiText
 
 Item {
     id: root
+    UiMetrics { id: metrics; item: root }
+
     // Map and graphs side by side in landscape. On phones the header only spans the map, so the
     // graphs get the full height.
-    readonly property bool wide: mainIsHorizontal
-    readonly property bool headerOverMap: phoneLandscape
+    readonly property bool wide: metrics.horizontal
+    readonly property bool headerOverMap: metrics.phoneLandscape
     // Tablets and large windows in landscape show the map, the values and the graphs together
     readonly property bool showAll: wide && !headerOverMap
     anchors.fill: parent
@@ -418,7 +421,7 @@ Item {
         readonly property var logs: root.deviceFileEntries.filter(e => !e.isDir)
 
         // Landscape phones have the height for a few rows only, the path is in the count line there
-        title: phoneLandscape ? "" : "Device Logs"
+        title: metrics.phoneLandscape ? "" : "Device Logs"
         fullHeight: true
         closePolicy: Popup.NoAutoClose
         // Cleared on open, as clearing on Close mid-download rebuilds the row that is downloading
@@ -430,7 +433,7 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
-                visible: !phoneLandscape
+                visible: !metrics.phoneLandscape
                 enabled: !root.deviceLoading && !root.downloadingFromDevice
                 InputField {
                     id: dirInput
@@ -626,14 +629,14 @@ Item {
                 Layout.fillWidth: true
                 visible: root.rtLogEntries.length > 0
                 sorts: ["Date", "Distance", "Size"]
-                count: root.logCountText(rtLogListDialog.shownLogs.length, root.rtLogEntries, displayPath(root.currentRtLogDir))
+                count: root.logCountText(rtLogListDialog.shownLogs.length, root.rtLogEntries, UiText.displayPath(root.currentRtLogDir))
             }
 
             EmptyLogs {
                 visible: rtLogListDialog.shownLogs.length === 0
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                text: root.rtLogEntries.length === 0 ? "No .csv logs found in:\n" + displayPath(root.currentRtLogDir) :
+                text: root.rtLogEntries.length === 0 ? "No .csv logs found in:\n" + UiText.displayPath(root.currentRtLogDir) :
                                                        "No logs match \"" + rtLogSearch.text + "\""
             }
 

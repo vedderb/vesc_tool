@@ -16,6 +16,8 @@ import Vedder.vesc.vesc3ditem 1.0
 
 Item {
     id: topItem
+    UiMetrics { id: metrics; item: topItem }
+
     anchors.fill: parent
 
     property real pi: 3.14159265358
@@ -26,9 +28,9 @@ Item {
     // Set by the desktop: a wide and low dialog in the look of the desktop pages
     property bool desktop: false
     // The layout for landscape phones, never on the desktop
-    readonly property bool landscapePhone: phoneLandscape && !desktop
+    readonly property bool landscapePhone: metrics.phoneLandscape && !desktop
     // Live values beside the steps on tablets and the desktop, a narrow desktop dialog keeps them for the calibrations
-    readonly property bool livePanel: mainIsTablet || desktop && (dialog.width >= 700 ||
+    readonly property bool livePanel: metrics.tablet || desktop && (dialog.width >= 700 ||
                                       stackLayout.currentIndex !== pages.menu && stackLayout.currentIndex !== pages.configurator)
 
     property bool workingIMU: false
@@ -461,11 +463,11 @@ Item {
         property bool isHorizontal: width > height
         // Covers the app bars on landscape phones
         readonly property bool fullWindow: landscapePhone
-        width: parent.width - 10 - notchLeft - notchRight
-        height: parent.height - 10 - (fullWindow ? notchTop + notchBot : 0)
+        width: parent.width - 10 - metrics.left - metrics.right
+        height: parent.height - 10 - (fullWindow ? metrics.top + metrics.bottom : 0)
         closePolicy: Popup.NoAutoClose
-        x: 5 + notchLeft
-        y: 5 + (fullWindow ? notchTop : 0)
+        x: 5 + metrics.left
+        y: 5 + (fullWindow ? metrics.top : 0)
         parent: fullWindow ? Overlay.overlay : dialogParent
         bottomMargin: 0
         rightMargin: 0

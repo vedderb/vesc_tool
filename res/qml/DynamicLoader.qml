@@ -24,12 +24,6 @@ import QtQuick.Controls.Material 2.2
 import Vedder.vesc.utility 1.0
 
 Item {
-    // Full screen iPhone X workaround:
-    property int notchLeft: 0
-    property int notchRight: 0
-    property int notchBot: 0
-    property int notchTop: 0
-
     Rectangle {
         anchors.fill: parent
         color: Material.background

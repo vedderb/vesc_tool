@@ -27,6 +27,9 @@ import Vedder.vesc.configparams 1.0
 import Vedder.vesc.utility 1.0
 
 Item {
+    id: topItem
+    UiMetrics { id: metrics; item: topItem }
+
     property ConfigParams mInfoConf: VescIf.infoConfig()
     property var dialogParent: Overlay.overlay
 
@@ -92,12 +95,12 @@ Item {
         modal: true
         focus: true
         // Covers the app bars on landscape phones
-        readonly property bool fullWindow: phoneLandscape
-        width: mainIsTablet ? 640 : parent.width - 10 - notchLeft - notchRight
-        height: parent.height - 10 - (fullWindow ? notchTop + notchBot : 0)
+        readonly property bool fullWindow: metrics.phoneLandscape
+        width: metrics.tablet ? 640 : parent.width - 10 - metrics.left - metrics.right
+        height: parent.height - 10 - (fullWindow ? metrics.top + metrics.bottom : 0)
         closePolicy: Popup.NoAutoClose
-        x: mainIsTablet ? (parent.width - width) / 2 : 5 + notchLeft
-        y: 5 + (fullWindow ? notchTop : 0)
+        x: metrics.tablet ? (parent.width - width) / 2 : 5 + metrics.left
+        y: 5 + (fullWindow ? metrics.top : 0)
         parent: fullWindow ? Overlay.overlay : dialogParent
         bottomMargin: 0
         rightMargin: 0

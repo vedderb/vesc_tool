@@ -25,6 +25,8 @@ import Vedder.vesc.utility 1.0
 // Bottom sheet with optional icon, title and accept/reject buttons
 Dialog {
     id: sheet
+    UiMetrics { id: metrics; item: sheet.parent }
+
     property string iconSource: ""
     property string acceptText: ""
     property string rejectText: acceptText === "" ? qsTr("Close") : qsTr("Cancel")
@@ -36,24 +38,28 @@ Dialog {
     property bool card: false
     // Moves the sheet down. Animated and dragged instead of y so that the y binding stays in effect
     property real slide: 0
+    // Shared dialogs acquire a parent when they are shown.
+    readonly property real parentWidth: parent ? parent.width : 0
+    readonly property real parentHeight: parent ? parent.height : 0
+    readonly property real maxSheetHeight: Math.max(0, parentHeight - metrics.top - 40)
     // Safe area under the sheet, none when docked or when a centred sheet is clear of it
     // (from sheetWidth, as reading width gives a binding loop through the padding)
-    property real sheetWidth: Math.min(parent.width - (card ? 10 : 0), 640)
-    property real insetLeft: dockWidth > 0 ? 0 : Math.max(0, notchLeft - (parent.width - sheetWidth) / 2)
-    property real insetRight: dockWidth > 0 ? 0 : Math.max(0, notchRight - (parent.width - sheetWidth) / 2)
+    property real sheetWidth: Math.max(0, Math.min(parentWidth - (card ? 10 : 0), 640))
+    property real insetLeft: dockWidth > 0 ? 0 : Math.max(0, metrics.left - (parentWidth - sheetWidth) / 2)
+    property real insetRight: dockWidth > 0 ? 0 : Math.max(0, metrics.right - (parentWidth - sheetWidth) / 2)
 
     parent: Overlay.overlay
     modal: true
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     width: dockWidth > 0 ? dockWidth : sheetWidth
-    height: dockWidth > 0 ? parent.height : fullHeight ? parent.height - notchTop - 40 : Math.min(implicitHeight, parent.height - notchTop - 40)
-    x: dockWidth > 0 ? parent.width : (parent.width - width) / 2
-    y: (card ? (parent.height - height) / 2 : parent.height - height) + slide
+    height: dockWidth > 0 ? parentHeight : fullHeight ? maxSheetHeight : Math.min(implicitHeight, maxSheetHeight)
+    x: dockWidth > 0 ? parentWidth : (parentWidth - width) / 2
+    y: (card ? (parentHeight - height) / 2 : parentHeight - height) + slide
     leftPadding: 16 + sheet.insetLeft
     rightPadding: 16 + sheet.insetRight
     topPadding: 4
-    bottomPadding: footer.visible ? 0 : 16 + notchBot
+    bottomPadding: footer.visible ? 0 : 16 + metrics.bottom
 
     Overlay.modal: Rectangle {
         color: Utility.getAppHexColor("overlay")
@@ -175,7 +181,7 @@ Dialog {
             Layout.leftMargin: 16 + sheet.insetLeft
             Layout.rightMargin: sheet.acceptText === "" ? 16 + sheet.insetRight : 0
             Layout.topMargin: 12
-            Layout.bottomMargin: 12 + notchBot
+            Layout.bottomMargin: 12 + metrics.bottom
             topInset: sheet.card ? 0 : 6
             bottomInset: topInset
             visible: text !== ""
@@ -203,7 +209,7 @@ Dialog {
             Layout.rightMargin: 16 + sheet.insetRight
             Layout.leftMargin: sheet.rejectText === "" ? 16 + sheet.insetLeft : 0
             Layout.topMargin: 12
-            Layout.bottomMargin: 12 + notchBot
+            Layout.bottomMargin: 12 + metrics.bottom
             topInset: sheet.card ? 0 : 6
             bottomInset: topInset
             visible: text !== ""

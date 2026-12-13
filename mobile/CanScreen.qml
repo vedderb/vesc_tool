@@ -26,9 +26,12 @@ import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.bleuart 1.0
 import Vedder.vesc.commands 1.0
 import Vedder.vesc.utility 1.0
+import "UiText.js" as UiText
 
 Item {
     id: rootItem
+    property int localId: -1
+    signal motorFound(int canId)
 
     property var dialogParent: Overlay.overlay
     property BleUart mBle: VescIf.bleDevice()
@@ -83,7 +86,7 @@ Item {
             }
 
             if (lastScan > 0) {
-                lastScanText = qsTr("Last scan %1").arg(timeAgo(lastScan))
+                lastScanText = qsTr("Last scan %1").arg(UiText.timeAgo(lastScan))
             }
 
             // Once per connection, as a scan that is still filling the list also leaves it empty
@@ -209,7 +212,7 @@ Item {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: (ID !== "LOCAL" ? "ID " + ID + " · " : localCanId >= 0 ? "ID " + localCanId + " · " : "") + "FW " + fw
+                                text: (ID !== "LOCAL" ? "ID " + ID + " · " : rootItem.localId >= 0 ? "ID " + rootItem.localId + " · " : "") + "FW " + fw
                                 elide: Text.ElideRight
                                 font.pointSize: 9
                                 color: Utility.getAppHexColor("normalText")
@@ -334,14 +337,14 @@ Item {
 
                 canModel.append({"name": name,
                                     "ID": "LOCAL",
-                                    "fw": fwString(params),
+                                    "fw": UiText.fwString(params),
                                     "deviceIconPath": devicePath,
                                     "logoIconPath": logoPath})
                 var canMotor = -1
                 for (var i = 0;i < devs.length;i++) {
                     params = Utility.getFwVersionBlockingCan(VescIf, devs[i])
                     name = params.hw
-                    if (params.hwTypeStr() === "VESC") { //is a motor
+                    if (params.major >= 0 && params.hwTypeStr() === "VESC") { //is a motor
                         canMotor = canMotor < 0 ? devs[i] : canMotor
                         devicePath = theme + "icons/motor_side.png"
                         if (params.fwName.length !== 0) {
@@ -367,14 +370,14 @@ Item {
                     name = name.replace(/_/g, " ")
                     canModel.append({"name": name,
                                         "ID": devs[i].toString(),
-                                        "fw": fwString(params),
+                                        "fw": UiText.fwString(params),
                                         "deviceIconPath": devicePath,
                                         "logoIconPath": logoPath})
                 }
 
                 canList.currentIndex = 0
 
-                canMotorId = canMotor
+                rootItem.motorFound(canMotor)
 
                 if (!isTimeout) {
                     VescIf.emitStatusMessage("CAN Scan Finished", true)

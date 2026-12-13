@@ -8,6 +8,11 @@
         <file>StartPage.qml</file>
         <file>RtData.qml</file>
         <file>FwUpdate.qml</file>
+        <file>firmware/qmldir</file>
+        <file>firmware/FirmwareSession.qml</file>
+        <file>UiMetrics.qml</file>
+        <file>UiText.js</file>
+        <file>LastDevice.qml</file>
         <file>ParamEditDouble.qml</file>
         <file>ConfigPageMotor.qml</file>
         <file>ParamEditors.qml</file>

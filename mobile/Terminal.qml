@@ -25,10 +25,14 @@ import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.commands 1.0
 import Vedder.vesc.configparams 1.0
 import Vedder.vesc.utility 1.0
+import "UiText.js" as UiText
 
 Item {
-    id:terminalPageItem
+    id: terminalPageItem
     property Commands mCommands: VescIf.commands()
+    property var showToast: null
+
+    UiMetrics { id: metrics; item: terminalPageItem }
 
     // Dims the key of "key : value" lines and shows firmware fault codes in red
     function formatLine(html) {
@@ -50,7 +54,7 @@ Item {
 
             // What a fault means, under its name
             var fault = color ? null : /FAULT_CODE_\w+/.exec(line)
-            var description = fault ? faultDescription(fault[0]) : ""
+            var description = fault ? UiText.faultDescription(VescIf.commands(), Utility, fault[0]) : ""
             if (description !== "") {
                 terminalText.append("<div style='white-space:pre'><font color='" + Utility.getAppHexColor("normalText") + "'>" +
                                     " ".repeat(fault.index) + description + "</font></div>")
@@ -72,7 +76,7 @@ Item {
         id: column
         anchors.fill: parent
         // On phones in landscape the buttons share the row with the command line
-        columns: phoneLandscape ? 2 : 1
+        columns: metrics.phoneLandscape ? 2 : 1
         rowSpacing: 8
 
         Rectangle {
@@ -115,7 +119,9 @@ Item {
                     terminalText.selectAll()
                     terminalText.copy()
                     terminalText.deselect()
-                    showToast(qsTr("Terminal output copied"), "", "info")
+                    if (terminalPageItem.showToast) {
+                        terminalPageItem.showToast(qsTr("Terminal output copied"), "", "info")
+                    }
                 }
             }
         }

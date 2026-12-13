@@ -27,6 +27,9 @@ import Vedder.vesc.configparams 1.0
 import Vedder.vesc.utility 1.0
 
 Item {
+    id: topItem
+    UiMetrics { id: metrics; item: topItem }
+
     property var dialogParent: Overlay.overlay
 
     property Commands mCommands: VescIf.commands()
@@ -68,15 +71,15 @@ Item {
     Dialog {
         id: dialog
         // Covers the app bars on landscape phones
-        readonly property bool fullWindow: mainIsHorizontal && !mainIsTablet
+        readonly property bool fullWindow: metrics.phoneLandscape
         parent: fullWindow ? Overlay.overlay : dialogParent
         modal: true
         focus: true
-        width: parent.width - 40 - notchLeft - notchRight
-        height: parent.height - (fullWindow ? 10 + notchTop + notchBot : 40)
+        width: parent.width - 40 - metrics.left - metrics.right
+        height: parent.height - (fullWindow ? 10 + metrics.top + metrics.bottom : 40)
         closePolicy: Popup.CloseOnEscape
-        x: 20 + notchLeft
-        y: fullWindow ? 5 + notchTop : 10
+        x: 20 + metrics.left
+        y: fullWindow ? 5 + metrics.top : 10
         topPadding: 5
         bottomPadding: 0
         leftMargin: 5
@@ -430,7 +433,7 @@ Item {
 
                 Label {
                     Layout.fillWidth: true
-                    visible: mainIsTablet
+                    visible: metrics.tablet
                     text: canDevs.length > 0 ? qsTr("Writes to this controller and CAN ID %1").arg(canDevs.join(", ")) :
                                                qsTr("Writes to this controller only")
                     font.pointSize: 10

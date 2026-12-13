@@ -25,13 +25,15 @@ import Vedder.vesc.utility 1.0
 // Title, step chips and progress for the setup wizards
 GridLayout {
     id: wizardHeader
+    UiMetrics { id: metrics; item: wizardHeader }
+
     property string title: ""
     property var steps: []
     property int currentIndex: 0
     // Optional text per step, finished steps then show it and can be clicked
     property var summaries: []
     // Title, chips and step count share one row on landscape phones
-    property bool compact: phoneLandscape
+    property bool compact: metrics.phoneLandscape
     // Desktop look: no progress bar, neutral finished steps, summaries shortened to fit the row
     property bool desktop: false
 

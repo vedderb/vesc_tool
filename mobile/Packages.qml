@@ -31,12 +31,14 @@ import Vedder.vesc.codeloader 1.0
 
 Item {
     id: appPageItem
+    UiMetrics { id: metrics; item: appPageItem }
+
     property var dialogParent: Overlay.overlay
     property ConfigParams mAppConf: VescIf.appConfig()
     property Commands mCommands: VescIf.commands()
     property var mPkgs: []
     // Wide enough to show the selected package beside the list
-    readonly property bool split: mainIsTablet && width >= 700
+    readonly property bool split: metrics.tablet && width >= 700
     property int selectedInd: -1
     property bool installing: false
     property bool installCancelled: false
@@ -136,7 +138,7 @@ Item {
             id: pkgList
             Layout.row: 1
             Layout.column: 0
-            Layout.columnSpan: phoneLandscape ? 2 : 1
+            Layout.columnSpan: metrics.phoneLandscape ? 2 : 1
             Layout.fillWidth: true
             Layout.fillHeight: true
             focus: true
@@ -225,8 +227,8 @@ Item {
         }
 
         RowLayout {
-            Layout.row: phoneLandscape ? 0 : 2
-            Layout.column: phoneLandscape ? 1 : 0
+            Layout.row: metrics.phoneLandscape ? 0 : 2
+            Layout.column: metrics.phoneLandscape ? 1 : 0
             Layout.fillWidth: true
 
             Button {

@@ -34,23 +34,6 @@ ApplicationWindow {
     height: 800
     title: qsTr("Motor Setup")
 
-    // Full screen iPhone X workaround:
-    property int notchLeft: 0
-    property int notchRight: 0
-    property int notchBot: 0
-    property int notchTop: 0
-
-    // Globals that the mobile components expect from mobile/main.qml
-    property bool mainIsHorizontal: container.width > container.height
-    property bool mainIsTablet: container.width >= 700 && Math.min(Screen.width, Screen.height) >= 600
-    readonly property bool phoneLandscape: mainIsHorizontal && !mainIsTablet
-    readonly property var rideSession: null
-    property real rtVin: 0
-    property string lastDeviceAddr: ""
-    property string lastDeviceName: ""
-    property string lastDeviceIcon: "icons/Connected-96.png"
-    property real lastDeviceTime: 0
-
     Component.onCompleted: {
         x = Screen.width / 2 - width / 2
         y = Screen.height / 2 - height / 2

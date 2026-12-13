@@ -38,6 +38,7 @@ public:
 
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
+    void setCanMotorId(int id);
 
 public slots:
     void startSetupWizardFocSimple();

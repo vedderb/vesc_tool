@@ -26,9 +26,14 @@ import Vedder.vesc.bleuart 1.0
 import Vedder.vesc.commands 1.0
 import Vedder.vesc.utility 1.0
 import Vedder.vesc.udpserversimple 1.0
+import "UiText.js" as UiText
 
 Item {
     id: rootItem
+    UiMetrics { id: metrics; item: rootItem }
+    property LastDevice recentDevice: null
+    property int reconnectLeft: 0
+    signal reconnectRequested()
     property int animationDuration: 500
     property BleUart mBle: VescIf.bleDevice()
     property Commands mCommands: VescIf.commands()
@@ -106,11 +111,11 @@ Item {
         anchors.fill: parent
         anchors.margins: 10
         anchors.topMargin: embedded ? 0 : 10
-        anchors.leftMargin: 14 + notchLeft
-        anchors.rightMargin: 14 + notchRight
+        anchors.leftMargin: 14 + metrics.left
+        anchors.rightMargin: 14 + metrics.right
 
         Rectangle {
-            Layout.preferredHeight: notchTop
+            Layout.preferredHeight: metrics.top
             Layout.fillWidth: true
             opacity: 0
         }
@@ -123,7 +128,7 @@ Item {
             Layout.alignment: Qt.AlignHCenter | Qt.AlignBottom
             Layout.topMargin: Math.min(rootItem.width, rootItem.height) * 0.025
             // Between the buttons of the row below on landscape phones
-            Layout.bottomMargin: phoneLandscape ? -(Layout.preferredHeight + buttonRow.implicitHeight) / 2 - column.spacing : 0
+            Layout.bottomMargin: metrics.phoneLandscape ? -(Layout.preferredHeight + buttonRow.implicitHeight) / 2 - column.spacing : 0
             source: fullLogo
                     ? "qrc" + Utility.getThemePath() + "/logo.png"
                     : "qrc" + Utility.getThemePath() + "/symbol_v_wide.png"
@@ -290,7 +295,7 @@ Item {
                         anchors.centerIn: parent
                         width: 22
                         height: 22
-                        source: "qrc" + Utility.getThemePath() + lastDeviceIcon
+                        source: "qrc" + Utility.getThemePath() + (rootItem.recentDevice ? rootItem.recentDevice.icon : "icons/Connected-96.png")
                     }
                 }
 
@@ -300,7 +305,7 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: lastDeviceName
+                        text: rootItem.recentDevice ? rootItem.recentDevice.name : ""
                         elide: Text.ElideRight
                         font.weight: Font.Medium
                         color: Utility.getAppHexColor("titleText")
@@ -308,7 +313,7 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: qsTr("Reconnecting, %1 left").arg(reconnectLeftText)
+                        text: qsTr("Reconnecting, %1 left").arg(UiText.countdown(rootItem.reconnectLeft))
                         elide: Text.ElideRight
                         font.pointSize: 9
                         color: Utility.getAppHexColor("warningText")
@@ -471,7 +476,7 @@ Item {
                                 anchors.centerIn: parent
                                 width: 26
                                 height: 26
-                                source: "qrc" + Utility.getThemePath() + lastDeviceIcon
+                                source: "qrc" + Utility.getThemePath() + (rootItem.recentDevice ? rootItem.recentDevice.icon : "icons/Connected-96.png")
                             }
                         }
 
@@ -481,7 +486,7 @@ Item {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: lastDeviceName
+                                text: rootItem.recentDevice ? rootItem.recentDevice.name : ""
                                 elide: Text.ElideRight
                                 font.pointSize: 15
                                 font.weight: Font.Medium
@@ -489,7 +494,7 @@ Item {
                             }
 
                             Text {
-                                text: timeAgo(lastDeviceTime)
+                                text: rootItem.recentDevice ? UiText.timeAgo(rootItem.recentDevice.time) : ""
                                 font.pointSize: 9
                                 color: Utility.getAppHexColor("normalText")
                             }
@@ -501,7 +506,7 @@ Item {
                             icon.color: "transparent"
                             Accessible.name: qsTr("Preferred")
                             onClicked: {
-                                VescIf.storeBlePreferred(lastDeviceAddr, !lastFound.preferred)
+                                VescIf.storeBlePreferred(rootItem.recentDevice.addr, !lastFound.preferred)
                                 VescIf.storeSettings()
                                 bleModel.clear()
                                 mBle.emitScanDone()
@@ -514,7 +519,7 @@ Item {
                             onClicked: {
                                 // The connecting dialog, like Connect in the list
                                 disableDialog()
-                                Qt.callLater(reconnectLastDevice)
+                                Qt.callLater(rootItem.reconnectRequested)
                             }
                         }
                     }
@@ -950,7 +955,7 @@ Item {
 
             typeCounts = [0, 1, 2, 3].map(t => devices.filter(d => d.connectionType === t).length)
             // The last device has its own row above the list
-            lastFound = devices.find(d => lastDeviceAddr !== "" && d.bleAddr === lastDeviceAddr) || null
+            lastFound = devices.find(d => rootItem.recentDevice && rootItem.recentDevice.addr !== "" && d.bleAddr === rootItem.recentDevice.addr) || null
             // Embedded in the desktop the last device stays in the list, it has no row of its own there
             devices = devices.filter(d => (filterType < 0 || d.connectionType === filterType) && (embedded || d !== lastFound))
 

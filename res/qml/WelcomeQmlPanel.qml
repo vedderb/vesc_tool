@@ -31,52 +31,12 @@ Item {
     id: container
     width: 100
 
-    // Full screen iPhone X workaround:
-    property int notchLeft: 0
-    property int notchRight: 0
-    property int notchBot: 0
-    property int notchTop: 0
     // Set by PageWelcome: the window is compact and the header is lower
     property bool compact: false
+    property int canMotorId: -1
     // The main window takes no input outside this panel while a wizard is open
     readonly property bool wizardOpen: focWizard.opened || inputWizard.opened || imuWizard.opened || multiSettings.opened || bleSetupDialog.opened
     onWizardOpenChanged: QmlUi.wizardOpenChanged(wizardOpen)
-
-    // Globals that the mobile components expect from mobile/main.qml
-    property bool mainIsHorizontal: container.width > container.height
-    property bool mainIsTablet: container.width >= 700 && Math.min(Screen.width, Screen.height) >= 600
-    readonly property bool phoneLandscape: mainIsHorizontal && !mainIsTablet
-    readonly property var rideSession: null
-    property real rtVin: welcomeStart.vin
-    property string lastDeviceAddr: ""
-    property string lastDeviceName: ""
-    property string lastDeviceIcon: "icons/Connected-96.png"
-    property real lastDeviceTime: 0
-    property int reconnectLeft: 0
-    readonly property string reconnectLeftText: Math.floor(reconnectLeft / 60) + ":" + String(reconnectLeft % 60).padStart(2, "0")
-
-    function faultDescription(name) {
-        for (var code = 1; VescIf.commands().faultToStr(code) !== "Unknown fault"; code++) {
-            if (VescIf.commands().faultToStr(code) === name) return Utility.faultToDescription(code)
-        }
-        return ""
-    }
-
-    function timeAgo(time) {
-        var minutes = Math.round((Date.now() - time) / 60000)
-        return minutes < 2 ? qsTr("just now") :
-               minutes < 60 ? qsTr("%1 min ago").arg(minutes) :
-               minutes < 2880 ? qsTr("%1 h ago").arg(Math.round(minutes / 60)) :
-                                qsTr("%1 days ago").arg(Math.round(minutes / 1440))
-    }
-
-    function displayPath(path) {
-        return path
-    }
-
-    function showToast(text, detail) {
-        VescIf.emitStatusMessage(text + ": " + detail, true)
-    }
 
     function setupMotors() {
         if (!VescIf.isPortConnected()) {
@@ -161,6 +121,7 @@ Item {
 
     SetupWizardFoc {
         id: focWizard
+        inputVoltage: welcomeStart.vin
         desktop: true
         dialogParent: wideDialogArea
     }
@@ -168,7 +129,7 @@ Item {
     SetupWizardInput {
         id: inputWizard
         desktop: true
-        isHorizontal: mainIsHorizontal
+        isHorizontal: container.width > container.height
         dialogParent: wideDialogArea
     }
 
@@ -472,6 +433,7 @@ Item {
 
             Page {
                 Profiles {
+                    canMotorId: container.canMotorId
                     anchors.fill: parent
                     anchors.leftMargin: 10
                     anchors.rightMargin: 10
@@ -500,6 +462,7 @@ Item {
                 showQmlUiPending = true
                 keepQmlUiPage = false
             } else {
+                container.canMotorId = -1
                 swipeView.setCurrentIndex(0)
             }
         }

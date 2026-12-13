@@ -25,7 +25,11 @@ import Vedder.vesc.utility 1.0
 // too short for that, there it is a card at the bottom right, next to the buttons that open it
 Menu {
     id: menu
-    readonly property bool side: phoneLandscape
+    UiMetrics { id: metrics; item: menu.parent }
+
+    readonly property bool side: metrics.phoneLandscape
+    readonly property real parentWidth: parent ? parent.width : 0
+    readonly property real parentHeight: parent ? parent.height : 0
     // Moves the menu down, animated instead of y so that the y binding stays in effect
     property real slide: 0
 
@@ -35,13 +39,13 @@ Menu {
     modal: true
     dim: true
     topPadding: side ? 8 : 22
-    bottomPadding: 8 + (side ? 0 : notchBot)
+    bottomPadding: 8 + (side ? 0 : metrics.bottom)
     leftPadding: 8
     rightPadding: 8
-    width: side ? 340 : Math.min(parent.width, 640)
-    height: Math.min(implicitHeight, parent.height - notchTop - (side ? notchBot + 20 : 40))
-    x: side ? parent.width - width - 10 - notchRight : (parent.width - width) / 2
-    y: parent.height - height - (side ? 10 + notchBot : 0) + slide
+    width: side ? 340 : Math.min(parentWidth, 640)
+    height: Math.max(0, Math.min(implicitHeight, parentHeight - metrics.top - (side ? metrics.bottom + 20 : 40)))
+    x: side ? parentWidth - width - 10 - metrics.right : (parentWidth - width) / 2
+    y: parentHeight - height - (side ? 10 + metrics.bottom : 0) + slide
 
     Overlay.modal: Rectangle {
         color: Utility.getAppHexColor("overlay")

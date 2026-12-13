@@ -22,7 +22,8 @@ import QtQuick.Controls
 import QtQuick.Controls.Material 2.2
 import QtQuick.Layouts 1.3
 import QtQuick.Window
-import QtCore as Core
+import "UiText.js" as UiText
+import "firmware"
 
 import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.commands 1.0
@@ -40,24 +41,26 @@ ApplicationWindow {
     property bool connected: false
     property bool fwReadCorrectly: false
     property int reconnectLeft: 0
-    readonly property string reconnectLeftText: Math.floor(reconnectLeft / 60) + ":" + String(reconnectLeft % 60).padStart(2, "0")
+    readonly property string reconnectLeftText: UiText.countdown(reconnectLeft)
 
     visible: true
     width: 500
     height: 850
-    // Instead of the full safe area, see updateNotch()
     leftPadding: notchLeft
     rightPadding: notchRight
     title: qsTr("VESC Tool")
+    flags: Qt.platform.os === "ios" ? (Qt.Window | Qt.MaximizeUsingFullscreenGeometryHint) : Qt.Window
 
-    // Full screen iPhone X workaround:
-    property int notchLeft: 0
-    property int notchRight: 0
-    property int notchBot: 0
-    property int notchTop: 0
-    property bool mainIsHorizontal: appWindow.width > appWindow.height
-    property bool mainIsTablet: appWindow.width >= 700 && Math.min(Screen.width, Screen.height) >= 600
-    readonly property bool phoneLandscape: mainIsHorizontal && !mainIsTablet
+    UiMetrics { id: metrics; window: appWindow }
+
+    // Keep the original window properties for existing device UIs.
+    readonly property int notchLeft: metrics.left
+    readonly property int notchRight: metrics.right
+    readonly property int notchBot: metrics.bottom
+    readonly property int notchTop: metrics.top
+    readonly property bool mainIsHorizontal: metrics.horizontal
+    readonly property bool mainIsTablet: metrics.tablet
+    readonly property bool phoneLandscape: metrics.phoneLandscape
     readonly property real canDockWidth: canDrawerLoader.item && canDrawerLoader.item.docked && canDrawerLoader.item.visible ? canDrawerLoader.item.width : 0
 
     // Rotation resizes the pages in several steps, and the swipe views would show or select another page from
@@ -82,9 +85,7 @@ ApplicationWindow {
     property int localCanId: -1
     // First motor controller on CAN when the connected device is not one, from the CAN scan
     property int canMotorId: -1
-    property string fwVersion: ""
-    property string fwLatest: ""
-    readonly property bool fwUpdateAvailable: Number(fwLatest) > Number(fwVersion)
+    readonly property string fwVersion: FirmwareSession.installed
     property real rtVin: 0
     property real rtBattery: -1
     // Last BMS values with cell voltages, null while no BMS reports them
@@ -101,26 +102,8 @@ ApplicationWindow {
     readonly property var writableConfigs: [fwReadCorrectly && confTimer.mcConfRx ? mMcConf : null,
                                             fwReadCorrectly && confTimer.appConfRx ? mAppConf : null, customConf]
     readonly property int changedCount: dirtyConfigs().reduce((count, conf) => count + conf.changedParams.length, 0)
-    property alias lastDeviceName: lastDevice.name
-    property alias lastDeviceTime: lastDevice.time
-    property alias lastDeviceIcon: lastDevice.icon
-    property alias lastDeviceAddr: lastDevice.addr
     property var lastPage: null
     property bool showQmlUiPending: false
-
-    // https://github.com/ekke/c2gQtWS_x/blob/master/qml/main.qml
-    flags: Qt.platform.os === "ios" ? (Qt.Window | Qt.MaximizeUsingFullscreenGeometryHint) : Qt.Window
-
-    function updateNotch() {
-        // The iOS safe area is taller than the status bar and the home indicator need. In landscape it
-        // is as wide on both sides, while only the side with the camera needs it
-        var ios = Qt.platform.os === "ios"
-        var cameraLeft = Screen.orientation === Qt.InvertedLandscapeOrientation
-        notchTop = SafeArea.margins.top * (ios ? 0.85 : 1)
-        notchLeft = SafeArea.margins.left * (ios && !cameraLeft ? 0.3 : 1)
-        notchRight = SafeArea.margins.right * (ios && cameraLeft ? 0.3 : 1)
-        notchBot = SafeArea.margins.bottom * (ios ? 0.6 : 1)
-    }
 
     // Prefers the user's BLE name, then the hardware name, over the port address
     function updateConnectionInfo() {
@@ -169,18 +152,6 @@ ApplicationWindow {
         toastTimer.restart()
     }
 
-    // Description of a fault from its name, like FAULT_CODE_DRV
-    function faultDescription(name) {
-        for (var code = 1; mCommands.faultToStr(code) !== "Unknown fault"; code++) {
-            if (mCommands.faultToStr(code) === name) return Utility.faultToDescription(code)
-        }
-        return ""
-    }
-
-    function fwString(params) {
-        return params.major + "." + ("0" + params.minor).slice(-2)
-    }
-
     function dirtyConfigs() {
         return writableConfigs.filter(conf => conf && conf.changedParams.length > 0)
     }
@@ -209,23 +180,6 @@ ApplicationWindow {
         loader.item.review()
     }
 
-    // The app folder is shown as Vesc Tool in the Files app on iOS
-    function displayPath(path) {
-        var ind = path.indexOf("/Documents/")
-        if (Qt.platform.os !== "ios" || ind < 0) {
-            return path
-        }
-        return "Files › Vesc Tool › " + path.slice(ind + 11).split("/").join(" › ")
-    }
-
-    function timeAgo(time) {
-        var minutes = Math.round((Date.now() - time) / 60000)
-        return minutes < 2 ? qsTr("just now") :
-               minutes < 60 ? qsTr("%1 min ago").arg(minutes) :
-               minutes < 2880 ? qsTr("%1 h ago").arg(Math.round(minutes / 60)) :
-                                qsTr("%1 days ago").arg(Math.round(minutes / 1440))
-    }
-
     function tabIcon(title) {
         var icons = {
             "Start": "icons/Home-96.png",
@@ -247,22 +201,10 @@ ApplicationWindow {
     //     }
     // }
 
-    Timer {
-        id: oriTimer
-        interval: 100
-        running: true
-        repeat: true
-
-        onTriggered: {
-            updateNotch()
-        }
-    }
-
     Component.onCompleted: {
         if (!VescIf.isIntroDone()) {
             introWizard.openDialog()
         }
-        updateNotch()
         Utility.keepScreenOn(VescIf.keepScreenOn())
         Utility.allowScreenRotation(VescIf.getAllowScreenRotation())
         Utility.stopGnssForegroundService()
@@ -284,6 +226,7 @@ ApplicationWindow {
 
     Controls {
         id: controls
+        reservedWidth: appWindow.canDockWidth
         dialogParent: mainSwipeView
     }
 
@@ -299,6 +242,7 @@ ApplicationWindow {
         visible: status == Loader.Ready
         sourceComponent: Settings {
             id: settings
+            rideSession: appWindow.rideSession
             dialogParent: mainSwipeView
         }
     }
@@ -335,6 +279,8 @@ ApplicationWindow {
 
             CanScreen {
                 id: canScreen
+                localId: appWindow.localCanId
+                onMotorFound: function(canId) { appWindow.canMotorId = canId }
                 anchors.fill: parent
                 dialogParent: mainSwipeView
             }
@@ -427,7 +373,7 @@ ApplicationWindow {
                     Text {
                         Layout.leftMargin: 17
                         visible: connected
-                        text: [connLink, "FW " + fwVersion].filter(Boolean).join(" · ")
+                        text: [connLink, fwVersion ? "FW " + fwVersion : ""].filter(Boolean).join(" · ")
                         font.pointSize: 9
                         color: Utility.getAppHexColor("normalText")
                     }
@@ -578,6 +524,37 @@ ApplicationWindow {
                 visible: status == Loader.Ready
                 sourceComponent: StartPage {
                     id: connBle
+                    dialogParent: mainSwipeView
+                    connected: appWindow.connected
+                    recentDevice: lastDevice
+                    reconnectLeft: appWindow.reconnectLeft
+                    rideSession: appWindow.rideSession
+                    localId: appWindow.localCanId
+                    device.connName: appWindow.connName
+                    device.connLink: appWindow.connLink
+                    device.hwName: appWindow.hwName
+                    device.hwType: appWindow.hwType
+                    device.canMotorId: appWindow.canMotorId
+                    device.bmsValues: appWindow.bmsValues
+                    device.rtVin: appWindow.rtVin
+                    device.rtBattery: appWindow.rtBattery
+                    device.rtTempMos: appWindow.rtTempMos
+                    device.rtTempMotor: appWindow.rtTempMotor
+                    device.faultText: appWindow.faultText
+                    device.canCount: appWindow.canCount
+                    device.changedCount: appWindow.changedCount
+                    onReconnectRequested: appWindow.reconnectLastDevice()
+                    onDisconnectRequested: appWindow.requestDisconnect()
+                    onCanRequested: if (canDrawerLoader.item) canDrawerLoader.item.open()
+                    onChangesRequested: {
+                        var conf = dirtyConfigs()[0]
+                        reviewChanges(conf === mMcConf ? confPageMotor : conf === mAppConf ? confPageApp : confCustomPage)
+                    }
+                    onLogsRequested: {
+                        mainSwipeView.setCurrentIndex(logViewPage.SwipeView.index)
+                        if (logViewLoader.status === Loader.Loading) logViewLoader.asynchronous = false
+                        if (logViewLoader.item) logViewLoader.item.openRtLogBrowser()
+                    }
                     anchors.fill: parent
                     anchors.leftMargin: 10
                     anchors.rightMargin: 10
@@ -762,6 +739,8 @@ ApplicationWindow {
                 asynchronous: true
                 visible: status == Loader.Ready
                 sourceComponent: Profiles {
+                    showToast: appWindow.showToast
+                    canMotorId: appWindow.canMotorId
                     anchors.fill: parent
                     anchors.topMargin: 5
                     anchors.leftMargin: 10
@@ -792,6 +771,7 @@ ApplicationWindow {
                 asynchronous: true
                 visible: status == Loader.Ready
                 sourceComponent: Terminal {
+                    showToast: appWindow.showToast
                     anchors.fill: parent
                     anchors.leftMargin: 10
                     anchors.rightMargin: 10
@@ -1015,6 +995,12 @@ ApplicationWindow {
             anchors.fill: parent
             asynchronous: true
             sourceComponent: ConfigPageMotor {
+                writeReady: appWindow.writeReady
+                showToast: appWindow.showToast
+                fwCanId: appWindow.fwCanId
+                onSearchRequested: paramSearch.open()
+                onControlsRequested: controls.openDialog()
+                onMultiSettingsRequested: multiSettings.openDialog()
                 anchors.fill: parent
                 dialogParent: mainSwipeView
                 anchors.leftMargin: 10
@@ -1033,6 +1019,10 @@ ApplicationWindow {
             anchors.fill: parent
             asynchronous: true
             sourceComponent: ConfigPageApp {
+                writeReady: appWindow.writeReady
+                showToast: appWindow.showToast
+                fwCanId: appWindow.fwCanId
+                onSearchRequested: paramSearch.open()
                 dialogParent: mainSwipeView
                 anchors.fill: parent
                 anchors.leftMargin: 10
@@ -1052,6 +1042,9 @@ ApplicationWindow {
             anchors.fill: parent
             asynchronous: true
             sourceComponent: ConfigPageCustom {
+                writeReady: appWindow.writeReady
+                showToast: appWindow.showToast
+                fwCanId: appWindow.fwCanId
                 anchors.fill: parent
                 anchors.leftMargin: 10
                 anchors.rightMargin: 10
@@ -1206,6 +1199,9 @@ ApplicationWindow {
 
         ConnectScreen {
             id: connScreen
+            recentDevice: lastDevice
+            reconnectLeft: appWindow.reconnectLeft
+            onReconnectRequested: appWindow.reconnectLastDevice()
             x: 0
             y: 0
             height: parent.height
@@ -1711,11 +1707,8 @@ ApplicationWindow {
                 fwReadCorrectly = true
 
                 var p = VescIf.getLastFwRxParams()
-                var fws = VescIf.getSupportedFirmwares()
                 hwName = p.hw
                 hwType = p.hwTypeStr()
-                fwVersion = fwString(p)
-                fwLatest = fws.reduce(function(a, b) { return Number(b) > Number(a) ? b : a }, fwVersion)
                 updateConnectionInfo()
                 lastDevice.name = connName
                 lastDevice.time = Date.now()
@@ -1855,15 +1848,7 @@ ApplicationWindow {
         }
     }
 
-    Core.Settings {
-        id: lastDevice
-        category: "lastDevice"
-        property string name: ""
-        property real time: 0
-        property string icon: "icons/Connected-96.png"
-        property string addr: ""
-        property int port: 0
-    }
+    LastDevice { id: lastDevice }
 
     ListModel {
         id: messageModel
@@ -2005,7 +1990,7 @@ ApplicationWindow {
                     Text {
                         Layout.fillWidth: true
                         visible: text !== ""
-                        text: faultDescription(msg)
+                        text: UiText.faultDescription(mCommands, Utility, msg)
                         wrapMode: Text.Wrap
                         font.pointSize: 9
                         color: Utility.getAppHexColor("normalText")
@@ -2056,7 +2041,7 @@ ApplicationWindow {
             Text {
                 Layout.fillWidth: true
                 visible: text !== ""
-                text: connectionSheet.visible ? faultDescription(faultText) : ""
+                text: connectionSheet.visible ? UiText.faultDescription(mCommands, Utility, faultText) : ""
                 wrapMode: Text.Wrap
                 color: Utility.getAppHexColor("dangerText")
             }
@@ -2274,6 +2259,13 @@ ApplicationWindow {
 
     ParamSearch {
         id: paramSearch
+        onAboutToShow: {
+            const titles = ["Controls", "Multi Settings", "Settings"]
+            for (let i = 0;i < tabBar.count;i++) {
+                titles.push(tabBar.itemAt(i).text)
+            }
+            pageTitles = titles
+        }
 
         sources: [
             {title: confMotorButton.text, params: mMcConf,

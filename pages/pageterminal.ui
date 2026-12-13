@@ -30,33 +30,62 @@
     </widget>
    </item>
    <item>
-    <layout class="QHBoxLayout" name="horizontalLayout">
+    <layout class="QHBoxLayout" name="quickLayout" stretch="0,0,1,0">
      <item>
-      <widget class="QPushButton" name="helpButton">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
+      <layout class="QHBoxLayout" name="quickCommands"/>
+     </item>
+     <item>
+      <spacer name="horizontalSpacer">
+       <property name="orientation">
+        <enum>Qt::Orientation::Horizontal</enum>
        </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QLineEdit" name="terminalFind">
        <property name="toolTip">
-        <string>Send help command to the device</string>
+        <string>Enter for next match, Shift+Enter for previous match</string>
        </property>
-       <property name="text">
-        <string/>
+       <property name="placeholderText">
+        <string>Find in output</string>
        </property>
-       <property name="icon">
-        <iconset resource="../res.qrc">
-         <normaloff>:/res/icons/Help-96.png</normaloff>:/res/icons/Help-96.png</iconset>
+       <property name="clearButtonEnabled">
+        <bool>true</bool>
        </property>
       </widget>
      </item>
+     <item>
+      <widget class="QPushButton" name="findButton">
+       <property name="toolTip">
+        <string>Toggle terminal search (Ctrl+F)</string>
+       </property>
+       <property name="text">
+        <string>Find</string>
+       </property>
+       <property name="checkable">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="horizontalLayout">
      <item>
       <widget class="HistoryLineEdit" name="terminalEdit">
        <property name="font">
         <font>
          <family>Roboto Mono</family>
         </font>
+       </property>
+       <property name="placeholderText">
+        <string>Command · ↑ ↓ history · Enter to send</string>
        </property>
       </widget>
      </item>

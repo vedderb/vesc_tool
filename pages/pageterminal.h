@@ -45,13 +45,15 @@ private slots:
     void printReceived(QString str);
 
     void on_sendButton_clicked();
-    void on_helpButton_clicked();
 
 protected:
     virtual void showEvent(QShowEvent *event);
 private:
     Ui::PageTerminal *ui;
     VescInterface *mVesc;
+
+    bool sendCommand(const QString &command);
+    void findOutput(bool backward);
 
 };
 

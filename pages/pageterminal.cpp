@@ -21,6 +21,7 @@
 #include "ui_pageterminal.h"
 #include "utility.h"
 #include <QRegularExpression>
+#include <QShortcut>
 
 PageTerminal::PageTerminal(QWidget *parent) :
     QWidget(parent),
@@ -28,12 +29,46 @@ PageTerminal::PageTerminal(QWidget *parent) :
 {
     ui->setupUi(this);
 
-    ui->helpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
+    ui->findButton->setIcon(Utility::getIcon("icons/search.png"));
     ui->sendButton->setIcon(Utility::getIcon("icons/Send File-96.png"));
     ui->clearButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
 
     layout()->setContentsMargins(0, 0, 0, 0);
-    mVesc = 0;
+    mVesc = nullptr;
+
+    for (const QString &command : QStringList{"faults", "threads", "help", "hw_status"}) {
+        auto *button = new QPushButton(command, this);
+        button->setFont(ui->terminalEdit->font());
+        ui->quickCommands->addWidget(button);
+        connect(button, &QPushButton::clicked, this, [this, command]() {
+            sendCommand(command);
+        });
+    }
+
+    ui->terminalFind->hide();
+    connect(ui->findButton, &QPushButton::toggled, this, [this](bool visible) {
+        ui->findButton->setText(visible ? tr("Close") : tr("Find"));
+        ui->findButton->setIcon(Utility::getIcon(visible ? "icons/cross.png" : "icons/search.png"));
+        ui->terminalFind->setVisible(visible);
+        if (visible) {
+            ui->terminalFind->setFocus();
+            ui->terminalFind->selectAll();
+        } else {
+            ui->terminalEdit->setFocus();
+        }
+    });
+    new QShortcut(QKeySequence::Find, this, [this]() {
+        ui->findButton->click();
+    }, Qt::WidgetWithChildrenShortcut);
+    connect(ui->terminalFind, &QLineEdit::returnPressed, this, [this]() {
+        findOutput(false);
+    });
+    auto *previous = new QShortcut(ui->terminalFind);
+    previous->setKeys({Qt::SHIFT | Qt::Key_Return, Qt::SHIFT | Qt::Key_Enter});
+    previous->setContext(Qt::WidgetShortcut);
+    connect(previous, &QShortcut::activated, this, [this]() {
+        findOutput(true);
+    });
 }
 
 PageTerminal::~PageTerminal()
@@ -81,21 +116,47 @@ void PageTerminal::printReceived(QString str)
 
 void PageTerminal::on_sendButton_clicked()
 {
-    if (mVesc && mVesc->isPortConnected()) {
-        mVesc->commands()->sendTerminalCmd(ui->terminalEdit->text());
+    if (sendCommand(ui->terminalEdit->text())) {
         ui->terminalEdit->clear();
     }
-    else {
-        ui->terminalBrowser->append("Device not connected");
-    }
-
-    ui->terminalEdit->setFocus();
 }
 
-void PageTerminal::on_helpButton_clicked()
+bool PageTerminal::sendCommand(const QString &command)
 {
-    ui->terminalEdit->setText("help");
-    on_sendButton_clicked();
+    ui->terminalEdit->setFocus();
+    if (command.trimmed().isEmpty()) {
+        return false;
+    }
+
+    if (!mVesc || !mVesc->isPortConnected()) {
+        ui->terminalBrowser->append(tr("Device not connected"));
+        return false;
+    }
+
+    ui->terminalEdit->addToHistory(command);
+    mVesc->commands()->sendTerminalCmd(command);
+    return true;
+}
+
+void PageTerminal::findOutput(bool backward)
+{
+    const QString text = ui->terminalFind->text();
+    if (text.isEmpty()) {
+        return;
+    }
+
+    auto *browser = ui->terminalBrowser;
+    auto *doc = browser->document();
+    const auto flags = backward ? QTextDocument::FindBackward : QTextDocument::FindFlags();
+    QTextCursor match = doc->find(text, browser->textCursor(), flags);
+    if (match.isNull()) {
+        match = doc->find(text, backward ? doc->characterCount() - 1 : 0, flags);
+    }
+    if (!match.isNull()) {
+        browser->setTextCursor(match);
+    } else if (mVesc) {
+        mVesc->emitStatusMessage(tr("No matches in terminal output"), false);
+    }
 }
 
 void PageTerminal::showEvent(QShowEvent *event)

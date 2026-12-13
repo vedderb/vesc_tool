@@ -13,6 +13,8 @@
 #include <functional>
 
 class QSyntaxStyle;
+class QCXXHighlighter;
+class QTextBlock;
 
 /**
  * @brief Class, that describes C++ code
@@ -38,13 +40,23 @@ public:
                       const std::function<void(int, int, const QString&)>& apply,
                       bool inString = false) const;
 
+    /**
+     * @brief Tells if block is C code between @VESC_C_BEGIN and @VESC_C_END lines
+     */
+    static bool isCLine(const QTextBlock& block);
+
 protected:
     void highlightBlock(const QString& text) override;
 
 private:
+    // Block states
+    enum { InString = 1, InC = 2, InCComment = 3 };
+
     QVector<QHighlightRule> m_highlightRules;
     QHash<QString, QString> m_keywords;
     QRegularExpression m_keyRegex;
+    // Highlights the C code blocks, made when the first one is seen
+    QCXXHighlighter *m_cHighlighter = nullptr;
 
 };
 

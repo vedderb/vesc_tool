@@ -1,0 +1,48 @@
+/*
+    Copyright 2026 Benjamin Vedder	benjamin@vedder.se
+
+    This file is part of VESC Tool.
+
+    VESC Tool is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    VESC Tool is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+    */
+
+#ifndef CTOLISP_H
+#define CTOLISP_H
+
+#include <QString>
+#include <QList>
+
+// Translates a subset of C to LispBM: functions, scalar and array variables, the usual operators,
+// if/switch/loops, math.h and printf. Anything outside it is reported as an error with its line.
+struct CToLisp
+{
+    struct Block {
+        int beginLine;
+        // The translation laid out for reading, which lisp has on the lines of the C code
+        QString lisp;
+    };
+
+    QString lisp;
+    QList<Block> blocks;
+    // Set when the code could not be translated, then lisp is empty
+    QString error;
+    int errorLine = 0;
+
+    static CToLisp translate(const QString &c);
+    // Replaces the C code between lines @VESC_C_BEGIN and @VESC_C_END in LispBM code with its translation, on
+    // the same lines so that the line numbers of the rest stay the same
+    static CToLisp expandBlocks(const QString &code);
+};
+
+#endif // CTOLISP_H

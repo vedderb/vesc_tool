@@ -71,6 +71,16 @@ QCXXHighlighter::QCXXHighlighter(QTextDocument* document) :
 
 void QCXXHighlighter::highlightBlock(const QString& text)
 {
+    bool inComment = forEachMatch(text, [this](int start, int length, const QString& format) {
+        setFormat(start, length, syntaxStyle()->getFormat(format));
+    }, previousBlockState() == 1);
+    setCurrentBlockState(inComment ? 1 : 0);
+}
+
+bool QCXXHighlighter::forEachMatch(const QString& text,
+                                   const std::function<void(int, int, const QString&)>& apply,
+                                   bool inComment) const
+{
     // Checking for include
     {
         auto matchIterator = m_includePattern.globalMatch(text);
@@ -79,16 +89,16 @@ void QCXXHighlighter::highlightBlock(const QString& text)
         {
             auto match = matchIterator.next();
 
-            setFormat(
+            apply(
                 match.capturedStart(),
                 match.capturedLength(),
-                syntaxStyle()->getFormat("Preprocessor")
+                "Preprocessor"
             );
 
-            setFormat(
+            apply(
                 match.capturedStart(1),
                 match.capturedLength(1),
-                syntaxStyle()->getFormat("String")
+                "String"
             );
         }
     }
@@ -100,16 +110,16 @@ void QCXXHighlighter::highlightBlock(const QString& text)
         {
             auto match = matchIterator.next();
 
-            setFormat(
+            apply(
                 match.capturedStart(),
                 match.capturedLength(),
-                syntaxStyle()->getFormat("Type")
+                "Type"
             );
 
-            setFormat(
+            apply(
                 match.capturedStart(2),
                 match.capturedLength(2),
-                syntaxStyle()->getFormat("Function")
+                "Function"
             );
         }
     }
@@ -120,10 +130,10 @@ void QCXXHighlighter::highlightBlock(const QString& text)
         {
             auto match = matchIterator.next();
 
-            setFormat(
+            apply(
                 match.capturedStart(1),
                 match.capturedLength(1),
-                syntaxStyle()->getFormat("Type")
+                "Type"
             );
         }
     }
@@ -136,18 +146,17 @@ void QCXXHighlighter::highlightBlock(const QString& text)
         {
             auto match = matchIterator.next();
 
-            setFormat(
+            apply(
                 match.capturedStart(),
                 match.capturedLength(),
-                syntaxStyle()->getFormat(rule.formatName)
+                rule.formatName
             );
         }
     }
 
-    setCurrentBlockState(0);
-
+    bool endsInComment = false;
     int startIndex = 0;
-    if (previousBlockState() != 1)
+    if (!inComment)
     {
         startIndex = text.indexOf(m_commentStartPattern);
     }
@@ -161,7 +170,7 @@ void QCXXHighlighter::highlightBlock(const QString& text)
 
         if (endIndex == -1)
         {
-            setCurrentBlockState(1);
+            endsInComment = true;
             commentLength = text.length() - startIndex;
         }
         else
@@ -169,11 +178,13 @@ void QCXXHighlighter::highlightBlock(const QString& text)
             commentLength = endIndex - startIndex + match.capturedLength();
         }
 
-        setFormat(
+        apply(
             startIndex,
             commentLength,
-            syntaxStyle()->getFormat("Comment")
+            "Comment"
         );
         startIndex = text.indexOf(m_commentStartPattern, startIndex + commentLength);
     }
+
+    return endsInComment;
 }

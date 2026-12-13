@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
+        <file>res/LispBM/editor.md</file>
         <file>res/LispBM/doc/README.md</file>
         <file>res/LispBM/doc/lbmref.md</file>
         <file>res/LispBM/doc/dynref.md</file>
@@ -80,6 +81,8 @@
         <file>res/LispBM/doc/images/ttf-img3.png</file>
         <file>res/LispBM/doc/images/ttf-img4.png</file>
         <file>res/LispBM/doc/images/ttf-img5.png</file>
+        <file>res/LispBM/Examples/c_block_crc.lbm</file>
+        <file>res/LispBM/Examples/c_block_throttle.lbm</file>
         <file>res/LispBM/Examples/can_pos_follow.lbm</file>
         <file>res/LispBM/Examples/control_servo_from_duty.lbm</file>
         <file>res/LispBM/Examples/control_servo_from_encoder.lbm</file>

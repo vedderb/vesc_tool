@@ -46,6 +46,9 @@
 * LispBM auto-brackets only insert the closing bracket when it is missing.
 * LispBM highlighting and bracket matching handle escaped quotes, multi-line strings and character literals.
 * Much faster script editor in large files when opening, typing and scrolling, and faster opening of large documentation.
+* C code blocks in LispBM files between @VESC_C_BEGIN and @VESC_C_END, translated to LispBM on upload and stream. Supports functions, scalar types with C arithmetic, arrays, pointer parameters, switch and preprocessor conditionals, and calls to VESC extensions and LispBM functions.
+* C blocks get C highlighting and comments in the editor, a hover popup with the generated LispBM and underlined errors. C code can also be pasted as LispBM from the right-click menu.
+* LispBM editor help as a document with an introduction, the keyboard commands and the C block documentation, and new C block examples.
 * Help panel on the right side instead of help popups, with back and forward, and the VESC Labs glossary and FAQ: searchable, proposed below related help texts and available offline.
 * Cleaner markdown styling of inline code, code blocks, tables, quotes and GitHub-style callouts.
 * Only scan CAN once per connection in the mobile UI.

@@ -4,6 +4,7 @@
 #include <QCodeEditor>
 #include <QStyleSyntaxHighlighter>
 #include <QCXXHighlighter>
+#include <LispHighlighter>
 
 // Qt
 #include <QTextBlock>
@@ -549,6 +550,12 @@ void QCodeEditor::proceedCompleterEnd(QKeyEvent *e)
         return;
     }
 
+    // The completions are LispBM symbols, but @VESC_C_END that ends the block is typed there
+    if (isCLine(textCursor().block()) && !getCompletionWordNow(0, 0).startsWith('@')) {
+        m_completer->popup()->hide();
+        return;
+    }
+
     bool isComment = false;
     for (auto f: textCursor().block().layout()->formats()) {
         int pos = textCursor().positionInBlock();
@@ -648,6 +655,7 @@ void QCodeEditor::keyPressEvent(QKeyEvent* e) {
                 tc.movePosition(QTextCursor::Down, QTextCursor::MoveAnchor, i);
                 tc.select(QTextCursor::LineUnderCursor);
                 auto line = tc.selectedText();
+                auto commentStr = isCLine(tc.block()) ? QString("//") : m_commentStr;
 
                 int commentPos = -1;
                 int charPos = -1;
@@ -659,24 +667,24 @@ void QCodeEditor::keyPressEvent(QKeyEvent* e) {
                     }
                 }
 
-                commentPos = line.indexOf(m_commentStr);
+                commentPos = line.indexOf(commentStr);
                 if (commentPos > charPos) {
                     commentPos = -1;
                 }
 
                 if (commentPos >= 0) {
-                    if (line.length() <= (commentPos + m_commentStr.length()) ||
-                            line.at(commentPos + m_commentStr.length()) == " " ||
-                            line.at(commentPos + m_commentStr.length()) == "\t") {
+                    if (line.length() <= (commentPos + commentStr.length()) ||
+                            line.at(commentPos + commentStr.length()) == " " ||
+                            line.at(commentPos + commentStr.length()) == "\t") {
                         commentPos = -1;
                         charPos = -1;
                     }
                 }
 
                 if (commentPos >= 0) {
-                    line.replace(commentPos, m_commentStr.length(), "");
+                    line.replace(commentPos, commentStr.length(), "");
                 } else if (charPos >= 0) {
-                    line.insert(charPos, m_commentStr);
+                    line.insert(charPos, commentStr);
                 }
 
                 tc.insertText(line);
@@ -1059,6 +1067,11 @@ QStyleSyntaxHighlighter *QCodeEditor::highlighter() const
     return m_highlighter;
 }
 
+QSyntaxStyle *QCodeEditor::syntaxStyle() const
+{
+    return m_syntaxStyle;
+}
+
 void QCodeEditor::searchForString(QString str)
 {
     m_searchStrNow = str;
@@ -1210,6 +1223,11 @@ void QCodeEditor::setIndentStrs(const QString &start, const QString &end)
 {
     m_indentStartStr = start;
     m_indentEndStr = end;
+}
+
+bool QCodeEditor::isCLine(const QTextBlock &block) const
+{
+    return qobject_cast<LispHighlighter*>(m_highlighter) && LispHighlighter::isCLine(block);
 }
 
 QString QCodeEditor::getCommentStr() const

@@ -7,6 +7,7 @@
 // Qt
 #include <QRegularExpression>
 #include <QVector>
+#include <functional>
 
 class QSyntaxStyle;
 
@@ -24,6 +25,14 @@ public:
      * @param document Pointer to document.
      */
     explicit QCXXHighlighter(QTextDocument* document=nullptr);
+
+    /**
+     * @brief Calls apply(start, length, formatName) for every match in text.
+     * inComment tells if text starts inside a block comment, and the return value if it ends inside one.
+     */
+    bool forEachMatch(const QString& text,
+                      const std::function<void(int, int, const QString&)>& apply,
+                      bool inComment = false) const;
 
 protected:
     void highlightBlock(const QString& text) override;

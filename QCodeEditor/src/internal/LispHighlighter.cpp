@@ -3,9 +3,11 @@
 #include <QSyntaxStyle>
 #include <QLanguage>
 #include <QLispCompleter>
+#include <QCXXHighlighter>
 
 // Qt
 #include <QFile>
+#include <QTextBlock>
 
 
 LispHighlighter::LispHighlighter(const QStringList &docPaths, QTextDocument* document) :
@@ -55,10 +57,29 @@ LispHighlighter::LispHighlighter(const QStringList &docPaths, QTextDocument* doc
 
 void LispHighlighter::highlightBlock(const QString& text)
 {
-    bool inString = forEachMatch(text, [this](int start, int length, const QString& format) {
+    auto apply = [this](int start, int length, const QString& format) {
         setFormat(start, length, syntaxStyle()->getFormat(format));
-    }, previousBlockState() == 1);
-    setCurrentBlockState(inString ? 1 : 0);
+    };
+    int prev = previousBlockState();
+    auto trimmed = text.trimmed();
+
+    if ((prev == InC || prev == InCComment) && trimmed != "@VESC_C_END") {
+        if (!m_cHighlighter) {
+            m_cHighlighter = new QCXXHighlighter();
+            m_cHighlighter->setParent(this);
+        }
+        setCurrentBlockState(m_cHighlighter->forEachMatch(text, apply, prev == InCComment) ? InCComment : InC);
+        return;
+    }
+
+    bool inString = forEachMatch(text, apply, prev == InString);
+    setCurrentBlockState(trimmed == "@VESC_C_BEGIN" ? InC : inString ? InString : 0);
+}
+
+bool LispHighlighter::isCLine(const QTextBlock& block)
+{
+    int prev = block.previous().userState();
+    return (prev == InC || prev == InCComment) && block.text().trimmed() != "@VESC_C_END";
 }
 
 bool LispHighlighter::forEachMatch(const QString& text,

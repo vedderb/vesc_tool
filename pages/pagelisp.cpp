@@ -868,51 +868,9 @@ void PageLisp::on_rescaleButton_clicked()
 
 void PageLisp::on_helpButton_clicked()
 {
-    QString html = HelpDialog::tableStyle() + "<b>VESC LispBM Editor</b><br><br>"
-                   ""
-                   "For documentation, go to<br>"
-                   "<a href=\"https://github.com/vedderb/bldc/blob/master/lispBM/README.md\">https://github.com/vedderb/bldc/blob/master/lispBM/README.md</a><br><br>"
-                   ""
-                   "You can also join the unofficial VESC Discord server and ask questions "
-                   "in the lisp-and-qml-scripting chat at<br>"
-                   "<a href=\"https://discord.gg/JgvV5NwYts\">https://discord.gg/JgvV5NwYts</a><br><br>"
-                   "<b>Bytecode</b><br>"
-                   "When Compile to Bytecode on Upload is enabled in the preferences and the firmware supports "
-                   "it, the function definitions of the code and its imports are compiled to bytecode, which "
-                   "runs faster. The Bytecode button shows which functions were compiled and why the others "
-                   "were not.<br><br>"
-                   "To keep code interpreted, put a comment line with<br>"
-                   "<code>;; no-compile</code> right before a definition, for that definition only<br>"
-                   "<code>;; no-compile-file</code> anywhere in a file, for all definitions of that file<br><br>"
-                   "<b>Keyboard Commands</b>";
-
-    QList<QPair<QString, QString>> keys = {
-        {"Ctrl + +", "Increase font size"},
-        {"Ctrl + -", "Decrease font size"},
-        {"Ctrl + Space", "Show auto-complete suggestions"},
-        {"Ctrl + / or Ctrl + #", "Toggle auto-comment on line or block"},
-        {"Ctrl + I", "Auto-indent selected lines"},
-        {"Ctrl + F", "Open search (and replace) bar"},
-        {"Ctrl + E", "Upload (and run if set) application"},
-        {"Ctrl + W", "Stream application"},
-        {"Ctrl + Q", "Stop application"},
-        {"Ctrl + D", "Clear console"},
-        {"Ctrl + S", "Save file"},
-        {"Ctrl + R", "Run selected block in REPL"},
-        {"Ctrl + Shift + D", "Duplicate current line"},
-        {"F1", "Show documentation for symbol"},
-        {"F2 or Ctrl + click", "Go to definition of symbol"},
-        {"Shift + F2", "Rename symbol in file"},
-        {"Alt + Left/Right", "Navigate back/forward"},
-    };
-
-    html += "<table><tr><th><span>Keys</span></th><th><span>Action</span></th></tr>";
-    for (const auto &[key, action]: keys) {
-        html += QString("<tr><td><b>%1</b></td><td>%2</td></tr>").arg(key.toHtmlEscaped(), action);
-    }
-    html += "</table>";
-
-    HelpDialog::showHelp(this, "VESC Tool Script Editor", html);
+    QFile file("://res/LispBM/editor.md");
+    file.open(QIODevice::ReadOnly);
+    HelpDialog::showHelp(this, "VESC Tool Script Editor", Utility::md2html(QString::fromUtf8(file.readAll())));
 }
 
 void PageLisp::on_docButton_clicked()
@@ -956,7 +914,7 @@ void PageLisp::on_streamButton_clicked()
 
     codeStr = e->contentAsText();
 
-    mLoader.lispStream(codeStr.toUtf8(), ui->streamModeBox->currentIndex());
+    mLoader.lispStreamString(codeStr, ui->streamModeBox->currentIndex());
 }
 
 void PageLisp::on_recentFilterEdit_textChanged(const QString &filter)

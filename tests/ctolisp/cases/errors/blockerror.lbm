@@ -1,0 +1,4 @@
+(define a 1)
+@VESC_C_BEGIN
+int f(void) { return x; }
+@VESC_C_END

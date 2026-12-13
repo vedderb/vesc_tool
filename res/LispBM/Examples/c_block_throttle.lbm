@@ -1,0 +1,67 @@
+; Throttle on ADC1 to motor current, with the control written in C. C between
+; @VESC_C_BEGIN and @VESC_C_END is translated to LispBM on upload. Hover over
+; @VESC_C_BEGIN to see the generated code, and see the help button for details.
+
+(def rate 100) ; Update rate in Hz
+
+; LispBM functions can be called from C after declaring them in the C code
+(defun print-current (c) (print (str-from-n c "Current: %.1f A")))
+
+@VESC_C_BEGIN
+#define V_MIN 0.9f       // Throttle voltage at rest
+#define V_MAX 3.0f       // Throttle voltage at full throttle
+#define DEADBAND 0.05f
+#define I_MAX 30.0f      // Maximum motor current in A
+#define RAMP 60.0f       // Maximum current change in A/s
+#define ERPM_MAX 40000.0f
+
+void print_current(float current);
+
+float throttle = 0.0f;
+float current = 0.0f;
+
+float clamp(float v, float lo, float hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+// Maps x linearly from the input range to the output range
+float map(float x, float in_min, float in_max, float out_min, float out_max) {
+    return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
+}
+
+// Low-pass filtered throttle from 0 to 1, with a deadband at rest
+float read_throttle(void) {
+    float level = clamp((get_adc(0) - V_MIN) / (V_MAX - V_MIN), 0.0f, 1.0f);
+    throttle += 0.2f * (level - throttle);
+    return throttle < DEADBAND ? 0.0f : (throttle - DEADBAND) / (1.0f - DEADBAND);
+}
+
+// Ramps the current towards the throttle and reduces it towards the maximum ERPM
+void update(float dt) {
+    float target = read_throttle() * I_MAX;
+    target *= clamp(map(fabsf(get_rpm()), 0.9f * ERPM_MAX, ERPM_MAX, 1.0f, 0.0f), 0.0f, 1.0f);
+
+    float step = RAMP * dt;
+    current += clamp(target - current, -step, step);
+
+    if (app_is_output_disabled() || get_fault() != 0) {
+        current = 0.0f;
+    }
+
+    set_current(current);
+}
+
+void print_status(void) {
+    print_current(current);
+}
+@VESC_C_END
+
+(spawn (fn () (loopwhile t {
+                (print-status)
+                (sleep 1.0)
+})))
+
+(loopwhile t {
+        (update (/ 1.0 rate))
+        (sleep (/ 1.0 rate))
+})

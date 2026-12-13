@@ -37,6 +37,14 @@
 #include "utility.h"
 #include "codeloader.h"
 #include "lispbytecode.h"
+#include "ctolisp.h"
+#include <QMenu>
+#include <QDialog>
+#include <QLabel>
+#include <QScreen>
+#include <QVBoxLayout>
+#include <QClipboard>
+#include <QGuiApplication>
 
 // var is kept apart as it defines a local
 static const QString lispDefinitionForms = "define|def|defun|defunret|defmacro|defstruct";
@@ -138,6 +146,14 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
     });
 
     connect(ui->codeEdit, &QCodeEditor::gotoDefinitionTriggered, [this]() {
+        int line = ui->codeEdit->textCursor().blockNumber() + 1;
+        for (const auto &b: mCBlocks) {
+            if (b.beginLine == line) {
+                showCBlockLisp(b.lisp);
+                return;
+            }
+        }
+
         auto symbol = ui->codeEdit->symbolUnderCursor();
         if (!mIsModeLisp || symbol.isEmpty()) {
             return;
@@ -264,6 +280,42 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
             tc.insertText(name);
         }
         tc.endEditBlock();
+    });
+
+    // A tooltip closes when clicked, so the generated LispBM of a C block is shown in a label that can be clicked
+    mCPopup = new QLabel(this, Qt::ToolTip);
+    mCPopup->setTextFormat(Qt::RichText);
+    mCPopup->setFont(QToolTip::font());
+    mCPopup->setCursor(Qt::PointingHandCursor);
+    mCPopup->installEventFilter(this);
+    ui->codeEdit->viewport()->installEventFilter(this);
+    connect(ui->codeEdit, &QCodeEditor::textChanged, mCPopup, &QWidget::hide);
+    mCPopupTimer.setInterval(200);
+    connect(&mCPopupTimer, &QTimer::timeout, [this]() {
+        auto pos = ui->codeEdit->viewport()->mapFromGlobal(QCursor::pos());
+        if (!mCPopup->isVisible() || (!mCPopup->geometry().contains(QCursor::pos()) && cBlockAt(pos) < 0)) {
+            mCPopup->hide();
+            mCPopupTimer.stop();
+        }
+    });
+
+    ui->codeEdit->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(ui->codeEdit, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        QMenu *menu = ui->codeEdit->createStandardContextMenu(pos);
+        if (mIsModeLisp) {
+            menu->addSeparator();
+            menu->addAction(tr("Paste C as LispBM"), this, [this]() {
+                CToLisp res = CToLisp::translate(QGuiApplication::clipboard()->text());
+                if (!res.error.isEmpty()) {
+                    QMessageBox::warning(this, tr("Paste C as LispBM"),
+                                         tr("Line %1 of the C code: %2").arg(res.errorLine).arg(res.error));
+                    return;
+                }
+                ui->codeEdit->insertPlainText(res.lisp);
+            });
+        }
+        menu->exec(ui->codeEdit->viewport()->mapToGlobal(pos));
+        delete menu;
     });
 
     connect(&mFsWatcher, &QFileSystemWatcher::fileChanged, [this](const QString &path) {
@@ -449,13 +501,40 @@ QStringList ScriptEditor::importedLispFiles()
 void ScriptEditor::updateBytecodeMarkers()
 {
     QList<QTextEdit::ExtraSelection> markers;
+    auto expanded = CToLisp::expandBlocks(ui->codeEdit->toPlainText());
+    mCBlocks = expanded.blocks;
+    for (const auto &b: mCBlocks) {
+        auto block = ui->codeEdit->document()->findBlockByNumber(b.beginLine - 1);
+        int start = block.text().indexOf("@VESC_C_BEGIN");
+
+        QTextEdit::ExtraSelection m;
+        m.cursor = QTextCursor(block);
+        m.cursor.setPosition(block.position() + start);
+        m.cursor.setPosition(block.position() + start + QString("@VESC_C_BEGIN").size(), QTextCursor::KeepAnchor);
+        m.format.setUnderlineStyle(QTextCharFormat::DotLine);
+        m.format.setUnderlineColor(Utility::getAppQColor("infoText"));
+        markers.append(m);
+    }
+
+    if (!expanded.error.isEmpty()) {
+        QTextEdit::ExtraSelection m;
+        m.cursor = QTextCursor(ui->codeEdit->document()->findBlockByNumber(expanded.errorLine - 1));
+        m.cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+        m.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
+        m.format.setUnderlineColor(QColor(230, 50, 50));
+        m.format.setToolTip(tr("C code: %1").arg(expanded.error));
+        markers.append(m);
+        ui->codeEdit->setMarkers(markers);
+        return;
+    }
+
     mCompileLisp = QSettings().value("compileLisp", true).toBool();
     if (!mCompileLisp) {
         ui->codeEdit->setMarkers(markers);
         return;
     }
 
-    auto code = ui->codeEdit->toPlainText();
+    auto code = expanded.lisp;
     static const QRegularExpression noCompileFile("(?m)^\\s*;+\\s*no-compile-file\\s*$");
     if (code.contains(noCompileFile)) {
         ui->codeEdit->setMarkers(markers);
@@ -510,6 +589,81 @@ void ScriptEditor::updateBytecodeMarkers()
     }
 
     ui->codeEdit->setMarkers(markers);
+}
+
+int ScriptEditor::cBlockAt(const QPoint &pos)
+{
+    auto tc = ui->codeEdit->cursorForPosition(pos);
+    int start = tc.block().text().indexOf("@VESC_C_BEGIN");
+    int col = tc.positionInBlock();
+    for (int i = 0; i < mCBlocks.size(); i++) {
+        if (mCBlocks[i].beginLine == tc.blockNumber() + 1 && start >= 0 && col >= start &&
+                col <= start + QString("@VESC_C_BEGIN").size()) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool ScriptEditor::eventFilter(QObject *obj, QEvent *event)
+{
+    if (obj == ui->codeEdit->viewport() && event->type() == QEvent::ToolTip) {
+        auto help = static_cast<QHelpEvent*>(event);
+        int i = cBlockAt(help->pos());
+        if (i < 0) {
+            return false;
+        }
+
+        mCPopupLisp = mCBlocks[i].lisp;
+        auto lines = mCPopupLisp.split("\n");
+        auto preview = lines.mid(0, 30).join("\n") + (lines.size() > 30 ? "\n..." : "");
+        // As QToolTip in style.qss, set here so that it follows theme changes
+        mCPopup->setStyleSheet(QString("QLabel { background: %1; color: %2; border: 1px solid %3; "
+                                       "border-radius: 6px; padding: 4px 7px; }").
+                               arg(Utility::getAppHexColor("raisedBackground"), Utility::getAppHexColor("titleText"),
+                                   Utility::getAppHexColor("lineStrongSolid")));
+        mCPopup->setText("<b>" + tr("LispBM generated from this C block. Click to open it.") + "</b><pre>" +
+                         preview.toHtmlEscaped() + "</pre>");
+        mCPopup->adjustSize();
+
+        // Just below the mouse, so that it can be reached, and inside the screen
+        QRect geo(help->globalPos() + QPoint(-4, 8), mCPopup->size());
+        auto screen = ui->codeEdit->screen()->availableGeometry();
+        if (geo.bottom() > screen.bottom()) {
+            geo.moveBottom(help->globalPos().y() - 4);
+        }
+        geo.moveLeft(qMax(screen.left(), qMin(geo.left(), screen.right() - geo.width())));
+        mCPopup->move(geo.topLeft());
+        mCPopup->show();
+        mCPopupTimer.start();
+        return true;
+    }
+
+    if (obj == mCPopup && event->type() == QEvent::MouseButtonRelease) {
+        mCPopup->hide();
+        showCBlockLisp(mCPopupLisp);
+        return true;
+    }
+
+    return QWidget::eventFilter(obj, event);
+}
+
+void ScriptEditor::showCBlockLisp(const QString &lisp)
+{
+    // Not modal, so that it can stay open next to the C code
+    auto dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("LispBM Generated from C"));
+    auto edit = new QCodeEditor(dialog);
+    edit->setSyntaxStyle(ui->codeEdit->syntaxStyle());
+    edit->setHighlighter(new LispHighlighter(CodeLoader::lispDocPaths()));
+    edit->setPlainText(lisp);
+    edit->setReadOnly(true);
+    edit->setLineWrapMode(QPlainTextEdit::NoWrap);
+    auto layout = new QVBoxLayout(dialog);
+    layout->addWidget(edit);
+    dialog->resize(700, 600);
+    dialog->show();
 }
 
 // The vars in scope are defined between the start of the top-level form at the cursor and the cursor

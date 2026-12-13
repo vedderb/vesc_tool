@@ -1,0 +1,46 @@
+; Stand-ins for the VESC extensions, which the REPL does not have
+(define rpm-now 1500.0)
+(defun get-rpm () rpm-now)
+(defun set-current (a) (print "set-current " (str-from-n a "%.2f")))
+(defun get-fault () 0)
+(defun twice (x) (* x 2))
+
+@VESC_C_BEGIN
+#define LIMIT 2.0f
+
+// A LispBM function from this file
+int twice(int x);
+
+void control(void) {
+	float rpm = get_rpm();
+	if (get_fault() != 0) {
+		set_current(0);
+		return;
+	}
+	set_current(rpm > 1000 ? LIMIT : rpm / 500);
+}
+
+int doubled_fault(void) {
+	return twice(get_fault() + 21);
+}
+@VESC_C_END
+
+(control)
+(setq rpm-now 600.0)
+(control)
+(print (doubled-fault))
+
+(defun get-temp-fet () (if (eq (rest-args) nil) 80.0 (+ 70.0 (rest-args 0))))
+(defun my-max (a b) (if (> a b) a b))
+
+@VESC_C_BEGIN
+float get_temp_fet(void);
+int my_max(int a, int b);
+int my_max(int a, int b, int c);
+
+float hottest(void) {
+	return get_temp_fet() - get_temp_fet(2);
+}
+@VESC_C_END
+
+(print (str-from-n (hottest) "%.2f"))

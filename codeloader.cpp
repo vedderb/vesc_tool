@@ -18,6 +18,7 @@
     */
 
 #include "codeloader.h"
+#include "ctolisp.h"
 #include "lispBM/lispBM/include/lbm_bc_format.h"
 #include "qqmlcontext.h"
 #include "utility.h"
@@ -205,6 +206,13 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
         }
     };
 
+    auto expanded = CToLisp::expandBlocks(codeStr);
+    if (!expanded.error.isEmpty()) {
+        dbg(tr("C Code"), tr("Line %1: %2").arg(expanded.errorLine).arg(expanded.error), false);
+        return QByteArray();
+    }
+    codeStr = expanded.lisp;
+
     QList<QPair<QString, QByteArray> > files;
     {
         auto lines = codeStr.split("\n");
@@ -292,6 +300,15 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
                         } else {
                             bool hasExtension = fi.absoluteFilePath().endsWith(".lbm", Qt::CaseInsensitive)
                                 || fi.absoluteFilePath().endsWith(".lisp", Qt::CaseInsensitive);
+                            if (hasExtension) {
+                                auto imported = CToLisp::expandBlocks(QString::fromUtf8(fileData));
+                                if (!imported.error.isEmpty()) {
+                                    dbg(tr("C Code"), tr("%1, line %2: %3").arg(fi.fileName()).
+                                        arg(imported.errorLine).arg(imported.error), false);
+                                    return QByteArray();
+                                }
+                                fileData = imported.lisp.toUtf8();
+                            }
                             if (reduceLisp && hasExtension) {
                                 fileData = reduceLispFile(QString::fromUtf8(fileData)).toUtf8();
                             }
@@ -623,6 +640,18 @@ bool CodeLoader::lispStream(VByteArray vb, qint8 mode)
     }
 
     return ok;
+}
+
+bool CodeLoader::lispStreamString(QString str, qint8 mode)
+{
+    auto expanded = CToLisp::expandBlocks(str);
+    if (!expanded.error.isEmpty()) {
+        if (mVesc) {
+            mVesc->emitMessageDialog(tr("C Code"), tr("Line %1: %2").arg(expanded.errorLine).arg(expanded.error), false);
+        }
+        return false;
+    }
+    return lispStream(expanded.lisp.toUtf8(), mode);
 }
 
 QString CodeLoader::lispRead(QWidget *parent, QString &lispPath)

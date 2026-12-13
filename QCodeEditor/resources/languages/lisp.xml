@@ -43,6 +43,8 @@
 <name>@const-start</name>
 <name>@const-end</name>
 <name>@const-symbol-strings</name>
+<name>@VESC_C_BEGIN</name>
+<name>@VESC_C_END</name>
 </section>
 
 <section name="Label">

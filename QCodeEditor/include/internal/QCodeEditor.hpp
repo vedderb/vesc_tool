@@ -50,12 +50,15 @@ public:
     void setCompleter(QCompleter* completer);
     QCompleter* completer() const;
     QStyleSyntaxHighlighter* highlighter() const;
+    QSyntaxStyle* syntaxStyle() const;
 
     void searchForString(QString str);
     void searchNextResult();
     void searchPreviousResult();
     void searchSetCaseSensitive(bool isCaseSensitive);
 
+    // Lines of C code in LispBM, which have no completion and other comments
+    bool isCLine(const QTextBlock &block) const;
     QString getCommentStr() const;
     void setCommentStr(const QString &commentStr);
 

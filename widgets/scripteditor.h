@@ -25,7 +25,9 @@
 #include <QCodeEditor>
 #include <QFileSystemWatcher>
 #include <QTimer>
+#include <QLabel>
 #include <QLispCompleter>
+#include "ctolisp.h"
 
 namespace Ui {
 class ScriptEditor;
@@ -62,6 +64,7 @@ public slots:
 
 protected:
     void keyPressEvent(QKeyEvent *event);
+    bool eventFilter(QObject *obj, QEvent *event) override;
 
 signals:
     void fileOpened(QString fileName);
@@ -92,10 +95,16 @@ private:
     bool mCompileLisp = true;
     QList<LispDoc> mFileDefinitions;
     QList<LispDoc> mLocalDefinitions;
+    QList<CToLisp::Block> mCBlocks;
+    QLabel *mCPopup = nullptr;
+    QTimer mCPopupTimer;
+    QString mCPopupLisp;
 
     QStringList importedLispFiles();
     QString localScopeCode(int *start);
     void updateBytecodeMarkers();
+    void showCBlockLisp(const QString &lisp);
+    int cBlockAt(const QPoint &pos);
 
 };
 

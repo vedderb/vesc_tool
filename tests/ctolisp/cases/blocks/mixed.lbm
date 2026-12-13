@@ -1,0 +1,29 @@
+; LispBM code using functions written in C
+
+(define gain 3)
+
+@VESC_C_BEGIN
+#define SIZE 4
+
+float samples[SIZE] = {1.0f, 2.0f, 3.0f, 4.5f};
+
+// Average of the samples
+float average(void) {
+	float sum = 0;
+	for (int i = 0; i < SIZE; i++) {
+		sum += samples[i];
+	}
+	return sum / SIZE;
+}
+@VESC_C_END
+
+(defun scaled-average () (* gain (average)))
+
+@VESC_C_BEGIN
+int fib(int n) { if (n < 2) return n; return fib(n - 1) + fib(n - 2); }
+int twice_avg(void) { return (int)(average() * 2); }
+@VESC_C_END
+
+(print (str-from-n (scaled-average) "%.3f"))
+(print (fib 15) " " (twice-avg))
+(print (bufget-f32 samples 12))

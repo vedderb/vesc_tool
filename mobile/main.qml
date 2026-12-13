@@ -1822,8 +1822,10 @@ ApplicationWindow {
 
         function onValuesImuReceived(values, mask) {
             if (tabBar.currentIndex === (1 + indexOffset()) && rtSwipeView.currentIndex === 2) {
-                vesc3dLoader.item.setRotation(values.roll, values.pitch,
-                                              useYawBox.checked ? values.yaw : 0)
+                if (vesc3dLoader.item) {
+                    vesc3dLoader.item.setRotation(values.roll, values.pitch,
+                                                  useYawBox.checked ? values.yaw : 0)
+                }
                 rtIMU.updateText(values)
             }
         }

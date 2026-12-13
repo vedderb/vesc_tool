@@ -15129,8 +15129,11 @@ void QCustomPlot::replot(QCustomPlot::RefreshPriority refreshPriority)
 
   if (mReplotting) // incase signals loop back to replot slot
     return;
-  mReplotting = true;
   mReplotQueued = false;
+  if (mViewport.isEmpty()) // resizeEvent replots when the plot has room again
+    return;
+
+  mReplotting = true;
   emit beforeReplot();
 
 # if QT_VERSION < QT_VERSION_CHECK(4, 8, 0)
@@ -16430,6 +16433,8 @@ QPixmap QCustomPlot::toPixmap(int width, int height, double scale)
   int scaledHeight = qRound(scale*newHeight);
 
   QPixmap result(scaledWidth, scaledHeight);
+  if (result.isNull())
+    return result;
   result.fill(mBackgroundBrush.style() == Qt::SolidPattern ? mBackgroundBrush.color() : Qt::transparent); // if using non-solid pattern, make transparent now and draw brush pattern later
   QCPPainter painter;
   painter.begin(&result);

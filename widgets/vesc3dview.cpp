@@ -21,9 +21,11 @@
 #include "qquaternion.h"
 
 #include <QTimer>
+#include <QOpenGLContext>
 #include <QOpenGLShaderProgram>
 #include <QOpenGLTexture>
 #include <cmath>
+#include <limits>
 #include <QFile>
 #include <QtEndian>
 
@@ -54,10 +56,23 @@ Vesc3DView::Vesc3DView(QWidget *parent) : QOpenGLWidget(parent)
 
 Vesc3DView::~Vesc3DView()
 {
+    cleanup();
+}
+
+void Vesc3DView::cleanup()
+{
+    if (!context()) {
+        return;
+    }
+
+    disconnect(context(), &QOpenGLContext::aboutToBeDestroyed, this, &Vesc3DView::cleanup);
     makeCurrent();
     mVbo.destroy();
     delete mTexture;
+    mTexture = nullptr;
     delete mProgram;
+    mProgram = nullptr;
+    mVertexCount = 0;
     doneCurrent();
 }
 
@@ -102,12 +117,11 @@ void Vesc3DView::initializeGL()
 {
     initializeOpenGLFunctions();
 
-    makeObject();
+    connect(context(), &QOpenGLContext::aboutToBeDestroyed, this, &Vesc3DView::cleanup);
+    if (!makeObject()) {
+        return;
+    }
 
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_CULL_FACE);
-
-    QOpenGLShader *vshader = new QOpenGLShader(QOpenGLShader::Vertex, this);
     const char *vsrc =
             "attribute highp vec4 vertex;\n"
             "attribute mediump vec3 normal;\n"
@@ -128,9 +142,7 @@ void Vesc3DView::initializeGL()
             "    c = color;\n"
             "    texc = vec2((vertex.x + 54.5) / 109.0, (58.75 - vertex.z) / 117.5);\n"
             "}\n";
-    vshader->compileSourceCode(vsrc);
 
-    QOpenGLShader *fshader = new QOpenGLShader(QOpenGLShader::Fragment, this);
     const char *fsrc =
             "uniform sampler2D texture;\n"
             "uniform mediump vec2 outline;\n"
@@ -146,27 +158,33 @@ void Vesc3DView::initializeGL()
             "    mediump vec3 col = mix(c.rgb, texture2D(texture, texc).rgb, c.a) * k + 0.05 * k * k + 0.09 * rim * rim * rim;\n"
             "    gl_FragColor = outline.x > 0.0 ? vec4(0.02, 0.02, 0.025, 1.0) : vec4(col, 1.0);\n"
             "}\n";
-    fshader->compileSourceCode(fsrc);
 
     mProgram = new QOpenGLShaderProgram;
-    mProgram->addShader(vshader);
-    mProgram->addShader(fshader);
+    if (!mProgram->addShaderFromSourceCode(QOpenGLShader::Vertex, vsrc) ||
+            !mProgram->addShaderFromSourceCode(QOpenGLShader::Fragment, fsrc)) {
+        return;
+    }
+
     mProgram->bindAttributeLocation("vertex", 0);
     mProgram->bindAttributeLocation("normal", 1);
     mProgram->bindAttributeLocation("smoothNormal", 2);
     mProgram->bindAttributeLocation("color", 3);
-    mProgram->link();
-
-    mProgram->bind();
-    mProgram->setUniformValue("texture", 0);
+    if (mProgram->link() && mProgram->bind()) {
+        mProgram->setUniformValue("texture", 0);
+        mProgram->release();
+    }
 }
 
 void Vesc3DView::paintGL()
 {
+    if (size().isEmpty() || !isValid() || QOpenGLContext::currentContext() != context()) {
+        return;
+    }
+
     glClearColor(mBgColor.redF(), mBgColor.greenF(), mBgColor.blueF(), mBgColor.alphaF());
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    if (!mProgram || !mProgram->bind()) {
+    if (!mProgram || !mProgram->isLinked() || !mTexture || !mTexture->isCreated() || !mProgram->bind()) {
         return;
     }
 
@@ -181,7 +199,7 @@ void Vesc3DView::paintGL()
     mTexture->bind();
 
     QMatrix4x4 p;
-    double aspect = double(width()) / double(height() ? height() : 1);
+    double aspect = double(width()) / height();
     p.perspective(30.0 / qMin(aspect, 1.0), aspect, 0.5, 5.0);
 
     QMatrix4x4 m;
@@ -226,7 +244,7 @@ void Vesc3DView::paintGL()
     mProgram->release();
 }
 
-void Vesc3DView::makeObject()
+bool Vesc3DView::makeObject()
 {
     // VESC Maxim, baked from the case CAD. res/3d/maxim.bin is qCompress'd:
     // "VMX1", vertex count, triangle count, vertices (int16 xyz in 0.0025 mm,
@@ -244,27 +262,48 @@ void Vesc3DView::makeObject()
     };
 
     QFile file(":/res/3d/maxim.bin");
-    file.open(QIODevice::ReadOnly);
-    QByteArray data = qUncompress(file.readAll());
-    quint32 vertNum = qFromLittleEndian<quint32>(data.constData() + 4);
-    quint32 triNum = qFromLittleEndian<quint32>(data.constData() + 8);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+
+    const QByteArray data = qUncompress(file.readAll());
+    if (data.size() < 12 || !data.startsWith("VMX1")) {
+        return false;
+    }
+
+    const quint32 vertNum = qFromLittleEndian<quint32>(data.constData() + 4);
+    const quint32 triNum = qFromLittleEndian<quint32>(data.constData() + 8);
+    const qint64 bufferSize = 3LL * triNum * 13 * sizeof(GLfloat);
+    if (!vertNum || !triNum || 12 + 10LL * vertNum + 13LL * triNum > data.size() ||
+            bufferSize > std::numeric_limits<int>::max()) {
+        return false;
+    }
+
     const char *verts = data.constData() + 12;
-    const char *inds = verts + vertNum * 10;
-    const char *mats = inds + triNum * 12;
+    const char *inds = verts + 10LL * vertNum;
+    const char *mats = inds + 12LL * triNum;
 
     QVector<GLfloat> vertData;
     vertData.reserve(triNum * 3 * 13);
     for (quint32 i = 0; i < triNum; i++) {
         QVector3D pos[3], norm[3];
         for (int j = 0; j < 3; j++) {
-            const char *v = verts + 10 * qFromLittleEndian<quint32>(inds + 12 * i + 4 * j);
+            const quint32 index = qFromLittleEndian<quint32>(inds + 12 * i + 4 * j);
+            if (index >= vertNum) {
+                return false;
+            }
+            const char *v = verts + 10LL * index;
             pos[j] = QVector3D(qFromLittleEndian<qint16>(v), qFromLittleEndian<qint16>(v + 2),
                                qFromLittleEndian<qint16>(v + 4)) * 0.0025f;
             norm[j] = QVector3D(qint8(v[6]), qint8(v[7]), qint8(v[8])) / 127.0f;
         }
 
         QVector3D faceNorm = QVector3D::normal(pos[0], pos[1], pos[2]);
-        const float *c = colors[quint8(mats[i])];
+        const quint8 material = quint8(mats[i]);
+        if (material >= sizeof(colors) / sizeof(colors[0])) {
+            return false;
+        }
+        const float *c = colors[material];
         for (int j = 0; j < 3; j++) {
             vertData << pos[j].x() << pos[j].y() << pos[j].z()
                      << faceNorm.x() << faceNorm.y() << faceNorm.z()
@@ -272,15 +311,31 @@ void Vesc3DView::makeObject()
                      << c[0] << c[1] << c[2] << c[3];
         }
     }
-    mVertexCount = triNum * 3;
 
-    mTexture = new QOpenGLTexture(QImage(":/res/3d/maxim_top.png"));
+    const QImage image(":/res/3d/maxim_top.png");
+    if (image.isNull()) {
+        return false;
+    }
+
+    mTexture = new QOpenGLTexture(image);
+    if (!mTexture->isCreated() || !mTexture->isStorageAllocated()) {
+        return false;
+    }
     mTexture->setMinificationFilter(QOpenGLTexture::LinearMipMapLinear);
     mTexture->setMagnificationFilter(QOpenGLTexture::Linear);
 
-    mVbo.create();
-    mVbo.bind();
-    mVbo.allocate(vertData.constData(), vertData.count() * sizeof(GLfloat));
+    if (!mVbo.create() || !mVbo.bind()) {
+        return false;
+    }
+    mVbo.allocate(vertData.constData(), int(bufferSize));
+    const bool allocated = mVbo.size() == bufferSize;
+    mVbo.release();
+    if (!allocated) {
+        return false;
+    }
+
+    mVertexCount = triNum * 3;
+    return true;
 }
 
 void Vesc3DView::updateUsingTimer()

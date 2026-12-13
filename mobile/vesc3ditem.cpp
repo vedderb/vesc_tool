@@ -28,14 +28,17 @@ Vesc3dItem::Vesc3dItem(QQuickItem *parent) : QQuickPaintedItem(parent)
     mVesc3d.setBgColor(0, 0, 0, 0);
     setRenderTarget(QQuickPaintedItem::FramebufferObject);
     setAntialiasing(true);
+
+    connect(this, &QQuickItem::widthChanged, this, &QQuickItem::polish);
+    connect(this, &QQuickItem::heightChanged, this, &QQuickItem::polish);
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, &QQuickItem::polish);
 }
 
 void Vesc3dItem::setRotation(double roll, double pitch, double yaw)
 {
     if(abs(roll - mRoll) > 0.005 || abs(pitch - mPitch) > 0.005 ||  abs(yaw - mYaw) > 0.005) {
         mVesc3d.setRollPitchYaw(roll * 180.0 / M_PI, pitch * 180.0 / M_PI, yaw * 180.0 / M_PI);
-        updateImage();
-        update();
+        polish();
         mRoll = roll; mPitch = pitch; mYaw = yaw;
     }
 }
@@ -43,8 +46,7 @@ void Vesc3dItem::setRotation(double roll, double pitch, double yaw)
 void Vesc3dItem::setRotationQuat(double q0, double q1, double q2, double q3)
 {
     mVesc3d.setQuanternions(q0, q1, q2, q3);
-    updateImage();
-    update();
+    polish();
 }
 
 void Vesc3dItem::paint(QPainter *painter)
@@ -55,17 +57,25 @@ void Vesc3dItem::paint(QPainter *painter)
     }
 }
 
-void Vesc3dItem::updateImage()
+void Vesc3dItem::updatePolish()
 {
-    if (qApp->applicationState() == Qt::ApplicationState::ApplicationActive) {
-        // The item is sized in pixels, the widget applies the device pixel ratio itself
-        QSize s = (size() / qApp->devicePixelRatio()).toSize();
+    if (qApp->applicationState() != Qt::ApplicationActive) {
+        return;
+    }
 
-        if (mVesc3d.size() != s) {
-            mVesc3d.resize(s);
-            mVesc3d.render(&mLastCornerImg, QPoint(), QRegion(), QWidget::RenderFlags());
-        }
+    // The item is sized in pixels, the widget applies the device pixel ratio itself
+    const QSize s = (size() / qApp->devicePixelRatio()).toSize();
+    if (s.isEmpty()) {
+        return;
+    }
 
-        mLastCornerImg = mVesc3d.grabFramebuffer();
+    if (mVesc3d.size() != s) {
+        mVesc3d.resize(s);
+    }
+
+    const QImage frame = mVesc3d.grabFramebuffer();
+    if (!frame.isNull()) {
+        mLastCornerImg = frame;
+        update();
     }
 }

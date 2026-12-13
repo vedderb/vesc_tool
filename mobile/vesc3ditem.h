@@ -37,10 +37,8 @@ public:
 
     void paint(QPainter *painter) override;
 
-signals:
-
-private slots:
-
+protected:
+    void updatePolish() override;
 
 private:
     Vesc3DView mVesc3d;
@@ -48,9 +46,6 @@ private:
     double mRoll = 0;
     double mPitch = 0;
     double mYaw = 0;
-
-    void updateImage();
-
 };
 
 #endif // VESC3DITEM_H

@@ -61,7 +61,8 @@ private:
     QOpenGLBuffer mVbo;
     int mVertexCount;
 
-    void makeObject();
+    void cleanup();
+    bool makeObject();
     void updateUsingTimer();
 
 };

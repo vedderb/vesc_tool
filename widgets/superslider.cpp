@@ -114,26 +114,15 @@ void SuperSlider::alt_setValue(int value)
 
 void SuperSlider::resizeEvent(QResizeEvent *event)
 {
-    double range = double(maximum() - minimum());
-    int location = int(double((event->size().width() - 14) * (alt_handle->value() - minimum())) / range);
-    alt_handle->move(location, alt_handle->y());
+    QSlider::resizeEvent(event);
+    alt_handle->setValue(alt_value());
 }
 
 void SuperSlider::alt_update()
 {
-    QPoint point(alt_handle->mapToParent(alt_handle->mapFromGlobal(QCursor::pos())).x(), alt_handle->y());
-    int w = (alt_handle->width());
-    point.setX(point.x() - w / 2);
-
-    if (mapToParent(point).x() > pos().x() + width() - w) {
-        point.setX(mapFromParent(pos()).x() + width() - w);
-    }
-    if (mapToParent(point).x() < pos().x()) {
-        point.setX(mapFromParent(pos()).x());
-    }
-
-    alt_handle->moveAndUptade(point);
-    emit alt_valueChanged(alt_value());
+    const int span = qMax(0, width() - alt_handle->width());
+    const int x = mapFromGlobal(QCursor::pos()).x() - alt_handle->width() / 2;
+    alt_setValue(QStyle::sliderValueFromPosition(minimum(), maximum(), x, span));
 }
 
 void SuperSliderHandle::mousePressEvent(QMouseEvent *mouseEvent)
@@ -159,31 +148,16 @@ bool SliderEventFilter::eventFilter(QObject* obj, QEvent* event)
 
 void SuperSliderHandle::setValue(int value)
 {
-    if (value < parent->minimum()) {
-        value = parent->minimum();
-    } else if (value > parent->maximum()) {
-        value = parent->maximum();
+    valueNow = qBound(parent->minimum(), value, parent->maximum());
+    const int span = qMax(0, parent->width() - width());
+    const int location = QStyle::sliderPositionFromValue(parent->minimum(), parent->maximum(), valueNow, span);
+    if (location != x()) {
+        move(location, y());
+        parent->update();
     }
-
-    valueNow = value;
-
-    double range = double(parent->maximum() - parent->minimum());
-    int location = int(double((parent->width() - 14) * (value - parent->minimum())) / range);
-    move(location, y());
-    parent->update();
 }
 
 int SuperSliderHandle::value()
 {
     return valueNow;
-}
-
-void SuperSliderHandle::moveAndUptade(QPoint p)
-{
-    move(p);
-    parent->update();
-    double width = parent->width() - 14;
-    double value = pos().x() / width;
-    double range = parent->maximum() - parent->minimum();
-    valueNow = int(parent->minimum() + (value * range));
 }

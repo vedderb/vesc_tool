@@ -20,7 +20,6 @@
 #ifndef DISPLAYPERCENTAGE_H
 #define DISPLAYPERCENTAGE_H
 
-#include "qtimer.h"
 #include <QWidget>
 
 class DisplayPercentage : public QWidget
@@ -38,24 +37,13 @@ public:
     double value() const;
     void setValue(double value);
 
-signals:
-
-public slots:
-    void timerSlot();
-
 protected:
-    void paintEvent(QPaintEvent *event);
+    void paintEvent(QPaintEvent *event) override;
 
 private:
     QString mText;
     bool mIsDual;
     double mValue;
-
-    QString mTextLast;
-    bool mIsDualLast;
-    double mValueLast;
-
-    QTimer *mTimer;
 };
 
 #endif // DISPLAYPERCENTAGE_H

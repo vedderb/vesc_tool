@@ -81,11 +81,10 @@ void DisplayBar::paintEvent(QPaintEvent *event)
     const double segH = h - (compact ? 7.0 : 9.0);
     const double cx = std::round((nameW + w - readW) / 2.0);
     const int n = ((w - readW - nameW) / 2.0 - 12.0) / pitch;
-    if (n < 1) {
+    if (n < 1 || mRange <= 0.0) {
         return;
     }
     const double v = qBound(-1.0, mVal / mRange, 1.0);
-    const double peak = qBound(-1.0, mPeak / mRange, 1.0);
     QColor cHotDim = Utility::getAppQColor("warning");
     cHotDim.setAlpha(66);
     painter.setPen(Qt::NoPen);
@@ -111,9 +110,15 @@ void DisplayBar::paintEvent(QPaintEvent *event)
         }
     }
 
-    if (fabs(peak) > fabs(v) + 0.02) {
+    if (peakVisible()) {
+        const double peak = qBound(-1.0, mPeak / mRange, 1.0);
         painter.fillRect(QRectF(cx + (peak > 0.0 ? 1 : -1) * (2.5 + fabs(peak) * n * pitch) - 1, top, 2, segH), ink);
     }
+}
+
+bool DisplayBar::peakVisible() const
+{
+    return mRange > 0.0 && qMin(fabs(mPeak), mRange) > fabs(mVal) + 0.02 * mRange;
 }
 
 int DisplayBar::decimals() const
@@ -123,7 +128,10 @@ int DisplayBar::decimals() const
 
 void DisplayBar::setDecimals(int decimals)
 {
-    mDecimals = decimals;
+    if (mDecimals != decimals) {
+        mDecimals = decimals;
+        update();
+    }
 }
 
 QString DisplayBar::unit() const
@@ -133,7 +141,10 @@ QString DisplayBar::unit() const
 
 void DisplayBar::setUnit(const QString &unit)
 {
-    mUnit = unit;
+    if (mUnit != unit) {
+        mUnit = unit;
+        update();
+    }
 }
 
 double DisplayBar::val() const
@@ -143,23 +154,31 @@ double DisplayBar::val() const
 
 void DisplayBar::setVal(double val)
 {
+    // Check before decay so the last frame also clears the peak marker.
+    const bool redraw = mVal != val || peakVisible();
     mVal = val;
-    // The mark of the peak falls back in about a second
     mPeak = fabs(val) > fabs(mPeak) ? val : mPeak * 0.97;
-    update();
+    if (redraw) {
+        update();
+    }
 }
 
 // The limit of the negative side, when it is lower than the range
 void DisplayBar::setRangeNeg(double range)
 {
-    mRangeNeg = range;
-    update();
+    if (mRangeNeg != range) {
+        mRangeNeg = range;
+        update();
+    }
 }
 
 // Braking is shown in green
 void DisplayBar::setBraking(bool braking)
 {
-    mBraking = braking;
+    if (mBraking != braking) {
+        mBraking = braking;
+        update();
+    }
 }
 
 double DisplayBar::range() const
@@ -169,8 +188,10 @@ double DisplayBar::range() const
 
 void DisplayBar::setRange(double range)
 {
-    mRange = range;
-    update();
+    if (mRange != range) {
+        mRange = range;
+        update();
+    }
 }
 
 QString DisplayBar::name() const
@@ -180,6 +201,8 @@ QString DisplayBar::name() const
 
 void DisplayBar::setName(const QString &name)
 {
-    mName = name;
-    update();
+    if (mName != name) {
+        mName = name;
+        update();
+    }
 }

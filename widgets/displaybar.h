@@ -47,9 +47,11 @@ signals:
 public slots:
 
 protected:
-    void paintEvent(QPaintEvent *event);
+    void paintEvent(QPaintEvent *event) override;
 
 private:
+    bool peakVisible() const;
+
     QString mName;
     double mRange;
     double mRangeNeg;

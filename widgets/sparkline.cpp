@@ -30,14 +30,19 @@ Sparkline::Sparkline(QWidget *parent) : QWidget(parent)
 
 void Sparkline::setColor(QColor color)
 {
-    mColor = color;
+    if (mColor != color) {
+        mColor = color;
+        update();
+    }
 }
 
 void Sparkline::setData(const QVector<double> &values)
 {
     // Every value is drawn. Leaving some out makes short peaks come and go as the values move along.
-    mValues = values;
-    update();
+    if (mValues != values) {
+        mValues = values;
+        update();
+    }
 }
 
 void Sparkline::paintEvent(QPaintEvent *event)
@@ -47,7 +52,7 @@ void Sparkline::paintEvent(QPaintEvent *event)
         return;
     }
 
-    auto range = std::minmax_element(mValues.begin(), mValues.end());
+    auto range = std::minmax_element(mValues.cbegin(), mValues.cend());
     double min = *range.first;
     double span = *range.second - min;
     QRectF r = QRectF(rect()).adjusted(3, 3, -3, -3);
@@ -80,6 +85,9 @@ LevelBar::LevelBar(QWidget *parent) : QWidget(parent)
 
 void LevelBar::setLevel(double value, double limitStart, double limitEnd)
 {
+    if (mValue == value && mLimitStart == limitStart && mLimitEnd == limitEnd) {
+        return;
+    }
     mValue = value;
     mLimitStart = limitStart;
     mLimitEnd = limitEnd;

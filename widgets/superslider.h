@@ -33,7 +33,7 @@ class SuperSlider: public QSlider
 public:
     SuperSlider(QWidget *parent = nullptr);
 
-    virtual void resizeEvent(QResizeEvent *event);
+    void resizeEvent(QResizeEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
 
     int alt_value();
@@ -72,7 +72,6 @@ public:
 
     int value();
     int mapValue();
-    void moveAndUptade(QPoint p);
 
     SuperSlider *parent;
 

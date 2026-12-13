@@ -2163,16 +2163,11 @@ int main(int argc, char *argv[])
         }
         qApp->setStyleSheet(style);
 
-        // Register this to not stop on the import statement when reusing components
-        // from the mobile UI. In the mobile UI these are provided as singletons, whereas
-        // in the desktop GUI they are provided as context properties.
-        qmlRegisterType<VescInterface>("Vedder.vesc.vescinterface", 1, 0, "VescIf2");
-        qmlRegisterType<Utility>("Vedder.vesc.utility", 1, 0, "Utility2");
-
         if (!loadQml.isEmpty() || loadQmlVesc) {
             vesc = new VescInterface;
             vesc->fwConfig()->loadParamsXml(Utility::configPath("fw.xml"));
             Utility::configLoadLatest(vesc);
+            QmlUi::registerSingletons(vesc);
 
             if (loadQmlVesc) {
                 QObject::connect(vesc, &VescInterface::qmlLoadDone, [&]() {

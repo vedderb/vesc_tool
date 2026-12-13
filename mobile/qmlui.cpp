@@ -199,6 +199,19 @@ VescInterface *QmlUi::vesc()
     return mVesc;
 }
 
+// For the UIs other than the mobile one, which creates its VescInterface in its singleton.
+// The desktop UI has an engine per page, so qmlRegisterSingletonInstance(), which binds the
+// instance to one engine, can't be used.
+void QmlUi::registerSingletons(VescInterface *vesc)
+{
+    qmlRegisterSingletonType<VescInterface>("Vedder.vesc.vescinterface", 1, 0, "VescIf",
+                                            [vesc](QQmlEngine *, QJSEngine *) -> QObject * {
+        QJSEngine::setObjectOwnership(vesc, QJSEngine::CppOwnership);
+        return vesc;
+    });
+    qmlRegisterSingletonType<Utility>("Vedder.vesc.utility", 1, 0, "Utility", utility_singletontype_provider);
+}
+
 QObject *QmlUi::vescinterface_singletontype_provider(QQmlEngine *engine, QJSEngine *scriptEngine)
 {
     (void)engine;

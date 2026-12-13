@@ -240,6 +240,7 @@ MainWindow::MainWindow(QWidget *parent) :
 
     mVersion = QString::number(VT_VERSION, 'f', 2);
     mVesc = new VescInterface(this);
+    QmlUi::registerSingletons(mVesc);
     mPreferences = new Preferences(this);
     mPreferences->setVesc(mVesc);
     connect(mVesc, &VescInterface::cachedFileRemoved, this, &MainWindow::cachedFileRemoved);

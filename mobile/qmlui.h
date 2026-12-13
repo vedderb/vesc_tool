@@ -51,6 +51,7 @@ public:
     void setImportPathList(QStringList paths);
 
     static VescInterface *vesc();
+    static void registerSingletons(VescInterface *vesc);
 
 signals:
     void reloadFile(QString fileName);

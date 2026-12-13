@@ -4340,6 +4340,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
     // Older controls imports (e.g. Luna's 2.2) don't expose Overlay either.
     for (auto qml : {&mQmlHw, &mQmlApp}) {
         if (qml->contains("ApplicationWindow.overlay")) {
+            qWarning() << "ApplicationWindow.overlay is deprecated, use Overlay.overlay instead";
             qml->prepend("import QtQuick.Controls as VescControls;");
             qml->replace("ApplicationWindow.overlay", "VescControls.Overlay.overlay");
         }

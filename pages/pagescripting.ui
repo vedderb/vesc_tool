@@ -34,12 +34,6 @@
      </item>
      <item>
       <widget class="QPushButton" name="runButton">
-       <property name="small" stdset="0">
-        <bool>true</bool>
-       </property>
-       <property name="primary" stdset="0">
-        <bool>true</bool>
-       </property>
        <property name="toolTip">
         <string>Run in panel.</string>
        </property>
@@ -53,13 +47,16 @@
        <property name="flat">
         <bool>true</bool>
        </property>
+       <property name="small" stdset="0">
+        <bool>true</bool>
+       </property>
+       <property name="primary" stdset="0">
+        <bool>true</bool>
+       </property>
       </widget>
      </item>
      <item>
       <widget class="QPushButton" name="runWindowButton">
-       <property name="small" stdset="0">
-        <bool>true</bool>
-       </property>
        <property name="toolTip">
         <string>Run in Window</string>
        </property>
@@ -73,13 +70,13 @@
        <property name="flat">
         <bool>true</bool>
        </property>
+       <property name="small" stdset="0">
+        <bool>true</bool>
+       </property>
       </widget>
      </item>
      <item>
       <widget class="QPushButton" name="reloadAndRunButton">
-       <property name="small" stdset="0">
-        <bool>true</bool>
-       </property>
        <property name="toolTip">
         <string>Reload file from filesystem and run in panel. Warning: This will replace the editor content if it is unsaved.</string>
        </property>
@@ -93,13 +90,13 @@
        <property name="flat">
         <bool>true</bool>
        </property>
+       <property name="small" stdset="0">
+        <bool>true</bool>
+       </property>
       </widget>
      </item>
      <item>
       <widget class="QPushButton" name="fullscreenButton">
-       <property name="small" stdset="0">
-        <bool>true</bool>
-       </property>
        <property name="toolTip">
         <string>Toggle fullscreen in running window.</string>
        </property>
@@ -113,13 +110,13 @@
        <property name="flat">
         <bool>true</bool>
        </property>
+       <property name="small" stdset="0">
+        <bool>true</bool>
+       </property>
       </widget>
      </item>
      <item>
       <widget class="QPushButton" name="stopButton">
-       <property name="small" stdset="0">
-        <bool>true</bool>
-       </property>
        <property name="text">
         <string>Stop</string>
        </property>
@@ -128,6 +125,9 @@
          <normaloff>:/res/icons/Shutdown-96.png</normaloff>:/res/icons/Shutdown-96.png</iconset>
        </property>
        <property name="flat">
+        <bool>true</bool>
+       </property>
+       <property name="small" stdset="0">
         <bool>true</bool>
        </property>
       </widget>
@@ -141,9 +141,6 @@
      </item>
      <item>
       <widget class="QPushButton" name="helpButton">
-       <property name="small" stdset="0">
-        <bool>true</bool>
-       </property>
        <property name="toolTip">
         <string>Show help</string>
        </property>
@@ -155,6 +152,9 @@
          <normaloff>:/res/icons/Help-96.png</normaloff>:/res/icons/Help-96.png</iconset>
        </property>
        <property name="flat">
+        <bool>true</bool>
+       </property>
+       <property name="small" stdset="0">
         <bool>true</bool>
        </property>
       </widget>
@@ -214,7 +214,7 @@
        <property name="well" stdset="0">
         <bool>true</bool>
        </property>
-       <layout class="QVBoxLayout" name="qmlFrameLayout" stretch="0,0,1">
+       <layout class="QVBoxLayout" name="qmlFrameLayout" stretch="1">
         <property name="spacing">
          <number>0</number>
         </property>
@@ -230,26 +230,6 @@
         <property name="bottomMargin">
          <number>6</number>
         </property>
-        <item>
-         <widget class="QLabel" name="panelLabel">
-          <property name="caption" stdset="0">
-           <bool>true</bool>
-          </property>
-          <property name="text">
-           <string>PANEL</string>
-          </property>
-          <property name="margin">
-           <number>6</number>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="Line" name="panelLine">
-          <property name="orientation">
-           <enum>Qt::Orientation::Horizontal</enum>
-          </property>
-         </widget>
-        </item>
         <item>
          <widget class="QQuickWidget" name="qmlWidget">
           <property name="autoFillBackground">

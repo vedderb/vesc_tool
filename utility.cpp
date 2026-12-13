@@ -275,42 +275,44 @@ bool Utility::autoconnectBlockingWithProgress(VescInterface *vesc, QWidget *pare
 
 void Utility::checkVersion(VescInterface *vesc)
 {
-    QString version = QString::number(VT_VERSION);
-    QUrl url("https://vesc-project.com/vesctool-version.html");
-    QNetworkAccessManager manager;
-    QNetworkRequest request(url);
-    QNetworkReply *reply = manager.get(request);
-    QEventLoop loop;
-    QObject::connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
-    QTimer::singleShot(4000, &loop, &QEventLoop::quit);
-    loop.exec();
-    logDownload(reply);
+    QObject *owner = vesc ? static_cast<QObject *>(vesc) : QCoreApplication::instance();
+    auto *manager = new QNetworkAccessManager(owner);
+    const QUrl url("https://vesc-project.com/vesctool-version.html");
+    auto *reply = manager->get(QNetworkRequest(url));
+    QTimer::singleShot(4000, reply, &QNetworkReply::abort);
 
-    QString res = QString::fromUtf8(reply->readAll());
-
-    if (res.startsWith("vesctoolversion")) {
-        res.remove(0, 15);
-        res.remove(res.indexOf("vesctoolversion"), res.size());
-
-        if (res.toDouble() > version.toDouble()) {
-            if (vesc) {
-                vesc->emitStatusMessage("A new version of VESC Tool is available", true);
-                vesc->emitMessageDialog(QObject::tr("New Software Available"),
-                                        QObject::tr("A new version of VESC Tool is available. Go to "
-                                                    "<a href=\"http://vesc-project.com/\">http://vesc-project.com/</a>"
-                                                    " to download it and get all the latest features."),
-                                        true);
-            } else {
-                qDebug() << "A new version of VESC Tool is available. Go to vesc-project.com to download it "
-                            "and get all the latest features.";
-            }
+    QObject::connect(reply, &QNetworkReply::finished, manager, [manager, reply, vesc]() {
+        manager->deleteLater();
+        logDownload(reply);
+        if (reply->error() != QNetworkReply::NoError) {
+            return;
         }
-    } else {
-        qWarning() << res;
-    }
 
-    reply->abort();
-    reply->deleteLater();
+        const QByteArray data = reply->readAll();
+        const QByteArray marker("vesctoolversion");
+        const auto end = data.indexOf(marker, marker.size());
+        if (!data.startsWith(marker) || end < 0) {
+            return;
+        }
+
+        bool ok;
+        const double version = data.mid(marker.size(), end - marker.size()).toDouble(&ok);
+        if (!ok || !std::isfinite(version) || version <= VT_VERSION) {
+            return;
+        }
+
+        if (vesc) {
+            vesc->emitStatusMessage("A new version of VESC Tool is available", true);
+            vesc->emitMessageDialog(QObject::tr("New Software Available"),
+                                    QObject::tr("A new version of VESC Tool is available. Go to "
+                                                "<a href=\"http://vesc-project.com/\">http://vesc-project.com/</a>"
+                                                " to download it and get all the latest features."),
+                                    true);
+        } else {
+            qDebug() << "A new version of VESC Tool is available. Go to vesc-project.com to download it "
+                        "and get all the latest features.";
+        }
+    });
 }
 
 QString Utility::fwChangeLog()

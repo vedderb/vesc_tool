@@ -21,6 +21,7 @@
 #include "hexfile.h"
 
 #include <QDirIterator>
+#include <QPointer>
 #include <QStandardPaths>
 #include <QResource>
 
@@ -257,18 +258,18 @@ bool FwHelper::uploadFirmware(QString filename, VescInterface *vesc,
 bool FwHelper::uploadFirmwareSingleShotTimer(QString filename, VescInterface *vesc,
                               bool isBootloader, bool checkName, bool fwdCan, QString BLfilename)
 {
-    QTimer::singleShot(10, [this, filename, vesc, isBootloader, checkName, fwdCan, BLfilename]() {
-        qDebug() << filename;
-        bool res;
-        if(BLfilename.isEmpty()) {
-            res = uploadFirmware(filename, vesc, isBootloader, checkName, fwdCan);
-        } else {
-            res = uploadFirmware(BLfilename, vesc, true, checkName, fwdCan);
-            if(res) {
-                res = uploadFirmware(filename, vesc, isBootloader, checkName, fwdCan);
-            }
+    // Uploads process events and can tear down the calling UI before returning.
+    QPointer<FwHelper> helper(this);
+    QPointer<VescInterface> device(vesc);
+    QTimer::singleShot(10, this, [helper, device, filename, isBootloader, checkName, fwdCan, BLfilename]() {
+        bool ok = device && (BLfilename.isEmpty() ||
+                             helper->uploadFirmware(BLfilename, device, true, checkName, fwdCan));
+        if (ok && helper) {
+            ok = device && helper->uploadFirmware(filename, device, isBootloader, checkName, fwdCan);
         }
-        emit fwUploadRes(res, isBootloader);
+        if (helper) {
+            emit helper->fwUploadRes(ok, isBootloader);
+        }
     });
     return true;
 }

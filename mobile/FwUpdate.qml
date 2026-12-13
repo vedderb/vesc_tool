@@ -26,7 +26,6 @@ import QtQuick.Dialogs
 import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.commands 1.0
 import Vedder.vesc.configparams 1.0
-import Vedder.vesc.fwhelper 1.0
 import Vedder.vesc.utility 1.0
 import "firmware"
 
@@ -45,10 +44,6 @@ Item {
     // In short desktop panels let the form scroll and open the changelog from the chip.
     readonly property bool showChangelog: wide || (metrics.tablet && height >= 660)
     anchors.fill: parent
-
-    FwHelper {
-        id: fwHelper
-    }
 
     component FieldLabel: Text {
         Layout.topMargin: 4
@@ -229,7 +224,7 @@ Item {
                                         return
                                     }
 
-                                    var fws = fwHelper.getFirmwares(hwItems.get(hwBox.currentIndex).value)
+                                    var fws = FirmwareSession.helper.getFirmwares(hwItems.get(hwBox.currentIndex).value)
 
                                     fwItems.clear()
 
@@ -283,9 +278,8 @@ Item {
                                     onTriggered: {
                                         VescIf.downloadFwLatest()
                                         VescIf.downloadConfigs()
-                                        fwHelper.reloadLatest()
+                                        FirmwareSession.reloadLatest()
                                         updateFwText()
-                                        FirmwareSession.readFirmware()
                                         changelogText.text = Utility.fwChangeLog()
                                         latestUpdateButton.enabled = true
                                     }
@@ -409,7 +403,7 @@ Item {
                                 }
 
                                 archFwItems.clear()
-                                var fws = fwHelper.getArchiveFirmwares(
+                                var fws = FirmwareSession.helper.getArchiveFirmwares(
                                             archVerItems.get(archVerBox.currentIndex).value,
                                             VescIf.getLastFwRxParams())
 
@@ -721,7 +715,7 @@ Item {
     }
 
     function updateHw(params) {
-        var hws = fwHelper.getHardwares(params, params.hw)
+        var hws = FirmwareSession.helper.getHardwares(params, params.hw)
 
         hwItems.clear()
         fwItems.clear()
@@ -735,7 +729,7 @@ Item {
     }
 
     function updateBl(params) {
-        var bls = fwHelper.getBootloaders(params, params.hw)
+        var bls = FirmwareSession.helper.getBootloaders(params, params.hw)
 
         blItems.clear()
 
@@ -751,7 +745,7 @@ Item {
     }
 
     function updateArch() {
-        var fws = fwHelper.getArchiveDirs()
+        var fws = FirmwareSession.helper.getArchiveDirs()
 
         archVerItems.clear()
         archFwItems.clear()
@@ -968,7 +962,7 @@ Item {
 
         updateHw(params)
 
-        var dlText = fwHelper.fwDlText(VescIf)
+        var dlText = FirmwareSession.helper.fwDlText(VescIf)
         fwIncludedText.text = dlText
 
         if (dlText.length > 0) {

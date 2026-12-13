@@ -30,32 +30,40 @@ import "../UiText.js" as UiText
 // FwUpdate) is destroyed on disconnect, even before the upload result arrives.
 Item {
     id: session
-    property string installed: ""
-    property string latest: ""
+    readonly property alias helper: fwHelper
+    readonly property string installed: device.installed
+    readonly property string latest: device.latest
     readonly property bool updateAvailable: Number(latest) > Number(installed)
-    property bool configsReady: false
-    property bool backedUp: false
-    property bool uploading: false
-    readonly property bool canManageConfigs: configsReady && !uploading
-    property Item overlay: null
-    property string pendingUuid: ""
-    property bool pendingCan: false
+    readonly property bool backedUp: device.backedUp
+    readonly property bool uploading: device.upload !== null
+    readonly property bool canManageConfigs: device.configsReady && !uploading
 
-    function readFirmware() {
-        installed = VescIf.fwRx() ? UiText.fwString(VescIf.getLastFwRxParams()) : ""
-        latest = installed ? VescIf.getSupportedFirmwares().reduce(
-                                (a, b) => Number(b) > Number(a) ? b : a, installed) : ""
-        configsReady = VescIf.fwRx() && VescIf.customConfigRxDone() && VescIf.getFwSupportsConfiguration()
+    function reloadLatest() {
+        fwHelper.reloadLatest()
+        device.refresh()
     }
 
-    Component.onCompleted: readFirmware()
-
     Connections {
+        id: device
         target: VescIf
+        property string installed: ""
+        property string latest: ""
+        property bool configsReady: false
+        property bool backedUp: false
+        property var upload: null
+
+        function refresh() {
+            installed = VescIf.fwRx() ? UiText.fwString(VescIf.getLastFwRxParams()) : ""
+            latest = installed ? VescIf.getSupportedFirmwares().reduce(
+                                     (a, b) => Number(b) > Number(a) ? b : a, installed) : ""
+            configsReady = VescIf.fwRx() && VescIf.customConfigRxDone() && VescIf.getFwSupportsConfiguration()
+        }
+
+        Component.onCompleted: refresh()
 
         function onFwRxChanged(rx, limited) {
-            session.backedUp = false
-            session.readFirmware()
+            backedUp = false
+            refresh()
             if (!rx) {
                 backupConfigDialog.close()
                 restoreDialog.close()
@@ -63,101 +71,82 @@ Item {
         }
 
         function onConfigurationBackupsChanged() {
-            session.backedUp = VescIf.confListBackups().includes(VescIf.getConnectedUuid())
+            backedUp = VescIf.confListBackups().includes(VescIf.getConnectedUuid())
         }
 
         function onCustomConfigLoadDone() {
-            session.readFirmware()
-            if (session.pendingUuid && session.pendingUuid === VescIf.getConnectedUuid() && session.configsReady) {
-                session.pendingUuid = ""
-                if (session.overlay && VescIf.confListBackups().includes(VescIf.getConnectedUuid())) {
-                    session.restore(session.overlay, true, session.pendingCan)
-                }
+            refresh()
+            const pending = restoreDialog.pending
+            if (!pending || !configsReady || pending.uuid !== VescIf.getConnectedUuid()) return
+            restoreDialog.pending = null
+            const overlay = pending.overlay as Item
+            if (overlay && VescIf.confListBackups().includes(pending.uuid)) {
+                session.restore(overlay, true, pending.can)
             }
         }
     }
 
     function backup(parentOverlay, localId) {
         if (!canManageConfigs) return
-        overlay = parentOverlay
+        backupConfigDialog.parent = parentOverlay
         backupConfigDialog.localId = localId
         backupConfigDialog.open()
     }
 
     function restore(parentOverlay, afterUpdate, can) {
         if (!canManageConfigs) return
-        overlay = parentOverlay
+        restoreDialog.parent = parentOverlay
         restoreDialog.afterUpdate = afterUpdate
         restoreDialog.can = can
         restoreDialog.open()
     }
 
     function upload(parentOverlay, path, bootloader, checkName, can, bootloaderPath) {
-        // Another instance can be opened mid-upload. Keep the original restore target.
+        // Capture the target before disconnect clears the current device and its backup flag.
         if (uploading || VescIf.getFwUploadProgress() >= 0) return
-        uploading = true
-        overlay = parentOverlay
-        uploader.backupUuid = backedUp && !bootloader ? VescIf.getConnectedUuid() : ""
-        uploader.can = can
-        uploader.uploadFirmwareSingleShotTimer(path, VescIf, bootloader, checkName, can, bootloaderPath)
+        const uuid = backedUp && !bootloader ? VescIf.getConnectedUuid() : ""
+        device.upload = { uuid: uuid, can: can, overlay: parentOverlay }
+        fwHelper.uploadFirmwareSingleShotTimer(path, VescIf, bootloader, checkName, can, bootloaderPath)
     }
 
     FwHelper {
-        id: uploader
-        property string backupUuid: ""
-        property bool can: false
+        id: fwHelper
 
         onFwUploadRes: function(res, isBootloader) {
-            session.uploading = false
-            if (!res) return
+            const target = device.upload
+            device.upload = null
+            if (!res || !target) return
             if (isBootloader) {
                 VescIf.emitMessageDialog("Bootloader Finished", "Bootloader upload is done.", true, false)
             } else {
-                session.pendingUuid = backupUuid
-                session.pendingCan = can
+                restoreDialog.pending = target.uuid ? target : null
                 VescIf.emitMessageDialog("Warning",
                                          "The firmware upload is done. The device should reboot automatically within 10 seconds. Do " +
                                          "NOT remove power before the reboot is done as that can brick the CPU and requires a programmer " +
-                                         "to fix." + (backupUuid ? "\n\nReconnect when it is back to restore the configuration backup." : ""),
+                                         "to fix." + (target.uuid ? "\n\nReconnect when it is back to restore the configuration backup." : ""),
                                          true, false)
             }
         }
     }
 
-    // Let the progress dialog appear before the blocking configuration operation.
-    function runConfigTask(restore) {
-        configTask.restore = restore
-        configTask.uuid = VescIf.getConnectedUuid()
-        progDialog.open()
-        configTask.start()
-    }
-
-    Timer {
-        id: configTask
-        property bool restore: false
-        property string uuid: ""
-        interval: 0
-        onTriggered: {
-            if (uuid && uuid === VescIf.getConnectedUuid() && VescIf.customConfigRxDone()) {
-                if (restore) {
-                    VescIf.confRestoreBackup(restoreDialog.can)
-                } else {
-                    VescIf.confStoreBackup(true, "")
-                }
-            }
-            progDialog.close()
-        }
-    }
-
     Mobile.BusyDialog {
         id: progDialog
-        parent: session.overlay
         title: "Processing..."
+
+        // Let the dialog open before the blocking configuration operation.
+        function run(overlay, action) {
+            const uuid = VescIf.getConnectedUuid()
+            parent = overlay
+            open()
+            Qt.callLater(function() {
+                if (uuid && uuid === VescIf.getConnectedUuid() && session.canManageConfigs) action()
+                progDialog.close()
+            })
+        }
     }
 
     Mobile.SheetDialog {
         id: backupConfigDialog
-        parent: session.overlay
         property int localId: -1
         property var canDevs: []
 
@@ -190,12 +179,12 @@ Item {
             }
         }
 
-        onAccepted: session.runConfigTask(false)
+        onAccepted: progDialog.run(parent, () => VescIf.confStoreBackup(true, ""))
     }
 
     Mobile.SheetDialog {
         id: restoreDialog
-        parent: session.overlay
+        property var pending: null
         property bool can: false
         property bool afterUpdate: false
         title: afterUpdate ? qsTr("Restore configuration") : qsTr("Restore configurations")
@@ -214,6 +203,6 @@ Item {
             wrapMode: Text.WordWrap
         }
 
-        onAccepted: session.runConfigTask(true)
+        onAccepted: progDialog.run(parent, () => VescIf.confRestoreBackup(restoreDialog.can))
     }
 }

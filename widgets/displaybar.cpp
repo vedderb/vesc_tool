@@ -48,13 +48,17 @@ void DisplayBar::paintEvent(QPaintEvent *event)
     const QColor ink = dark ? QColor(Qt::white) : cText;
     auto inkA = [&ink](int alpha) { QColor c = ink; c.setAlpha(alpha); return c; };
     const int w = width(), h = height();
-    // A narrow bar leaves out the name and then the segments, the unit of the value still tells the bars apart
-    const int nameW = w < 230 ? 0 : 64, readW = 92;
+
+    // Leave room for the segments on narrow bars. The unit stays visible.
+    const bool compact = h <= 20;
+    const int labelWidth = compact ? 56 : 64;
+    const int nameW = w >= 275 ? labelWidth : 0;
+    const int readW = compact ? 80 : 92;
 
     QFont font = this->font();
-    font.setPointSize(9);
+    font.setPointSize(compact ? 8 : 9);
     font.setWeight(QFont::Medium);
-    font.setLetterSpacing(QFont::AbsoluteSpacing, 1.3);
+    font.setLetterSpacing(QFont::AbsoluteSpacing, compact ? 0.5 : 1.3);
     painter.setFont(font);
     painter.setPen(cMuted);
     painter.drawText(QRect(0, 0, nameW, h), Qt::AlignLeft | Qt::AlignVCenter, mName.toUpper());
@@ -67,13 +71,14 @@ void DisplayBar::paintEvent(QPaintEvent *event)
     painter.setFont(font);
     painter.setPen(cMuted);
     painter.drawText(read.adjusted(0, 1, -7, 0), Qt::AlignRight | Qt::AlignVCenter, mUnit.trimmed());
-    font.setPointSize(14);
+    font.setPointSize(compact ? 11 : 14);
     painter.setFont(font);
     painter.setPen(cText);
     painter.drawText(read.adjusted(0, 0, -20, 0), Qt::AlignRight | Qt::AlignVCenter, QString::number(mVal, 'f', mDecimals));
 
     // Segments: lit up to the value, amber in the last tenth before the limit of their side, dark past it
-    const double pitch = 4.5, segW = 3.0, segH = h - 9.0, top = 2.0;
+    const double pitch = 4.5, segW = 3.0, top = 2.0;
+    const double segH = h - (compact ? 7.0 : 9.0);
     const double cx = std::round((nameW + w - readW) / 2.0);
     const int n = ((w - readW - nameW) / 2.0 - 12.0) / pitch;
     if (n < 1) {

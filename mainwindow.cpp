@@ -282,7 +282,22 @@ MainWindow::MainWindow(QWidget *parent) :
 
     for (QAbstractSpinBox *box: ui->deck->findChildren<QAbstractSpinBox*>()) {
         Utility::setSpinUnit(box);
+        box->setSizePolicy(QSizePolicy::Expanding, box->sizePolicy().verticalPolicy());
     }
+
+    const auto alignNumbers = [](QDoubleSpinBox *box, QDoubleSpinBox *reference) {
+        auto *edit = box->findChild<QLineEdit*>();
+        const auto *referenceEdit = reference->findChild<QLineEdit*>();
+
+        // The degree sign already takes up part of the gap.
+        const int rightMargin = referenceEdit->textMargins().right();
+        const int suffixWidth = edit->fontMetrics().horizontalAdvance(box->suffix());
+
+        edit->setTextMargins(0, 0, qMax(0, rightMargin - suffixWidth), 0);
+    };
+
+    alignNumbers(ui->dutyBox, ui->currentBox);
+    alignNumbers(ui->posBox, ui->speedBox);
 
     auto helpPanel = new HelpPanel(this);
     addDockWidget(Qt::RightDockWidgetArea, helpPanel);
@@ -982,8 +997,11 @@ bool MainWindow::updateCompact()
         ui->leftSplitter->setFixedWidth(listWidth);
         ui->pageList->setGridSize(QSize(0.85 * listWidth, fm.height() * (compact ? 1.4 : 1.6)));
         ui->railLayout->setContentsMargins(3, compact ? 4 : 10, 4, compact ? 2 : 6);
-        ui->deckLayout->setContentsMargins(compact ? 8 : 12, compact ? 3 : 6, 0, compact ? 3 : 6);
-        ui->deckLayout->setSpacing(compact ? 6 : 10);
+
+        ui->deckLayout->setContentsMargins(compact ? QMargins(6, 2, 0, 2) : QMargins(12, 6, 0, 6));
+        ui->deckLayout->setSpacing(compact ? 5 : 10);
+        ui->gaugeLayout->setContentsMargins(compact ? QMargins(5, 2, 6, 2) : QMargins(12, 5, 6, 5));
+
         for (auto i = mPagePadding.begin();i != mPagePadding.end();i++) {
             i.key()->setContentsMargins(compact ? i.value() * 0.6 : i.value());
         }

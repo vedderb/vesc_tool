@@ -108,7 +108,8 @@ Item {
 
     function stepSummaries() {
         return [usageModel.get(usageList.currentIndex).name,
-                motorModel.get(motorList.currentIndex).name + (overrideBox.checked ? qsTr(" (custom)") : ""),
+                motorList.currentIndex < 0 ? "" :
+                    motorModel.get(motorList.currentIndex).name + (overrideBox.checked ? qsTr(" (custom)") : ""),
                 battCells + "S " + mMcConf.getParamDouble("si_battery_ah").toFixed(1) + " Ah",
                 (directDriveBox.checked ? qsTr("Direct") : motorPulleyBox.value + ":" + wheelPulleyBox.value) + ", " +
                 (mMcConf.getParamDouble("si_wheel_diameter") * 1000).toFixed(0) + " mm"]

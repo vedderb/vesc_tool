@@ -38,6 +38,7 @@ PageScripting::PageScripting(QWidget *parent) :
     ui->setupUi(this);
     mVesc = nullptr;
     ui->qmlWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    Utility::sharpenQmlImages(ui->qmlWidget->engine());
     ui->qmlWidget->setClearColor(Utility::getAppQColor("wellBackground"));
 
     ui->mainEdit->setModeQml();
@@ -270,6 +271,7 @@ void PageScripting::on_stopButton_clicked()
         ui->qmlWidget = new QQuickWidget(this);
         ui->qmlFrameLayout->addWidget(ui->qmlWidget, 1);
         ui->qmlWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
+        Utility::sharpenQmlImages(ui->qmlWidget->engine());
         ui->qmlWidget->setClearColor(Utility::getAppQColor("wellBackground"));
         ui->qmlWidget->engine()->rootContext()->setContextProperty("VescIf", mVesc);
         ui->qmlWidget->engine()->rootContext()->setContextProperty("QmlUi", this);

@@ -43,6 +43,7 @@ class VTextBrowser;
 class QTabWidget;
 class QWizard;
 class QNetworkReply;
+class QQmlEngine;
 
 class Utility : public QObject
 {
@@ -144,6 +145,7 @@ public:
     Q_INVOKABLE static void setDarkMode(bool isDark);
     Q_INVOKABLE static bool isDarkMode();
     Q_INVOKABLE static QString getThemePath();
+    static void sharpenQmlImages(QQmlEngine *engine);
 
     static void setPlotColors(QCustomPlot* plot);
     static QString plotCsv(QCustomPlot *plot);

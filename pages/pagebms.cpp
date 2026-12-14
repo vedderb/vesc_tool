@@ -32,6 +32,7 @@ PageBms::PageBms(QWidget *parent) :
     mQml = new QQuickWidget(this);
     mUtil = new Utility(this);
     mQml->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    Utility::sharpenQmlImages(mQml->engine());
 
     // The row with the name of the page goes over the QML at full width. The QML stays clear of the round corners
     // of the page panel.

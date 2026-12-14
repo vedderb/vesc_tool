@@ -42,6 +42,7 @@ bool QmlUi::startQmlUi()
 {
     if (!mEngine) {
         mEngine = new QQmlApplicationEngine(this);
+        Utility::sharpenQmlImages(mEngine);
     }
 
     qmlRegisterSingletonType<VescInterface>("Vedder.vesc.vescinterface", 1, 0, "VescIf", vescinterface_singletontype_provider);
@@ -101,6 +102,7 @@ void QmlUi::startCustomGui(VescInterface *vesc, QString qmlFile, int width, int 
     }
 
     mEngine = new QQmlApplicationEngine(this);
+    Utility::sharpenQmlImages(mEngine);
     mEngine->rootContext()->setContextProperty("QmlUi", this);
     mEngine->rootContext()->setContextProperty("VescIf", vesc);
     mEngine->rootContext()->setContextProperty("Utility", &mUtil);

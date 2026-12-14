@@ -55,6 +55,10 @@
 #include "maddy/parser.h"
 #include "heatshrink/heatshrinkif.h"
 #include "hexfile.h"
+#include <QQmlEngine>
+#include <QQmlAbstractUrlInterceptor>
+#include <QQuickImageProvider>
+#include <QImageReader>
 
 #ifdef Q_OS_ANDROID
 #include <QtCore/private/qandroidextras_p.h>
@@ -3458,4 +3462,48 @@ QString Utility::getThemePath()
     } else {
         return ":/res/+theme_light/";
     }
+}
+
+// Qt decodes PNG icons at their logical size (icon.width, sourceSize) and then stretches them on high DPI screens. Only
+// SVGs and image providers get the screen scale, so the PNGs from :/res/ are routed through a provider.
+class ResImageProvider : public QQuickImageProvider
+{
+public:
+    ResImageProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
+
+    QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override
+    {
+        QImageReader reader(":/res/" + id);
+        QSize s = reader.size();
+        if (size) {
+            *size = s;
+        }
+        QSize t = s.scaled(requestedSize.width() > 0 ? requestedSize.width() : INT_MAX,
+                           requestedSize.height() > 0 ? requestedSize.height() : INT_MAX, Qt::KeepAspectRatio);
+        if (t.width() < s.width()) {
+            reader.setScaledSize(t);
+        }
+        return reader.read();
+    }
+};
+
+class ResUrlInterceptor : public QQmlAbstractUrlInterceptor
+{
+public:
+    QUrl intercept(const QUrl &url, DataType type) override
+    {
+        QString path = url.path();
+        if (type == UrlString && url.scheme() == "qrc" && path.startsWith("/res/") &&
+                (path.endsWith(".png") || path.endsWith(".jpg"))) {
+            return QUrl("image://res/" + path.mid(5));
+        }
+        return url;
+    }
+};
+
+void Utility::sharpenQmlImages(QQmlEngine *engine)
+{
+    static ResUrlInterceptor interceptor;
+    engine->addImageProvider("res", new ResImageProvider);
+    engine->addUrlInterceptor(&interceptor);
 }

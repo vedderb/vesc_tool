@@ -80,6 +80,7 @@ PageWelcome::PageWelcome(QWidget *parent) :
 
     // QQuickWidget does not forward touchpad pinches
     ui->qmlWidget->installEventFilter(this);
+    Utility::sharpenQmlImages(ui->qmlWidget->engine());
 
     mUtil = new Utility(this);
 

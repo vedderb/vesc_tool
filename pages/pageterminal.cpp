@@ -20,6 +20,7 @@
 #include "pageterminal.h"
 #include "ui_pageterminal.h"
 #include "utility.h"
+#include <QMenu>
 #include <QRegularExpression>
 
 PageTerminal::PageTerminal(QWidget *parent) :
@@ -28,12 +29,39 @@ PageTerminal::PageTerminal(QWidget *parent) :
 {
     ui->setupUi(this);
 
-    ui->helpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
     ui->sendButton->setIcon(Utility::getIcon("icons/Send File-96.png"));
     ui->clearButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
 
     layout()->setContentsMargins(0, 0, 0, 0);
-    mVesc = 0;
+    mVesc = nullptr;
+
+    auto addCommand = [this](const QString &command, const QString &description) {
+        auto *button = new QPushButton(command, this);
+        button->setFont(ui->terminalEdit->font());
+        button->setToolTip(description);
+        ui->quickCommands->addWidget(button);
+        connect(button, &QPushButton::clicked, this, [this, command]() {
+            sendCommand(command);
+        });
+    };
+
+    addCommand("fault", tr("Show the current fault"));
+    addCommand("faults", tr("Show stored faults and the conditions when they occurred"));
+    addCommand("volt", tr("Show input and available supply voltages"));
+    addCommand("hw_status", tr("Show hardware and firmware information"));
+    addCommand("threads", tr("List running threads"));
+    addCommand("help", tr("List commands supported by the device"));
+
+    auto *more = new QPushButton(tr("More"), this);
+    auto *menu = new QMenu(more);
+    for (const QString &command : QStringList{"foc_state", "fw_info", "uptime", "mem", "crash_diag"}) {
+        menu->addAction(command, this, [this, command]() {
+            sendCommand(command);
+        });
+    }
+    more->setMenu(menu);
+    ui->quickCommands->addWidget(more);
+    ui->quickCommands->addStretch();
 }
 
 PageTerminal::~PageTerminal()
@@ -81,21 +109,26 @@ void PageTerminal::printReceived(QString str)
 
 void PageTerminal::on_sendButton_clicked()
 {
-    if (mVesc && mVesc->isPortConnected()) {
-        mVesc->commands()->sendTerminalCmd(ui->terminalEdit->text());
+    if (sendCommand(ui->terminalEdit->text())) {
         ui->terminalEdit->clear();
     }
-    else {
-        ui->terminalBrowser->append("Device not connected");
-    }
-
-    ui->terminalEdit->setFocus();
 }
 
-void PageTerminal::on_helpButton_clicked()
+bool PageTerminal::sendCommand(const QString &command)
 {
-    ui->terminalEdit->setText("help");
-    on_sendButton_clicked();
+    ui->terminalEdit->setFocus();
+    if (command.trimmed().isEmpty()) {
+        return false;
+    }
+
+    if (!mVesc || !mVesc->isPortConnected()) {
+        ui->terminalBrowser->append(tr("Device not connected"));
+        return false;
+    }
+
+    ui->terminalEdit->addToHistory(command);
+    mVesc->commands()->sendTerminalCmd(command);
+    return true;
 }
 
 void PageTerminal::showEvent(QShowEvent *event)

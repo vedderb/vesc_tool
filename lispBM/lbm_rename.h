@@ -223,6 +223,7 @@
 #define lbm_error_str_var_outside_progn VL_NAME(lbm_error_str_var_outside_progn)
 #define lbm_eval_apply_fun VL_NAME(lbm_eval_apply_fun)
 #define lbm_eval_apply_stacked VL_NAME(lbm_eval_apply_stacked)
+#define lbm_eval_blocking_pending VL_NAME(lbm_eval_blocking_pending)
 #define lbm_eval_defined VL_NAME(lbm_eval_defined)
 #define lbm_eval_defined_expression VL_NAME(lbm_eval_defined_expression)
 #define lbm_eval_defined_program VL_NAME(lbm_eval_defined_program)

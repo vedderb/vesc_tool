@@ -170,6 +170,18 @@ void KnowledgeBase::refresh()
     }
 }
 
+// After the copy on disk is deleted, so that the next refresh downloads it again
+void KnowledgeBase::clear()
+{
+    mLoaded = false;
+    mUpToDate = false;
+    mData = QJsonObject();
+    mEntries.clear();
+    mWordCount.clear();
+    mImageFetches.clear();
+    emit updated();
+}
+
 void KnowledgeBase::load(const QJsonObject &data)
 {
     static const QRegularExpression rxStrip("<(style|script)\\b.*?</\\1>",

@@ -42,6 +42,7 @@ public:
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
     void reloadParams();
+    void reloadArchive();
 
 private slots:
     void on_chooseLoadButton_clicked();
@@ -67,7 +68,6 @@ private:
     bool mDescriptionUpdated;
     QTimer *mPreviewTimer;
 
-    void reloadArchive();
     void packageSelected(VescPackage pkg);
 
 };

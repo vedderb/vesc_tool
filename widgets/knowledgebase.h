@@ -52,6 +52,7 @@ public:
     QVector<const Entry*> related(const QString &title, const QString &text) const;
     QString localImages(const QString &html, int maxWidth);
     void refresh();
+    void clear();
 
 signals:
     void updated();

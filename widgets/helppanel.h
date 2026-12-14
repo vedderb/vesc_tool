@@ -41,6 +41,7 @@ public:
     void showText(const QString &title, const QString &text, bool monospace = false);
     void showKnowledgeBase(const QString &query = QString());
     static HelpPanel *find();
+    KnowledgeBase *knowledgeBase() const { return mKb; }
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

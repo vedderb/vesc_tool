@@ -280,6 +280,8 @@ public:
     Q_INVOKABLE bool downloadFwLatest();
     Q_INVOKABLE bool downloadConfigs();
     Q_INVOKABLE bool removeDownloadedConfigs();
+    Q_INVOKABLE QVariantList cachedFiles();
+    Q_INVOKABLE bool removeCachedFile(QString path);
 
     bool ignoreCustomConfigs() const;
     void setIgnoreCustomConfigs(bool newIgnoreCustomConfigs);
@@ -327,6 +329,8 @@ signals:
     void qmlLoadDone();
     void wrapSubgroupTabsChanged(bool wrap);
     void fwArchiveDlProgress(QString msg, double prog);
+    // After the file or directory with this name is gone, so that what was loaded from it can be reloaded
+    void cachedFileRemoved(QString name);
 
 public slots:
 

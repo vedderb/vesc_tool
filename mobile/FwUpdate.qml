@@ -950,6 +950,12 @@ Item {
             }
         }
 
+        function onCachedFileRemoved(name) {
+            if (name.startsWith("res_fw")) {
+                updateFwText()
+            }
+        }
+
         function onFwArchiveDlProgress(msg, prog) {
             dlProg.value = prog
             dlText.text = msg

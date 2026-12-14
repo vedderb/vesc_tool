@@ -1038,6 +1038,7 @@
     <addaction name="actionParameterEditorCustomConf0"/>
     <addaction name="actionExportConfigurationParser"/>
     <addaction name="actionRemoveDownloadedConfigs"/>
+    <addaction name="actionCachedFiles"/>
    </widget>
    <widget class="QMenu" name="menuTerminal">
     <property name="title">
@@ -1536,6 +1537,11 @@ p, li { white-space: pre-wrap; }
   <action name="actionRemoveDownloadedConfigs">
    <property name="text">
     <string>Remove Downloaded Configs</string>
+   </property>
+  </action>
+  <action name="actionCachedFiles">
+   <property name="text">
+    <string>Cached Files...</string>
    </property>
   </action>
  </widget>

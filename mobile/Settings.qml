@@ -311,6 +311,22 @@ Item {
                         checked: VescIf.showFwUpdateAvailable()
                     }
                 }
+
+                SectionHeader {
+                    text: "Storage"
+                }
+
+                SettingGroup {
+                    ItemDelegate {
+                        Layout.fillWidth: true
+                        onClicked: cachedFiles.open()
+
+                        contentItem: Text {
+                            text: qsTr("Cached Files")
+                            color: Utility.getAppHexColor("titleText")
+                        }
+                    }
+                }
             }
         }
 
@@ -360,6 +376,10 @@ Item {
 
             VescIf.commands().emitEmptySetupValues()
         }
+    }
+
+    CachedFiles {
+        id: cachedFiles
     }
 
     SheetDialog {

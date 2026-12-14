@@ -40,6 +40,8 @@ public:
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
     void reloadParams();
+    void reloadArchive(bool download);
+    void reloadLatest(bool download);
 
 protected:
     void changeEvent(QEvent *event) override;
@@ -74,8 +76,6 @@ private:
     QTimer *mTimer;
 
     void uploadFw(bool allOverCan);
-    void reloadArchive(bool download);
-    void reloadLatest(bool download);
     void setDeviceRows(const QList<QPair<QString, QString>> &rows);
 
 };

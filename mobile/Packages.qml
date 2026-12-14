@@ -525,6 +525,12 @@ Item {
     Connections {
         target: VescIf
 
+        function onCachedFileRemoved(name) {
+            if (name === "vesc_pkg_all.rcc") {
+                reloadArchive()
+            }
+        }
+
         function onPortConnectedChanged() {
             if (!VescIf.isPortConnected()) {
                 reloadArchive()

@@ -78,6 +78,7 @@
         <file>LogAnalysis.qml</file>
         <file>ParamEditFrame.qml</file>
         <file>SheetDialog.qml</file>
+        <file>CachedFiles.qml</file>
         <file>SectionHeader.qml</file>
         <file>Chip.qml</file>
         <file>SegmentedBar.qml</file>

@@ -37,6 +37,8 @@
 #include "widgets/experimentplot.h"
 #include "widgets/helpdialog.h"
 #include "widgets/helppanel.h"
+#include "widgets/cachemanager.h"
+#include "widgets/scripteditor.h"
 #include "utility.h"
 #include "widgets/paramdialog.h"
 #include "widgets/paramtable.h"
@@ -197,6 +199,7 @@ MainWindow::MainWindow(QWidget *parent) :
     ui->actionLaunchBoardConfigurator->setIcon(Utility::getIcon("icons/v_icon-96.png"));
     ui->actionRestartLispBM->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->actionRemoveDownloadedConfigs->setIcon(Utility::getIcon("icons/Delete-96.png"));
+    ui->actionCachedFiles->setIcon(Utility::getIcon("icons/Download-96.png"));
 
     QIcon mycon = QIcon(Utility::getIcon("icons/keys_off.png"));
     mycon.addPixmap(Utility::getIcon("icons/keys_on.png"), QIcon::Normal, QIcon::On);
@@ -2808,4 +2811,30 @@ void MainWindow::on_actionRestartLispBM_triggered()
 void MainWindow::on_actionRemoveDownloadedConfigs_triggered()
 {
     mVesc->removeDownloadedConfigs();
+}
+
+void MainWindow::on_actionCachedFiles_triggered()
+{
+    CacheManager dialog(mVesc, this);
+    auto conn = connect(mVesc, &VescInterface::cachedFileRemoved, this, [this](const QString &name) {
+        if (name.startsWith("res_fw")) {
+            mPageFirmware->reloadLatest(false);
+            mPageFirmware->reloadArchive(false);
+        } else if (name == "vesc_pkg_all.rcc") {
+            mPagePackage->reloadArchive();
+        } else if (name == "knowledge_base") {
+            findChild<HelpPanel*>()->knowledgeBase()->clear();
+        } else if (name == "lispbm_doc") {
+            // Reloading deletes the completer popups, which are top level widgets too, so collect the editors first
+            QList<ScriptEditor*> editors;
+            for (auto w: QApplication::topLevelWidgets()) {
+                editors.append(w->findChildren<ScriptEditor*>());
+            }
+            for (auto editor: editors) {
+                editor->reloadLispDocs();
+            }
+        }
+    });
+    dialog.exec();
+    disconnect(conn);
 }

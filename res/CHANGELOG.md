@@ -82,6 +82,7 @@
 * IMU detection and direction setup work across firmware versions.
 * Fixed profiles being sent to the VESC Express instead of the motor controller.
 * Fixed LispBM upload in the mobile UI not erasing the old code first.
+* Cached files manager in the Developer menu and the mobile settings, listing downloaded firmware, configurations, packages, documentation and device caches with size and date. Deleting them reloads what was loaded from them.
 
 ---
 

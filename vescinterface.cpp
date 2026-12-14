@@ -31,6 +31,7 @@
 #include <QPermissions>
 #include <QSaveFile>
 #include <QScopeGuard>
+#include <QDirIterator>
 #include <cmath>
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
@@ -4768,6 +4769,86 @@ bool VescInterface::removeDownloadedConfigs()
         auto fwPair = getSupportedFirmwarePairs().first();
         Utility::configLoad(this, fwPair.first, fwPair.second);
     }
+
+    return res;
+}
+
+static QString cachedFileDescription(const QString &name)
+{
+    static const QHash<QString, QString> names = {
+        {"res_fw.rcc", QObject::tr("Firmware archive")},
+        {"res_fw_esp32.rcc", QObject::tr("VESC Express firmware")},
+        {"res_config.rcc", QObject::tr("Configurations")},
+        {"vesc_pkg_all.rcc", QObject::tr("VESC Packages")},
+        {"lispbm_doc", QObject::tr("LispBM documentation")},
+        {"knowledge_base", QObject::tr("Glossary and FAQ")},
+        {"hw_cache", QObject::tr("Package QML UIs and configurations of devices")},
+        {"conf_cache", QObject::tr("Motor and app configurations of devices")},
+        {"osm_tiles", QObject::tr("Map tiles")},
+        {"img", QObject::tr("Images in package descriptions")},
+    };
+
+    if (names.contains(name)) {
+        return names.value(name);
+    }
+    if (name.startsWith("res_fw_")) {
+        return QObject::tr("Latest firmware");
+    }
+    return name;
+}
+
+QVariantList VescInterface::cachedFiles()
+{
+    QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    auto files = QDir(dataDir).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    // The code of the virtual VESC is written by the user, not downloaded
+    files.removeIf([](const QFileInfo &fi) { return fi.fileName() == "virtual_vesc"; });
+    QFileInfo img(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/img");
+    if (img.exists()) {
+        files.append(img);
+    }
+
+    QVariantList res;
+    for (const auto &fi: files) {
+        qint64 size = fi.size();
+        QDateTime updated = fi.lastModified();
+        if (fi.isDir()) {
+            // The time of a directory changes only when files are added or removed, not when they are rewritten
+            size = 0;
+            QDirIterator it(fi.absoluteFilePath(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+            while (it.hasNext()) {
+                auto f = it.nextFileInfo();
+                size += f.size();
+                updated = qMax(updated, f.lastModified());
+            }
+        }
+
+        res.append(QVariantMap {
+            {"description", cachedFileDescription(fi.fileName())},
+            {"path", fi.absoluteFilePath()},
+            {"location", QDir::toNativeSeparators(fi.absoluteFilePath())},
+            {"size", size},
+            {"sizeText", QLocale().formattedDataSize(size)},
+            {"updated", QLocale().toString(updated, QLocale::ShortFormat)},
+        });
+    }
+
+    return res;
+}
+
+bool VescInterface::removeCachedFile(QString path)
+{
+    QFileInfo fi(path);
+    if (fi.suffix() == "rcc") {
+        QResource::unregisterResource(path);
+    }
+
+    bool res = fi.isDir() ? QDir(path).removeRecursively() : QFile::remove(path);
+
+    if (fi.fileName() == "res_config.rcc") {
+        Utility::configLoadLatest(this);
+    }
+    emit cachedFileRemoved(fi.fileName());
 
     return res;
 }

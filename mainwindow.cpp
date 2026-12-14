@@ -299,6 +299,13 @@ MainWindow::MainWindow(QWidget *parent) :
     helpPanel->toggleViewAction()->setText(tr("Help Panel"));
     helpPanel->toggleViewAction()->setToolTip(tr("Show or hide the help panel"));
     ui->menuHelp->insertAction(ui->menuHelp->actions().first(), helpPanel->toggleViewAction());
+    // Floating or closing the panel does not resize the window, which can then be normal again
+    for (auto signal: {&QDockWidget::topLevelChanged, &QDockWidget::visibilityChanged}) {
+        connect(helpPanel, signal, this, [this]() {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+            updateCompact();
+        }, Qt::QueuedConnection);
+    }
 
     // Every key of the toolbar is named after its action
     for (QToolButton *key: ui->rail->findChildren<QToolButton*>()) {
@@ -939,10 +946,13 @@ bool MainWindow::updateCompact()
     // Below 1200 x 640 and at the smallest size of the normal state, which larger fonts make larger, the window is
     // compact, so that shrinking it always gets there. The limit has some play, so that a window near it does not
     // switch back and forth and is not made larger by the normal state.
+    // The help panel docked in the window adds its width, which is not kept for when it floats or is closed.
+    auto help = findChild<HelpPanel*>();
+    int helpWidth = help && !help->isHidden() && !help->isFloating() ? 320 : 0;
     if (!property("compact").toBool()) {
-        mNormalMin = mNormalMin.expandedTo(minimumSize());
+        mNormalMin = mNormalMin.expandedTo(minimumSize() - QSize(helpWidth, 0));
     }
-    QSize limit = QSize(1200, 640).expandedTo(mNormalMin + QSize(4, 4)) + (property("compact").toBool() ? QSize(30, 20) : QSize(0, 0));
+    QSize limit = QSize(1200, 640).expandedTo(mNormalMin + QSize(helpWidth + 4, 4)) + (property("compact").toBool() ? QSize(30, 20) : QSize(0, 0));
     bool compact = width() < limit.width() || height() < limit.height();
     if (compact != property("compact").toBool()) {
         // Restyling every widget at once takes long: the frame and the open page are restyled now, the other pages

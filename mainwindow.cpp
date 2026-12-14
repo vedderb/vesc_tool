@@ -1233,17 +1233,14 @@ void MainWindow::timerSlot()
         }
     }
 
-    if (disconected_cnt >= 40 && ui->canList->count() > 0) {
+    if (disconected_cnt >= 40 && (ui->canList->count() > 0 || !ui->scanCanButton->isEnabled())) {
         ui->canList->clear();
+        ui->canListLabel->setText(tr("CAN DEVICES"));
         mVesc->commands()->setSendCan(false);
         ui->scanCanButton->setEnabled(true);
         ui->pageList->item(mPageNameIdList.value("app_custom_config_0"))->setHidden(true);
         ui->pageList->item(mPageNameIdList.value("app_custom_config_1"))->setHidden(true);
         ui->pageList->item(mPageNameIdList.value("app_custom_config_2"))->setHidden(true);
-    }
-
-    if (disconected_cnt >= 40 && !mVesc->isPortConnected()) {
-        ui->scanCanButton->setEnabled(true);
     }
 
     // Disable all data streaming when uploading firmware
@@ -2707,14 +2704,15 @@ void MainWindow::on_actionRestoreConfigurationsCAN_triggered()
 void MainWindow::on_scanCanButton_clicked()
 {
     mPageWelcome->setCanMotorId(-1);
+    ui->canList->clear();
     if (mVesc->isPortConnected()) {
+        ui->canListLabel->setText(tr("Scanning CAN…"));
         ui->scanCanButton->setEnabled(false);
         mVesc->canTmpOverride(false, -1);
         mVesc->commands()->pingCan();
         mVesc->canTmpOverrideEnd();
-        ui->canList->clear();
     } else {
-        ui->canList->clear();
+        ui->canListLabel->setText(tr("CAN DEVICES"));
         mVesc->emitMessageDialog(
                     "Scan CAN",
                     "Please connect before scanning", false);
@@ -2723,23 +2721,26 @@ void MainWindow::on_scanCanButton_clicked()
 
 void MainWindow::pingCanRx(QVector<int> devs, bool isTimeout)
 {
-    (void)isTimeout;
-
-    if (ui->canList->count() > 0) {
+    // Other pages can also request a CAN scan.
+    if (ui->scanCanButton->isEnabled() || ui->canList->count() > 0) {
+        return;
+    }
+    if (!mVesc->isPortConnected()) {
+        ui->canListLabel->setText(tr("CAN DEVICES"));
+        ui->scanCanButton->setEnabled(true);
         return;
     }
 
-    ui->scanCanButton->setEnabled(false);
     ui->canList->setEnabled(false);
-    ui->actionCanFwd->setEnabled(ui->canList->isEnabled());
+    ui->actionCanFwd->setEnabled(false);
 
-    ui->canList->clear();
     QFontMetrics fm(this->font());
     int width = fm.horizontalAdvance("Welcome & Wizards++++++++++");
     int height = fm.height()*1.1;
     int canMotorId = -1;
 
     // Read the local firmware last for the firmware pages, but show it first in the list.
+    const int canCount = devs.size();
     devs.append(-1);
     for (int dev: devs) {
         FW_RX_PARAMS params;
@@ -2757,8 +2758,36 @@ void MainWindow::pingCanRx(QVector<int> devs, bool isTimeout)
         auto item = new QListWidgetItem();
         // No width of its own, so that the row is as wide as the list and the ID at its right is not cut off
         item->setSizeHint(QSize(1, height));
+
+        auto *device = new CANListItem(params, dev, ok, ui->canList);
+        QStringList details;
+        details << (dev < 0 ? tr("Local device") : tr("CAN ID %1").arg(dev));
+        if (ok) {
+            if (!params.hw.isEmpty()) {
+                details << (params.fwName.isEmpty() ? params.hw : params.hw + "-" + params.fwName);
+            }
+            if (params.major >= 0 && params.minor >= 0) {
+                details << tr("FW %1.%2").arg(params.major).arg(params.minor, 2, 10, QLatin1Char('0'));
+            }
+        } else {
+            device->setName(tr("No response"));
+            details << device->name();
+        }
+
+        const QString description = details.join(" · ");
+        item->setToolTip(description);
+        item->setData(Qt::AccessibleTextRole, description);
         ui->canList->insertItem(dev < 0 ? 0 : ui->canList->count(), item);
-        ui->canList->setItemWidget(item, new CANListItem(params, dev, ok, ui->canList));
+        ui->canList->setItemWidget(item, device);
+    }
+
+    if (ui->canList->count() == 0) {
+        ui->canListLabel->setText(tr("CAN DEVICES"));
+    } else if (isTimeout) {
+        ui->canListLabel->setText(tr("Scan timed out"));
+        showStatusInfo(tr("CAN scan timed out"), false);
+    } else {
+        ui->canListLabel->setText(tr("CAN DEVICES (%1)").arg(canCount));
     }
 
     ui->canList->setIconSize(QSize(20,20));

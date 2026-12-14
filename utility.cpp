@@ -184,6 +184,40 @@ QMap<QString, QColor> Utility::mAppColors = {
     {"plot_graph11", QColor(250,250,200)},
 };
 
+// The desktop panels and mobile UI can have different QML engines and Utility objects.
+static QProperty<bool> &squareCornersSetting()
+{
+    static QProperty<bool> enabled(QSettings().value("appearance/underlinedTabs", false).toBool());
+    return enabled;
+}
+
+bool Utility::squareCorners()
+{
+    return squareCornersSetting().value();
+}
+
+void Utility::setSquareCorners(bool enabled)
+{
+    if (enabled != squareCorners()) {
+        QSettings().setValue("appearance/underlinedTabs", enabled);
+        squareCornersSetting() = enabled;
+    }
+}
+
+QBindable<bool> Utility::bindableSquareCorners()
+{
+    return QBindable<bool>(&squareCornersSetting());
+}
+
+void Utility::drawUiRect(QPainter &painter, const QRectF &rect, qreal radius)
+{
+    if (squareCorners()) {
+        painter.drawRect(rect);
+    } else {
+        painter.drawRoundedRect(rect, radius, radius);
+    }
+}
+
 bool Utility::isDark = false;
 
 Utility::Utility(QObject *parent) : QObject(parent)

@@ -87,9 +87,9 @@ Dialog {
     background: Rectangle {
         color: Utility.getAppHexColor("cardBackground")
         border.color: Utility.getAppHexColor(sheet.card ? "line" : "raisedBackground")
-        radius: sheet.card ? 10 : 0
-        topLeftRadius: sheet.dockWidth > 0 ? 0 : sheet.card ? 10 : 20
-        topRightRadius: sheet.dockWidth > 0 ? 0 : sheet.card ? 10 : 20
+        radius: Utility.squareCorners ? 0 : sheet.card ? 10 : 0
+        topLeftRadius: Utility.squareCorners || sheet.dockWidth > 0 ? 0 : sheet.card ? 10 : 20
+        topRightRadius: Utility.squareCorners || sheet.dockWidth > 0 ? 0 : sheet.card ? 10 : 20
     }
 
     Binding {
@@ -126,7 +126,7 @@ Dialog {
             visible: closeDrag.enabled
             width: 36
             height: 4
-            radius: 2
+            radius: Utility.squareCorners ? 0 : 2
             color: Utility.getAppHexColor("disabledText")
         }
 
@@ -141,7 +141,7 @@ Dialog {
                 visible: sheet.iconSource !== ""
                 width: 40
                 height: 40
-                radius: 12
+                radius: Utility.squareCorners ? 0 : 12
                 color: Utility.getAppHexColor("raisedBackground")
 
                 Image {
@@ -173,7 +173,7 @@ Dialog {
             Layout.fillWidth: true
         }
 
-        Button {
+        UiControls.Button {
             id: rejectButton
             Layout.fillWidth: !sheet.card
             Layout.preferredWidth: sheet.card ? Math.max(110, implicitContentWidth + 32) : -1
@@ -194,14 +194,14 @@ Dialog {
                 property: "background"
                 when: sheet.card
                 value: Rectangle {
-                    radius: 8
+                    radius: Utility.squareCorners ? 0 : 8
                     color: Utility.getAppHexColor(rejectButton.hovered ? "raisedBackground" : "wellBackground")
                     border.color: Utility.getAppHexColor("lineStrong")
                 }
             }
         }
 
-        Button {
+        UiControls.Button {
             id: acceptButton
             Layout.fillWidth: !sheet.card
             Layout.preferredWidth: sheet.card ? Math.max(110, implicitContentWidth + 32) : -1
@@ -223,7 +223,7 @@ Dialog {
                 property: "background"
                 when: sheet.card
                 value: Rectangle {
-                    radius: 8
+                    radius: Utility.squareCorners ? 0 : 8
                     color: Utility.getAppHexColor(acceptButton.hovered ? "accent" : "accentFill")
                     opacity: acceptButton.enabled ? 1 : 0.4
                 }

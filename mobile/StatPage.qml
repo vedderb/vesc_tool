@@ -124,7 +124,7 @@ Item {
                     columns: metrics.phoneLandscape || compact ? 3 : 2
                 }
 
-                Button {
+                UiControls.Button {
                     text: "Reset"
                     Layout.fillWidth: true
                     onClicked: {

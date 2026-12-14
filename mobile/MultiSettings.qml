@@ -87,7 +87,7 @@ Item {
 
         background: Rectangle {
             color: Utility.getAppHexColor("darkBackground")
-            radius: 20
+            radius: Utility.squareCorners ? 0 : 20
         }
 
         Overlay.modal: Rectangle {
@@ -198,7 +198,7 @@ Item {
                         }
 
                         RowLayout {
-                            Button {
+                            UiControls.Button {
                                 Layout.fillWidth: true
                                 text: "Write General to All"
 
@@ -217,7 +217,7 @@ Item {
                                     }
                                 }
                             }
-                            Button {
+                            UiControls.Button {
                                 Layout.fillWidth: true
                                 text: "Close"
                                 onClicked: {
@@ -248,7 +248,7 @@ Item {
                             }
                         }
                         RowLayout {
-                            Button {
+                            UiControls.Button {
                                 Layout.fillWidth: true
                                 text: "Write Limits to All"
                                 onClicked: {
@@ -266,7 +266,7 @@ Item {
                                     }
                                 }
                             }
-                            Button {
+                            UiControls.Button {
                                 Layout.fillWidth: true
                                 text: "Close"
                                 onClicked: {
@@ -312,7 +312,7 @@ Item {
                                 suffix: " µS"
                             }
 
-                            Button {
+                            UiControls.Button {
                                 text: "Calculate Kp&Ki"
 
                                 onClicked: {
@@ -330,7 +330,7 @@ Item {
                             }
                         }
                         RowLayout {
-                            Button {
+                            UiControls.Button {
                                 Layout.fillWidth: true
                                 text: "Write FOC to All"
 
@@ -349,7 +349,7 @@ Item {
                                     }
                                 }
                             }
-                            Button {
+                            UiControls.Button {
                                 Layout.fillWidth: true
                                 text: "Close"
                                 onClicked: {
@@ -380,7 +380,7 @@ Item {
                             }
                         }
                         RowLayout {
-                            Button {
+                            UiControls.Button {
                                 Layout.fillWidth: true
                                 text: "Write BMS to All"
 
@@ -399,7 +399,7 @@ Item {
                                     }
                                 }
                             }
-                            Button {
+                            UiControls.Button {
                                 Layout.fillWidth: true
                                 text: "Close"
                                 onClicked: {

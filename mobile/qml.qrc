@@ -11,6 +11,7 @@
         <file>firmware/qmldir</file>
         <file>firmware/FirmwareSession.qml</file>
         <file>UiMetrics.qml</file>
+        <file>UiControls.qml</file>
         <file>UiText.js</file>
         <file>LastDevice.qml</file>
         <file>ParamEditDouble.qml</file>

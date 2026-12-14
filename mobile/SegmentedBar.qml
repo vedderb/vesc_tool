@@ -29,7 +29,7 @@ Rectangle {
     signal activated(int index)
 
     implicitHeight: 36
-    radius: height / 2
+    radius: Utility.squareCorners ? 0 : height / 2
     color: Utility.getAppHexColor("darkBackground")
     border.color: Utility.getAppHexColor("raisedBackground")
 
@@ -49,7 +49,7 @@ Rectangle {
                 onClicked: bar.activated(index)
 
                 background: Rectangle {
-                    radius: height / 2
+                    radius: Utility.squareCorners ? 0 : height / 2
                     color: index === bar.currentIndex ? Utility.getAppHexColor("raisedBackground") : "transparent"
                 }
 

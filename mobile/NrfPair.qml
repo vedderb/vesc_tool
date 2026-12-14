@@ -66,7 +66,7 @@ Item {
                 suffix: " s"
             }
 
-            Button {
+            UiControls.Button {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignBottom
                 text: qsTr("Start pairing")

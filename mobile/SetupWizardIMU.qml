@@ -478,7 +478,7 @@ Item {
 
         background: Rectangle {
             color: Utility.getAppHexColor("darkBackground")
-            radius: desktop ? 12 : 20
+            radius: Utility.squareCorners ? 0 : desktop ? 12 : 20
             border.width: desktop ? 1 : 0
             border.color: Utility.getAppHexColor("lineStrong")
         }
@@ -544,7 +544,7 @@ Item {
                     WarningBanner {
                         Layout.columnSpan: landscapePhone ? 3 : 1
                         Layout.fillWidth: true
-                        radius: desktop ? 10 : 12
+                        radius: Utility.squareCorners ? 0 : desktop ? 10 : 12
                         visible: imuChecked && !workingIMU
                         text: "We have detected that your IMU is not working. The IMU Configurator can help set it up."
                     }
@@ -570,7 +570,7 @@ Item {
                         text: "Calibration"
                     }
                     // The desktop has it at the bottom right, as its other keys
-                    Button {
+                    UiControls.Button {
                         Layout.columnSpan: landscapePhone ? 3 : 1
                         Layout.fillWidth: true
                         visible: !desktop
@@ -831,7 +831,7 @@ Item {
                             raised: ["Front", "Right side", "Left side"][yawMode]
                         }
                         // The desktop has it at the bottom
-                        Button {
+                        UiControls.Button {
                             Layout.fillWidth: true
                             visible: !desktop
                             text: calAxis === 0 ? "Keep current level" : "Keep current yaw"
@@ -957,7 +957,7 @@ Item {
             height: stepFlick.height
 
             sourceComponent: Rectangle {
-                radius: desktop ? 10 : 12
+                radius: Utility.squareCorners ? 0 : desktop ? 10 : 12
                 color: Utility.getAppHexColor("normalBackground")
                 border.width: desktop ? 1 : 0
                 border.color: Utility.getAppHexColor("line")
@@ -1019,7 +1019,7 @@ Item {
                 anchors.centerIn: parent
                 width: Math.min(parent.width - 32, 320)
                 height: busyColumn.implicitHeight + 48
-                radius: 20
+                radius: Utility.squareCorners ? 0 : 20
                 color: Utility.getAppHexColor("cardBackground")
                 border.color: Utility.getAppHexColor("raisedBackground")
 
@@ -1245,13 +1245,13 @@ Item {
 
     // Values on the desktop in its type sizes and tile look
     component Tile: ValueTile {
-        radius: desktop ? 10 : 12
+        radius: Utility.squareCorners ? 0 : desktop ? 10 : 12
         border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
         valueFont.pointSize: desktop ? 18 : 15
     }
 
     // Keys on the desktop: one solid primary key, the others quiet, with an accent outline for emphasis
-    component Key: Button {
+    component Key: UiControls.Button {
         id: key
         property bool primary: false
         property bool outline: false
@@ -1265,7 +1265,7 @@ Item {
             property: "background"
             when: desktop
             value: Rectangle {
-                radius: 8
+                radius: Utility.squareCorners ? 0 : 8
                 color: Utility.getAppHexColor(key.primary ? (key.hovered ? "accent" : "accentFill") : key.hovered ? "raisedBackground" : "wellBackground")
                 border.width: key.primary ? 0 : 1
                 border.color: Utility.getAppHexColor(key.outline ? "accent" : "lineStrong")
@@ -1301,7 +1301,7 @@ Item {
                 Layout.fillWidth: true
                 implicitHeight: axisCol.implicitHeight + 20
                 Behavior on implicitHeight { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
-                radius: desktop ? 10 : 12
+                radius: Utility.squareCorners ? 0 : desktop ? 10 : 12
                 clip: true
                 color: Utility.getAppHexColor("cardBackground")
                 border.width: active ? 2 : 1

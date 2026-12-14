@@ -35,6 +35,6 @@ Menu {
         implicitWidth: 240
         color: Utility.getAppHexColor("cardBackground")
         border.color: Utility.getAppHexColor("raisedBackground")
-        radius: 16
+        radius: Utility.squareCorners ? 0 : 16
     }
 }

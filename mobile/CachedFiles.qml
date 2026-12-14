@@ -125,7 +125,7 @@ SheetDialog {
                         }
                     }
 
-                    CheckBox {
+                    UiControls.CheckBox {
                         checked: model.checked
                         onToggled: {
                             model.checked = checked
@@ -146,14 +146,14 @@ SheetDialog {
         RowLayout {
             Layout.fillWidth: true
 
-            Button {
+            UiControls.Button {
                 Layout.fillWidth: true
                 text: qsTr("Delete Selected")
                 enabled: selectedCount > 0
                 onClicked: askRemove(false)
             }
 
-            Button {
+            UiControls.Button {
                 Layout.fillWidth: true
                 text: qsTr("Clear All")
                 enabled: fileModel.count > 0

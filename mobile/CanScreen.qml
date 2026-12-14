@@ -171,7 +171,7 @@ Item {
                                                             Utility.getAppHexColor("cardBackground")
                     border.width: canList.currentIndex === index ? 1.5 : 1
                     border.color: canList.currentIndex === index ? Material.accent : Utility.getAppHexColor("raisedBackground")
-                    radius: 12
+                    radius: Utility.squareCorners ? 0 : 12
                     MouseArea {
                         anchors.fill: parent
                         onClicked: {
@@ -240,7 +240,7 @@ Item {
             color: Utility.getAppHexColor("normalText")
         }
 
-        Button {
+        UiControls.Button {
             id: scanButton
             text: qsTr("CAN Scan")
             enabled: false

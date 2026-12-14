@@ -83,7 +83,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.columnSpan: column.columns
-            radius: 12
+            radius: Utility.squareCorners ? 0 : 12
             color: Utility.getAppHexColor("darkBackground")
             border.color: Utility.getAppHexColor("raisedBackground")
 
@@ -108,7 +108,7 @@ Item {
                 }
             }
 
-            RoundButton {
+            UiControls.RoundButton {
                 anchors.top: parent.top
                 anchors.right: parent.right
                 anchors.margins: 4
@@ -167,7 +167,7 @@ Item {
                 onClicked: stringInput.older()
             }
 
-            Button {
+            UiControls.Button {
                 text: "Send"
                 highlighted: true
                 onClicked: {
@@ -180,7 +180,7 @@ Item {
         RowLayout {
             Layout.fillWidth: column.columns === 1
 
-            Button {
+            UiControls.Button {
                 Layout.preferredWidth: 100
                 Layout.fillWidth: true
                 text: "Clear"
@@ -190,7 +190,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.preferredWidth: 100
                 Layout.fillWidth: true
                 text: "Reboot"
@@ -214,7 +214,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.preferredWidth: 56
                 text: "..."
                 onClicked: menu.open()

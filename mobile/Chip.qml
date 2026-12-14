@@ -92,7 +92,7 @@ AbstractButton {
     }
 
     background: Rectangle {
-        radius: height / 2
+        radius: Utility.squareCorners ? 0 : height / 2
         color: chip.colored ? Qt.alpha(chip.tint, 0.12) : Utility.getAppHexColor("cardBackground")
         border.width: chip.checked && !chip.small ? 1.5 : 1
         border.color: chip.checked ? chip.tint : chip.tinted ? Qt.alpha(chip.tint, 0.4) :

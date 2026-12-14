@@ -197,7 +197,7 @@ Item {
                     }
                 }
 
-                Button {
+                UiControls.Button {
                     Layout.alignment: Qt.AlignLeft
                     text: qsTr("How detection works")
                     icon.source: "qrc" + Utility.getThemePath() + "icons/Help-96.png"
@@ -218,7 +218,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: 10
 
-                    Button {
+                    UiControls.Button {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         text: qsTr("Measure R && L")
@@ -230,7 +230,7 @@ Item {
                         }
                     }
 
-                    Button {
+                    UiControls.Button {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         text: qsTr("Measure \u03BB")

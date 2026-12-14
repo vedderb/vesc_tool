@@ -91,7 +91,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
 
-            Button {
+            UiControls.Button {
                 text: logging ? qsTr("Stop Logging") : qsTr("Start Logging")
                 Layout.fillWidth: true
                 highlighted: true
@@ -121,7 +121,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 text: "Help"
 
                 onClicked: {
@@ -166,7 +166,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
 
-            Button {
+            UiControls.Button {
                 text: qsTr("Open in LogView")
                 Layout.fillWidth: true
                 focusPolicy: Qt.NoFocus
@@ -174,7 +174,7 @@ Item {
                 onClicked: logBox.logsRequested()
             }
 
-            Button {
+            UiControls.Button {
                 text: qsTr("Show in Files")
                 visible: fixedDir
                 Layout.fillWidth: true
@@ -190,7 +190,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 text: "Browse"
                 visible: !fixedDir
                 Layout.fillWidth: true
@@ -223,7 +223,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 text: "Reset"
                 visible: !fixedDir
                 Layout.fillWidth: true

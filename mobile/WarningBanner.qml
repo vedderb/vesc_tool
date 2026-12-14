@@ -25,7 +25,7 @@ Rectangle {
     property alias text: warnText.text
 
     implicitHeight: warnRow.implicitHeight + 20
-    radius: 12
+    radius: Utility.squareCorners ? 0 : 12
     color: Qt.alpha(Utility.getAppHexColor("warning"), 0.15)
     border.color: Qt.alpha(Utility.getAppHexColor("warningText"), 0.33)
 

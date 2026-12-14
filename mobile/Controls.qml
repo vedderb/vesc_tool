@@ -117,7 +117,7 @@ Item {
                     Layout.fillHeight: true
                     Layout.rowSpan: metrics.phoneLandscape ? 3 : 1
                     implicitHeight: setpoint.implicitHeight + 28
-                    radius: 12
+                    radius: Utility.squareCorners ? 0 : 12
                     color: Qt.alpha(Utility.getAppHexColor("cardBackground"), dialog.fade)
                     border.color: Qt.alpha(Utility.getAppHexColor("raisedBackground"), dialog.fade)
 
@@ -138,7 +138,7 @@ Item {
                             Layout.alignment: Qt.AlignHCenter
                             spacing: 12
 
-                            RoundButton {
+                            UiControls.RoundButton {
                                 text: "\u2212"
                                 font.pointSize: 18
                                 autoRepeat: true
@@ -166,7 +166,7 @@ Item {
                                 }
                             }
 
-                            RoundButton {
+                            UiControls.RoundButton {
                                 text: "+"
                                 font.pointSize: 18
                                 autoRepeat: true
@@ -212,7 +212,7 @@ Item {
                         }
                     }
 
-                    Switch {
+                    UiControls.Switch {
                         id: maintainBox
                     }
                 }
@@ -221,7 +221,7 @@ Item {
                     Layout.fillWidth: true
                     visible: mode.brake !== ""
 
-                    Button {
+                    UiControls.Button {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 100
                         Layout.preferredHeight: 56
@@ -229,7 +229,7 @@ Item {
                         onPressedChanged: hold(pressed, () => mode.set(-value))
                     }
 
-                    Button {
+                    UiControls.Button {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 100
                         Layout.preferredHeight: 56
@@ -238,7 +238,7 @@ Item {
                     }
                 }
 
-                Button {
+                UiControls.Button {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 56
                     visible: mode.brake === ""
@@ -249,7 +249,7 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
 
-                    Button {
+                    UiControls.Button {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 100
                         Layout.preferredHeight: 56
@@ -258,7 +258,7 @@ Item {
                         onPressedChanged: hold(pressed, () => mode.stop(value))
                     }
 
-                    Button {
+                    UiControls.Button {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 100
                         Layout.preferredHeight: 56

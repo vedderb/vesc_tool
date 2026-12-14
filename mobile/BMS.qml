@@ -100,7 +100,7 @@ Item {
     readonly property real barsHeight: wide ? Math.max(cellCard.naturalHeight, tempCard.naturalHeight) : 0
 
     component Card: Rectangle {
-        radius: 12
+        radius: Utility.squareCorners ? 0 : 12
         color: Utility.getAppHexColor("cardBackground")
         border.color: Utility.getAppHexColor("raisedBackground")
     }
@@ -462,7 +462,7 @@ Item {
                                     readonly property bool valid: tempValid(t)
                                     width: tileGrid.tileWidth
                                     height: tileGrid.tileHeight
-                                    radius: 8
+                                    radius: Utility.squareCorners ? 0 : 8
                                     clip: true
                                     // Warm and hot sensors stand out in the colors of the bars
                                     color: valid && t >= 45 ? Qt.alpha(tempColor(t), Utility.isDarkMode() ? 0.25 : 0.18) :
@@ -598,7 +598,7 @@ Item {
             Layout.margins: 10
             Layout.fillWidth: true
 
-            Button {
+            UiControls.Button {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 text: "Balance ▾"
@@ -624,7 +624,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 text: "Charging ▾"
@@ -650,7 +650,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 id: menuButton
                 Layout.preferredWidth: 56
                 text: "..."

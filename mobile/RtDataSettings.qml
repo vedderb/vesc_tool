@@ -20,6 +20,8 @@
 import QtQuick 2.5
 import QtQuick.Controls 2.10
 import QtQuick.Layouts 1.3
+import QtQuick.Controls.Material as M
+import Vedder.vesc.utility 1.0
 
 import Vedder.vesc.vescinterface 1.0
 
@@ -64,6 +66,7 @@ SheetDialog {
                 spacing: 10
 
                 GroupBox {
+                    M.Material.roundedScale: Utility.squareCorners ? M.Material.NotRounded : M.Material.ExtraSmallScale
                     title: qsTr("Update Odometer")
                     Layout.fillWidth: true
 
@@ -78,7 +81,7 @@ SheetDialog {
                             Layout.fillWidth: true
                         }
 
-                        Button {
+                        UiControls.Button {
                             text: "Set"
 
                             onClicked: {
@@ -89,10 +92,11 @@ SheetDialog {
                 }
 
                 GroupBox {
+                    M.Material.roundedScale: Utility.squareCorners ? M.Material.NotRounded : M.Material.ExtraSmallScale
                     title: qsTr("Settings")
                     Layout.fillWidth: true
 
-                    CheckBox {
+                    UiControls.CheckBox {
                         id: negSpeedBox
                         anchors.fill: parent
                         text: "Use Negative Speed"
@@ -100,6 +104,7 @@ SheetDialog {
                 }
 
                 GroupBox {
+                    M.Material.roundedScale: Utility.squareCorners ? M.Material.NotRounded : M.Material.ExtraSmallScale
                     title: qsTr("Layout")
                     Layout.fillWidth: true
 

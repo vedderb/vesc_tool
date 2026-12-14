@@ -162,7 +162,7 @@ Item {
             Layout.fillWidth: true
             visible: !embedded
 
-            Button {
+            UiControls.Button {
                 text: qsTr("Hide")
                 flat: true
                 onClicked: {
@@ -275,7 +275,7 @@ Item {
             Layout.fillWidth: true
             implicitHeight: 62
             visible: reconnectLeft > 0
-            radius: 12
+            radius: Utility.squareCorners ? 0 : 12
             color: Utility.getAppHexColor("cardBackground")
             border.color: Qt.alpha(Utility.getAppHexColor("warning"), 0.6)
 
@@ -288,7 +288,7 @@ Item {
                 Rectangle {
                     width: 38
                     height: 38
-                    radius: 19
+                    radius: Utility.squareCorners ? 0 : 19
                     color: Qt.alpha(Utility.getAppHexColor("warning"), 0.12)
 
                     Image {
@@ -320,7 +320,7 @@ Item {
                     }
                 }
 
-                Button {
+                UiControls.Button {
                     text: qsTr("Cancel")
                     onClicked: VescIf.stopBleReconnect()
                 }
@@ -455,7 +455,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 70
-                    radius: 12
+                    radius: Utility.squareCorners ? 0 : 12
                     color: Utility.getAppHexColor("cardBackground")
                     border.color: Utility.getAppHexColor("raisedBackground")
 
@@ -468,7 +468,7 @@ Item {
                         Rectangle {
                             width: 46
                             height: 46
-                            radius: 23
+                            radius: Utility.squareCorners ? 0 : 23
                             color: Utility.isDarkMode() ? Utility.getAppHexColor("vescGreenMedium") :
                                                           Qt.alpha(Utility.getAppHexColor("positive"), 0.15)
 
@@ -513,7 +513,7 @@ Item {
                             }
                         }
 
-                        Button {
+                        UiControls.Button {
                             text: qsTr("Reconnect")
                             highlighted: true
                             onClicked: {
@@ -534,7 +534,7 @@ Item {
 
                 width: bleList.width
                 height: 62
-                radius: 12
+                radius: Utility.squareCorners ? 0 : 12
                 color: Utility.getAppHexColor("cardBackground")
                 border.color: Utility.getAppHexColor("raisedBackground")
 
@@ -571,7 +571,7 @@ Item {
                     Rectangle {
                         width: 38
                         height: 38
-                        radius: 19
+                        radius: Utility.squareCorners ? 0 : 19
                         color: Qt.alpha(transportColor, 0.12)
 
                         Image {
@@ -645,7 +645,7 @@ Item {
                         }
                     }
 
-                    Button {
+                    UiControls.Button {
                         text: "Connect"
 
                         onClicked: {
@@ -691,7 +691,7 @@ Item {
                     Layout.topMargin: 10
                     visible: !embedded
                     implicitHeight: helpRow.implicitHeight + 20
-                    radius: 12
+                    radius: Utility.squareCorners ? 0 : 12
                     color: "transparent"
                     border.color: Qt.alpha(Utility.getAppHexColor("lightAccent"), 0.33)
 
@@ -715,7 +715,7 @@ Item {
                             text: qsTr("Can't find your device? Check that Bluetooth and location access are enabled and that the VESC device is powered on.")
                         }
 
-                        Button {
+                        UiControls.Button {
                             visible: !Utility.hasLocationPermission()
                             flat: true
                             text: qsTr("Allow")

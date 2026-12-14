@@ -155,7 +155,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.bottomMargin: 10
                     implicitHeight: hintText.implicitHeight + 32
-                    radius: 12
+                    radius: Utility.squareCorners ? 0 : 12
                     color: "transparent"
                     border.color: Utility.getAppHexColor("lightestBackground")
                     border.width: 1.5
@@ -180,7 +180,7 @@ Item {
             Layout.topMargin: 8
             Layout.bottomMargin: 8
 
-            Button {
+            UiControls.Button {
                 Layout.preferredWidth: 100
                 Layout.fillWidth: true
                 highlighted: true
@@ -193,7 +193,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.preferredWidth: 56
                 text: "..."
                 onClicked: menu.open()

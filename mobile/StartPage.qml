@@ -95,7 +95,7 @@ Item {
                     onChangesClicked: topItem.changesRequested()
                 }
 
-                Button {
+                UiControls.Button {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 52
                     visible: !connected
@@ -108,7 +108,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 52
-                    radius: 12
+                    radius: Utility.squareCorners ? 0 : 12
                     visible: !connected && topItem.recentDevice !== null && topItem.recentDevice.name !== ""
                     color: Utility.getAppHexColor("cardBackground")
                     border.color: Utility.getAppHexColor("raisedBackground")
@@ -138,7 +138,7 @@ Item {
                             }
                         }
 
-                        Button {
+                        UiControls.Button {
                             Layout.rightMargin: 10
                             text: reconnectLeft > 0 ? qsTr("Cancel") : qsTr("Reconnect")
                             onClicked: {
@@ -465,7 +465,7 @@ Item {
         Layout.fillWidth: true
         Layout.topMargin: 3
         implicitHeight: sectionColumn.implicitHeight
-        radius: 12
+        radius: Utility.squareCorners ? 0 : 12
         color: Utility.getAppHexColor("cardBackground")
         border.color: Utility.getAppHexColor("raisedBackground")
 

@@ -96,7 +96,7 @@ Item {
                     suffix: " A"
                 }
 
-                Button {
+                UiControls.Button {
                     Layout.alignment: Qt.AlignLeft
                     text: qsTr("How detection works")
                     icon.source: "qrc" + Utility.getThemePath() + "icons/Help-96.png"
@@ -113,7 +113,7 @@ Item {
                     text: qsTr("Detect")
                 }
 
-                Button {
+                UiControls.Button {
                     Layout.fillWidth: true
                     text: qsTr("Run detection")
                     highlighted: !mReceived

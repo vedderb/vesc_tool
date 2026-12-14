@@ -185,7 +185,7 @@ Item {
 
         background: Rectangle {
             color: Utility.getAppHexColor("darkBackground")
-            radius: desktop ? 12 : 20
+            radius: Utility.squareCorners ? 0 : desktop ? 12 : 20
             border.width: desktop ? 1 : 0
             border.color: Utility.getAppHexColor("lineStrong")
         }
@@ -248,7 +248,7 @@ Item {
                                 color: Utility.getAppHexColor("cardBackground")
                                 border.width: ListView.isCurrentItem ? 2 : 1
                                 border.color: ListView.isCurrentItem ? Material.accent : Utility.getAppHexColor("raisedBackground")
-                                radius: 12
+                                radius: Utility.squareCorners ? 0 : 12
                                 RowLayout {
                                     anchors.fill: parent
                                     spacing: 10
@@ -389,7 +389,7 @@ Item {
                                 color: Utility.getAppHexColor("cardBackground")
                                 border.width: GridView.isCurrentItem ? 2 : 1
                                 border.color: GridView.isCurrentItem ? Material.accent : Utility.getAppHexColor("raisedBackground")
-                                radius: 12
+                                radius: Utility.squareCorners ? 0 : 12
                                 RowLayout {
                                     anchors.fill: parent
                                     spacing: 10
@@ -413,7 +413,7 @@ Item {
                                             id: mask
                                             width: 80
                                             height: 80
-                                            radius: 12
+                                            radius: Utility.squareCorners ? 0 : 12
                                             visible: false
                                         }
 
@@ -603,7 +603,7 @@ Item {
                         isHorizontal: Screen.width > Screen.height && width > Screen.width / 2
                     }
 
-                    Button {
+                    UiControls.Button {
                         Layout.fillWidth: true
                         text: qsTr("Write Configuration")
 
@@ -644,7 +644,7 @@ Item {
                 Layout.fillWidth: true
             }
 
-            Button {
+            UiControls.Button {
                 id: prevButton
                 Layout.margins: 10
                 Layout.rightMargin: 5
@@ -662,7 +662,7 @@ Item {
                     property: "background"
                     when: desktop
                     value: Rectangle {
-                        radius: 8
+                        radius: Utility.squareCorners ? 0 : 8
                         color: Utility.getAppHexColor(prevButton.hovered ? "raisedBackground" : "wellBackground")
                         border.color: Utility.getAppHexColor("lineStrong")
                         opacity: prevButton.enabled ? 1 : 0.4
@@ -691,7 +691,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 id: nextButton
                 Layout.margins: 10
                 Layout.leftMargin: 5
@@ -709,7 +709,7 @@ Item {
                     property: "background"
                     when: desktop
                     value: Rectangle {
-                        radius: 8
+                        radius: Utility.squareCorners ? 0 : 8
                         color: Utility.getAppHexColor(nextButton.hovered ? "accent" : "accentFill")
                         opacity: nextButton.enabled ? 1 : 0.4
                     }

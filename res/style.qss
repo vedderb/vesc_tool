@@ -500,6 +500,38 @@ MainWindow[compact="true"] QTabWidget QTabWidget QTabBar::tab, MainWindow[compac
     min-height: 18px;
 }
 
+/* Optional underlined tabs */
+MainWindow[underlinedTabs="true"] QTabBar::tab {
+    border-radius: 0px;
+    border-top-width: 0px;
+    border-bottom-width: 2px;
+    padding: 1px 9px 2px;
+    margin: 3px 1px;
+    min-height: 26px;
+}
+
+MainWindow[underlinedTabs="true"] QTabBar::tab:selected {
+    border-color: @lightestBackground;
+    border-bottom-color: @accent;
+}
+
+MainWindow[underlinedTabs="true"] QTabWidget QTabWidget QTabBar::tab,
+MainWindow[underlinedTabs="true"] QDialog QTabBar::tab,
+MainWindow[underlinedTabs="true"] QSplitter QTabBar::tab,
+MainWindow[underlinedTabs="true"][compact="true"] QTabBar::tab {
+    border-radius: 0px;
+    padding: 1px 8px;
+    margin: 2px 1px;
+    min-height: 22px;
+}
+
+MainWindow[underlinedTabs="true"][compact="true"] QTabWidget QTabWidget QTabBar::tab,
+MainWindow[underlinedTabs="true"][compact="true"] QSplitter QTabBar::tab {
+    padding: 0px 7px;
+    margin: 1px;
+    min-height: 20px;
+}
+
 QTabBar QToolButton {
     background: @darkBackground;
     border: none;
@@ -1624,6 +1656,16 @@ MainWindow[compact="true"] PageLisp #tabWidget QTabBar::tab {
     margin: 2px 1px;
 }
 
+MainWindow[underlinedTabs="true"][compact="true"] PageFirmware QTabBar::tab {
+    padding: 1px 5px;
+    margin: 2px 1px;
+}
+
+MainWindow[underlinedTabs="true"][compact="true"] PageLisp #tabWidget QTabBar::tab {
+    padding: 0px 3px;
+    margin: 1px;
+}
+
 /* VESC Packages: the package descriptions get less inner padding, least in a compact window */
 PageVescPackage VTextBrowser[doc="true"] {
     padding: 4px 8px;
@@ -1687,4 +1729,65 @@ QFrame[step="true"][slim="true"] QLabel[mark="true"] {
     max-height: 14px;
     border-radius: 10px;
     padding: 2px;
+}
+
+/* Square corners leave radio buttons and slider handles round. */
+MainWindow[underlinedTabs="true"] QToolTip,
+MainWindow[underlinedTabs="true"] QStatusBar QLabel,
+MainWindow[underlinedTabs="true"] #pageWidget,
+MainWindow[underlinedTabs="true"] #pageWriteButton,
+MainWindow[underlinedTabs="true"] QPushButton,
+MainWindow[underlinedTabs="true"] QToolButton,
+MainWindow[underlinedTabs="true"] QLineEdit,
+MainWindow[underlinedTabs="true"] QAbstractSpinBox,
+MainWindow[underlinedTabs="true"] QComboBox,
+MainWindow[underlinedTabs="true"] QMenu,
+MainWindow[underlinedTabs="true"] QMenu::item,
+MainWindow[underlinedTabs="true"] QComboBox QAbstractItemView::item,
+MainWindow[underlinedTabs="true"] QMenuBar::item,
+MainWindow[underlinedTabs="true"] QCheckBox::indicator,
+MainWindow[underlinedTabs="true"] QAbstractItemView::indicator,
+MainWindow[underlinedTabs="true"] QSlider::groove:horizontal,
+MainWindow[underlinedTabs="true"] QSlider::sub-page:horizontal,
+MainWindow[underlinedTabs="true"] QSlider::groove:vertical,
+MainWindow[underlinedTabs="true"] QAbstractItemView,
+MainWindow[underlinedTabs="true"] QListWidget[helpEntries="true"]::item,
+MainWindow[underlinedTabs="true"] #canList::item,
+MainWindow[underlinedTabs="true"] #canId,
+MainWindow[underlinedTabs="true"] QTextEdit,
+MainWindow[underlinedTabs="true"] QPlainTextEdit,
+MainWindow[underlinedTabs="true"] QFrame[well="true"],
+MainWindow[underlinedTabs="true"] QFrame[card="true"],
+MainWindow[underlinedTabs="true"] QScrollBar::handle,
+MainWindow[underlinedTabs="true"] QFrame[keys="true"],
+MainWindow[underlinedTabs="true"] #rail QToolButton,
+MainWindow[underlinedTabs="true"] QFrame[cell="true"],
+MainWindow[underlinedTabs="true"] QFrame[cell="true"] QPushButton,
+MainWindow[underlinedTabs="true"] #gaugeFrame,
+MainWindow[underlinedTabs="true"] #fullBrakeButton,
+MainWindow[underlinedTabs="true"] #deck #stopButton,
+MainWindow[underlinedTabs="true"] #stopKeyLabel,
+MainWindow[underlinedTabs="true"] QLabel[badge="true"],
+MainWindow[underlinedTabs="true"] #rail QLabel[badge="true"],
+MainWindow[underlinedTabs="true"] QLabel[chip],
+MainWindow[underlinedTabs="true"] QLabel[chip="live"],
+MainWindow[underlinedTabs="true"] QFrame[seg="true"],
+MainWindow[underlinedTabs="true"] QFrame[seg="true"] QToolButton,
+MainWindow[underlinedTabs="true"] QFrame[seg="true"] QPushButton,
+MainWindow[underlinedTabs="true"] QLabel[warning="true"],
+MainWindow[underlinedTabs="true"] QFrame[step="true"],
+MainWindow[underlinedTabs="true"] QFrame[result="true"],
+MainWindow[underlinedTabs="true"] QLabel[mark="true"],
+MainWindow[underlinedTabs="true"] QFrame[result="true"] QLabel[mark="true"],
+MainWindow[underlinedTabs="true"] QLabel[state="ok"],
+MainWindow[underlinedTabs="true"] QLabel[state="bad"],
+MainWindow[underlinedTabs="true"] QPushButton[small="true"],
+MainWindow[underlinedTabs="true"] QPushButton[swatch="true"],
+MainWindow[underlinedTabs="true"] QFrame[field="true"],
+MainWindow[underlinedTabs="true"] QListWidget[choices="true"]::item,
+MainWindow[underlinedTabs="true"] #servoSlider::handle:horizontal,
+MainWindow[underlinedTabs="true"] #searchKey,
+MainWindow[underlinedTabs="true"] #searchMark,
+MainWindow[underlinedTabs="true"] QFrame[step="true"][slim="true"] QLabel[mark="true"] {
+    border-radius: 0px;
 }

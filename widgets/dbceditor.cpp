@@ -271,7 +271,7 @@ void DbcBitView::paintEvent(QPaintEvent *event)
             }
 
             painter.setBrush(color);
-            painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+            Utility::drawUiRect(painter, rect.adjusted(0.5, 0.5, -0.5, -0.5), 4);
             painter.setPen(Utility::getAppQColor(ind >= 0 ? "titleText" : varied ? "lightText" : "disabledText"));
             painter.drawText(rect, Qt::AlignCenter, text);
             bit = last;

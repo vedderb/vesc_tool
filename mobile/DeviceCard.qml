@@ -48,7 +48,7 @@ Rectangle {
     readonly property var bms: hasMotorData ? null : card.bmsValues
 
     implicitHeight: column.implicitHeight + 28
-    radius: 12
+    radius: Utility.squareCorners ? 0 : 12
     color: Utility.getAppHexColor("cardBackground")
     border.color: Utility.getAppHexColor("raisedBackground")
 
@@ -135,7 +135,7 @@ Rectangle {
                     color: Utility.getAppHexColor("normalText")
                 }
 
-                Button {
+                UiControls.Button {
                     Layout.topMargin: 4
                     text: qsTr("Disconnect")
                     onClicked: card.disconnectClicked()
@@ -156,7 +156,7 @@ Rectangle {
                 color: Utility.getAppHexColor("normalText")
             }
 
-            Button {
+            UiControls.Button {
                 text: qsTr("CAN devices")
                 onClicked: card.canClicked()
             }

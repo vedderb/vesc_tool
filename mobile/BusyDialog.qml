@@ -42,7 +42,7 @@ Dialog {
     }
 
     background: Rectangle {
-        radius: 20
+        radius: Utility.squareCorners ? 0 : 20
         color: Utility.getAppHexColor("cardBackground")
         border.color: Utility.getAppHexColor("raisedBackground")
     }
@@ -71,7 +71,7 @@ Dialog {
         visible: busy.cancelText !== ""
         implicitHeight: visible ? cancelButton.implicitHeight + 12 : 0
 
-        Button {
+        UiControls.Button {
             id: cancelButton
             anchors.centerIn: parent
             text: busy.cancelText

@@ -168,15 +168,15 @@ void MapPlot::paintEvent(QPaintEvent *event)
 
     p.setPen(Qt::NoPen);
     p.setBrush(Utility::getAppQColor("raisedBackground"));
-    p.drawRoundedRect(QRectF(left, cy - 3.0, span, 6.0), 3.0, 3.0);
+    Utility::drawUiRect(p, QRectF(left, cy - 3.0, span, 6.0), 3.0);
 
     if (captured) {
         p.setBrush(Utility::getAppQColor("lightAccent"));
-        p.drawRoundedRect(QRectF(posOf(mStart), cy - 3.0, posOf(mEnd) - posOf(mStart), 6.0), 3.0, 3.0);
+        Utility::drawUiRect(p, QRectF(posOf(mStart), cy - 3.0, posOf(mEnd) - posOf(mStart), 6.0), 3.0);
 
         if (mCenter >= 0.0) {
             p.setBrush(Utility::getAppQColor("titleText"));
-            p.drawRoundedRect(QRectF(posOf(mCenter) - 1.0, cy - 7.0, 2.0, 14.0), 1.0, 1.0);
+            Utility::drawUiRect(p, QRectF(posOf(mCenter) - 1.0, cy - 7.0, 2.0, 14.0), 1.0);
         }
     }
 

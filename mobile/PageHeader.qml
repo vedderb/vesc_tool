@@ -36,7 +36,7 @@ RowLayout {
         color: Utility.getAppHexColor("titleText")
     }
 
-    Button {
+    UiControls.Button {
         Layout.rightMargin: 8
         text: qsTr("Close")
         flat: true

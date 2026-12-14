@@ -64,7 +64,7 @@ Item {
 
         Layout.fillWidth: true
         implicitHeight: cardColumn.implicitHeight + 28
-        radius: 12
+        radius: Utility.squareCorners ? 0 : 12
         color: Utility.getAppHexColor("cardBackground")
         border.color: Utility.getAppHexColor("raisedBackground")
 
@@ -107,7 +107,7 @@ Item {
                         Rectangle {
                             width: 44
                             height: 44
-                            radius: 12
+                            radius: Utility.squareCorners ? 0 : 12
                             color: Utility.getAppHexColor("raisedBackground")
 
                             Image {
@@ -201,7 +201,7 @@ Item {
                                 text: "Hardware"
                             }
 
-                            ComboBox {
+                            UiControls.ComboBox {
                                 id: hwBox
                                 background: InputBackground {}
                                 Layout.fillWidth: true
@@ -244,7 +244,7 @@ Item {
                                 text: "Firmware"
                             }
 
-                            ComboBox {
+                            UiControls.ComboBox {
                                 id: fwBox
                                 background: InputBackground {}
                                 Layout.fillWidth: true
@@ -260,7 +260,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.topMargin: 4
 
-                            Button {
+                            UiControls.Button {
                                 id: latestUpdateButton
                                 text: "Download Latest"
                                 icon.source: "qrc" + Utility.getThemePath() + "icons/Download-96.png"
@@ -306,7 +306,7 @@ Item {
                             placeholderText: "Custom Firmware Path"
                         }
 
-                        Button {
+                        UiControls.Button {
                             text: "Choose File..."
                             icon.source: "qrc" + Utility.getThemePath() + "icons/Open Folder-96.png"
 
@@ -352,7 +352,7 @@ Item {
                             text: "Hardware"
                         }
 
-                        ComboBox {
+                        UiControls.ComboBox {
                             id: blBox
                             background: InputBackground {}
                             Layout.fillWidth: true
@@ -381,7 +381,7 @@ Item {
                             text: "Firmware Version"
                         }
 
-                        ComboBox {
+                        UiControls.ComboBox {
                             id: archVerBox
                             background: InputBackground {}
                             Layout.fillWidth: true
@@ -420,7 +420,7 @@ Item {
                             text: "File"
                         }
 
-                        ComboBox {
+                        UiControls.ComboBox {
                             id: archFwBox
                             background: InputBackground {}
                             Layout.fillWidth: true
@@ -437,7 +437,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.topMargin: 4
 
-                            Button {
+                            UiControls.Button {
                                 id: archUpdateButton
                                 text: "Update Archive"
                                 icon.source: "qrc" + Utility.getThemePath() + "icons/Download-96.png"
@@ -489,7 +489,7 @@ Item {
                             }
                         }
 
-                        Switch {
+                        UiControls.Switch {
                             id: uploadAllButton
                         }
                     }
@@ -605,7 +605,7 @@ Item {
             Layout.leftMargin: metrics.phoneLandscape ? 0 : 14
             Layout.topMargin: 8
 
-            Button {
+            UiControls.Button {
                 id: cancelButton
                 text: qsTr("Cancel upload")
                 Layout.fillWidth: true
@@ -620,7 +620,7 @@ Item {
             }
 
             // The step to take next is highlighted: back up first, then upload
-            Button {
+            UiControls.Button {
                 id: backupButton
                 text: FirmwareSession.backedUp ? "✓ " + qsTr("Backed up") : qsTr("Back up configs")
                 Layout.fillWidth: true
@@ -632,7 +632,7 @@ Item {
                 onClicked: FirmwareSession.backup(updater.Overlay.overlay, updater.localId)
             }
 
-            Button {
+            UiControls.Button {
                 id: uploadButton
                 enabled: !FirmwareSession.uploading && !cancelButton.enabled
                 text: uploadAllButton.checked && uploadAllButton.enabled && VescIf.getCanDevsLast().length > 0 ?

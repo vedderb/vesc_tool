@@ -117,7 +117,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width
                     height: 6
-                    radius: 3
+                    radius: Utility.squareCorners ? 0 : 3
                     color: Utility.getAppHexColor("raisedBackground")
                 }
 
@@ -126,7 +126,7 @@ Item {
                     x: channel.posOf(channel.start)
                     width: channel.posOf(channel.end) - x
                     height: 6
-                    radius: 3
+                    radius: Utility.squareCorners ? 0 : 3
                     visible: channel.captured
                     color: Utility.getAppHexColor("lightAccent")
                 }
@@ -136,7 +136,7 @@ Item {
                     x: channel.posOf(channel.center) - 1
                     width: 2
                     height: 14
-                    radius: 1
+                    radius: Utility.squareCorners ? 0 : 1
                     visible: channel.captured && channel.center >= 0
                     color: Utility.getAppHexColor("titleText")
                 }
@@ -229,7 +229,7 @@ Item {
         }
 
         // Reset a third of the row and apply two thirds, also while apply changes its text
-        Button {
+        UiControls.Button {
             Layout.fillWidth: buttons.showApply
             Layout.preferredWidth: buttons.showApply ? 1 : -1
             text: qsTr("Reset")
@@ -237,7 +237,7 @@ Item {
             onClicked: buttons.reset()
         }
 
-        Button {
+        UiControls.Button {
             Layout.fillWidth: true
             Layout.preferredWidth: 2
             visible: buttons.showApply

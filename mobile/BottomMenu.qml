@@ -62,9 +62,9 @@ Menu {
     background: Rectangle {
         color: Utility.getAppHexColor("cardBackground")
         border.color: Utility.getAppHexColor("raisedBackground")
-        radius: 20
-        bottomLeftRadius: menu.side ? 20 : 0
-        bottomRightRadius: menu.side ? 20 : 0
+        radius: Utility.squareCorners ? 0 : 20
+        bottomLeftRadius: menu.side ? radius : 0
+        bottomRightRadius: menu.side ? radius : 0
 
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -72,7 +72,7 @@ Menu {
             visible: !menu.side
             width: 36
             height: 4
-            radius: 2
+            radius: Utility.squareCorners ? 0 : 2
             color: Utility.getAppHexColor("disabledText")
         }
     }

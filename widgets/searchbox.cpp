@@ -39,7 +39,8 @@
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QScrollArea>
-#include <QShortcut>
+#include <QSettings>
+#include <QHash>
 #include <QPainter>
 #include <QKeyEvent>
 #include <QRegularExpression>
@@ -54,9 +55,10 @@
 #include <functional>
 
 namespace {
-enum Roles {EntryRole = Qt::UserRole, KindRole, PlaceRole, ValueRole};
+enum Roles {EntryRole = Qt::UserRole, KindRole, PlaceRole, ValueRole, PinRole};
 const int shadowSide = 18, shadowTop = 4, shadowBottom = 26, footerHeight = 34;
 const QString sep = " › ";
+const QKeySequence pinShortcut(Qt::CTRL | Qt::Key_D);
 
 QString plain(QString html)
 {
@@ -208,6 +210,32 @@ SearchBox::SearchBox(QLineEdit *edit, QListWidget *pages, QStackedWidget *stack,
     mVesc = vesc;
     mWindow = window;
 
+    QSettings settings;
+    mPinned = settings.value("search/pins").toStringList();
+    mRecent = settings.value("search/recent").toStringList();
+    mEdit->setToolTip(tr("Pin or unpin a page or parameter with %1")
+                      .arg(pinShortcut.toString(QKeySequence::NativeText)));
+    connect(mPages, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *item, QListWidgetItem *previous) {
+        if (!item || !previous) {
+            return;
+        }
+        const QString id = item->data(PageIdRole).toString();
+        mRecent.removeAll(id);
+        mRecent.prepend(id);
+        mRecent = mRecent.mid(0, 8);
+        QSettings().setValue("search/recent", mRecent);
+    });
+    mPages->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(mPages, &QListWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        if (auto *item = mPages->itemAt(pos)) {
+            const QString id = item->data(PageIdRole).toString();
+            QMenu menu(mPages);
+            menu.addAction(mPinned.contains(id) ? tr("Unpin from search") : tr("Pin to search"),
+                           this, [this, id] { togglePin(id); });
+            menu.exec(mPages->viewport()->mapToGlobal(pos));
+        }
+    });
+
     mModel = new QStandardItemModel(this);
     mDelegate = new SearchDelegate;
     mDelegate->setParent(this);
@@ -240,14 +268,6 @@ SearchBox::SearchBox(QLineEdit *edit, QListWidget *pages, QStackedWidget *stack,
     mKey = new QLabel(mEdit);
     mKey->setObjectName("searchKey");
     mKey->setCursor(Qt::ArrowCursor);
-    QShortcut *shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_K), window);
-    connect(shortcut, &QShortcut::activated, this, [this]() {
-        // A move or resize of the window closes the list and keeps the focus, so the key opens it again
-        if (mEdit->hasFocus() && !isVisible()) {
-            refresh();
-        }
-        mEdit->setFocus(Qt::ShortcutFocusReason);
-    });
     connect(mEdit, &QLineEdit::textChanged, this, [this]() {
         updateKey();
         if (mEdit->hasFocus()) {
@@ -257,6 +277,15 @@ SearchBox::SearchBox(QLineEdit *edit, QListWidget *pages, QStackedWidget *stack,
     // On the application, to see the shortcut before the text fields of the window take it as their own key
     qApp->installEventFilter(this);
     updateKey();
+}
+
+void SearchBox::focusSearch()
+{
+    // Moving or resizing the window can hide the results while the field keeps focus.
+    if (mEdit->hasFocus() && !isVisible()) {
+        refresh();
+    }
+    mEdit->setFocus(Qt::ShortcutFocusReason);
 }
 
 bool SearchBox::eventFilter(QObject *object, QEvent *event)
@@ -295,7 +324,14 @@ bool SearchBox::eventFilter(QObject *object, QEvent *event)
     } else if (event->type() == QEvent::Resize) {
         updateKey();
     } else if (event->type() == QEvent::KeyPress) {
-        switch (static_cast<QKeyEvent*>(event)->key()) {
+        auto *key = static_cast<QKeyEvent*>(event);
+        if (key->keyCombination() == pinShortcut[0] && isVisible() && mView->currentIndex().isValid()) {
+            if (!key->isAutoRepeat()) {
+                togglePin(mView->currentIndex().data(PinRole).toString());
+            }
+            return true;
+        }
+        switch (key->key()) {
         case Qt::Key_Down:
             if (isVisible()) {
                 moveCurrent(1);
@@ -348,6 +384,11 @@ void SearchBox::paintEvent(QPaintEvent *event)
     QList<QPair<QString, QString>> keys = {{"↑↓", tr("Move")}, {"esc", tr("Close")}};
     if (mView->currentIndex().isValid()) {
         keys.prepend({"↵", tr(hints[mView->currentIndex().data(KindRole).toInt()])});
+        const QString key = mView->currentIndex().data(PinRole).toString();
+        if (!key.isEmpty()) {
+            keys.append({pinShortcut.toString(QKeySequence::NativeText),
+                         mPinned.contains(key) ? tr("Unpin") : tr("Pin")});
+        }
     }
     int x = box.left() + 14;
     QRect row(x, y + 1, 0, box.bottom() - y - 1);
@@ -434,7 +475,10 @@ void SearchBox::buildIndex()
             continue;
         }
 
-        add(Page, item->name(), indented ? group : QString(), i).icon = QIcon(item->icon());
+        const QString pageId = mPages->item(i)->data(PageIdRole).toString();
+        Entry &pageEntry = add(Page, item->name(), indented ? group : QString(), i);
+        pageEntry.icon = QIcon(item->icon());
+        pageEntry.pinKey = pageId;
 
         QString pagePlace = indented ? group + sep + item->name() : item->name();
         QVector<QPair<QPointer<QTabWidget>, int>> tabs;
@@ -462,6 +506,7 @@ void SearchBox::buildIndex()
                 e.value = param.first->getParamValueString(param.second);
                 e.target = t;
                 e.key = param.second;
+                e.pinKey = pageId + "/" + param.second;
                 e.tabs = tabs;
                 e.changed = param.first->getChangedParams().contains(param.second);
             }
@@ -601,13 +646,37 @@ void SearchBox::buildIndex()
     }
 }
 
+void SearchBox::togglePin(const QString &key)
+{
+    if (key.isEmpty()) {
+        return;
+    }
+    if (!mPinned.removeAll(key)) {
+        mPinned.prepend(key);
+    }
+    QSettings().setValue("search/pins", mPinned);
+    if (mEdit->hasFocus() && mEdit->text().trimmed().isEmpty()) {
+        refresh();
+    } else {
+        update();
+    }
+}
+
 // Every word must be found, in any order. Results are grouped by kind; in a group, matches in the name come
 // before matches in the help text, and short names and early matches first.
 void SearchBox::refresh()
 {
     QString query = mEdit->text().simplified().toLower();
     QStringList words = query.split(' ', Qt::SkipEmptyParts);
-    QVector<QVector<QPair<int, int>>> found(Kinds);
+    // Pinned and recent results keep their original kind and activation behavior.
+    enum { Pinned = Kinds, Recent, Groups };
+    QVector<QVector<QPair<int, int>>> found(Groups);
+    QHash<QString, int> pinOrder;
+    if (words.isEmpty()) {
+        for (int i = 0;i < mPinned.size();i++) {
+            pinOrder.insert(mPinned.at(i), i);
+        }
+    }
     QStringList changed;
     QStringList params;
 
@@ -616,6 +685,18 @@ void SearchBox::refresh()
         if ((words.isEmpty() || query == "changed") && e.changed && !changed.contains(e.key)) {
             changed.append(e.key);
             found[Changed].append({changed.size(), i});
+        }
+
+        if (words.isEmpty()) {
+            if (!e.changed && pinOrder.contains(e.pinKey)) {
+                found[Pinned].append({pinOrder.take(e.pinKey), i});
+            } else if (e.kind == Page && e.page != mPages->currentRow()) {
+                const int visit = mRecent.indexOf(e.pinKey);
+                if (visit >= 0) {
+                    found[Recent].append({visit, i});
+                }
+            }
+            continue;
         }
 
         int score = e.title.size();
@@ -634,26 +715,29 @@ void SearchBox::refresh()
             score = params.contains(e.key) ? -1 : score;
             params.append(e.key);
         }
-        if (!words.isEmpty() && score >= 0) {
+        if (score >= 0) {
             found[e.kind].append({score, i});
         }
     }
 
-    static const char *headers[Kinds] = {
+    static const char *headers[Groups] = {
         QT_TR_NOOP("Changed"), QT_TR_NOOP("Parameters"), QT_TR_NOOP("Pages"), QT_TR_NOOP("Tabs"),
         QT_TR_NOOP("Actions"), QT_TR_NOOP("Buttons"), QT_TR_NOOP("Sections"), QT_TR_NOOP("Help"),
-        QT_TR_NOOP("CAN devices"), QT_TR_NOOP("Examples"), QT_TR_NOOP("Packages")};
+        QT_TR_NOOP("CAN devices"), QT_TR_NOOP("Examples"), QT_TR_NOOP("Packages"),
+        QT_TR_NOOP("Pinned"), QT_TR_NOOP("Recent pages")};
     // The changed parameters first, then the groups by their best result
     QVector<int> order;
-    for (int k = 0;k < Kinds;k++) {
+    for (int k = 0;k < found.size();k++) {
         std::sort(found[k].begin(), found[k].end());
         if (!found.at(k).isEmpty()) {
             order.append(k);
         }
     }
-    std::stable_sort(order.begin(), order.end(), [&found](int a, int b) {
-        return (a == Changed ? -1 : found.at(a).first().first) < (b == Changed ? -1 : found.at(b).first().first);
-    });
+    if (!words.isEmpty()) {
+        std::stable_sort(order.begin(), order.end(), [&found](int a, int b) {
+            return (a == Changed ? -1 : found.at(a).first().first) < (b == Changed ? -1 : found.at(b).first().first);
+        });
+    }
     mModel->clear();
     for (int k: order) {
         QStandardItem *header = new QStandardItem(tr(headers[k]));
@@ -661,12 +745,13 @@ void SearchBox::refresh()
         header->setData(found.at(k).size(), ValueRole);
         header->setFlags(Qt::NoItemFlags);
         mModel->appendRow(header);
-        // A group alone is listed in full
-        for (int n = 0;n < found.at(k).size() && (k == Changed || order.size() == 1 || n < (k == Param ? 6 : 4));n++) {
+        const bool showAll = words.isEmpty() || k == Changed || order.size() == 1;
+        for (int n = 0;n < found.at(k).size() && (showAll || n < (k == Param ? 6 : 4));n++) {
             const Entry &e = mEntries.at(found.at(k).at(n).second);
             QStandardItem *item = new QStandardItem(e.icon, e.title);
             item->setData(found.at(k).at(n).second, EntryRole);
-            item->setData(k, KindRole);
+            item->setData(e.kind, KindRole);
+            item->setData(e.pinKey, PinRole);
             item->setData(e.place, PlaceRole);
             item->setData(e.value, ValueRole);
             mModel->appendRow(item);

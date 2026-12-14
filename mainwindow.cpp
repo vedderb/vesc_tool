@@ -303,41 +303,91 @@ MainWindow::MainWindow(QWidget *parent) :
     }
     ui->stopKeyLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
 
-    // The ends of the page list fade out while there are more pages above or below them
-    QWidget *pageFade[2];
-    for (int i = 0;i < 2;i++) {
-        pageFade[i] = new QWidget(ui->pageList);
-        QColor fadeColor = Utility::getAppQColor("frameBackground");
-        QLinearGradient fade(0, 0, 0, 40);
-        fade.setColorAt(i == 0 ? 0.0 : 1.0, fadeColor);
-        fadeColor.setAlpha(0);
-        fade.setColorAt(i == 0 ? 1.0 : 0.0, fadeColor);
-        QPalette fadePalette;
-        fadePalette.setBrush(QPalette::Window, fade);
-        pageFade[i]->setPalette(fadePalette);
-        pageFade[i]->setAutoFillBackground(true);
-        pageFade[i]->setAttribute(Qt::WA_TransparentForMouseEvents);
-    }
-    auto placeFade = [this, pageFade]() {
-        QScrollBar *bar = ui->pageList->verticalScrollBar();
-        pageFade[0]->setGeometry(0, 0, ui->pageList->width() - 8, 40);
-        pageFade[0]->setVisible(bar->value() > bar->minimum());
-        pageFade[1]->setGeometry(0, ui->pageList->height() - 40, ui->pageList->width() - 8, 40);
-        pageFade[1]->setVisible(bar->value() < bar->maximum());
+    auto *viewMenu = new QMenu(tr("&View"), this);
+    menuBar()->insertMenu(ui->menuWizards->menuAction(), viewMenu);
+    auto *sidebar = viewMenu->addAction(tr("Show Navigation"));
+    sidebar->setObjectName("actionSidebar");
+    sidebar->setCheckable(true);
+    sidebar->setChecked(true);
+    connect(sidebar, &QAction::toggled, this, [this](bool show) {
+        ui->pageLabel->setVisible(show);
+        ui->searchEdit->setVisible(show);
+        ui->leftSplitter->setVisible(show);
+        ui->verticalLayout_2->setContentsMargins(show ? 12 : 0, 12, 8, 4);
+    });
+
+    mNarrowToolbar = viewMenu->addAction(tr("Keep Right Toolbar Narrow"));
+    mNarrowToolbar->setObjectName("actionNarrowToolbar");
+    mNarrowToolbar->setCheckable(true);
+    connect(mNarrowToolbar, &QAction::toggled, this, [this]() {
+        updateToolbar();
+        QTimer::singleShot(0, this, &MainWindow::updateConfigChanges);
+    });
+
+    auto *search = new SearchBox(ui->searchEdit, ui->pageList, ui->pageWidget, ui->canList, mVesc, this);
+    auto *find = viewMenu->addAction(tr("Find a Page or Parameter"));
+    find->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
+    connect(find, &QAction::triggered, this, [sidebar, search]() {
+        sidebar->setChecked(true);
+        // Showing the sidebar can resize the window, which closes the results.
+        QTimer::singleShot(0, search, &SearchBox::focusSearch);
+    });
+    viewMenu->addSeparator();
+    viewMenu->addAction(helpPanel->toggleViewAction());
+
+    // Fade the ends of the page list only where there are more pages to scroll to.
+    constexpr int fadeHeight = 18;
+    auto *bar = ui->pageList->verticalScrollBar();
+    auto *edges = new QVBoxLayout(ui->pageList);
+    edges->setSizeConstraint(QLayout::SetNoConstraint);
+    edges->setContentsMargins(0, 0, bar->sizeHint().width(), 0);
+    edges->setSpacing(0);
+
+    auto addFade = [edges](bool top) {
+        QLinearGradient gradient(0, top ? 0 : fadeHeight, 0, top ? fadeHeight : 0);
+        QColor color = Utility::getAppQColor("frameBackground");
+        gradient.setColorAt(0, color);
+        color.setAlpha(0);
+        gradient.setColorAt(1, color);
+
+        auto *fade = new QWidget;
+        QPalette palette;
+        palette.setBrush(QPalette::Window, gradient);
+        fade->setPalette(palette);
+        fade->setAutoFillBackground(true);
+        fade->setAttribute(Qt::WA_TransparentForMouseEvents);
+        fade->setFixedHeight(fadeHeight);
+        edges->addWidget(fade);
+        return fade;
     };
-    connect(ui->pageList->verticalScrollBar(), &QScrollBar::valueChanged, this, placeFade);
-    connect(ui->pageList->verticalScrollBar(), &QScrollBar::rangeChanged, this, placeFade);
-    // The current page is kept clear of the fades
+    auto *topFade = addFade(true);
+    edges->addStretch();
+    auto *bottomFade = addFade(false);
+    auto updateFades = [bar, topFade, bottomFade]() {
+        topFade->setVisible(bar->value() > bar->minimum());
+        bottomFade->setVisible(bar->value() < bar->maximum());
+    };
+    connect(bar, &QScrollBar::valueChanged, this, updateFades);
+    connect(bar, &QScrollBar::rangeChanged, this, updateFades);
+    updateFades();
+
     auto showCurrent = [this]() {
-        QRect rect = ui->pageList->visualItemRect(ui->pageList->currentItem());
-        if (rect.isValid() && (rect.top() < 40 || rect.bottom() > ui->pageList->viewport()->height() - 40)) {
-            ui->pageList->scrollToItem(ui->pageList->currentItem(), QAbstractItemView::PositionAtCenter);
+        auto *item = ui->pageList->currentItem();
+        const QRect rect = ui->pageList->visualItemRect(item);
+        const int bottom = ui->pageList->viewport()->height() - fadeHeight;
+        if (rect.isValid() && (rect.top() < fadeHeight || rect.bottom() >= bottom)) {
+            ui->pageList->scrollToItem(item, QAbstractItemView::PositionAtCenter);
         }
     };
     connect(ui->pageList, &QListWidget::currentRowChanged, this, showCurrent);
-    connect(ui->pageList->verticalScrollBar(), &QScrollBar::rangeChanged, this, showCurrent);
+    connect(bar, &QScrollBar::rangeChanged, this, showCurrent, Qt::QueuedConnection);
+    connect(sidebar, &QAction::toggled, this, [this, showCurrent](bool show) {
+        if (show) {
+            ui->pageList->doItemsLayout();
+            showCurrent();
+        }
+    }, Qt::QueuedConnection);
 
-    new SearchBox(ui->searchEdit, ui->pageList, ui->pageWidget, ui->canList, mVesc, this);
     connect(ui->pageWidget, &QStackedWidget::currentChanged, this, [this](int index) {
         polishPage(ui->pageWidget->widget(index));
     });
@@ -930,6 +980,31 @@ void MainWindow::resizeEvent(QResizeEvent *event)
     mPolishTimer->start(150);
 }
 
+void MainWindow::updateToolbar()
+{
+    const bool compact = property("compact").toBool() || mNarrowToolbar->isChecked();
+    if (ui->rail->property("compact").toBool() == compact) {
+        return;
+    }
+
+    ui->rail->setProperty("compact", compact);
+    restyle(ui->rail->findChildren<QWidget*>(), compact);
+    ui->railLayout->setContentsMargins(3, compact ? 4 : 10, 4, compact ? 2 : 6);
+    for (QBoxLayout *keys: {ui->linkKeysLayout, ui->configKeysLayout, ui->liveKeysColumns}) {
+        keys->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    }
+    for (QLayout *keys: ui->rail->findChildren<QLayout*>()) {
+        keys->setSpacing(keys == ui->railLayout ? 5 : compact ? 2 : 3);
+    }
+
+    QIcon can(compact ? QPixmap(Utility::getThemePath() + "icons/can_off.png") : Utility::getIcon("icons/can_off.png"));
+    can.addPixmap(compact ? QPixmap(Utility::getThemePath() + "icons/can_on.png") : Utility::getIcon("icons/can_on.png"), QIcon::Normal, QIcon::On);
+    ui->actionCanFwd->setIcon(can);
+    QIcon help(Utility::getIcon(compact ? "icons/help_off.png" : "icons/help_wide_off.png"));
+    help.addPixmap(Utility::getIcon(compact ? "icons/help_on.png" : "icons/help_wide_on.png"), QIcon::Normal, QIcon::On);
+    ui->actionHelpPanelButton->defaultAction()->setIcon(help);
+}
+
 // Sets the state for the size of the window. True if that changed it.
 bool MainWindow::updateCompact()
 {
@@ -950,7 +1025,7 @@ bool MainWindow::updateCompact()
         ui->gridLayout->setEnabled(false);
         QList<QWidget*> frame({this});
         for (QWidget *w: findChildren<QWidget*>()) {
-            if (w->window() == this && !ui->pageWidget->isAncestorOf(w)) {
+            if (w->window() == this && !ui->pageWidget->isAncestorOf(w) && !ui->rail->isAncestorOf(w)) {
                 frame.append(w);
             }
         }
@@ -960,20 +1035,7 @@ bool MainWindow::updateCompact()
         // on its way to the smallest size. The pages get the smallest size they had the last time meanwhile.
         ui->pageWidget->setMinimumSize(compact ? mCompactMin : QSize(0, 0));
 
-        // The keys of the toolbar are in one column, where the drawing of the CAN forward key is too wide. The page
-        // list is narrower with lower rows and there is less room around the pages and the bottom bar.
-        for (QBoxLayout *keys: {ui->linkKeysLayout, ui->configKeysLayout, ui->liveKeysColumns}) {
-            keys->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-        }
-        for (QLayout *keys: ui->rail->findChildren<QLayout*>()) {
-            keys->setSpacing(keys == ui->railLayout ? 5 : compact ? 2 : 3);
-        }
-        QIcon can(compact ? QPixmap(Utility::getThemePath() + "icons/can_off.png") : Utility::getIcon("icons/can_off.png"));
-        can.addPixmap(compact ? QPixmap(Utility::getThemePath() + "icons/can_on.png") : Utility::getIcon("icons/can_on.png"), QIcon::Normal, QIcon::On);
-        ui->actionCanFwd->setIcon(can);
-        QIcon help(Utility::getIcon(compact ? "icons/help_off.png" : "icons/help_wide_off.png"));
-        help.addPixmap(Utility::getIcon(compact ? "icons/help_on.png" : "icons/help_wide_on.png"), QIcon::Normal, QIcon::On);
-        findChild<QAction*>("actionHelpPanel")->setIcon(help);
+        updateToolbar();
         QFontMetrics fm(font());
         int listWidth = fm.horizontalAdvance("Welcome & Wizards++++++++++++") * (compact ? 0.9 : 1.0);
         ui->pageList->setFixedWidth(listWidth);
@@ -981,7 +1043,6 @@ bool MainWindow::updateCompact()
         ui->searchEdit->setFixedWidth(listWidth);
         ui->leftSplitter->setFixedWidth(listWidth);
         ui->pageList->setGridSize(QSize(0.85 * listWidth, fm.height() * (compact ? 1.4 : 1.6)));
-        ui->railLayout->setContentsMargins(3, compact ? 4 : 10, 4, compact ? 2 : 6);
         ui->deckLayout->setContentsMargins(compact ? 8 : 12, compact ? 3 : 6, 0, compact ? 3 : 6);
         ui->deckLayout->setSpacing(compact ? 6 : 10);
         for (auto i = mPagePadding.begin();i != mPagePadding.end();i++) {
@@ -2310,6 +2371,11 @@ void MainWindow::reloadPages()
     for(int i = 0; i < ui->pageList->count(); i++) {
         QListWidgetItem *item = ui->pageList->item(i);
         item->setSizeHint(QSize(item->sizeHint().width(), height));
+
+        // Keep pins independent of page order and translated labels.
+        const auto *page = ui->pageWidget->widget(i);
+        const QString id = mPageNameIdList.key(i, QString::fromLatin1(page->metaObject()->className()));
+        item->setData(SearchBox::PageIdRole, id);
     }
 
     ui->pageList->setMinimumWidth(width);

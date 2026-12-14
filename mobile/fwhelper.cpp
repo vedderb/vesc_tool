@@ -90,14 +90,14 @@ QVariantMap FwHelper::getHardwares(FW_RX_PARAMS params, QString hw)
     return hws;
 }
 
-QVariantMap FwHelper::getFirmwares(QString hw)
+QVariantMap FwHelper::getFirmwares(QString hw, bool showNonDefault)
 {
     QVariantMap fws;
 
     QDirIterator it(hw);
     while (it.hasNext()) {
         QFileInfo fi(it.next());
-        if (fi.fileName().toLower() == "vesc_default.bin" ||
+        if (showNonDefault || fi.fileName().toLower() == "vesc_default.bin" ||
                 fi.fileName().toLower() == "vesc_express.bin") {
             fws.insert(fi.fileName(), fi.absoluteFilePath());
         }

@@ -224,7 +224,7 @@ Item {
                                         return
                                     }
 
-                                    var fws = FirmwareSession.helper.getFirmwares(hwItems.get(hwBox.currentIndex).value)
+                                    var fws = FirmwareSession.helper.getFirmwares(hwItems.get(hwBox.currentIndex).value, nonDefaultSwitch.checked)
 
                                     fwItems.clear()
 
@@ -252,6 +252,33 @@ Item {
                                 textRole: "key"
                                 model: ListModel {
                                     id: fwItems
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Show non-default firmwares")
+                                        color: Utility.getAppHexColor("titleText")
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("Firmwares with non-default compilation options, such as no hardware limits")
+                                        wrapMode: Text.WordWrap
+                                        font.pointSize: 9
+                                        color: Utility.getAppHexColor("normalText")
+                                    }
+                                }
+
+                                Switch {
+                                    id: nonDefaultSwitch
+                                    onToggled: hwBox.updateFws()
                                 }
                             }
                         }

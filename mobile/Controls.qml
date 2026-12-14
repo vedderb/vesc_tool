@@ -52,7 +52,12 @@ Item {
     property real value: values[modeBar.currentIndex]
     property var readouts: []
 
+    property string inputApp: ""
+
     function openDialog() {
+        // No App and UART do not drive the motor
+        var app = VescIf.appConfig().getParamEnum("app_to_use")
+        inputApp = app === 0 || app === 3 ? "" : VescIf.appConfig().getParamEnumNames("app_to_use")[app]
         dialog.open()
         opacitySlider.value = 1
     }
@@ -187,6 +192,17 @@ Item {
                                     text: modelData
                                 }
                             }
+                        }
+
+                        // Input apps send their own commands and override these
+                        Text {
+                            Layout.fillWidth: true
+                            visible: inputApp !== ""
+                            text: qsTr("%1 is enabled as input app and can override these controls. Set App to use to No App while testing.").arg(inputApp)
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            font.pointSize: 10
+                            color: Utility.getAppHexColor("warningText")
                         }
                     }
                 }

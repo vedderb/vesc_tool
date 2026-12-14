@@ -37,7 +37,7 @@ Item {
         rows: 3
         columns: 2
 
-        CheckBox {
+        UiControls.CheckBox {
             id: tcpServerEnBox
             focusPolicy: Qt.NoFocus
             text: "Activate Bridge"

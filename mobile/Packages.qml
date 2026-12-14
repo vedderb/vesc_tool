@@ -165,7 +165,7 @@ Item {
                     }
 
                     background: Rectangle {
-                        radius: 10
+                        radius: Utility.squareCorners ? 0 : 10
                         color: highlighted ? Qt.alpha(Material.accent, 0.12) :
                                down ? Qt.alpha(Material.foreground, 0.08) : "transparent"
                     }
@@ -176,7 +176,7 @@ Item {
                         Rectangle {
                             Layout.preferredWidth: 40
                             Layout.preferredHeight: 40
-                            radius: 12
+                            radius: Utility.squareCorners ? 0 : 12
                             color: Utility.getAppHexColor("raisedBackground")
 
                             Image {
@@ -231,7 +231,7 @@ Item {
             Layout.column: metrics.phoneLandscape ? 1 : 0
             Layout.fillWidth: true
 
-            Button {
+            UiControls.Button {
                 text: "Update Archive"
                 Layout.fillWidth: true
                 highlighted: true
@@ -254,7 +254,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 text: "Uninstall Current"
                 Layout.fillWidth: true
                 flat: true
@@ -288,7 +288,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.preferredWidth: 56
                 text: "..."
                 onClicked: menu.open()
@@ -457,7 +457,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
 
-                Button {
+                UiControls.Button {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 500
                     highlighted: true
@@ -474,7 +474,7 @@ Item {
                     }
                 }
 
-                Button {
+                UiControls.Button {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 500
                     visible: !split

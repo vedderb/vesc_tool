@@ -309,7 +309,7 @@ ScrollView {
         }
 
         background: Rectangle {
-            radius: btn.pill ? height / 2 : btn.big ? 8 : 7
+            radius: Utility.squareCorners ? 0 : btn.pill ? height / 2 : btn.big ? 8 : 7
             color: btn.primary ? Utility.getAppHexColor(btn.hovered ? "accent" : "accentFill") :
                    btn.tinted ? Qt.alpha(Utility.getAppHexColor("accent"), btn.hovered ? 0.24 : 0.14) :
                    !btn.enabled ? "transparent" : Utility.getAppHexColor(btn.big ? "wellBackground" : "raisedBackground")
@@ -363,7 +363,7 @@ ScrollView {
         }
 
         background: Rectangle {
-            radius: 9
+            radius: Utility.squareCorners ? 0 : 9
             color: tool.enabled && tool.hovered ? Utility.getAppHexColor("raisedBackground") : "transparent"
             border.color: Utility.getAppHexColor(tool.enabled ? "lineStrong" : "line")
         }
@@ -372,7 +372,7 @@ ScrollView {
     component Tile: Rectangle {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        radius: 10
+        radius: Utility.squareCorners ? 0 : 10
         color: Utility.getAppHexColor("cardBackground")
         border.color: Utility.getAppHexColor("line")
     }
@@ -382,7 +382,7 @@ ScrollView {
         property string iconPath: ""
         width: 34
         height: 34
-        radius: 9
+        radius: Utility.squareCorners ? 0 : 9
         color: Utility.getAppHexColor("raisedBackground")
 
         Image {
@@ -477,7 +477,7 @@ ScrollView {
                             visible: card.optional && !card.compact
                             width: optionalText.implicitWidth + 16
                             height: 20
-                            radius: 10
+                            radius: Utility.squareCorners ? 0 : 10
                             color: Qt.alpha(Utility.getAppHexColor("titleText"), 0.06)
 
                             Text {
@@ -607,7 +607,7 @@ ScrollView {
             Layout.preferredHeight: connected ? (start.narrow ? heroInfo.implicitHeight + 150 : 214) : Math.max(start.narrow ? heroLeft.implicitHeight + 340 : 286, heroLeft.implicitHeight + 48, start.availableHeight -
                                     setupTitle.implicitHeight - setupRow.implicitHeight - toolsTitle.implicitHeight -
                                     toolsRow.implicitHeight - 84)
-            radius: 12
+            radius: Utility.squareCorners ? 0 : 12
             color: Utility.getAppHexColor("wellBackground")
             border.color: Utility.getAppHexColor("line")
 
@@ -619,8 +619,8 @@ ScrollView {
                 y: 1
                 height: 10
                 visible: Utility.isDarkMode()
-                topLeftRadius: 11
-                topRightRadius: 11
+                topLeftRadius: Utility.squareCorners ? 0 : 11
+                topRightRadius: Utility.squareCorners ? 0 : 11
                 gradient: Gradient {
                     GradientStop { position: 0; color: "#66000000" }
                     GradientStop { position: 1; color: "transparent" }
@@ -750,7 +750,7 @@ ScrollView {
                         Layout.rightMargin: start.narrow ? 20 : 0
                         implicitHeight: start.narrow ? 44 : 54
                         visible: lastDevice.name !== ""
-                        radius: 11
+                        radius: Utility.squareCorners ? 0 : 11
                         color: Utility.getAppHexColor("cardBackground")
                         border.color: Utility.getAppHexColor("line")
 
@@ -949,13 +949,13 @@ ScrollView {
                             Rectangle {
                                 Layout.fillWidth: true
                                 height: 6
-                                radius: 3
+                                radius: Utility.squareCorners ? 0 : 3
                                 color: Utility.getAppHexColor("line")
 
                                 Rectangle {
                                     width: parent.width * Math.min(Math.max(battery, 0), 1)
                                     height: parent.height
-                                    radius: 3
+                                    radius: Utility.squareCorners ? 0 : 3
                                     color: Utility.getAppHexColor("positive")
                                 }
                             }

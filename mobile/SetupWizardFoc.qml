@@ -170,7 +170,7 @@ Item {
 
         background: Rectangle {
             color: Utility.getAppHexColor("darkBackground")
-            radius: desktop ? 12 : 20
+            radius: Utility.squareCorners ? 0 : desktop ? 12 : 20
             border.width: desktop ? 1 : 0
             border.color: Utility.getAppHexColor("lineStrong")
         }
@@ -239,7 +239,7 @@ Item {
                                     id: card
                                     anchors.fill: parent
                                     anchors.margins: 5
-                                    radius: desktop ? 10 : 12
+                                    radius: Utility.squareCorners ? 0 : desktop ? 10 : 12
                                     color: Utility.getAppHexColor("cardBackground")
                                     border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
 
@@ -297,7 +297,7 @@ Item {
                                             anchors.margins: 8
                                             width: 24
                                             height: 24
-                                            radius: 12
+                                            radius: Utility.squareCorners ? 0 : 12
                                             color: Material.accent
 
                                             Text {
@@ -342,7 +342,7 @@ Item {
                             hint: stepHints[0][1]
                         }
 
-                        CheckBox {
+                        UiControls.CheckBox {
                             id: overrideUsageBox
                             Layout.fillWidth: true
                             Layout.preferredHeight: desktop ? 32 : -1
@@ -438,7 +438,7 @@ Item {
                                 color: Utility.getAppHexColor("cardBackground")
                                 border.width: GridView.isCurrentItem ? 2 : 1
                                 border.color: GridView.isCurrentItem ? Material.accent : Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
-                                radius: desktop ? 10 : 12
+                                radius: Utility.squareCorners ? 0 : desktop ? 10 : 12
                                 RowLayout {
                                     anchors.fill: parent
                                     spacing: 10
@@ -464,7 +464,7 @@ Item {
                                             id: mask
                                             width: imgRect.imgSize
                                             height: imgRect.imgSize
-                                            radius: 12
+                                            radius: Utility.squareCorners ? 0 : 12
                                             visible: false
                                         }
 
@@ -512,7 +512,7 @@ Item {
                         title: stepHints[1][0]
                         hint: stepHints[1][1]
 
-                        CheckBox {
+                        UiControls.CheckBox {
                             id: overrideBox
                             Layout.preferredHeight: desktop ? 32 : -1
                             checked: false
@@ -671,7 +671,7 @@ Item {
                         title: stepHints[2][0]
                         hint: stepHints[2][1]
 
-                        CheckBox {
+                        UiControls.CheckBox {
                             id: overrideBattBox
                             Layout.preferredHeight: desktop ? 32 : -1
                             checked: false
@@ -746,7 +746,7 @@ Item {
                                   wheelPulleyBox.value / motorPulleyBox.value).toFixed(2) + " : 1"
                         }
 
-                        CheckBox {
+                        UiControls.CheckBox {
                             id: directDriveBox
                             text: "Direct Drive"
                             Layout.fillWidth: true
@@ -864,7 +864,7 @@ Item {
                         padding: 12
 
                         background: Rectangle {
-                            radius: desktop ? 10 : 12
+                            radius: Utility.squareCorners ? 0 : desktop ? 10 : 12
                             color: Utility.getAppHexColor("cardBackground")
                             border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
                         }
@@ -918,7 +918,7 @@ Item {
                 Layout.fillWidth: true
             }
 
-            Button {
+            UiControls.Button {
                 id: prevButton
                 Layout.margins: 10
                 Layout.rightMargin: 5
@@ -936,7 +936,7 @@ Item {
                     property: "background"
                     when: desktop
                     value: Rectangle {
-                        radius: 8
+                        radius: Utility.squareCorners ? 0 : 8
                         color: Utility.getAppHexColor(prevButton.hovered ? "raisedBackground" : "wellBackground")
                         border.color: Utility.getAppHexColor("lineStrong")
                         opacity: prevButton.enabled ? 1 : 0.4
@@ -959,7 +959,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 id: nextButton
                 Layout.margins: 10
                 Layout.leftMargin: 5
@@ -977,7 +977,7 @@ Item {
                     property: "background"
                     when: desktop
                     value: Rectangle {
-                        radius: 8
+                        radius: Utility.squareCorners ? 0 : 8
                         color: Utility.getAppHexColor(nextButton.hovered ? "accent" : "accentFill")
                         opacity: nextButton.enabled ? 1 : 0.4
                     }
@@ -1139,7 +1139,7 @@ Item {
                                             qsTr("Motors on the selected controller will spin. Make sure nothing is in the way.")
             }
 
-            CheckBox {
+            UiControls.CheckBox {
                 id: detectCanBox
                 checked: true
                 text: "Detect all motors over CAN Bus"
@@ -1263,7 +1263,7 @@ Item {
 
     // Values of the motor and of the detection result, on the desktop in its type sizes and tile look
     component StepTile: ValueTile {
-        radius: desktop ? 10 : 12
+        radius: Utility.squareCorners ? 0 : desktop ? 10 : 12
         border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
         valueFont.pointSize: desktop ? 18 : 15
     }
@@ -1300,7 +1300,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: statusColumn.implicitHeight + 20
-            radius: 12
+            radius: Utility.squareCorners ? 0 : 12
             color: Qt.alpha(Utility.getAppHexColor(resultView.success ? "positive" : "danger"), 0.15)
             border.color: Qt.alpha(Utility.getAppHexColor(resultView.success ? "positiveText" : "dangerText"), 0.33)
 
@@ -1352,7 +1352,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     implicitHeight: cardColumn.implicitHeight + 24
-                    radius: desktop ? 10 : 12
+                    radius: Utility.squareCorners ? 0 : desktop ? 10 : 12
                     color: Utility.getAppHexColor("cardBackground")
                     border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
 

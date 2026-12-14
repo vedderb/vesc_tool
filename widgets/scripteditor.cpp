@@ -619,9 +619,9 @@ bool ScriptEditor::eventFilter(QObject *obj, QEvent *event)
         auto preview = lines.mid(0, 30).join("\n") + (lines.size() > 30 ? "\n..." : "");
         // As QToolTip in style.qss, set here so that it follows theme changes
         mCPopup->setStyleSheet(QString("QLabel { background: %1; color: %2; border: 1px solid %3; "
-                                       "border-radius: 6px; padding: 4px 7px; }").
+                                       "border-radius: %4px; padding: 4px 7px; }").
                                arg(Utility::getAppHexColor("raisedBackground"), Utility::getAppHexColor("titleText"),
-                                   Utility::getAppHexColor("lineStrongSolid")));
+                                   Utility::getAppHexColor("lineStrongSolid")).arg(Utility::squareCorners() ? 0 : 6));
         mCPopup->setText("<b>" + tr("LispBM generated from this C block. Click to open it.") + "</b><pre>" +
                          preview.toHtmlEscaped() + "</pre>");
         mCPopup->adjustSize();

@@ -172,8 +172,8 @@ public:
             painter->setRenderHint(QPainter::Antialiasing);
             painter->setPen(Utility::getAppQColor("line"));
             painter->setBrush(Utility::getAppQColor("cardBackground"));
-            painter->drawRoundedRect(QRectF(subControlRect(control, box, SC_GroupBoxFrame, widget)).
-                                     adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
+            Utility::drawUiRect(*painter, QRectF(subControlRect(control, box, SC_GroupBoxFrame, widget)).
+                                     adjusted(0.5, 0.5, -0.5, -0.5), 10);
             painter->restore();
         }
 
@@ -185,7 +185,7 @@ public:
             painter->setRenderHint(QPainter::Antialiasing);
             painter->setPen(on ? QPen(Qt::NoPen) : QPen(Utility::getAppQColor("lineStrong")));
             painter->setBrush(on ? QBrush(Utility::getAppQColor("accentFill")) : QBrush(Qt::NoBrush));
-            painter->drawRoundedRect(QRectF(check).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+            Utility::drawUiRect(*painter, QRectF(check).adjusted(0.5, 0.5, -0.5, -0.5), 4);
             if (on) {
                 painter->drawPixmap(check, Utility::getIcon("icons/check.png"));
             }
@@ -211,7 +211,7 @@ public:
             painter->setRenderHint(QPainter::Antialiasing);
             painter->setPen(Qt::NoPen);
             painter->setBrush(Utility::getAppQColor((option->state & (State_MouseOver | State_Sunken)) ? "mutedText" : "lineStrong"));
-            painter->drawRoundedRect(grip, 1.5, 1.5);
+            Utility::drawUiRect(*painter, grip, 1.5);
             painter->restore();
             return;
         }
@@ -239,10 +239,10 @@ public:
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setPen(Qt::NoPen);
         painter->setBrush(Utility::getAppQColor("lineStrong"));
-        painter->drawRoundedRect(line, 2.5, 2.5);
+        Utility::drawUiRect(*painter, line, 2.5);
         painter->setBrush(Utility::getAppQColor("infoText"));
         line.setWidth(line.width() * done);
-        painter->drawRoundedRect(line, 2.5, 2.5);
+        Utility::drawUiRect(*painter, line, 2.5);
         painter->setPen(Utility::getAppQColor("mutedText"));
         painter->drawText(rect, Qt::AlignRight | Qt::AlignVCenter, text);
         painter->restore();

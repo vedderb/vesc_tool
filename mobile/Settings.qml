@@ -36,7 +36,7 @@ Item {
         dialog.open()
     }
 
-    component SettingSwitch: SwitchDelegate {
+    component SettingSwitch: UiControls.SwitchDelegate {
         id: control
         property string hint: ""
 
@@ -76,7 +76,7 @@ Item {
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignTop
         implicitHeight: groupColumn.implicitHeight
-        radius: 12
+        radius: Utility.squareCorners ? 0 : 12
         color: Utility.getAppHexColor("cardBackground")
         border.color: Utility.getAppHexColor("raisedBackground")
 
@@ -171,6 +171,13 @@ Item {
                     }
 
                     SettingSwitch {
+                        id: squareCornersBox
+                        text: qsTr("Square Corners")
+                        checked: Utility.squareCorners
+                        onToggled: Utility.squareCorners = checked
+                    }
+
+                    SettingSwitch {
                         id: wrapTabsBox
                         text: qsTr("Wrap parameter tabs")
                         hint: qsTr("All tabs of a parameter group on several rows instead of one sliding row")
@@ -249,8 +256,12 @@ Item {
                             }
                         }
 
-                        ComboBox {
+                        UiControls.ComboBox {
                             id: bleReconnectBox
+                            Binding on background {
+                                when: Utility.squareCorners
+                                value: InputBackground {}
+                            }
                             model: [1, 5, 15, 30, 60].map(m => ({text: qsTr("%1 min").arg(m), value: m}))
                             textRole: "text"
                             valueRole: "value"

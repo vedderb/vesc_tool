@@ -35,7 +35,7 @@ Item {
     property bool desktop: false
     signal clicked()
 
-    Button {
+    UiControls.Button {
         id: control
         anchors.fill: parent
         enabled: !rootItem.locked
@@ -48,7 +48,7 @@ Item {
 
         background: Rectangle {
             anchors.fill: parent
-            radius: rootItem.desktop ? 10 : 12
+            radius: Utility.squareCorners ? 0 : rootItem.desktop ? 10 : 12
             property color hoveredColor: {hoveredColor = Utility.getAppHexColor("lightBackground")}
             property color pressedColor: {pressedColor = Utility.getAppHexColor("darkAccent")}
             property color normalColor: {normalColor = Utility.getAppHexColor("cardBackground")}
@@ -72,7 +72,7 @@ Item {
                 Rectangle {
                     Layout.preferredHeight: 38
                     Layout.preferredWidth: height
-                    radius: 12
+                    radius: Utility.squareCorners ? 0 : 12
                     color: Utility.getAppHexColor("raisedBackground")
 
                     Image {

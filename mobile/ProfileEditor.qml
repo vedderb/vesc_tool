@@ -170,7 +170,7 @@ Item {
                         height: nameInput.implicitHeight + 14
                         border.color: Utility.getAppHexColor("raisedBackground")
                         color: Utility.getAppHexColor("cardBackground")
-                        radius: 12
+                        radius: Utility.squareCorners ? 0 : 12
                         TextInput {
                             id: nameInput
                             text: ""
@@ -248,7 +248,7 @@ Item {
                         realStepSize: 5
                     }
 
-                    CheckBox {
+                    UiControls.CheckBox {
                         id: powerBox
                         text: "Enable Power Limit"
                         checked: false
@@ -285,7 +285,7 @@ Item {
                 Layout.fillWidth: true
                 // Keeps its height on landscape phones, the settings above scroll instead
                 Layout.minimumHeight: implicitHeight
-                Button {
+                UiControls.Button {
                     Layout.preferredWidth: 50
                     Layout.fillWidth: true
                     text: "..."
@@ -305,7 +305,7 @@ Item {
                     }
                 }
 
-                Button {
+                UiControls.Button {
                     text: "Cancel"
                     flat: true
                     Layout.fillWidth: true
@@ -315,7 +315,7 @@ Item {
                     }
                 }
 
-                Button {
+                UiControls.Button {
                     id: okButton
                     text: qsTr("Save")
                     highlighted: true

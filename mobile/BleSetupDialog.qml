@@ -55,7 +55,7 @@ Item {
                     border.width: 2
                     border.color: enabled ? Utility.getAppHexColor("midAccent") : Utility.getAppHexColor("disabledText")
                     color: "#33a8a8a8"
-                    radius: 3
+                    radius: Utility.squareCorners ? 0 : 3
                     TextInput {
                         id: nameInput
                         color: Utility.getAppHexColor("lightText")
@@ -67,7 +67,7 @@ Item {
                     }
                 }
 
-                CheckBox {
+                UiControls.CheckBox {
                     id: useNameBox
                     checked: true
                     text: "Update Name"
@@ -83,7 +83,7 @@ Item {
                     border.width: 2
                     border.color: enabled ? Utility.getAppHexColor("midAccent") : Utility.getAppHexColor("disabledText")
                     color: "#33a8a8a8"
-                    radius: 3
+                    radius: Utility.squareCorners ? 0 : 3
                     TextInput {
                         id: pinInput
                         color: Utility.getAppHexColor("lightText")
@@ -97,7 +97,7 @@ Item {
                     }
                 }
 
-                CheckBox {
+                UiControls.CheckBox {
                     id: usePinBox
                     checked: true
                     Layout.preferredWidth: useNameBox.width
@@ -105,7 +105,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.fillWidth: true
                 text: "Apply && Reset NRF"
                 visible: useNameBox.checked || usePinBox.checked
@@ -157,7 +157,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.fillWidth: true
                 text: "Cancel"
 

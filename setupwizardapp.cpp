@@ -334,7 +334,7 @@ AppGeneralPage::AppGeneralPage(VescInterface *vesc, QWidget *parent)
         p.setRenderHint(QPainter::Antialiasing);
         p.setPen(QPen(Utility::getAppQColor("lineStrong"), 2));
         p.setBrush(Qt::white);
-        p.drawRoundedRect(QRectF(1, 1, 110, 110), 16, 16);
+        Utility::drawUiRect(p, QRectF(1, 1, 110, 110), 16);
         p.drawPixmap(8, 8, mInputList->item(i)->icon().pixmap(QSize(96, 96), 1.0));
         mInputList->item(i)->setIcon(QIcon(tile));
     }

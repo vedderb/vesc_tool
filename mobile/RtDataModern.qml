@@ -142,7 +142,7 @@ Rectangle {
     component FaultIcon: Rectangle {
         width: 40
         height: width
-        radius: width * 0.28
+        radius: Utility.squareCorners ? 0 : width * 0.28
         color: Utility.getAppHexColor("danger")
 
         WarningSign {
@@ -370,7 +370,7 @@ Rectangle {
             anchors.bottomMargin: compact ? 8 : 14
             width: parent.width - (note !== "" ? noteRow.width + 10 : 0)
             height: 12
-            radius: 6
+            radius: Utility.squareCorners ? 0 : 6
             color: trackColor
 
             // Square at zero, round where it meets an end of the rail
@@ -378,9 +378,9 @@ Rectangle {
                 x: Math.min(zeroX, valueX)
                 width: Math.abs(valueX - zeroX)
                 height: parent.height
-                topLeftRadius: Math.max(6 - x, 0)
+                topLeftRadius: Math.max(parent.radius - x, 0)
                 bottomLeftRadius: topLeftRadius
-                topRightRadius: Math.max(6 - (parent.width - x - width), 0)
+                topRightRadius: Math.max(parent.radius - (parent.width - x - width), 0)
                 bottomRightRadius: topRightRadius
                 color: shown < 0 ? Utility.getAppHexColor("positive") : Utility.getAppHexColor("lightAccent")
             }
@@ -406,7 +406,7 @@ Rectangle {
                 y: -4
                 width: 2.5
                 height: 20
-                radius: 1
+                radius: Utility.squareCorners ? 0 : 1
                 color: Utility.getAppHexColor("titleText")
             }
         }
@@ -542,7 +542,7 @@ Rectangle {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: compact ? 16 : 22
-                radius: height / 2
+                radius: Utility.squareCorners ? 0 : height / 2
                 color: trackColor
 
                 Rectangle {
@@ -679,7 +679,7 @@ Rectangle {
                 y: hero.width * 0.587
                 width: faultPill.width + height * 0.9
                 height: hero.width * 0.088
-                radius: height / 2
+                radius: Utility.squareCorners ? 0 : height / 2
                 color: Utility.getAppHexColor("danger")
 
                 Row {
@@ -827,14 +827,14 @@ Rectangle {
                 y: consumptionBar.railCenter
                 width: 34
                 height: 1.5
-                radius: 0.75
+                radius: Utility.squareCorners ? 0 : 0.75
                 color: Utility.getAppHexColor("disabledText")
 
                 Rectangle {
                     y: -1
                     width: parent.width
                     height: 3.5
-                    radius: 1.75
+                    radius: Utility.squareCorners ? 0 : 1.75
                     color: Utility.getAppHexColor("titleText")
                     transform: Rotation {
                         origin.y: 1.75
@@ -1040,7 +1040,7 @@ Rectangle {
             y: stats.y
             width: wide ? stats.width : page.blockW
             height: tripTile.height
-            radius: 12
+            radius: Utility.squareCorners ? 0 : 12
             color: Qt.alpha(Utility.getAppHexColor("danger"), 0.16)
             border.color: Qt.alpha(Utility.getAppHexColor("danger"), 0.6)
 

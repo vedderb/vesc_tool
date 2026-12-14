@@ -62,7 +62,7 @@ void DisplayBar::paintEvent(QPaintEvent *event)
     QRectF read(w - readW + 0.5, 1.5, readW - 1, h - 3);
     painter.setPen(inkA(23));
     painter.setBrush(Utility::getAppQColor(dark ? "black" : "normalBackground"));
-    painter.drawRoundedRect(read, 5, 5);
+    Utility::drawUiRect(painter, read, 5);
     font.setLetterSpacing(QFont::AbsoluteSpacing, 0);
     painter.setFont(font);
     painter.setPen(cMuted);
@@ -95,7 +95,7 @@ void DisplayBar::paintEvent(QPaintEvent *event)
                 c = hot ? cHot : mBraking ? cBrake : cLit;
             }
             painter.setBrush(c);
-            painter.drawRoundedRect(QRectF(side > 0 ? cx + 2.5 + i * pitch : cx - 2.5 - i * pitch - segW, top, segW, segH), 1, 1);
+            Utility::drawUiRect(painter, QRectF(side > 0 ? cx + 2.5 + i * pitch : cx - 2.5 - i * pitch - segW, top, segW, segH), 1);
         }
     }
 

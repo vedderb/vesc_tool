@@ -43,7 +43,7 @@ Item {
         columnSpacing: 5
         columns: 2
 
-        CheckBox {
+        UiControls.CheckBox {
             id: enableBox
             focusPolicy: Qt.NoFocus
             text: "Connect as Server"
@@ -137,7 +137,7 @@ Item {
             Layout.fillWidth: true
             visible: showControls
 
-            Button {
+            UiControls.Button {
                 Layout.topMargin: 5
                 Layout.fillWidth: true
                 text: "Reset Defaults"
@@ -151,7 +151,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.topMargin: 5
                 Layout.fillWidth: true
                 text: "Connect as Client"

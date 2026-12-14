@@ -28,7 +28,7 @@ Item {
 
     // Same box as the Terminal output
     component TextBoxBackground: Rectangle {
-        radius: 12
+        radius: Utility.squareCorners ? 0 : 12
         color: Utility.getAppHexColor("darkBackground")
         border.color: Utility.getAppHexColor("raisedBackground")
     }
@@ -315,13 +315,13 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
 
-                    CheckBox {
+                    UiControls.CheckBox {
                         id: autoRunBox
                         text: "Auto Run"
                         checked: true
                     }
 
-                    CheckBox {
+                    UiControls.CheckBox {
                         id: reduceLispBox
                         text: "Reduce"
                         checked: false
@@ -367,31 +367,31 @@ Item {
                     Layout.fillWidth: true
                     Layout.topMargin: editorTab.oneRow ? 0 : 8
 
-                    Button {
+                    UiControls.Button {
                         text: "Upload"
                         Layout.fillWidth: true
                         onClicked: workaroundTimerUpload.start()
                     }
 
-                    Button {
+                    UiControls.Button {
                         text: "Read"
                         Layout.fillWidth: true
                         onClicked: workaroundTimerRead.start()
                     }
 
-                    Button {
+                    UiControls.Button {
                         text: "Erase"
                         Layout.fillWidth: true
                         onClicked: mLoader.lispErase(16)
                     }
 
-                    Button {
+                    UiControls.Button {
                         text: "Stream"
                         Layout.fillWidth: true
                         onClicked: workaroundTimerStream.start()
                     }
 
-                    Button {
+                    UiControls.Button {
                         text: "..."
                         Layout.preferredWidth: 52
                         onClicked: pageMenu.open()
@@ -588,7 +588,7 @@ Item {
                         onClicked: replInput.older()
                     }
 
-                    Button {
+                    UiControls.Button {
                         text: "Send"
                         onClicked: {
                             if (replInput.text.length > 0) {
@@ -599,7 +599,7 @@ Item {
                         }
                     }
 
-                    Button {
+                    UiControls.Button {
                         text: "..."
                         Layout.preferredWidth: 60
                         onClicked: replMenu.open()
@@ -711,7 +711,7 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
 
-                    CheckBox {
+                    UiControls.CheckBox {
                         id: pollStatsBox
                         text: "Auto Poll"
                         checked: true
@@ -721,7 +721,7 @@ Item {
                         text: "Hz"
                     }
 
-                    ComboBox {
+                    UiControls.ComboBox {
                         id: pollHzBox
                         background: InputBackground {}
                         Layout.fillWidth: true
@@ -732,7 +732,7 @@ Item {
                         }
                     }
 
-                    Button {
+                    UiControls.Button {
                         text: "Refresh"
                         onClicked: mCommands.lispGetStats(true)
                     }

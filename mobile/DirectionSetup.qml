@@ -129,7 +129,7 @@ Item {
                     height: cardColumn.implicitHeight + 24
                     color: Utility.getAppHexColor("cardBackground")
                     border.color: Utility.getAppHexColor("raisedBackground")
-                    radius: 12
+                    radius: Utility.squareCorners ? 0 : 12
 
                     ColumnLayout {
                         id: cardColumn
@@ -175,7 +175,7 @@ Item {
                                 text: "Inverted"
                             }
 
-                            Switch {
+                            UiControls.Switch {
                                 id: invertSwitch
                                 enabled: true
                                 checked: isInv
@@ -200,7 +200,7 @@ Item {
                             Layout.fillWidth: true
                             spacing: 10
 
-                            Button {
+                            UiControls.Button {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
                                 text: qsTr("Reverse")
@@ -221,7 +221,7 @@ Item {
                                 }
                             }
 
-                            Button {
+                            UiControls.Button {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
                                 text: qsTr("Forward")

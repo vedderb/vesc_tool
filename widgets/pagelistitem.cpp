@@ -107,7 +107,7 @@ void PageListItem::paintEvent(QPaintEvent *event)
 
     if (mSelected) {
         painter.setBrush(Utility::getAppQColor("accentDim"));
-        painter.drawRoundedRect(QRectF(rect()).adjusted(8, 0, 0, 0), 7, 7);
+        Utility::drawUiRect(painter, QRectF(rect()).adjusted(8, 0, 0, 0), 7);
     }
 
     if (mIndented) {

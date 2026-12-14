@@ -27,7 +27,7 @@ Rectangle {
     // Same implicit size as the stock backgrounds
     implicitWidth: parent instanceof SpinBox ? 140 : 120
     implicitHeight: Material.textFieldHeight
-    radius: 12
+    radius: Utility.squareCorners ? 0 : 12
     color: Utility.getAppHexColor("cardBackground")
-    border.color: parent.activeFocus ? Material.accent : Utility.getAppHexColor("raisedBackground")
+    border.color: parent && parent.activeFocus ? Material.accent : Utility.getAppHexColor("raisedBackground")
 }

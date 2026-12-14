@@ -88,12 +88,12 @@ void SuperSlider::paintEvent(QPaintEvent *event)
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
     painter.setBrush(Utility::getAppQColor("lineStrong"));
-    painter.drawRoundedRect(QRectF(0, y - 1.5, width(), 3), 1.5, 1.5);
+    Utility::drawUiRect(painter, QRectF(0, y - 1.5, width(), 3), 1.5);
     painter.setBrush(Utility::getAppQColor("mutedText"));
     painter.drawRect(QRectF(qMin(x1, x2), y - 1.5, qAbs(x2 - x1), 3));
     painter.setBrush(Utility::getAppQColor("lightText"));
     for (double x: {x1, x2}) {
-        painter.drawRoundedRect(QRectF(x - 4, y - 9, 8, 18), 3, 3);
+        Utility::drawUiRect(painter, QRectF(x - 4, y - 9, 8, 18), 3);
     }
 }
 

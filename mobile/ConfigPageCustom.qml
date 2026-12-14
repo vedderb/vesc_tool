@@ -157,7 +157,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.preferredWidth: 100
                 Layout.fillWidth: true
                 text: "Read"
@@ -167,7 +167,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.preferredWidth: 56
                 Layout.fillWidth: metrics.phoneLandscape
                 text: "..."

@@ -192,13 +192,13 @@ Item {
             visible: lvl.hasData && lvl.level && !lvl.steady
             width: parent.width
             height: 4
-            radius: 2
+            radius: Utility.squareCorners ? 0 : 2
             color: Utility.getAppHexColor("raisedBackground")
 
             Rectangle {
                 width: parent.width * lvl.progress
                 height: parent.height
-                radius: 2
+                radius: Utility.squareCorners ? 0 : 2
                 color: Utility.getAppHexColor("positiveText")
             }
         }

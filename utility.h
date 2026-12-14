@@ -21,6 +21,7 @@
 #define UTILITY_H
 
 #include <QObject>
+#include <QProperty>
 #include <QMetaEnum>
 #include <cstdint>
 #include <functional>
@@ -47,6 +48,7 @@ class QNetworkReply;
 class Utility : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool squareCorners READ squareCorners WRITE setSquareCorners BINDABLE bindableSquareCorners)
 
 public:
     explicit Utility(QObject *parent = nullptr);
@@ -155,6 +157,10 @@ public:
     static void placeOnTabs(QTabWidget *tabs, QWidget *tools, QWidget *bottom = nullptr);
     static void drawSectionHeader(QPainter *painter, const QRect &rect, const QString &text);
     static int sectionHeaderWidth(const QString &text);
+    static bool squareCorners();
+    static void setSquareCorners(bool enabled);
+    static QBindable<bool> bindableSquareCorners();
+    static void drawUiRect(QPainter &painter, const QRectF &rect, qreal radius);
     static void setStyleProperty(QWidget *widget, const char *name, const QVariant &value);
     static QPixmap tinted(QPixmap pm, const QColor &color);
     static void setUpWizardFrame(QWizard *wizard);

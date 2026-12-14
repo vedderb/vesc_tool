@@ -152,7 +152,7 @@ Item {
                     anchors.verticalCenterOffset: -0.8*(gaugeSize)/2
                 }
 
-                Button {
+                UiControls.Button {
                     id: button
                     anchors.centerIn:  parent
                     anchors.horizontalCenterOffset: -0.75*(gaugeSize)/2
@@ -460,7 +460,7 @@ Item {
                 }
                 Glow{
                     anchors.fill: rideTime
-                    radius: 4
+                    radius: Utility.squareCorners ? 0 : 4
                     samples: 9
                     color: "#55ffffff"
                     source: rideTime
@@ -479,7 +479,7 @@ Item {
                 }
                 Glow{
                     anchors.fill: odometer
-                    radius: 4
+                    radius: Utility.squareCorners ? 0 : 4
                     samples: 9
                     color: "#55ffffff"
                     source: odometer
@@ -498,7 +498,7 @@ Item {
                 }
                 Glow{
                     anchors.fill: trip
-                    radius: 4
+                    radius: Utility.squareCorners ? 0 : 4
                     samples: 9
                     color: "#55ffffff"
                     source: trip

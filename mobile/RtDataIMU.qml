@@ -35,7 +35,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 implicitHeight: root.desktop ? 50 : 46
-                radius: root.desktop ? 10 : 12
+                radius: Utility.squareCorners ? 0 : root.desktop ? 10 : 12
                 border.color: Utility.getAppHexColor(root.desktop ? "line" : "raisedBackground")
                 valueFont.pointSize: root.desktop ? 14 : 15
                 title: modelData

@@ -98,11 +98,11 @@ void LevelBar::paintEvent(QPaintEvent *event)
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
     painter.setBrush(Utility::getAppQColor("line"));
-    painter.drawRoundedRect(r, 1.5, 1.5);
+    Utility::drawUiRect(painter, r, 1.5);
     if (scale > 0.0) {
         painter.setBrush(zone);
-        painter.drawRoundedRect(r.adjusted(qBound(0.0, mLimitStart * scale, r.width()), 0, 0, 0), 1.5, 1.5);
+        Utility::drawUiRect(painter, r.adjusted(qBound(0.0, mLimitStart * scale, r.width()), 0, 0, 0), 1.5);
         painter.setBrush(Utility::getAppQColor("infoText"));
-        painter.drawRoundedRect(QRectF(r.topLeft(), QSizeF(qBound(0.0, mValue * scale, r.width()), r.height())), 1.5, 1.5);
+        Utility::drawUiRect(painter, QRectF(r.topLeft(), QSizeF(qBound(0.0, mValue * scale, r.width()), r.height())), 1.5);
     }
 }

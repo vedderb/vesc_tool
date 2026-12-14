@@ -42,7 +42,7 @@ Item {
         property alias text: cardText.text
 
         implicitHeight: cardScroll.implicitHeight + 24
-        radius: 12
+        radius: Utility.squareCorners ? 0 : 12
         color: Utility.getAppHexColor("cardBackground")
         border.color: Utility.getAppHexColor("raisedBackground")
 
@@ -68,7 +68,7 @@ Item {
         }
     }
 
-    component AcceptBox: CheckBox {
+    component AcceptBox: UiControls.CheckBox {
         id: acceptBox
         Layout.fillWidth: true
         leftPadding: 12
@@ -76,7 +76,7 @@ Item {
         text: qsTr("Yes, I understand and accept")
 
         background: Rectangle {
-            radius: 12
+            radius: Utility.squareCorners ? 0 : 12
             color: Utility.getAppHexColor("cardBackground")
             border.width: acceptBox.checked ? 2 : 1
             border.color: acceptBox.checked ? Material.accent : Utility.getAppHexColor("raisedBackground")
@@ -108,7 +108,7 @@ Item {
 
         background: Rectangle {
             color: Utility.getAppHexColor("darkBackground")
-            radius: 20
+            radius: Utility.squareCorners ? 0 : 20
         }
 
         Overlay.modal: Rectangle {
@@ -214,7 +214,7 @@ Item {
         footer: RowLayout {
             spacing: 0
 
-            Button {
+            UiControls.Button {
                 id: prevButton
                 Layout.margins: 10
                 Layout.rightMargin: 5
@@ -234,7 +234,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 id: nextButton
                 Layout.margins: 10
                 Layout.leftMargin: 5

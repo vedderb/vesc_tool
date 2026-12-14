@@ -64,7 +64,7 @@ ListView {
         onClicked: list.box.currentIndex = index
 
         background: Rectangle {
-            radius: 10
+            radius: Utility.squareCorners ? 0 : 10
             color: highlighted ? Qt.alpha(Material.accent, 0.12) : "transparent"
         }
 

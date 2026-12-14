@@ -37,8 +37,9 @@ Item {
     property int notchBot: 0
     property int notchTop: 0
 
-    // Set by PageWelcome: the window is compact and the header is lower
+    // Keep the header in sync with the desktop tabs
     property bool compact: false
+    readonly property bool underlinedTabs: Utility.squareCorners
     property int canMotorId: -1
     // The main window takes no input outside this panel while a wizard is open
     readonly property bool wizardOpen: focWizard.opened || inputWizard.opened || imuWizard.opened || multiSettings.opened || bleSetupDialog.opened
@@ -165,7 +166,7 @@ Item {
         width: implicitWidth
         // Marks a tab whose page comes from the connected hardware or app
         property string badge: ""
-        implicitWidth: tabRow.implicitWidth + 24
+        implicitWidth: tabRow.implicitWidth + (container.underlinedTabs ? (container.compact ? 18 : 20) : 24)
         implicitHeight: TabBar.tabBar ? TabBar.tabBar.height : 37
         padding: 0
         hoverEnabled: true
@@ -191,7 +192,7 @@ Item {
                     visible: headerTab.badge !== ""
                     width: badgeText.implicitWidth + 9
                     height: 16
-                    radius: 4
+                    radius: Utility.squareCorners ? 0 : 4
                     color: "transparent"
                     border.color: Qt.alpha(Utility.getAppHexColor("infoText"), 0.4)
 
@@ -208,15 +209,22 @@ Item {
             }
         }
 
-        // A pill, as the tabs of the other pages
         background: Item {
             Rectangle {
                 anchors.centerIn: parent
                 width: parent.width
-                height: parent.height - (parent.height < 32 ? 8 : 12)
-                radius: height / 2
+                height: parent.height - (container.compact ? 8 : 12) / (container.underlinedTabs ? 2 : 1)
+                radius: container.underlinedTabs ? 0 : height / 2
                 color: Utility.getAppHexColor(headerTab.checked ? "accentDim" : "cardBackground")
-                border.color: Utility.getAppHexColor(headerTab.checked ? "accent" : "lightestBackground")
+                border.color: Utility.getAppHexColor(headerTab.checked && !container.underlinedTabs ? "accent" : "lightestBackground")
+
+                Rectangle {
+                    visible: container.underlinedTabs && headerTab.checked
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 2
+                    color: Utility.getAppHexColor("accent")
+                }
             }
         }
     }
@@ -263,9 +271,9 @@ Item {
                 anchors.right: parent.right
                 y: -4
                 height: parent.height + 4
-                spacing: 6
+                spacing: container.underlinedTabs ? 2 : 6
                 clip: true
-                // The open tab is a pill, without the bar of the style under it
+                // HeaderTab draws the selection
                 Material.accent: "transparent"
 
                 onCurrentIndexChanged: {

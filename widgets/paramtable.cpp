@@ -248,7 +248,7 @@ void ParamTable::paintEvent(QPaintEvent *event)
         QRectF card(0.5, top + 0.5, viewport()->width() - 1, bottom - top - 1);
         painter.setPen(line);
         painter.setBrush(Utility::getAppQColor("cardBackground"));
-        painter.drawRoundedRect(card, 10, 10);
+        Utility::drawUiRect(painter, card, 10);
         for (int r = 1;r < block.second;r++) {
             double y = rowViewportPosition(block.first + r) + 0.5;
             painter.drawLine(QPointF(card.left(), y), QPointF(card.right(), y));
@@ -271,7 +271,7 @@ void ParamTable::paintEvent(QPaintEvent *event)
             }
             painter.setPen(Qt::NoPen);
             painter.setBrush(tint);
-            painter.drawRoundedRect(rect.united(visualRect(model()->index(mCells.at(i).y(), mCells.at(i).x() + 1))).adjusted(3, 3, -3, -3), 7, 7);
+            Utility::drawUiRect(painter, rect.united(visualRect(model()->index(mCells.at(i).y(), mCells.at(i).x() + 1))).adjusted(3, 3, -3, -3), 7);
         }
         if (i != mMarkedRow && rowChanged(i)) {
             int textWidth = qMin(fontMetrics().horizontalAdvance(item(mCells.at(i).y(), mCells.at(i).x())->text()), rect.width() - 34);

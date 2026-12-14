@@ -188,7 +188,7 @@ Item {
                 Layout.preferredWidth: 1
                 visible: !groupList.visible
 
-                ComboBox {
+                UiControls.ComboBox {
                     id: pageBox
                     background: InputBackground {}
                     Layout.fillWidth: true
@@ -260,7 +260,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.preferredWidth: 100
                 Layout.fillWidth: true
                 text: "Read"
@@ -270,7 +270,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.preferredWidth: 56
                 Layout.fillWidth: metrics.phoneLandscape
                 text: "..."

@@ -85,7 +85,7 @@ Item {
         id: rect
         anchors.fill: parent
         color: active ? Qt.alpha(Material.accent, 0.08) : Utility.getAppHexColor("cardBackground")
-        radius: 12
+        radius: Utility.squareCorners ? 0 : 12
         border.color: active ? Material.accent : Utility.getAppHexColor("raisedBackground")
         border.width: active ? 1.5 : 1
 
@@ -123,7 +123,7 @@ Item {
                     }
                 }
 
-                Button {
+                UiControls.Button {
                     text: qsTr("Apply")
                     enabled: profile.canApply
                     onClicked: {

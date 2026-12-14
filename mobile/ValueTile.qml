@@ -34,7 +34,7 @@ Rectangle {
 
     implicitWidth: 150
     implicitHeight: 54
-    radius: 12
+    radius: Utility.squareCorners ? 0 : 12
     clip: true
     color: Utility.getAppHexColor("cardBackground")
     border.color: Utility.getAppHexColor("raisedBackground")
@@ -86,7 +86,7 @@ Rectangle {
         anchors.bottomMargin: 4
         width: (parent.width - 12) * Math.min(Math.max(level, 0), 1)
         height: 3
-        radius: 1.5
+        radius: Utility.squareCorners ? 0 : 1.5
         visible: level >= 0
         color: levelColor
     }

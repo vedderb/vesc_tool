@@ -146,7 +146,7 @@ public:
             if (option.state & QStyle::State_Selected) {
                 painter->setPen(Qt::NoPen);
                 painter->setBrush(Utility::getAppQColor("accentDim"));
-                painter->drawRoundedRect(r, 8, 8);
+                Utility::drawUiRect(*painter, r, 8);
             }
             index.data(Qt::DecorationRole).value<QIcon>().paint(painter, QRect(r.left() + 10, r.center().y() - 8, 16, 16));
 
@@ -328,11 +328,11 @@ void SearchBox::paintEvent(QPaintEvent *event)
     painter.setPen(Qt::NoPen);
     for (int i = 1;i <= 8;i++) {
         painter.setBrush(QColor(0, 0, 0, Utility::isDarkMode() ? 14 : 5));
-        painter.drawRoundedRect(QRectF(box).adjusted(-i * 1.5, -i * 0.5 + 6, i * 1.5, i * 2.0 + 6), 12 + i, 12 + i);
+        Utility::drawUiRect(painter, QRectF(box).adjusted(-i * 1.5, -i * 0.5 + 6, i * 1.5, i * 2.0 + 6), 12 + i);
     }
     painter.setPen(Utility::getAppQColor("lineStrong"));
     painter.setBrush(Utility::getAppQColor(Utility::isDarkMode() ? "lightBackground" : "normalBackground"));
-    painter.drawRoundedRect(QRectF(box).adjusted(0.5, 0.5, -0.5, -0.5), 12, 12);
+    Utility::drawUiRect(painter, QRectF(box).adjusted(0.5, 0.5, -0.5, -0.5), 12);
 
     // The footer with the keys
     int y = box.bottom() - footerHeight + 4;
@@ -356,7 +356,7 @@ void SearchBox::paintEvent(QPaintEvent *event)
         QRect key(x, row.center().y() - 8, w, 17);
         painter.setPen(Utility::getAppQColor("lineStrong"));
         painter.setBrush(Qt::NoBrush);
-        painter.drawRoundedRect(QRectF(key).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+        Utility::drawUiRect(painter, QRectF(key).adjusted(0.5, 0.5, -0.5, -0.5), 4);
         painter.setPen(Utility::getAppQColor("mutedText"));
         painter.drawText(key, Qt::AlignCenter, k.first);
         x += w + 7;

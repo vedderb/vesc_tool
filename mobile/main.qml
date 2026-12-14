@@ -273,8 +273,8 @@ ApplicationWindow {
 
             background: Rectangle {
                 color: Utility.getAppHexColor("cardBackground")
-                topLeftRadius: 20
-                bottomLeftRadius: 20
+                topLeftRadius: Utility.squareCorners ? 0 : 20
+                bottomLeftRadius: Utility.squareCorners ? 0 : 20
             }
 
             CanScreen {
@@ -307,8 +307,8 @@ ApplicationWindow {
 
         background: Rectangle {
             color: Utility.getAppHexColor("cardBackground")
-            topRightRadius: 20
-            bottomRightRadius: 20
+            topRightRadius: Utility.squareCorners ? 0 : 20
+            bottomRightRadius: Utility.squareCorners ? 0 : 20
         }
 
         // Scrolls on landscape phones, where the menu is taller than the screen
@@ -342,7 +342,7 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: connColumn.implicitHeight + 24
-                radius: 12
+                radius: Utility.squareCorners ? 0 : 12
                 color: Utility.getAppHexColor("darkBackground")
 
                 ColumnLayout {
@@ -378,7 +378,7 @@ ApplicationWindow {
                         color: Utility.getAppHexColor("normalText")
                     }
 
-                    Button {
+                    UiControls.Button {
                         id: reconnectButton
                         Layout.fillWidth: true
                         Layout.topMargin: 8
@@ -683,7 +683,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         z:2
                     }
-                    CheckBox {
+                    UiControls.CheckBox {
                         anchors.top: rtIMU.bottom
                         Layout.fillWidth: true
                         id: useYawBox
@@ -1106,7 +1106,7 @@ ApplicationWindow {
 
                 Layout.fillWidth: true
                 Layout.preferredHeight: 36
-                radius: height / 2
+                radius: Utility.squareCorners ? 0 : height / 2
                 color: Utility.getAppHexColor("lightBackground")
                 border.color: warning ? Qt.alpha(Utility.getAppHexColor("warning"), 0.6) : "transparent"
 
@@ -1411,7 +1411,7 @@ ApplicationWindow {
                 }
             }
 
-            CheckBox {
+            UiControls.CheckBox {
                 id: fwUpdateHideBox
                 anchors.bottom: parent.bottom
                 visible: vescDialog.fwNotice
@@ -1872,7 +1872,7 @@ ApplicationWindow {
         closePolicy: Popup.NoAutoClose
 
         background: Rectangle {
-            radius: 12
+            radius: Utility.squareCorners ? 0 : 12
             color: Utility.getAppHexColor("raisedBackground")
             border.color: Utility.getAppHexColor("lightestBackground")
 
@@ -1882,7 +1882,7 @@ ApplicationWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 4
                 height: parent.height - 16
-                radius: 2
+                radius: Utility.squareCorners ? 0 : 2
                 color: toast.kind === "warn" ? Utility.getAppHexColor("warning") :
                        toast.kind === "info" ? Utility.getAppHexColor("lightAccent") : Utility.getAppHexColor("positive")
             }
@@ -1923,7 +1923,7 @@ ApplicationWindow {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 id: toastButton
                 visible: text !== ""
                 flat: true
@@ -2054,7 +2054,7 @@ ApplicationWindow {
             }
 
             RowLayout {
-                Button {
+                UiControls.Button {
                     flat: true
                     text: qsTr("Copy diagnostics")
                     icon.source: "qrc" + Utility.getThemePath() + "icons_textedit/Copy-96.png"
@@ -2066,7 +2066,7 @@ ApplicationWindow {
                     }
                 }
 
-                Button {
+                UiControls.Button {
                     flat: true
                     visible: tabBar.enabled
                     text: qsTr("Fault log")
@@ -2180,7 +2180,7 @@ ApplicationWindow {
         padding: 12
 
         background: Rectangle {
-            radius: 20
+            radius: Utility.squareCorners ? 0 : 20
             color: Utility.getAppHexColor("cardBackground")
         }
 
@@ -2218,7 +2218,7 @@ ApplicationWindow {
                         }
 
                         background: Rectangle {
-                            radius: 12
+                            radius: Utility.squareCorners ? 0 : 12
                             color: pageTile.current ? Qt.alpha(Material.accent, 0.12) : Utility.getAppHexColor("darkBackground")
                             border.width: pageTile.current ? 1.5 : 0
                             border.color: Material.accent
@@ -2323,13 +2323,13 @@ ApplicationWindow {
                     "Do you want to load this custom user interface?"
             }
 
-            CheckBox {
+            UiControls.CheckBox {
                 Layout.fillWidth: true
                 id: qmlDoNotAskAgainBox
                 text: "Load without asking"
             }
 
-            CheckBox {
+            UiControls.CheckBox {
                 Layout.fillWidth: true
                 id: qmlShowOnConnectBox
                 text: "Switch to this UI after connecting"

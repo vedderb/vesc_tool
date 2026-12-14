@@ -124,7 +124,7 @@ Item {
         id: card
         anchors.fill: parent
         implicitHeight: column.implicitHeight
-        radius: 12
+        radius: Utility.squareCorners ? 0 : 12
         topLeftRadius: frame.first ? radius : 0
         topRightRadius: topLeftRadius
         bottomLeftRadius: frame.last ? radius : 0
@@ -138,7 +138,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: 4
             height: parent.height - 18
-            radius: 2
+            radius: Utility.squareCorners ? 0 : 2
             visible: frame.changed
             color: Material.accent
         }
@@ -283,7 +283,7 @@ Item {
                             Layout.fillWidth: true
                             Material.foreground: Utility.getAppHexColor("accentText")
 
-                            Button {
+                            UiControls.Button {
                                 id: nowButton
                                 Layout.fillWidth: true
                                 flat: true
@@ -295,7 +295,7 @@ Item {
                                 }
                             }
 
-                            Button {
+                            UiControls.Button {
                                 id: defaultButton
                                 Layout.fillWidth: true
                                 flat: true
@@ -307,7 +307,7 @@ Item {
                                 }
                             }
 
-                            Button {
+                            UiControls.Button {
                                 Layout.fillWidth: true
                                 visible: helpText.implicitHeight > Math.ceil(helpMetrics.lineSpacing) * 3
                                 flat: true

@@ -27,7 +27,7 @@ import Vedder.vesc.utility 1.0
 
 // Write button with a count of unwritten changes. With changes, tapping it opens
 // a review of them first, and a successful write can be undone.
-Button {
+UiControls.Button {
     id: writeButton
     property ConfigParams params: null
     property string ackText: ""
@@ -112,7 +112,7 @@ Button {
         anchors.verticalCenter: parent.verticalCenter
         width: Math.max(height, countText.implicitWidth + 10)
         height: 20
-        radius: 10
+        radius: Utility.squareCorners ? 0 : 10
         visible: writeButton.changedParams.length > 0
         color: Utility.getAppHexColor("white")
 
@@ -183,7 +183,7 @@ Button {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.alignment: Qt.AlignLeft
                 Layout.bottomMargin: 8
                 // Keeps its height on landscape phones, the list above scrolls instead

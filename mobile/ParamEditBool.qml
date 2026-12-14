@@ -30,7 +30,7 @@ ParamEditFrame {
         }
     }
 
-    headerControl: Switch {
+    headerControl: UiControls.Switch {
         id: boolSwitch
         focusPolicy: Qt.NoFocus
 

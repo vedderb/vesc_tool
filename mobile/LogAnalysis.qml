@@ -442,7 +442,7 @@ Item {
                     placeholderText: "/log"
                     onAccepted: root.refreshDeviceDir(text)
                 }
-                Button {
+                UiControls.Button {
                     text: "Go"
                     onClicked: root.refreshDeviceDir(dirInput.text)
                 }
@@ -524,7 +524,7 @@ Item {
                 Label {
                     text: root.downloadProgress.toFixed(0) + "% (" + root.downloadSpeedKBps.toFixed(1) + " KB/s)"
                 }
-                Button {
+                UiControls.Button {
                     text: "Cancel"
                     onClicked: root.mCommands.fileBlockCancel()
                 }
@@ -895,7 +895,7 @@ Item {
                 }
             }
 
-            Button {
+            UiControls.Button {
                 Layout.fillWidth: true
                 text: "Clear History"
                 flat: true
@@ -918,7 +918,7 @@ Item {
 
         background: Rectangle {
             color: Utility.getAppHexColor("cardBackground")
-            radius: 12
+            radius: Utility.squareCorners ? 0 : 12
             border.color: Utility.getAppHexColor("raisedBackground")
         }
 
@@ -1979,7 +1979,7 @@ Item {
             Layout.columnSpan: root.headerOverMap ? 1 : parent.columns
             implicitHeight: headerCol.implicitHeight + 12
             color: Utility.getAppHexColor("cardBackground")
-            radius: 12
+            radius: Utility.squareCorners ? 0 : 12
             border.color: Utility.getAppHexColor("raisedBackground")
 
             ColumnLayout {
@@ -2225,7 +2225,7 @@ Item {
                 anchors.fill: parent
                 anchors.margins: -6
                 z: 5
-                radius: 18
+                radius: Utility.squareCorners ? 0 : 18
                 color: "transparent"
                 border.width: 6
                 border.color: Utility.getAppHexColor("darkBackground")
@@ -2240,7 +2240,7 @@ Item {
                 y: 10
                 width: Math.min(map.width - 20, Math.max(120, statsCol.implicitWidth + 16))
                 height: statsCol.implicitHeight + 16
-                radius: 12
+                radius: Utility.squareCorners ? 0 : 12
                 color: Qt.alpha(Utility.getAppHexColor("cardBackground"), 0.55)
                 border.color: Qt.alpha(Utility.getAppHexColor("raisedBackground"), 0.4)
                 border.width: 1
@@ -2344,7 +2344,7 @@ Item {
                                 bottomPadding: topPadding
                                 background: Rectangle {
                                     visible: statRow.isFaults
-                                    radius: height / 2
+                                    radius: Utility.squareCorners ? 0 : height / 2
                                     color: Utility.getAppHexColor("danger")
                                 }
                             }
@@ -2360,14 +2360,14 @@ Item {
                 z: 10
 
                 // Top right on both the map and the values, where the values one shows the map icon
-                RoundButton {
+                UiControls.RoundButton {
                     visible: !root.showAll
                     icon.source: "qrc" + Utility.getThemePath() + "icons/Value Tiles-96.png"
                     Accessible.name: qsTr("Values")
                     onClicked: root.showValues = true
                 }
 
-                RoundButton {
+                UiControls.RoundButton {
                     visible: root.hasGps
                     icon.source: "qrc" + Utility.getThemePath() + "icons/Fit to Screen-96.png"
                     Accessible.name: qsTr("Fit Route")
@@ -2377,7 +2377,7 @@ Item {
                     }
                 }
 
-                RoundButton {
+                UiControls.RoundButton {
                     visible: root.hasGps
                     icon.source: "qrc" + Utility.getThemePath() + "icons/icons8-target-96.png"
                     Accessible.name: qsTr("Follow")
@@ -2393,7 +2393,7 @@ Item {
                 }
 
                 // Shows the faults on the map and graphs, holding it opens the list
-                RoundButton {
+                UiControls.RoundButton {
                     visible: root.faultRuns.length > 0
                     icon.source: "qrc" + Utility.getThemePath() + "icons/Brake Warning-96.png"
                     Accessible.name: qsTr("Faults")
@@ -2482,7 +2482,7 @@ Item {
                 }
 
                 // Where the Values button is on the map
-                RoundButton {
+                UiControls.RoundButton {
                     visible: !root.showAll
                     Layout.topMargin: 4
                     Layout.rightMargin: 4
@@ -2544,7 +2544,7 @@ Item {
                                 Rectangle {
                                     width: 3
                                     height: (tile.height - 16 - (tile.slots.length - 1) * 2) / tile.slots.length
-                                    radius: 1.5
+                                    radius: Utility.squareCorners ? 0 : 1.5
                                     color: root.slotColors[modelData]
                                 }
                             }
@@ -2576,7 +2576,7 @@ Item {
                 background: Rectangle {
                     color: Utility.getAppHexColor(Utility.isDarkMode() ? "raisedBackground" : "darkBackground")
                     border.color: Utility.getAppHexColor("lightestBackground")
-                    radius: 16
+                    radius: Utility.squareCorners ? 0 : 16
                 }
 
                 function show(col, tile) {
@@ -2760,7 +2760,7 @@ Item {
                                 Layout.minimumWidth: 0
                                 spacing: 3
 
-                                CheckBox {
+                                UiControls.CheckBox {
                                     checked: root.slotEnabled[index]
                                     onToggled: root.toggleSlot(index, checked)
                                     padding: 0

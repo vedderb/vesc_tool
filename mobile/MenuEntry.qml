@@ -42,7 +42,7 @@ MenuItem {
             visible: entry.iconFile !== ""
             Layout.preferredWidth: 36
             Layout.preferredHeight: 36
-            radius: 10
+            radius: Utility.squareCorners ? 0 : 10
             color: entry.down ? Qt.alpha(Material.accent, 0.25) : Utility.getAppHexColor("raisedBackground")
 
             Image {
@@ -64,7 +64,7 @@ MenuItem {
     }
 
     background: Rectangle {
-        radius: 12
+        radius: Utility.squareCorners ? 0 : 12
         color: entry.down ? Qt.alpha(Material.accent, 0.12) : entry.highlighted ? Utility.getAppHexColor("darkBackground") : "transparent"
     }
 }

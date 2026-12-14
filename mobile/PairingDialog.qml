@@ -91,7 +91,7 @@ Item {
                         width: pairList.width
                         height: 60
                         color: "#30000000"
-                        radius: 5
+                        radius: Utility.squareCorners ? 0 : 5
 
                         RowLayout {
                             anchors.fill: parent
@@ -115,7 +115,7 @@ Item {
                                 wrapMode: Text.Wrap
                             }
 
-                            Button {
+                            UiControls.Button {
                                 Layout.alignment: Qt.AlignVCenter
                                 Layout.rightMargin: 10
                                 text: "Delete"
@@ -156,7 +156,7 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
-                Button {
+                UiControls.Button {
                     Layout.preferredWidth: 50
                     Layout.fillWidth: true
                     text: "..."
@@ -211,7 +211,7 @@ Item {
                     }
                 }
 
-                Button {
+                UiControls.Button {
                     id: pairConnectedButton
                     text: "Pair device"
                     highlighted: true
@@ -233,7 +233,7 @@ Item {
                     }
                 }
 
-                Button {
+                UiControls.Button {
                     text: "Close"
                     Layout.fillWidth: true
                     onClicked: {
@@ -309,7 +309,7 @@ Item {
             border.width: 2
             border.color: Utility.getAppHexColor("disabledText")
             color: Utility.getAppHexColor("lightBackground")
-            radius: 3
+            radius: Utility.squareCorners ? 0 : 3
             TextInput {
                 id: stringInput
                 color: Utility.getAppHexColor("lightText")

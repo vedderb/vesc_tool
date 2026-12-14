@@ -22,6 +22,7 @@
 #include <QMessageBox>
 #include <QCheckBox>
 #include <QScrollBar>
+#include <QTabBar>
 #include <QQuickWidget>
 #include <QDebug>
 #include <QInputDialog>
@@ -239,6 +240,8 @@ MainWindow::MainWindow(QWidget *parent) :
     mVesc = new VescInterface(this);
     mPreferences = new Preferences(this);
     mPreferences->setVesc(mVesc);
+    setProperty("underlinedTabs", mPreferences->underlinedTabs());
+    connect(mPreferences, &Preferences::underlinedTabsChanged, this, &MainWindow::setUnderlinedTabs);
     mPollManager.setVesc(mVesc);
 
     mStatusInfoTime = 0;
@@ -914,6 +917,16 @@ static void restyle(const QList<QWidget*> &widgets, bool compact)
         QCoreApplication::sendEvent(widgets.at(i), &change);
         widgets.at(i)->updateGeometry();
     }
+}
+
+void MainWindow::setUnderlinedTabs(bool enabled)
+{
+    setProperty("underlinedTabs", enabled);
+    QList<QWidget*> bars;
+    for (auto *bar : findChildren<QTabBar*>()) {
+        bars.append(bar);
+    }
+    restyle(bars, property("compact").toBool());
 }
 
 // A small window is compact: the style sheet has tighter rules for it (MainWindow[compact="true"]) and the widgets

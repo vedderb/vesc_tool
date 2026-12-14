@@ -58,6 +58,7 @@ Preferences::Preferences(QWidget *parent) :
     ui->pollBmsDataBox->setValue(mSettings.value("poll_rate_bms_data", pollDefaults[3]).toDouble());
     // Theme indices: odd is light, from 2 on classic
     ui->themeBox->setCurrentIndex((Utility::isDarkMode() ? 0 : 1) + (mSettings.value("classicColors", false).toBool() ? 2 : 0));
+    ui->underlinedTabsBox->setChecked(mSettings.value("appearance/underlinedTabs", false).toBool());
     ui->estopTimeBox->setValue(mSettings.value("estop_ms", 5000).toInt());
 
     ui->uploadContentEditorButton->setChecked(mSettings.value("scripting/uploadContentEditor", true).toBool());
@@ -67,6 +68,7 @@ Preferences::Preferences(QWidget *parent) :
     ui->compileLispBox->setChecked(mSettings.value("compileLisp", true).toBool());
     ui->replMaxLineBox->setValue(mSettings.value("scripting/replMaxLines", 5000).toInt());
 
+    connect(ui->underlinedTabsBox, &QCheckBox::toggled, this, &Preferences::underlinedTabsChanged);
     connect(ui->tabWidget, &QTabWidget::currentChanged, this, [this] {
         QTimer::singleShot(0, this, &Preferences::fitToTab);
     });
@@ -97,6 +99,11 @@ void Preferences::setVesc(VescInterface *vesc)
             ui->useImperialBox->setChecked(useImperialUnits);
         });
     }
+}
+
+bool Preferences::underlinedTabs() const
+{
+    return ui->underlinedTabsBox->isChecked();
 }
 
 void Preferences::closeEvent(QCloseEvent *event)
@@ -272,6 +279,7 @@ void Preferences::saveSettingsChanged()
     mLastScaling = mSettings.value("app_scale_factor", 1.0).toDouble();
     mLastTheme = ui->themeBox->currentIndex();
     mSettings.setValue("classicColors", mLastTheme >= 2);
+    mSettings.setValue("appearance/underlinedTabs", underlinedTabs());
     mSettings.setValue("scripting/uploadContentEditor", ui->uploadContentEditorButton->isChecked());
     mSettings.setValue("reconnectLastCan", ui->reconnectCanBox->isChecked());
     mSettings.setValue("reduceLisp", ui->reduceLispBox->isChecked());

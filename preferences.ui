@@ -159,11 +159,25 @@
            </layout>
           </item>
           <item row="1" column="1">
-           <widget class="QCheckBox" name="useImperialBox">
-            <property name="text">
-             <string>Use Imperial Units</string>
+           <layout class="QHBoxLayout" name="displayOptionsLayout">
+            <property name="spacing">
+             <number>20</number>
             </property>
-           </widget>
+            <item>
+             <widget class="QCheckBox" name="useImperialBox">
+              <property name="text">
+               <string>Use Imperial Units</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QCheckBox" name="underlinedTabsBox">
+              <property name="text">
+               <string>Underlined Tabs</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
           </item>
          </layout>
         </widget>

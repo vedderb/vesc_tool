@@ -52,8 +52,8 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
     intro->setWordWrap(true);
     intro->setText(tr("Secure the motor and leave the shaft free. Write the motor parameters first, "
                       "then calibrate and write the resulting profile. Recalibrate after changing motors. "
-                      "Only Read Status is passive. In HFI Saturation mode, manual jogs are limited to "
-                      "±%1 A for 1 s. Return to zero to jog again.").arg(moveCurrent, 0, 'f', 0));
+                      "Use normal motor controls with HFI Saturation selected. Only the two test moves "
+                      "below use a %1 A q-axis limit.").arg(moveCurrent, 0, 'f', 0));
 
     mCalibrateButton = new QPushButton(Utility::getIcon("icons/Circled Play-96.png"), tr("Calibrate..."), this);
     mCalibrateButton->setToolTip(tr("Find the profile of the motor with the shaft free to turn. "
@@ -69,8 +69,8 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
     mStatusButton = new QPushButton(Utility::getIcon("icons/Refresh-96.png"), tr("Read Status"), this);
     mStatusButton->setToolTip(tr("Read the state, the profile and the last result of the controller. "
                                  "This does not power the motor."));
-    mStopButton = new QPushButton(Utility::getIcon("icons/Stop Sign-96.png"), tr("Stop"), this);
-    mStopButton->setToolTip(tr("End the calibration or test at once"));
+    mStopButton = new QPushButton(Utility::getIcon("icons/Stop Sign-96.png"), tr("Stop Test"), this);
+    mStopButton->setToolTip(tr("Stop the calibration, scan or test move. Use the motor controls to stop a normal motor command."));
 
     mProgress = new QProgressBar(this);
     mProgress->setRange(0, 0);

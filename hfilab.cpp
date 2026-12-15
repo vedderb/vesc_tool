@@ -24,8 +24,9 @@ QString sensorModeHelp()
             paragraph + "Experimental sensorless mode of the HFI Lab firmware that tracks the rotor from "
                         "standstill with injected pulses and a profile of how the motor saturates. The profile "
                         "comes from the free-shaft calibration on the HFI tab, the motor has to be calibrated "
-                        "before this mode is used. It has its own two tuning parameters and does not use the "
-                        "ones of the other HFI modes.</p>";
+                        "before this mode is used. Normal FOC commands use this profile at low speed. "
+                        "The existing HFI ERPM setting selects the transition to the flux observer. "
+                        "Tracker gain and carrier scale are the two optional adjustments.</p>";
 }
 
 // The tuning parameters go first on the HFI tab, the parameters of the other HFI modes after them
@@ -33,7 +34,7 @@ QString sensorModeHelp()
 const char * const groupName = "foc";
 const char * const subgroupName = "hfi";
 const char * const tuningTitle = "::sep::HFI Saturation";
-const char * const legacyTitle = "::sep::Legacy HFI (the other HFI modes and VSS)";
+const char * const legacyTitle = "::sep::Other HFI settings and observer transition";
 
 ConfigParam makeDouble(QString longName, QString cDefine, QString description, double val, double min,
                        double max, double step, int decimals, VESC_TX_T tx, double txScale, QString suffix)
@@ -96,8 +97,8 @@ void add(ConfigParams *c, bool grouping)
     c->addParam("foc_hfi_sat_scale", makeDouble(
                     "HFI Saturation Carrier Scale", "MCCONF_FOC_HFI_SAT_SCALE",
                     "Scale of the injected carrier while the motor runs in the HFI Saturation sensor mode. "
-                    "The firmware works out the carrier from the motor parameters, this makes it weaker and "
-                    "quieter or stronger. The default is 1.00.",
+                    "The firmware calculates the carrier from the motor parameters. Reduce the scale for "
+                    "quieter operation or increase it for a stronger signal. The default is 1.00.",
                     1.0, 0.70, 1.20, 0.01, 3, VESC_TX_DOUBLE16, 1000.0, ""));
 
     c->setSerializeOrder(c->getSerializeOrder() + HfiLab::paramNames());

@@ -586,7 +586,8 @@ ApplicationWindow {
                     anchors.leftMargin: 10
                     anchors.rightMargin: 10
                     anchors.topMargin: phoneLandscape ? 4 : 8
-                    model: [qsTr("Gauges"), qsTr("Dashboard"), qsTr("IMU"), qsTr("Statistics")]
+                    model: [qsTr("Gauges"), width < 455 ? qsTr("Dash") : qsTr("Dashboard"),
+                            qsTr("IMU"), width < 455 ? qsTr("Stats") : qsTr("Statistics"), qsTr("Trend")]
                     currentIndex: rtSwipeView.currentIndex
                     onActivated: function(index) { rtSwipeView.setCurrentIndex(index) }
                 }
@@ -726,6 +727,20 @@ ApplicationWindow {
                         sourceComponent: StatPage {
                             anchors.fill: parent
                             isHorizontal: mainIsHorizontal
+                        }
+                    }
+                }
+
+                Page {
+                    id: trendPage
+                    readonly property bool polling: trendLoader.item !== null && !trendLoader.item.paused
+
+                    Loader {
+                        id: trendLoader
+                        anchors.fill: parent
+                        active: trendPage.SwipeView.isCurrentItem
+                        sourceComponent: RtTrend {
+                            active: mainSwipeView.currentItem === rtDataPage && trendPage.SwipeView.isCurrentItem
                         }
                     }
                 }
@@ -1290,7 +1305,7 @@ ApplicationWindow {
                         mCommands.bmsGetValues()
                     }
                 } else {
-                    if (mainSwipeView.currentItem == rtDataPage && rtSwipeView.currentIndex === 0) {
+                    if (mainSwipeView.currentItem == rtDataPage && (rtSwipeView.currentIndex === 0 || trendPage.polling)) {
                         interval = 50
                         mCommands.getValues()
                     }
@@ -1334,7 +1349,7 @@ ApplicationWindow {
 
         onTriggered: {
             var polled = VescIf.isRtLogOpen() ||
-                    (mainSwipeView.currentItem == rtDataPage && rtSwipeView.currentIndex < 2)
+                    (mainSwipeView.currentItem == rtDataPage && (rtSwipeView.currentIndex < 2 || trendPage.polling))
 
             if (VescIf.isPortConnected() && !polled &&
                     (hwType === "VESC" || canMotorId >= 0) && VescIf.getFwUploadProgress() < 0) {

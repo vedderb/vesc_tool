@@ -48,6 +48,7 @@ void PageFoc::setVesc(VescInterface *vesc)
         ui->detectFoc->setVesc(mVesc);
         ui->detectFocHall->setVesc(mVesc);
         ui->detectFocEncoder->setVesc(mVesc);
+        ui->hfiLab->setVesc(mVesc);
 
         reloadParams();
     }
@@ -77,6 +78,9 @@ void PageFoc::reloadParams()
         ui->offsetTab->addParamSubgroup(mVesc->mcConfig(), "foc", "offsets");
         ui->fwTab->addParamSubgroup(mVesc->mcConfig(), "foc", "field weakening");
         ui->advancedTab->addParamSubgroup(mVesc->mcConfig(), "foc", "advanced");
+
+        // Only shown with the HFI Lab firmware, which also has two parameters more on the HFI tab
+        ui->hfiLab->reloadParams();
     }
 }
 

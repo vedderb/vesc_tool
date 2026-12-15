@@ -1,0 +1,660 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// HFI Lab firmware: additions to the motor configuration and the COMM_HFI_SAT protocol.
+
+#include "hfilab.h"
+#include "commands.h"
+#include "configparams.h"
+#include "vbytearray.h"
+#include <QDebug>
+#include <cmath>
+
+namespace {
+
+const char * const sensorModeParam = "foc_sensor_mode";
+const char * const sensorModeName = "HFI Saturation";
+
+const char * const paragraph = "<p style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; "
+                               "margin-right:0px; -qt-block-indent:0; text-indent:0px;\">";
+
+// Goes at the end of the help of the sensor mode
+QString sensorModeHelp()
+{
+    return QString(paragraph) + "<br /></p>" +
+            paragraph + "<span style=\" font-weight:600;\">HFI Saturation</span></p>" +
+            paragraph + "Experimental sensorless mode of the HFI Lab firmware that tracks the rotor from "
+                        "standstill with injected pulses and a profile of how the motor saturates. The profile "
+                        "comes from the free-shaft calibration on the HFI tab, the motor has to be calibrated "
+                        "before this mode is used. It has its own two tuning parameters and does not use the "
+                        "ones of the other HFI modes.</p>";
+}
+
+// The tuning parameters go first on the HFI tab, the parameters of the other HFI modes after them
+// under a title of their own.
+const char * const groupName = "foc";
+const char * const subgroupName = "hfi";
+const char * const tuningTitle = "::sep::HFI Saturation";
+const char * const legacyTitle = "::sep::Legacy HFI (the other HFI modes and VSS)";
+
+ConfigParam makeDouble(QString longName, QString cDefine, QString description, double val, double min,
+                       double max, double step, int decimals, VESC_TX_T tx, double txScale, QString suffix)
+{
+    ConfigParam p;
+    p.longName = longName;
+    p.cDefine = cDefine;
+    p.description = description;
+    p.setDouble(val, max, min, step, decimals);
+    p.setDoubleTx(tx, txScale);
+    p.suffix = suffix;
+    return p;
+}
+
+// The same for the reference, which is a copy of the configuration as the device has it
+void add(ConfigParams *c, bool grouping)
+{
+    ConfigParam *mode = c->getParam(sensorModeParam);
+    mode->enumNames.append(sensorModeName);
+    mode->description.replace("</body>", sensorModeHelp() + "</body>");
+
+    // The first five are the profile that the calibration finds. They have no editor.
+    ConfigParam p;
+    p.longName = "HFI Saturation Profile";
+    p.cDefine = "MCCONF_FOC_HFI_SAT_MODE";
+    p.description = "Kind of response that the calibration found: 0 is not calibrated, 1 axis, 2 rotating, "
+                    "3 curvature, 4 slots, 5 echo and 6 axis with sixth harmonic. Set by the calibration.";
+    p.setInt(0, HfiLab::profileModeMax, 0, 1);
+    p.vTx = VESC_TX_UINT8;
+    c->addParam("foc_hfi_sat_mode", p);
+
+    p = ConfigParam();
+    p.longName = "HFI Saturation Profile Inverted";
+    p.cDefine = "MCCONF_FOC_HFI_SAT_INVERT";
+    p.description = "Direction of the response that the calibration found. Set by the calibration.";
+    p.setBool(false);
+    c->addParam("foc_hfi_sat_invert", p);
+
+    c->addParam("foc_hfi_sat_a", makeDouble(
+                    "HFI Saturation Profile A", "MCCONF_FOC_HFI_SAT_A",
+                    "First coefficient of the profile, for the current that it was found with. "
+                    "Set by the calibration.",
+                    0.0, -1e6, 1e6, 0.001, 6, VESC_TX_DOUBLE32_AUTO, 1.0, ""));
+    c->addParam("foc_hfi_sat_b", makeDouble(
+                    "HFI Saturation Profile B", "MCCONF_FOC_HFI_SAT_B",
+                    "Second coefficient of the profile, for the current that it was found with. "
+                    "Set by the calibration.",
+                    0.0, -1e6, 1e6, 0.001, 6, VESC_TX_DOUBLE32_AUTO, 1.0, ""));
+    c->addParam("foc_hfi_sat_current", makeDouble(
+                    "HFI Saturation Profile Current", "MCCONF_FOC_HFI_SAT_CURRENT",
+                    "Current that the profile is normalized with, 0 is not calibrated. The motor has to be "
+                    "calibrated again when the current limits change. Set by the calibration.",
+                    0.0, 0.0, HfiLab::currentMax, 0.1, 1, VESC_TX_DOUBLE16, 10.0, " A"));
+
+    c->addParam("foc_hfi_sat_gain", makeDouble(
+                    "HFI Saturation Tracker Gain", "MCCONF_FOC_HFI_SAT_GAIN",
+                    "Gain of the tracker that follows the rotor in the HFI Saturation sensor mode. A higher "
+                    "gain follows faster changes and passes on more noise. The default is 0.30.",
+                    0.30, 0.15, 0.60, 0.01, 3, VESC_TX_DOUBLE16, 1000.0, ""));
+    c->addParam("foc_hfi_sat_scale", makeDouble(
+                    "HFI Saturation Carrier Scale", "MCCONF_FOC_HFI_SAT_SCALE",
+                    "Scale of the injected carrier while the motor runs in the HFI Saturation sensor mode. "
+                    "The firmware works out the carrier from the motor parameters, this makes it weaker and "
+                    "quieter or stronger. The default is 1.00.",
+                    1.0, 0.70, 1.20, 0.01, 3, VESC_TX_DOUBLE16, 1000.0, ""));
+
+    c->setSerializeOrder(c->getSerializeOrder() + HfiLab::paramNames());
+
+    if (grouping) {
+        auto groups = c->getGrouping();
+        for (auto &g: groups) {
+            if (g.first.toLower() == groupName) {
+                for (auto &s: g.second) {
+                    if (s.first.toLower() == subgroupName) {
+                        s.second = QStringList({tuningTitle, "foc_hfi_sat_gain", "foc_hfi_sat_scale", legacyTitle}) +
+                                s.second;
+                    }
+                }
+            }
+        }
+        c->setGrouping(groups);
+    }
+}
+
+void strip(ConfigParams *c)
+{
+    const QStringList names = HfiLab::paramNames();
+    QStringList order = c->getSerializeOrder();
+    for (const QString &name: names) {
+        c->deleteParam(name);
+        order.removeAll(name);
+    }
+    c->setSerializeOrder(order);
+
+    auto groups = c->getGrouping();
+    for (auto &g: groups) {
+        if (g.first.toLower() == groupName) {
+            for (auto &s: g.second) {
+                if (s.first.toLower() == subgroupName) {
+                    for (const QString &name: names + QStringList({tuningTitle, legacyTitle})) {
+                        s.second.removeAll(name);
+                    }
+                }
+            }
+        }
+    }
+    c->setGrouping(groups);
+
+    if (c->hasParam(sensorModeParam)) {
+        ConfigParam *mode = c->getParam(sensorModeParam);
+        if (!mode->enumNames.isEmpty() && mode->enumNames.last() == sensorModeName) {
+            mode->enumNames.removeLast();
+            mode->description.remove(sensorModeHelp());
+
+            // The stock firmwares do not have the mode. It is sensorless, so that is what is left.
+            if (mode->valInt >= mode->enumNames.size()) {
+                mode->valInt = 0;
+                emit c->paramChangedEnum(nullptr, sensorModeParam, 0);
+            }
+        }
+    }
+}
+
+}
+
+namespace HfiLab {
+
+bool fwMatches(const FW_RX_PARAMS &params)
+{
+    return params.hwType == HW_TYPE_VESC && params.major == fwMajor && params.minor == fwMinor &&
+            params.fwName == QLatin1String(fwName);
+}
+
+// In the order that they are sent in after the parameters of the stock firmware
+QStringList paramNames()
+{
+    return {"foc_hfi_sat_mode", "foc_hfi_sat_invert", "foc_hfi_sat_a", "foc_hfi_sat_b",
+            "foc_hfi_sat_current", "foc_hfi_sat_gain", "foc_hfi_sat_scale"};
+}
+
+bool hasOverlay(ConfigParams *mcConfig)
+{
+    return mcConfig->hasParam("foc_hfi_sat_mode");
+}
+
+/**
+ * @brief applyOverlay
+ * Add the sensor mode and the parameters of the HFI Lab firmware to the motor configuration of the
+ * stock firmware 8.00. The values of the stock parameters are kept.
+ *
+ * @return
+ * true if the configuration has the additions now. false if it is not the one of the stock firmware
+ * 8.00, it is left as it was then.
+ */
+bool applyOverlay(ConfigParams *mcConfig)
+{
+    if (hasOverlay(mcConfig)) {
+        return mcConfig->getSignature() == signature;
+    }
+
+    if (mcConfig->getSignature() != stockSignature) {
+        return false;
+    }
+
+    add(mcConfig, true);
+
+    ConfigParams *reference = mcConfig->getReference();
+    if (reference && reference->hasParam(sensorModeParam) && !hasOverlay(reference)) {
+        add(reference, false);
+    }
+
+    if (mcConfig->getSignature() != signature) {
+        qWarning() << "HFI Lab: the motor configuration signature is" << mcConfig->getSignature()
+                   << "and not" << signature;
+        removeOverlay(mcConfig);
+        return false;
+    }
+
+    return true;
+}
+
+/**
+ * @brief removeOverlay
+ * Take the additions away again, which leaves the motor configuration of the stock firmware with
+ * the values that it has.
+ *
+ * @return
+ * true if the configuration had the additions.
+ */
+bool removeOverlay(ConfigParams *mcConfig)
+{
+    if (!hasOverlay(mcConfig)) {
+        return false;
+    }
+
+    strip(mcConfig);
+
+    ConfigParams *reference = mcConfig->getReference();
+    if (reference && hasOverlay(reference)) {
+        strip(reference);
+    }
+
+    return true;
+}
+
+QByteArray request(int op)
+{
+    VByteArray vb;
+    vb.vbAppendUint8(COMM_HFI_SAT);
+    vb.vbAppendUint8('H');
+    vb.vbAppendUint8('F');
+    vb.vbAppendUint8('I');
+    vb.vbAppendUint8(protocolVersion);
+    vb.vbAppendUint8(op);
+    return QByteArray(vb);
+}
+
+/**
+ * @brief parseReply
+ * Decode a reply, which is the whole packet with the command first.
+ *
+ * @return
+ * true if every field has a value that the protocol allows and they fit together. Only then is
+ * status written.
+ */
+bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error)
+{
+    auto fail = [error](const QString &text) {
+        if (error) {
+            *error = text;
+        }
+        return false;
+    };
+
+    if (packet.size() != replyLength) {
+        return fail(QObject::tr("%1 bytes instead of %2").arg(packet.size()).arg(replyLength));
+    }
+
+    VByteArray vb(packet);
+    if (vb.vbPopFrontUint8() != COMM_HFI_SAT || vb.vbPopFrontUint8() != 'H' ||
+            vb.vbPopFrontUint8() != 'F' || vb.vbPopFrontUint8() != 'I') {
+        return fail(QObject::tr("wrong header"));
+    }
+
+    int version = vb.vbPopFrontUint8();
+    if (version != protocolVersion) {
+        return fail(QObject::tr("protocol version %1 instead of %2").arg(version).arg(protocolVersion));
+    }
+
+    HFI_SAT_STATUS st;
+    st.op = vb.vbPopFrontUint8();
+    st.state = vb.vbPopFrontUint8();
+    st.result = vb.vbPopFrontUint8();
+    st.profileMode = vb.vbPopFrontUint8();
+    int invert = vb.vbPopFrontUint8();
+    st.invert = invert;
+    st.hall = vb.vbPopFrontUint8();
+    st.fault = vb.vbPopFrontUint8();
+
+    double *values[8] = {&st.a, &st.b, &st.current, &st.angle, &st.peak, &st.snr, &st.saliency, &st.travel};
+    for (double *value: values) {
+        *value = vb.vbPopFrontDouble32Auto();
+        if (!std::isfinite(*value)) {
+            return fail(QObject::tr("a number that is not finite"));
+        }
+    }
+
+    if (st.op > OpStop) {
+        return fail(QObject::tr("unknown operation %1").arg(st.op));
+    }
+
+    if (st.state > StateFailed) {
+        return fail(QObject::tr("unknown state %1").arg(st.state));
+    }
+
+    if (st.result > resultMax) {
+        return fail(QObject::tr("unknown result %1").arg(st.result));
+    }
+
+    if (st.profileMode > profileModeMax) {
+        return fail(QObject::tr("unknown profile %1").arg(st.profileMode));
+    }
+
+    if (invert > 1) {
+        return fail(QObject::tr("invert is %1").arg(invert));
+    }
+
+    if (st.state == StateSuccess && st.result != resultOk) {
+        return fail(QObject::tr("success with result %1").arg(resultName(st.result)));
+    }
+
+    if (st.state == StateFailed && st.result == resultOk) {
+        return fail(QObject::tr("failure without a reason"));
+    }
+
+    // Calibrations, scans and moves answer once, when they have ended
+    bool powered = st.op >= OpCalibrate && st.op <= OpBackward;
+    if (powered && st.state != StateSuccess && st.state != StateFailed) {
+        return fail(QObject::tr("%1 reported as %2").arg(opName(st.op), stateName(st.state)));
+    }
+
+    if (st.op == OpCalibrate && st.state == StateSuccess && !profileValid(st)) {
+        return fail(QObject::tr("successful calibration without a valid profile"));
+    }
+
+    *status = st;
+    return true;
+}
+
+// The current is stored in steps of 0.1 A and 0 means that there is no profile
+bool profileValid(const HFI_SAT_STATUS &status)
+{
+    return status.profileMode >= 1 && status.profileMode <= profileModeMax &&
+            std::isfinite(status.a) && std::isfinite(status.b) && std::isfinite(status.current) &&
+            std::round(status.current * 10.0) >= 1.0 && std::round(status.current * 10.0) <= currentMax * 10.0;
+}
+
+/**
+ * @brief applyProfile
+ * Put the profile of a reply in the motor configuration that is being edited and select the HFI
+ * Saturation sensor mode. Nothing is written to the device.
+ *
+ * @return
+ * true if the configuration has the profile now.
+ */
+bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status)
+{
+    if (!hasOverlay(mcConfig) || !profileValid(status)) {
+        return false;
+    }
+
+    double current = std::round(status.current * 10.0) / 10.0;
+    mcConfig->updateParamInt("foc_hfi_sat_mode", status.profileMode);
+    mcConfig->updateParamBool("foc_hfi_sat_invert", status.invert);
+    mcConfig->updateParamDouble("foc_hfi_sat_a", status.a);
+    mcConfig->updateParamDouble("foc_hfi_sat_b", status.b);
+    mcConfig->updateParamDouble("foc_hfi_sat_current", current);
+    mcConfig->updateParamEnum(sensorModeParam, sensorMode);
+
+    // Updates can be switched off
+    return mcConfig->getParamInt("foc_hfi_sat_mode") == status.profileMode &&
+            mcConfig->getParamBool("foc_hfi_sat_invert") == status.invert &&
+            mcConfig->getParamDouble("foc_hfi_sat_a") == status.a &&
+            mcConfig->getParamDouble("foc_hfi_sat_b") == status.b &&
+            mcConfig->getParamDouble("foc_hfi_sat_current") == current &&
+            mcConfig->getParamEnum(sensorModeParam) == sensorMode;
+}
+
+QString opName(int op)
+{
+    switch (op) {
+    case OpStatus: return QObject::tr("status read");
+    case OpCalibrate: return QObject::tr("calibration");
+    case OpScan: return QObject::tr("scan");
+    case OpForward: return QObject::tr("move forward");
+    case OpBackward: return QObject::tr("move backward");
+    case OpStop: return QObject::tr("stop");
+    default: return QObject::tr("operation %1").arg(op);
+    }
+}
+
+QString stateName(int state)
+{
+    switch (state) {
+    case StateIdle: return QObject::tr("idle");
+    case StateBusy: return QObject::tr("busy");
+    case StateSuccess: return QObject::tr("success");
+    case StateFailed: return QObject::tr("failed");
+    default: return QObject::tr("state %1").arg(state);
+    }
+}
+
+QString resultName(int result)
+{
+    switch (result) {
+    case 0: return QObject::tr("OK");
+    case 1: return QObject::tr("aborted");
+    case 2: return QObject::tr("response too weak");
+    case 3: return QObject::tr("insufficient motion");
+    case 4: return QObject::tr("ambiguous");
+    case 5: return QObject::tr("fit failed");
+    case 6: return QObject::tr("unsupported");
+    case 7: return QObject::tr("configuration");
+    case 8: return QObject::tr("not idle or busy");
+    case 9: return QObject::tr("timing");
+    case 10: return QObject::tr("current or voltage guard");
+    case 11: return QObject::tr("fault");
+    case 12: return QObject::tr("timeout");
+    case 13: return QObject::tr("missing profile");
+    default: return QObject::tr("result %1").arg(result);
+    }
+}
+
+QString profileModeName(int mode)
+{
+    switch (mode) {
+    case 0: return QObject::tr("Not calibrated");
+    case 1: return QObject::tr("Axis");
+    case 2: return QObject::tr("Rotating");
+    case 3: return QObject::tr("Curvature");
+    case 4: return QObject::tr("Slots");
+    case 5: return QObject::tr("Echo");
+    case 6: return QObject::tr("Axis with sixth harmonic");
+    default: return QObject::tr("Unknown (%1)").arg(mode);
+    }
+}
+
+int opTimeout(int op)
+{
+    switch (op) {
+    case OpStatus: return timeoutStatus;
+    case OpCalibrate: return timeoutCalibrate;
+    case OpScan: return timeoutScan;
+    case OpForward:
+    case OpBackward: return timeoutMove;
+    default: return timeoutStop;
+    }
+}
+
+}
+
+HfiLabRunner::HfiLabRunner(Commands *commands, QObject *parent) : QObject(parent)
+{
+    mCommands = commands;
+    mPhase = Idle;
+    mOp = -1;
+    mControllerBusy = false;
+
+    mAliveTimer.setInterval(HfiLab::aliveInterval);
+    mAliveTimer.setTimerType(Qt::PreciseTimer);
+    mTimeoutTimer.setSingleShot(true);
+    mTimeoutTimer.setTimerType(Qt::PreciseTimer);
+
+    connect(&mAliveTimer, &QTimer::timeout, mCommands, &Commands::sendAlive);
+    connect(&mTimeoutTimer, &QTimer::timeout, this, &HfiLabRunner::timeout);
+    connect(mCommands, &Commands::hfiSatReceived, this, &HfiLabRunner::packetReceived);
+    connect(mCommands, &Commands::hfiLabChanged, this, &HfiLabRunner::activeChanged);
+}
+
+HfiLabRunner::Phase HfiLabRunner::phase() const
+{
+    return mPhase;
+}
+
+/**
+ * @brief HfiLabRunner::op
+ * @return
+ * The operation that a reply is awaited for, or -1. While stopping it is the operation that is
+ * being stopped, or the stop when no operation was running.
+ */
+int HfiLabRunner::op() const
+{
+    return mOp;
+}
+
+/**
+ * @brief HfiLabRunner::controllerBusy
+ * @return
+ * true when the last operation ended here without the controller saying that it ended there too.
+ * No operation is started until a status read says that it is not busy, so that a late reply of
+ * the old operation is not taken for the reply of a new one.
+ */
+bool HfiLabRunner::controllerBusy() const
+{
+    return mControllerBusy;
+}
+
+bool HfiLabRunner::readStatus()
+{
+    if (mPhase != Idle || !mCommands->hfiSat(HfiLab::OpStatus)) {
+        return false;
+    }
+
+    setPhase(Reading, HfiLab::OpStatus);
+    mTimeoutTimer.start(HfiLab::timeoutStatus);
+    return true;
+}
+
+/**
+ * @brief HfiLabRunner::start
+ * Start a calibration, scan or move. The user has to have agreed to exactly this operation, as it
+ * powers the motor.
+ */
+bool HfiLabRunner::start(int op)
+{
+    if (op < HfiLab::OpCalibrate || op > HfiLab::OpBackward || mPhase != Idle || mControllerBusy ||
+            !mCommands->hfiSat(op)) {
+        return false;
+    }
+
+    setPhase(Running, op);
+    mCommands->sendAlive();
+    mAliveTimer.start();
+    mTimeoutTimer.start(HfiLab::opTimeout(op));
+    return true;
+}
+
+/**
+ * @brief HfiLabRunner::stop
+ * Always sends a stop, whether an operation was started from here or not.
+ */
+void HfiLabRunner::stop()
+{
+    mAliveTimer.stop();
+
+    if (!mCommands->hfiSat(HfiLab::OpStop)) {
+        return;
+    }
+
+    if (mPhase == Running) {
+        // Until the controller says otherwise
+        mControllerBusy = true;
+        setPhase(Stopping, mOp);
+    } else if (mPhase != Stopping) {
+        setPhase(Stopping, HfiLab::OpStop);
+    }
+
+    mTimeoutTimer.start(HfiLab::timeoutStop);
+}
+
+void HfiLabRunner::packetReceived(QByteArray packet)
+{
+    HFI_SAT_STATUS st;
+    QString error;
+    if (!HfiLab::parseReply(packet, &st, &error)) {
+        if (mPhase == Idle) {
+            emit ignored(tr("Ignored an invalid reply: %1").arg(error));
+            return;
+        }
+
+        // The operation has only this one reply, so it is not waited for any longer
+        if (mPhase == Running) {
+            mAliveTimer.stop();
+            mCommands->hfiSat(HfiLab::OpStop);
+            mControllerBusy = true;
+        }
+
+        fail(tr("Invalid reply from the controller: %1").arg(error));
+        return;
+    }
+
+    mControllerBusy = st.state == HfiLab::StateBusy;
+
+    if (mPhase != Idle && st.op == mOp) {
+        Phase phase = mPhase;
+        mAliveTimer.stop();
+        mTimeoutTimer.stop();
+        setPhase(Idle, -1);
+
+        if (phase == Reading || st.op == HfiLab::OpStop) {
+            emit statusRead(st);
+        } else {
+            emit finished(st);
+        }
+    } else if (st.op != HfiLab::OpStop) {
+        // A stop reply is expected here, the reply of the stopped operation follows it
+        emit ignored(tr("Ignored a reply to a %1 that was not asked for.").arg(HfiLab::opName(st.op)));
+    }
+}
+
+void HfiLabRunner::timeout()
+{
+    switch (mPhase) {
+    case Running: {
+        double seconds = double(HfiLab::opTimeout(mOp)) / 1000.0;
+        mAliveTimer.stop();
+        mCommands->hfiSat(HfiLab::OpStop);
+        mControllerBusy = true;
+        fail(tr("No reply within %1 s. The heartbeats were stopped and a stop was sent.").arg(seconds));
+    } break;
+
+    case Stopping:
+        if (mOp == HfiLab::OpStop) {
+            fail(tr("No reply to the stop."));
+        } else {
+            fail(tr("Stop sent, but the controller did not report how the operation ended."));
+        }
+        break;
+
+    case Reading:
+        fail(tr("No reply from the controller."));
+        break;
+
+    default:
+        break;
+    }
+}
+
+// Not active any longer when the port is closed or another firmware or CAN device is selected
+void HfiLabRunner::activeChanged(bool active)
+{
+    if (active) {
+        return;
+    }
+
+    mControllerBusy = false;
+
+    if (mPhase != Idle) {
+        fail(tr("The connection to the HFI Lab firmware was lost."));
+    } else {
+        mAliveTimer.stop();
+        mTimeoutTimer.stop();
+    }
+}
+
+void HfiLabRunner::setPhase(Phase phase, int op)
+{
+    bool changed = phase != mPhase || op != mOp;
+    mPhase = phase;
+    mOp = op;
+
+    if (changed) {
+        emit phaseChanged();
+    }
+}
+
+void HfiLabRunner::fail(const QString &reason)
+{
+    int op = mOp;
+    mAliveTimer.stop();
+    mTimeoutTimer.stop();
+    setPhase(Idle, -1);
+    emit failed(op, reason);
+}

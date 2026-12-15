@@ -36,6 +36,7 @@
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
 #include "utility.h"
+#include "hfilab.h"
 #include "heatshrink/heatshrinkif.h"
 
 #ifdef HAS_SERIALPORT
@@ -107,6 +108,7 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mIsUploadingFw = false;
     mIsLastFwBootloader = false;
     mFwSupportsConfiguration = false;
+    mHfiLabFw = false;
 
     mCancelFwUpload = false;
     mFwUploadStatus = "FW Upload Status";
@@ -435,6 +437,12 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     connect(mCommands, SIGNAL(fwVersionReceived(FW_RX_PARAMS)),
             this, SLOT(fwVersionReceived(FW_RX_PARAMS)));
     connect(mCommands, SIGNAL(ackReceived(QString)), this, SLOT(ackReceived(QString)));
+
+    // A motor configuration that is loaded again is the one of the stock firmware. This is connected
+    // before anything else, so the additions of the HFI Lab firmware are back when the pages reload it.
+    connect(this, &VescInterface::configurationChanged, this, [this]() {
+        hfiLabUpdate(false);
+    });
     // Remember the devices on the local CAN bus from every scan
     connect(mCommands, &Commands::pingCanRx, [this](QVector<int> devs, bool isTimeout) {
         if (!isTimeout && !mCommands->getPingCanForwarded()) {
@@ -3908,6 +3916,10 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
     }
 
+    // The HFI Lab firmware has the motor configuration of the stock firmware 8.00 with additions
+    mHfiLabFw = HfiLab::fwMatches(params);
+    hfiLabUpdate(true);
+
     // Hack for old unity devices with a firmware fork
     if ((fw_connected >= qMakePair(3, 100) && fw_connected <= qMakePair(3, 103)) ||
         (fw_connected >= qMakePair(23, 34) && fw_connected <= qMakePair(23, 46))) {
@@ -5339,6 +5351,54 @@ void VescInterface::updateFwRx(bool fwRx)
         mCustomConfigRxDone = false;
         mQmlHwLoaded = false;
         mQmlAppLoaded = false;
+
+        if (mHfiLabFw) {
+            mHfiLabFw = false;
+            hfiLabUpdate(true);
+        }
+    }
+}
+
+/**
+ * @brief VescInterface::hfiLabUpdate
+ * Make the additions of the HFI Lab firmware to the motor configuration when that firmware is
+ * selected, and take them away again when it is not. Its calibration and tests are only allowed
+ * for the controller that is connected over USB itself.
+ *
+ * @param notify
+ * Reload the user interface when the parameters of the motor configuration changed.
+ */
+void VescInterface::hfiLabUpdate(bool notify)
+{
+    bool had = HfiLab::hasOverlay(mMcConfig);
+    bool ok = false;
+
+    if (mHfiLabFw) {
+        ok = HfiLab::applyOverlay(mMcConfig);
+
+        if (!ok && notify) {
+            emitMessageDialog(tr("HFI Lab Firmware"),
+                              tr("The connected controller has the HFI Lab firmware, but the motor configuration "
+                                 "for firmware 8.00 in this VESC Tool is not the one that it is based on. Its motor "
+                                 "configuration cannot be read or written and its calibration is not available."),
+                              false, false);
+        }
+    } else {
+        HfiLab::removeOverlay(mMcConfig);
+    }
+
+    bool direct = false;
+#ifdef HAS_SERIALPORT
+    if (ok && mSerialPort->isOpen() && !mCommands->getSendCan()) {
+        // The same test as for the list of serial ports: the USB port of a VESC and not a serial adapter
+        QSerialPortInfo port(*mSerialPort);
+        direct = port.manufacturer().startsWith("STMicroelectronics") || port.productIdentifier() == 22336;
+    }
+#endif
+    mCommands->setHfiLab(direct);
+
+    if (notify && had != HfiLab::hasOverlay(mMcConfig)) {
+        emit configurationChanged();
     }
 }
 

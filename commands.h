@@ -74,6 +74,11 @@ public:
     Q_INVOKABLE bool getMaxPowerLossBug() const;
     void setMaxPowerLossBug(bool maxPowerLossBug);
 
+    // The HFI Lab firmware is connected. Only then is COMM_HFI_SAT sent and are replies to it passed on.
+    Q_INVOKABLE bool hfiLab() const;
+    void setHfiLab(bool hfiLab);
+    Q_INVOKABLE bool hfiSat(int op);
+
     Q_INVOKABLE QVariantList fileBlockList(QString path);
     Q_INVOKABLE QByteArray fileBlockRead(QString path);
     Q_INVOKABLE bool fileBlockWrite(QString path, QByteArray data);
@@ -170,6 +175,9 @@ signals:
     void logSamples(int fieldStart, QVector<double> samples);
 
     void canUpdateBaudRx(bool ok);
+
+    void hfiLabChanged(bool hfiLab);
+    void hfiSatReceived(QByteArray packet);
 
 public slots:
     void processPacket(QByteArray data);
@@ -305,6 +313,7 @@ private:
     bool mLimitedSupportsFwdAllCan;
     bool mLimitedSupportsEraseBootloader;
     bool mMaxPowerLossBug;
+    bool mHfiLab;
     QVector<int> mCompatibilityCommands; // int to be QML-compatible
     QMap<int, BMS_VALUES> mBmsValues;
 

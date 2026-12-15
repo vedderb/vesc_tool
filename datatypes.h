@@ -1043,6 +1043,9 @@ typedef enum {
     COMM_CAN_UPDATE_BAUD_ALL				= 158,
 
     COMM_MOTOR_ESTOP						= 159,
+
+    // HFI Lab firmware
+    COMM_HFI_SAT							= 160,
 } COMM_PACKET_ID;
 
 // CAN commands

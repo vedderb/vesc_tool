@@ -388,7 +388,11 @@ int main(int argc, char *argv[])
     // Settings
     QCoreApplication::setOrganizationName("VESC");
     QCoreApplication::setOrganizationDomain("vesc-project.com");
+#ifdef HFI_LAB_APP
+    QCoreApplication::setApplicationName("VESC Tool HFI");
+#else
     QCoreApplication::setApplicationName("VESC Tool");
+#endif
     QSettings set;
     repairSettings(set);
     bool isDark = set.value("darkMode", true).toBool();

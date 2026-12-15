@@ -423,6 +423,7 @@ private:
     bool mIsUploadingFw;
     bool mIsLastFwBootloader;
     bool mFwSupportsConfiguration;
+    bool mHfiLabFw;
 
     // FW Upload
     bool mCancelFwUpload;
@@ -531,6 +532,7 @@ private:
     bool mIgnoreCustomConfigs;
 
     void updateFwRx(bool fwRx);
+    void hfiLabUpdate(bool notify);
     void setLastConnectionType(conn_t type);
 
 };

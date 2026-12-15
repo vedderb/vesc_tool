@@ -33,6 +33,7 @@ HEADERS += \
     $$PWD/parameditint.h \
     $$PWD/displaybar.h \
     $$PWD/displaypercentage.h \
+    $$PWD/hfilabwidget.h \
     $$PWD/helpdialog.h \
     $$PWD/cachemanager.h \
     $$PWD/helppanel.h \
@@ -75,6 +76,7 @@ SOURCES += \
     $$PWD/parameditint.cpp \
     $$PWD/displaybar.cpp \
     $$PWD/displaypercentage.cpp \
+    $$PWD/hfilabwidget.cpp \
     $$PWD/helpdialog.cpp \
     $$PWD/cachemanager.cpp \
     $$PWD/helppanel.cpp \

@@ -18,6 +18,7 @@
     */
 
 #include "commands.h"
+#include "hfilab.h"
 #include "qelapsedtimer.h"
 #include "utility.h"
 #include <QDebug>
@@ -32,6 +33,7 @@ Commands::Commands(QObject *parent) : QObject(parent)
     mLimitedSupportsFwdAllCan = false;
     mLimitedSupportsEraseBootloader = false;
     mMaxPowerLossBug = false;
+    mHfiLab = false;
     mCheckNextMcConfig = false;
 
     mTimer = new QTimer(this);
@@ -1153,6 +1155,12 @@ void Commands::processPacket(QByteArray data)
         auto ok = vb.vbPopFrontInt8();
         emit canUpdateBaudRx(ok);
     } break;
+
+    case COMM_HFI_SAT:
+        if (mHfiLab) {
+            emit hfiSatReceived(data);
+        }
+        break;
 
     default:
         break;
@@ -2402,6 +2410,36 @@ bool Commands::getMaxPowerLossBug() const
 void Commands::setMaxPowerLossBug(bool maxPowerLossBug)
 {
     mMaxPowerLossBug = maxPowerLossBug;
+}
+
+bool Commands::hfiLab() const
+{
+    return mHfiLab;
+}
+
+void Commands::setHfiLab(bool hfiLab)
+{
+    if (mHfiLab != hfiLab) {
+        mHfiLab = hfiLab;
+        emit hfiLabChanged(mHfiLab);
+    }
+}
+
+/**
+ * @brief Commands::hfiSat
+ * Send one request to the HFI Lab firmware. See hfilab.h for the operations.
+ *
+ * @return
+ * true if it was sent, which it is not to other firmwares and not to devices on the CAN-bus.
+ */
+bool Commands::hfiSat(int op)
+{
+    if (!mHfiLab || mSendCan || op < HfiLab::OpStatus || op > HfiLab::OpStop) {
+        return false;
+    }
+
+    emitData(HfiLab::request(op));
+    return true;
 }
 
 QVariantList Commands::fileBlockList(QString path)

@@ -19,13 +19,19 @@
         <file>res/fonts/DejaVuSans-BoldOblique.ttf</file>
         <file>res/fonts/DejaVuSans-Bold.ttf</file>
         <file>res/bootloaders/generic.bin</file>
-        <file>res/images/motors/6374.jpg</file>
-        <file>res/images/motors/ebike_dd_1kw.jpg</file>
-        <file>res/images/motors/edf_small.jpg</file>
-        <file>res/images/motors/inrunner_medium.jpg</file>
-        <file>res/images/motors/inrunner_small.jpg</file>
-        <file>res/images/motors/outrunner_mini.jpg</file>
-        <file>res/images/motors/outrunner_small.jpg</file>
+        <file>res/images/motors/ebike_dd.png</file>
+        <file>res/images/motors/edf_small.png</file>
+        <file>res/images/motors/inrunner_large.png</file>
+        <file>res/images/motors/inrunner_medium.png</file>
+        <file>res/images/motors/inrunner_small.png</file>
+        <file>res/images/motors/outrunner_large.png</file>
+        <file>res/images/motors/outrunner_medium.png</file>
+        <file>res/images/motors/outrunner_mini.png</file>
+        <file>res/images/motors/outrunner_small.png</file>
+        <file>res/images/motors/usage_balance.png</file>
+        <file>res/images/motors/usage_esk8.png</file>
+        <file>res/images/motors/usage_generic.png</file>
+        <file>res/images/motors/usage_propeller.png</file>
         <file>res/images/v6plus_top.png</file>
         <file>res/3d/maxim.bin</file>
         <file>res/virtual_vesc/SimPage.qml</file>
@@ -54,8 +60,6 @@
         <file>res/fonts/Roboto/Roboto-Regular.ttf</file>
         <file>res/fonts/Roboto/Roboto-Thin.ttf</file>
         <file>res/fonts/Roboto/Roboto-ThinItalic.ttf</file>
-        <file>res/images/esk8.jpg</file>
-        <file>res/images/propeller.jpg</file>
         <file>res/icons/bluetooth.png</file>
         <file>res/icons/minimize.png</file>
         <file>res/icons/icons8-battery-100.png</file>

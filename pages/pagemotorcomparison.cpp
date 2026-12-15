@@ -34,6 +34,7 @@ PageMotorComparison::PageMotorComparison(QWidget *parent) :
     layout()->setContentsMargins(0, 0, 0, 0);
 
     ui->qmlWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    Utility::sharpenQmlImages(ui->qmlWidget->engine());
     ui->qmlWidget->setClearColor(Utility::getAppQColor("normalBackground"));
 
     ui->testRunButton->setIcon(Utility::getIcon("icons/Process-96.png"));

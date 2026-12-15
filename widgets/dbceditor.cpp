@@ -739,7 +739,9 @@ void DbcEditor::on_pdfButton_clicked()
     QTextDocument doc;
     doc.setDefaultFont(QFont(font().family(), 9));
     doc.setHtml(mDbc.toHtml(shownMessages(), title));
+#ifndef QT_NO_PRINTER
     doc.print(&pdf);
+#endif
 }
 
 // A message is shown when the text is in its ID, name, sender or comment or in the name of one of its signals.

@@ -20,7 +20,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Qt5Compat.GraphicalEffects
 import QtQuick.Controls.Material 2.2
 
 import Vedder.vesc.vescinterface 1.0
@@ -108,7 +107,8 @@ Item {
 
     function stepSummaries() {
         return [usageModel.get(usageList.currentIndex).name,
-                motorModel.get(motorList.currentIndex).name + (overrideBox.checked ? qsTr(" (custom)") : ""),
+                motorList.currentIndex < 0 ? "" :
+                    motorModel.get(motorList.currentIndex).name + (overrideBox.checked ? qsTr(" (custom)") : ""),
                 battCells + "S " + mMcConf.getParamDouble("si_battery_ah").toFixed(1) + " Ah",
                 (directDriveBox.checked ? qsTr("Direct") : motorPulleyBox.value + ":" + wheelPulleyBox.value) + ", " +
                 (mMcConf.getParamDouble("si_wheel_diameter") * 1000).toFixed(0) + " mm"]
@@ -190,18 +190,17 @@ Item {
             Item {
                 ListModel {
                     id: usageModel
-                    property string iconPath: {iconPath = "qrc" + Utility.getThemePath() + "icons/"}
                     Component.onCompleted: {
-                        append({name: "Generic", usageImg:iconPath + "motor.png",
+                        append({name: "Generic", usageImg: "qrc:/res/images/motors/usage_generic.png",
                                    duty_start: 1.0, hfi_start: false, fault_stop_ms: 500,
                                    bms_limit_mode: 3, batt_cut_cautious: true})
-                        append({name: "E-Skate", usageImg:"qrc:/res/images/esk8.jpg",
+                        append({name: "E-Skate", usageImg: "qrc:/res/images/motors/usage_esk8.png",
                                    duty_start: 0.85, hfi_start: true, fault_stop_ms: 50,
                                    bms_limit_mode: 3, batt_cut_cautious: true})
-                        append({name: "Balance", usageImg:iconPath + "EUC-96.png",
+                        append({name: "Balance", usageImg: "qrc:/res/images/motors/usage_balance.png",
                                    duty_start: 1.0, hfi_start: false, fault_stop_ms: 50,
                                    bms_limit_mode: 0, batt_cut_cautious: false})
-                        append({name: "Propeller", usageImg:"qrc:/res/images/propeller.jpg",
+                        append({name: "Propeller", usageImg: "qrc:/res/images/motors/usage_propeller.png",
                                    duty_start: 1.0, hfi_start: false, fault_stop_ms: 500,
                                    bms_limit_mode: 3, batt_cut_cautious: true})
                     }
@@ -244,33 +243,19 @@ Item {
                                     border.color: Utility.getAppHexColor(desktop ? "line" : "raisedBackground")
 
                                     Rectangle {
-                                        id: imgContent
                                         width: parent.width
                                         height: parent.height - 44
-                                        visible: false
+                                        topLeftRadius: card.radius
+                                        topRightRadius: card.radius
                                         color: Utility.getAppHexColor("raisedBackground")
 
                                         Image {
                                             anchors.fill: parent
-                                            anchors.margins: usageImg.endsWith(".jpg") ? 0 : landscapePhone || desktop ? 10 : 26
-                                            fillMode: usageImg.endsWith(".jpg") ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                                            anchors.margins: 4
+                                            fillMode: Image.PreserveAspectFit
                                             source: usageImg
-                                            smooth: true
+                                            sourceSize: Qt.size(width, height)
                                         }
-                                    }
-
-                                    Rectangle {
-                                        id: imgMask
-                                        anchors.fill: imgContent
-                                        topLeftRadius: card.radius
-                                        topRightRadius: card.radius
-                                        visible: false
-                                    }
-
-                                    OpacityMask {
-                                        anchors.fill: imgContent
-                                        source: imgContent
-                                        maskSource: imgMask
                                     }
 
                                     Text {
@@ -379,18 +364,17 @@ Item {
 
                 ListModel {
                     id: motorModel
-                    property string iconPath: {iconPath = "qrc" + Utility.getThemePath() + "icons/"}
                     Component.onCompleted: {
                         [
-                        ["Mini Outrunner (~75 g)", "qrc:/res/images/motors/outrunner_mini.jpg", 20, 1400, 4000, false,14],
-                        ["Small Outrunner (~200 g)","qrc:/res/images/motors/outrunner_small.jpg", 50, 1400, 4000, false,14],
-                        ["Medium Outrunner (~750 g)","qrc:/res/images/motors/6374.jpg", 120, 700, 4000, true, 14],
-                        ["Large Outrunner (~2000 g)",iconPath + "motor.png", 400, 700, 4000, false, 14],
-                        ["Small Inrunner (~200 g)","qrc:/res/images/motors/inrunner_small.jpg", 50, 1400, 4000, false, 2],
-                        ["Medium Inrunner (~750 g)","qrc:/res/images/motors/inrunner_medium.jpg", 140, 1400, 4000, false, 4],
-                        ["Large Inrunner (~2000 g)",iconPath + "motor.png", 400, 1000, 4000, false, 4],
-                        ["E-Bike DD hub motor (~6 kg)","qrc:/res/images/motors/ebike_dd_1kw.jpg", 150, 300, 2000, false, 46],
-                        ["EDF Inrunner Small (~200 g)","qrc:/res/images/motors/edf_small.jpg", 110, 1400, 4000, false, 6]
+                        ["Mini Outrunner (~75 g)", "qrc:/res/images/motors/outrunner_mini.png", 20, 1400, 4000, false, 14],
+                        ["Small Outrunner (~200 g)", "qrc:/res/images/motors/outrunner_small.png", 50, 1400, 4000, false, 14],
+                        ["Medium Outrunner (~750 g)", "qrc:/res/images/motors/outrunner_medium.png", 120, 700, 4000, true, 14],
+                        ["Large Outrunner (~2000 g)", "qrc:/res/images/motors/outrunner_large.png", 400, 700, 4000, false, 14],
+                        ["Small Inrunner (~200 g)", "qrc:/res/images/motors/inrunner_small.png", 50, 1400, 4000, false, 2],
+                        ["Medium Inrunner (~750 g)", "qrc:/res/images/motors/inrunner_medium.png", 140, 1400, 4000, false, 4],
+                        ["Large Inrunner (~2000 g)", "qrc:/res/images/motors/inrunner_large.png", 400, 1000, 4000, false, 4],
+                        ["E-Bike DD hub motor (~6 kg)", "qrc:/res/images/motors/ebike_dd.png", 150, 300, 2000, false, 46],
+                        ["EDF Inrunner Small (~200 g)", "qrc:/res/images/motors/edf_small.png", 110, 1400, 4000, false, 6]
                         ].forEach(function(element) {
                             append({
                                        name: element[0],
@@ -443,36 +427,14 @@ Item {
                                     anchors.fill: parent
                                     spacing: 10
 
-                                    Item {
+                                    Image {
                                         Layout.preferredWidth: imgRect.imgSize
                                         Layout.preferredHeight: imgRect.imgSize
                                         Layout.leftMargin: 5
                                         opacity: motorList.currentIndex < 0 || imgRect.GridView.isCurrentItem ? 1.0 : 0.5
-
-                                        Image {
-                                            id: image
-                                            fillMode: Image.PreserveAspectCrop
-                                            source: motorImg
-                                            width: imgRect.imgSize
-                                            height: imgRect.imgSize
-                                            smooth: true
-                                            mipmap: false
-                                            visible: false
-                                        }
-
-                                        Rectangle {
-                                            id: mask
-                                            width: imgRect.imgSize
-                                            height: imgRect.imgSize
-                                            radius: 12
-                                            visible: false
-                                        }
-
-                                        OpacityMask {
-                                            anchors.fill: image
-                                            source: image
-                                            maskSource: mask
-                                        }
+                                        fillMode: Image.PreserveAspectFit
+                                        source: motorImg
+                                        sourceSize: Qt.size(width, height)
                                     }
 
                                     Text {

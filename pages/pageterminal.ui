@@ -30,33 +30,19 @@
     </widget>
    </item>
    <item>
+    <layout class="QHBoxLayout" name="quickCommands"/>
+   </item>
+   <item>
     <layout class="QHBoxLayout" name="horizontalLayout">
-     <item>
-      <widget class="QPushButton" name="helpButton">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="toolTip">
-        <string>Send help command to the device</string>
-       </property>
-       <property name="text">
-        <string/>
-       </property>
-       <property name="icon">
-        <iconset resource="../res.qrc">
-         <normaloff>:/res/icons/Help-96.png</normaloff>:/res/icons/Help-96.png</iconset>
-       </property>
-      </widget>
-     </item>
      <item>
       <widget class="HistoryLineEdit" name="terminalEdit">
        <property name="font">
         <font>
          <family>Roboto Mono</family>
         </font>
+       </property>
+       <property name="placeholderText">
+        <string>Command · ↑ ↓ history · Enter to send</string>
        </property>
       </widget>
      </item>

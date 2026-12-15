@@ -1525,6 +1525,10 @@ void MainWindow::on_actionReadMcconfDefault_triggered()
 
 void MainWindow::on_actionWriteMcconf_triggered()
 {
+    if (!mPageFoc->checkHfiWrite()) {
+        ui->pageList->setCurrentRow(ui->pageWidget->indexOf(mPageFoc));
+        return;
+    }
     mVesc->commands()->setMcconfAck();
 }
 

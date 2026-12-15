@@ -18,6 +18,7 @@
     */
 
 #include "pagefoc.h"
+#include "hfilab.h"
 #include "ui_pagefoc.h"
 #include <QMessageBox>
 
@@ -82,6 +83,20 @@ void PageFoc::reloadParams()
         // Only shown with the HFI Lab firmware, which also has two parameters more on the HFI tab
         ui->hfiLab->reloadParams();
     }
+}
+
+// The controller rejects an empty profile. Keep the edits and go straight
+// to calibration instead of retrying the write and restoring the old mode.
+bool PageFoc::checkHfiWrite()
+{
+    ConfigParams *p = mVesc->mcConfig();
+    if (HfiLab::hasOverlay(p) && p->getParamEnum("foc_sensor_mode") == HfiLab::sensorMode &&
+            !p->getParamInt("foc_hfi_sat_mode")) {
+        ui->tabWidget->setCurrentWidget(ui->tab_6);
+        mVesc->emitStatusMessage(tr("Calibrate HFI Saturation before writing the motor configuration."), false);
+        return false;
+    }
+    return true;
 }
 
 void PageFoc::on_openloopOldButton_clicked()

@@ -50,10 +50,8 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
 
     QLabel *intro = new QLabel(this);
     intro->setWordWrap(true);
-    intro->setText(tr("Secure the motor and leave the shaft free. Write the motor parameters first, "
-                      "then calibrate and write the resulting profile. Recalibrate after changing motors. "
-                      "Use normal motor controls with HFI Saturation selected. Only the two test moves "
-                      "below use a %1 A q-axis limit.").arg(moveCurrent, 0, 'f', 0));
+    intro->setText(tr("Secure the motor and leave the shaft free. Recalibrate after changing motors. "
+                      "Only the two test moves use a %1 A q-axis limit.").arg(moveCurrent, 0, 'f', 0));
 
     mCalibrateButton = new QPushButton(Utility::getIcon("icons/Circled Play-96.png"), tr("Calibrate..."), this);
     mCalibrateButton->setToolTip(tr("Find the profile of the motor with the shaft free to turn. "
@@ -340,8 +338,7 @@ void HfiLabWidget::finished(HFI_SAT_STATUS status)
     } else if (status.op != HfiLab::OpCalibrate) {
         setStatus(tr("%1 done.").arg(name), "positiveText");
     } else if (HfiLab::applyProfile(mVesc->mcConfig(), status)) {
-        setStatus(tr("Selected %1. <b>Write the motor configuration</b> to save and test this profile.").
-                  arg(HfiLab::profileModeName(status.profileMode)), "positiveText");
+        setStatus(tr("Calibration complete."), "positiveText");
     } else {
         setStatus(tr("Calibration done, but the profile could not be put into the motor configuration."),
                   "dangerText");
@@ -363,15 +360,21 @@ void HfiLabWidget::updateUi()
     // Only over USB to the HFI Lab firmware itself
     bool active = mVesc->commands()->hfiLab();
     bool idle = mRunner->phase() == HfiLabRunner::Idle;
-    int sensorMode = mVesc->mcConfig()->getParamEnum("foc_sensor_mode");
-    bool sensorOk = sensorMode == 0 || sensorMode == HfiLab::sensorMode;
+    ConfigParams *p = mVesc->mcConfig();
+    ConfigParams *saved = p->getReference();
+    int sensorMode = p->getParamEnum("foc_sensor_mode");
+    int storedMode = saved ? saved->getParamEnum("foc_sensor_mode") : sensorMode;
+    bool sensorOk = storedMode == 0 || storedMode == HfiLab::sensorMode;
     bool canStart = active && idle && sensorOk && !mRunner->controllerBusy();
-    bool ready = canStart && mVesc->mcConfig()->getParamInt("foc_hfi_sat_mode") > 0;
-    for (const QString &name: mVesc->mcConfig()->getChangedParams()) {
+    bool calibrated = p->getParamInt("foc_hfi_sat_mode") > 0;
+    bool pending = false;
+    for (const QString &name: p->getChangedParams()) {
         if (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode") {
-            ready = false;
+            pending = true;
+            break;
         }
     }
+    bool ready = canStart && calibrated && !pending;
 
     mCalibrateButton->setEnabled(canStart);
     mScanButton->setEnabled(canStart);
@@ -396,12 +399,20 @@ void HfiLabWidget::updateUi()
         note = tr("The controller has not reported that the last operation ended. Read the status until it "
                   "is not busy any longer.");
     } else if (!sensorOk) {
-        note = tr("The calibration and the tests are available in the sensor modes Sensorless and HFI "
-                  "Saturation.");
+        note = tr("Under General, select Sensorless and write the motor configuration. "
+                  "Then return here and calibrate. Calibration selects HFI Saturation for you.");
+    } else if (!calibrated) {
+        note = tr("Run Calibrate using the stored motor measurements. It selects HFI Saturation "
+                  "and fills in the profile. Then press Write.");
+    } else if (pending && sensorMode == HfiLab::sensorMode) {
+        note = tr("Press Write to save HFI Saturation and the profile on the controller.");
+    } else if (ready && sensorMode == HfiLab::sensorMode) {
+        note = tr("HFI Saturation is selected on the controller. Normal motor controls use this profile.");
     }
 
     mNoteLabel->setText(note);
-    mNoteLabel->setStyleSheet(QString("color: %1;").arg(Utility::getAppHexColor("warningText")));
+    mNoteLabel->setStyleSheet(QString("color: %1;").arg(
+                                  Utility::getAppHexColor(ready ? "positiveText" : "warningText")));
     mNoteLabel->setVisible(!note.isEmpty());
 }
 

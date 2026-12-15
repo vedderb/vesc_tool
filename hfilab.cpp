@@ -75,8 +75,8 @@ void add(ConfigParams *c)
                     0.0, -1e6, 1e6, 0.001, 6, VESC_TX_DOUBLE32_AUTO, 1.0, ""));
     c->addParam("foc_hfi_sat_current", makeDouble(
                     "HFI Saturation Profile Current", "MCCONF_FOC_HFI_SAT_CURRENT",
-                    "Current that the profile is normalized with, 0 is not calibrated. The motor has to be "
-                    "calibrated again when the current limits change. Set by the calibration.",
+                    "Calibration chooses this reference from the motor measurements and current limits. "
+                    "Zero means uncalibrated. Recalibrate if a motor current limit falls below the reference.",
                     0.0, 0.0, HfiLab::currentMax, 0.1, 1, VESC_TX_DOUBLE16, 10.0, " A"));
 
     c->addParam("foc_hfi_sat_gain", makeDouble(
@@ -141,6 +141,17 @@ QStringList paramNames()
 bool hasOverlay(ConfigParams *mcConfig)
 {
     return mcConfig->hasParam("foc_hfi_sat_mode");
+}
+
+// Use the same single-precision products as the motor controller.
+bool referenceFits(ConfigParams *mcConfig)
+{
+    const float current = mcConfig->getParamDouble("foc_hfi_sat_current");
+    const float high = mcConfig->getParamDouble("l_current_max");
+    const float low = mcConfig->getParamDouble("l_current_min");
+    return current > 0 && current <= high * float(mcConfig->getParamDouble("l_current_max_scale")) &&
+            current <= -low * float(mcConfig->getParamDouble("l_current_min_scale")) &&
+            current <= float(mcConfig->getParamDouble("l_abs_current_max"));
 }
 
 /**

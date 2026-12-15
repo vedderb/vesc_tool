@@ -104,10 +104,15 @@ void PageFoc::reloadParams()
 bool PageFoc::checkHfiWrite()
 {
     ConfigParams *p = mVesc->mcConfig();
-    if (HfiLab::hasOverlay(p) && p->getParamEnum("foc_sensor_mode") == HfiLab::sensorMode &&
-            !p->getParamInt("foc_hfi_sat_mode")) {
+    if (!HfiLab::hasOverlay(p) || p->getParamEnum("foc_sensor_mode") != HfiLab::sensorMode) {
+        return true;
+    }
+    bool calibrated = p->getParamInt("foc_hfi_sat_mode") > 0;
+    if (!calibrated || !HfiLab::referenceFits(p)) {
         ui->tabWidget->setCurrentWidget(ui->tab_6);
-        mVesc->emitStatusMessage(tr("Calibrate HFI Saturation before writing the motor configuration."), false);
+        mVesc->emitStatusMessage(calibrated ?
+            tr("Current limit below HFI reference. Write in Sensorless mode, then recalibrate.") :
+            tr("Calibrate HFI Saturation before writing the motor configuration."), false);
         return false;
     }
     return true;

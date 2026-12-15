@@ -40,7 +40,8 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
     };
     mMethod = field(0, tr("Method"), tr("The injection method selected by calibration."));
     mPolarity = field(1, tr("Polarity"), tr("Which end of the measured axis points toward the rotor pole."));
-    mCurrent = field(2, tr("Reference"), tr("Current used to normalize the coefficients. Motor limits are separate."));
+    mCurrent = field(2, tr("Reference"), tr("Calibration scales the profile to this current. "
+                                             "Recalibrate if either motor current limit drops below it."));
     mCoeffA = field(3, tr("Coefficient A"), tr("First measured coefficient for this method and reference current."));
     mCoeffB = field(4, tr("Coefficient B"), tr("Second measured coefficient. Some methods only need A."));
 
@@ -119,7 +120,7 @@ void HfiLabWidget::setVesc(VescInterface *vesc)
         (void)src;
         if (name.startsWith("foc_hfi_sat_")) {
             updateProfile();
-        } else if (name == "foc_sensor_mode") {
+        } else if (name == "foc_sensor_mode" || name.startsWith("l_current_") || name == "l_abs_current_max") {
             updateUi();
         }
     });
@@ -158,9 +159,11 @@ void HfiLabWidget::calibrate()
     QMessageBox box(QMessageBox::Warning, tr("Calibrate HFI Saturation"),
                     tr("The motor will turn. Keep the shaft clear."), QMessageBox::Cancel, this);
     const QStringList changed = mVesc->mcConfig()->getChangedParams();
-    for (const auto &name: {"foc_motor_r", "foc_motor_l", "foc_motor_ld_lq_diff", "foc_motor_flux_linkage"}) {
+    for (const auto &name: {"foc_motor_r", "foc_motor_l", "foc_motor_ld_lq_diff", "foc_motor_flux_linkage",
+                           "l_current_max", "l_current_min", "l_current_max_scale", "l_current_min_scale",
+                           "l_abs_current_max"}) {
         if (changed.contains(name)) {
-            box.setInformativeText(tr("Unsaved motor measurements will be ignored."));
+            box.setInformativeText(tr("Unsaved motor settings will be ignored."));
             break;
         }
     }
@@ -303,6 +306,8 @@ void HfiLabWidget::updateUi()
     } else if (!calibrated) {
         note = tr("Leave the shaft free to turn.");
         color = "normalText";
+    } else if (sensorMode == HfiLab::sensorMode && !HfiLab::referenceFits(p)) {
+        note = tr("Current limit below reference. Write in Sensorless mode, then recalibrate.");
     } else if (pending) {
         note = tr("Press Write to save.");
     } else if (sensorMode == HfiLab::sensorMode) {

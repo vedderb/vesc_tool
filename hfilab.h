@@ -81,8 +81,8 @@ const int resultOk = 0;
 const int resultMax = 13;
 const int profileModeMax = 6;
 
-// The first firmware normalizes with at most this current
-const double currentMax = 31.0;
+// Signed 16-bit tenths of an amp. The controller selects the reference.
+const double currentMax = 32767 / 10.0;
 
 // Milliseconds to wait for a reply, including a possible second alignment.
 const int timeoutStatus = 2000;
@@ -98,6 +98,7 @@ bool fwMatches(const FW_RX_PARAMS &params);
 
 QStringList paramNames();
 bool hasOverlay(ConfigParams *mcConfig);
+bool referenceFits(ConfigParams *mcConfig);
 bool applyOverlay(ConfigParams *mcConfig);
 bool removeOverlay(ConfigParams *mcConfig);
 

@@ -2863,7 +2863,7 @@ void MainWindow::pingCanRx(QVector<int> devs, bool isTimeout)
                 details << tr("FW %1.%2").arg(params.major).arg(params.minor, 2, 10, QLatin1Char('0'));
             }
         } else {
-            device->setName(tr("No response"));
+            device->setName(tr("No version reply"));
             details << device->name();
         }
 

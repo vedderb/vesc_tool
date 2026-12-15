@@ -84,8 +84,7 @@ const int profileModeMax = 6;
 // The first firmware normalizes with at most this current
 const double currentMax = 31.0;
 
-// How long VESC Tool waits for the one reply of an operation before it gives up on it, in
-// milliseconds. The firmware ends a calibration by itself in less than 10 s.
+// Milliseconds to wait for a reply, including a possible second alignment.
 const int timeoutStatus = 2000;
 const int timeoutCalibrate = 15000;
 const int timeoutScan = 10000;

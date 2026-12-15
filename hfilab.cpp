@@ -21,20 +21,10 @@ QString sensorModeHelp()
 {
     return QString(paragraph) + "<br /></p>" +
             paragraph + "<span style=\" font-weight:600;\">HFI Saturation</span></p>" +
-            paragraph + "Experimental sensorless mode of the HFI Lab firmware that tracks the rotor from "
-                        "standstill with injected pulses and a profile of how the motor saturates. The profile "
-                        "comes from the free-shaft calibration on the HFI tab, the motor has to be calibrated "
-                        "before this mode is used. Normal FOC commands use this profile at low speed. "
-                        "The existing HFI ERPM setting selects the transition to the flux observer. "
-                        "Tracker gain and carrier scale are the two optional adjustments.</p>";
+            paragraph + "Tracks rotor position at low speed using current pulses. "
+                        "Calibrate on the HFI tab with the shaft free to turn, then press Write. "
+                        "Sensorless ERPM HFI sets the transition speed to the flux observer.</p>";
 }
-
-// The tuning parameters go first on the HFI tab, the parameters of the other HFI modes after them
-// under a title of their own.
-const char * const groupName = "foc";
-const char * const subgroupName = "hfi";
-const char * const tuningTitle = "::sep::HFI Saturation";
-const char * const legacyTitle = "::sep::Other HFI settings and observer transition";
 
 ConfigParam makeDouble(QString longName, QString cDefine, QString description, double val, double min,
                        double max, double step, int decimals, VESC_TX_T tx, double txScale, QString suffix)
@@ -50,7 +40,7 @@ ConfigParam makeDouble(QString longName, QString cDefine, QString description, d
 }
 
 // The same for the reference, which is a copy of the configuration as the device has it
-void add(ConfigParams *c, bool grouping)
+void add(ConfigParams *c)
 {
     ConfigParam *mode = c->getParam(sensorModeParam);
     mode->enumNames.append(sensorModeName);
@@ -92,31 +82,18 @@ void add(ConfigParams *c, bool grouping)
     c->addParam("foc_hfi_sat_gain", makeDouble(
                     "HFI Saturation Tracker Gain", "MCCONF_FOC_HFI_SAT_GAIN",
                     "Gain of the tracker that follows the rotor in the HFI Saturation sensor mode. A higher "
-                    "gain follows faster changes and passes on more noise. The default is 0.30.",
+                    "gain follows faster changes and passes on more noise. The default is 0.30. "
+                    "It does not increase the current used to move the shaft during calibration.",
                     0.30, 0.15, 0.60, 0.01, 3, VESC_TX_DOUBLE16, 1000.0, ""));
     c->addParam("foc_hfi_sat_scale", makeDouble(
                     "HFI Saturation Carrier Scale", "MCCONF_FOC_HFI_SAT_SCALE",
                     "Scale of the injected carrier while the motor runs in the HFI Saturation sensor mode. "
                     "The firmware calculates the carrier from the motor parameters. Reduce the scale for "
-                    "quieter operation or increase it for a stronger signal. The default is 1.00.",
+                    "quieter operation or increase it for a stronger signal. The default is 1.00. "
+                    "The starting scan sets its own pulse voltage.",
                     1.0, 0.70, 1.20, 0.01, 3, VESC_TX_DOUBLE16, 1000.0, ""));
 
     c->setSerializeOrder(c->getSerializeOrder() + HfiLab::paramNames());
-
-    if (grouping) {
-        auto groups = c->getGrouping();
-        for (auto &g: groups) {
-            if (g.first.toLower() == groupName) {
-                for (auto &s: g.second) {
-                    if (s.first.toLower() == subgroupName) {
-                        s.second = QStringList({tuningTitle, "foc_hfi_sat_gain", "foc_hfi_sat_scale", legacyTitle}) +
-                                s.second;
-                    }
-                }
-            }
-        }
-        c->setGrouping(groups);
-    }
 }
 
 void strip(ConfigParams *c)
@@ -128,20 +105,6 @@ void strip(ConfigParams *c)
         order.removeAll(name);
     }
     c->setSerializeOrder(order);
-
-    auto groups = c->getGrouping();
-    for (auto &g: groups) {
-        if (g.first.toLower() == groupName) {
-            for (auto &s: g.second) {
-                if (s.first.toLower() == subgroupName) {
-                    for (const QString &name: names + QStringList({tuningTitle, legacyTitle})) {
-                        s.second.removeAll(name);
-                    }
-                }
-            }
-        }
-    }
-    c->setGrouping(groups);
 
     if (c->hasParam(sensorModeParam)) {
         ConfigParam *mode = c->getParam(sensorModeParam);
@@ -199,11 +162,11 @@ bool applyOverlay(ConfigParams *mcConfig)
         return false;
     }
 
-    add(mcConfig, true);
+    add(mcConfig);
 
     ConfigParams *reference = mcConfig->getReference();
     if (reference && reference->hasParam(sensorModeParam) && !hasOverlay(reference)) {
-        add(reference, false);
+        add(reference);
     }
 
     if (mcConfig->getSignature() != signature) {

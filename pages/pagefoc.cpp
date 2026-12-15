@@ -73,14 +73,29 @@ void PageFoc::reloadParams()
         ui->sensorlessTab->addParamSubgroup(mVesc->mcConfig(), "foc", "sensorless");
         ui->hallTab->addParamSubgroup(mVesc->mcConfig(), "foc", "hall sensors");
         ui->encoderTab->addParamSubgroup(mVesc->mcConfig(), "foc", "encoder");
-        ui->hfiTab->addParamSubgroup(mVesc->mcConfig(), "foc", "hfi");
+        ConfigParams *p = mVesc->mcConfig();
+        if (HfiLab::hasOverlay(p)) {
+            // Only the observer transition is shared with the original HFI modes.
+            ui->hfiTab->addRowSeparator(tr("HFI Saturation"));
+            ui->hfiTab->addParamRow(p, "foc_sensor_mode");
+            ui->hfiTab->addParamRow(p, "foc_hfi_sat_gain");
+            ui->hfiTab->addParamRow(p, "foc_hfi_sat_scale");
+            ui->hfiTab->addParamRow(p, "foc_sl_erpm_hfi");
+            ui->hfiTab->addRowSeparator(tr("Other HFI modes"));
+            for (const QString &name: p->getParamsFromSubgroup("foc", "hfi")) {
+                if (name != "foc_sl_erpm_hfi") {
+                    ui->hfiTab->addParamRow(p, name);
+                }
+            }
+        } else {
+            ui->hfiTab->addParamSubgroup(p, "foc", "hfi");
+        }
         ui->vssTab->addParamSubgroup(mVesc->mcConfig(), "foc", "vss");
         ui->filterTab->addParamSubgroup(mVesc->mcConfig(), "foc", "filters");
         ui->offsetTab->addParamSubgroup(mVesc->mcConfig(), "foc", "offsets");
         ui->fwTab->addParamSubgroup(mVesc->mcConfig(), "foc", "field weakening");
         ui->advancedTab->addParamSubgroup(mVesc->mcConfig(), "foc", "advanced");
 
-        // Only shown with the HFI Lab firmware, which also has two parameters more on the HFI tab
         ui->hfiLab->reloadParams();
     }
 }

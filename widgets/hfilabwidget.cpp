@@ -299,7 +299,7 @@ void HfiLabWidget::updateUi()
     } else if (mRunner->controllerBusy()) {
         note = tr("Controller busy.");
     } else if (!sensorOk) {
-        note = tr("Select Sensorless and press Write first.");
+        note = tr("Select Sensorless in General and press Write first.");
     } else if (!calibrated) {
         note = tr("Leave the shaft free to turn.");
         color = "normalText";
@@ -309,7 +309,7 @@ void HfiLabWidget::updateUi()
         note = tr("HFI Saturation active");
         color = "positiveText";
     } else {
-        note = tr("Profile saved. Select HFI Saturation to use it.");
+        note = tr("Profile saved. Select HFI Saturation in General.");
         color = "normalText";
     }
 

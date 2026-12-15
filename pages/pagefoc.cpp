@@ -77,7 +77,6 @@ void PageFoc::reloadParams()
         if (HfiLab::hasOverlay(p)) {
             // Only the observer transition is shared with the original HFI modes.
             ui->hfiTab->addRowSeparator(tr("HFI Saturation"));
-            ui->hfiTab->addParamRow(p, "foc_sensor_mode");
             ui->hfiTab->addParamRow(p, "foc_hfi_sat_gain");
             ui->hfiTab->addParamRow(p, "foc_hfi_sat_scale");
             ui->hfiTab->addParamRow(p, "foc_sl_erpm_hfi");

@@ -46,7 +46,8 @@ void add(ConfigParams *c)
     mode->enumNames.append(sensorModeName);
     mode->description.replace("</body>", sensorModeHelp() + "</body>");
 
-    // The first five are the profile that the calibration finds. They have no editor.
+    // Method, polarity and reference current identify the calibration.
+    // Its two fitted terms share the same wire format across methods.
     ConfigParam p;
     p.longName = "HFI Saturation Profile";
     p.cDefine = "MCCONF_FOC_HFI_SAT_MODE";
@@ -64,15 +65,13 @@ void add(ConfigParams *c)
     c->addParam("foc_hfi_sat_invert", p);
 
     c->addParam("foc_hfi_sat_a", makeDouble(
-                    "HFI Saturation Profile A", "MCCONF_FOC_HFI_SAT_A",
-                    "First coefficient of the profile, for the current that it was found with. "
-                    "Set by the calibration.",
-                    0.0, -1e6, 1e6, 0.001, 6, VESC_TX_DOUBLE32_AUTO, 1.0, ""));
+                    "HFI Load Correction", "MCCONF_FOC_HFI_SAT_A",
+                    "Calibrate to measure the motor response.",
+                    0.0, -99.999, 99.999, 0.001, 6, VESC_TX_DOUBLE32_AUTO, 1.0, ""));
     c->addParam("foc_hfi_sat_b", makeDouble(
-                    "HFI Saturation Profile B", "MCCONF_FOC_HFI_SAT_B",
-                    "Second coefficient of the profile, for the current that it was found with. "
-                    "Set by the calibration.",
-                    0.0, -1e6, 1e6, 0.001, 6, VESC_TX_DOUBLE32_AUTO, 1.0, ""));
+                    "HFI Response Correction", "MCCONF_FOC_HFI_SAT_B",
+                    "Calibrate to measure the motor response.",
+                    0.0, -99.999, 99.999, 0.001, 6, VESC_TX_DOUBLE32_AUTO, 1.0, ""));
     c->addParam("foc_hfi_sat_current", makeDouble(
                     "HFI Saturation Profile Current", "MCCONF_FOC_HFI_SAT_CURRENT",
                     "Calibration chooses this reference from the motor measurements and current limits. "
@@ -141,6 +140,59 @@ QStringList paramNames()
 bool hasOverlay(ConfigParams *mcConfig)
 {
     return mcConfig->hasParam("foc_hfi_sat_mode");
+}
+
+// Only change presentation. The two numbers and their order on the wire stay fixed.
+void describeProfile(ConfigParams *mcConfig)
+{
+    auto a = mcConfig->getParam("foc_hfi_sat_a");
+    auto b = mcConfig->getParam("foc_hfi_sat_b");
+    auto crossSaturation = [](ConfigParam *p) {
+        p->longName = QObject::tr("Cross-Saturation");
+        p->description = QObject::tr("Torque current tilts the magnetic response. Calibration measures "
+                                      "how much to compensate, relative to the reference current.");
+    };
+
+    switch (mcConfig->getParamInt("foc_hfi_sat_mode")) {
+    case 1:
+        crossSaturation(a);
+        b->longName = QObject::tr("Slot Harmonics");
+        b->description = QObject::tr("Corrects the sixth and twelfth harmonics of the measured axis. "
+                                     "Zero selects plain axis tracking.");
+        break;
+    case 2:
+        a->longName = QObject::tr("Linear Axis Tilt");
+        a->description = QObject::tr("Initial slope of magnetic axis tilt in radians per unit of torque "
+                                     "current. One unit is the reference current.");
+        b->longName = QObject::tr("Nonlinear Axis Tilt");
+        b->description = QObject::tr("Extra tilt at high load. For torque current q divided by the reference "
+                                     "current, this term multiplies q³ / (1 + 2q²) in radians.");
+        break;
+    case 3:
+        a->longName = QObject::tr("Load Curvature");
+        a->description = QObject::tr("Fractional change in pulse response proportional to the square of "
+                                     "torque current divided by the reference current.");
+        crossSaturation(b);
+        break;
+    case 4:
+        crossSaturation(a);
+        b->longName = QObject::tr("Slot Center Curvature");
+        b->description = QObject::tr("Corrects the shift in the center of the slot response as the square "
+                                     "of torque current increases.");
+        break;
+    case 5:
+        crossSaturation(a);
+        b->longName = QObject::tr("Current Echo");
+        b->description = QObject::tr("Fraction of the pulse response that remains after the pulse pair. "
+                                     "Calibration uses this delay to correct the axis under load.");
+        break;
+    case 6:
+        crossSaturation(a);
+        b->longName = QObject::tr("Sixth Harmonic");
+        b->description = QObject::tr("Signed amplitude of the measured response that repeats six times per "
+                                     "electrical turn. The tracker subtracts it before updating the angle.");
+        break;
+    }
 }
 
 // Use the same single-precision products as the motor controller.

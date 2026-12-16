@@ -18,7 +18,7 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
     mRunner = nullptr;
     setTitle(tr("HFI Saturation calibration"));
 
-    // Calibration measures these values. Only gain and scale are user adjustments.
+    // Keep the identity and current scale beside the calibration action.
     QGridLayout *profile = new QGridLayout;
     profile->setHorizontalSpacing(16);
     profile->setVerticalSpacing(3);
@@ -42,8 +42,6 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
     mPolarity = field(1, tr("Polarity"), tr("Which end of the measured axis points toward the rotor pole."));
     mCurrent = field(2, tr("Reference"), tr("Calibration scales the profile to this current. "
                                              "Recalibrate if either motor current limit drops below it."));
-    mCoeffA = field(3, tr("Coefficient A"), tr("First measured coefficient for this method and reference current."));
-    mCoeffB = field(4, tr("Coefficient B"), tr("Second measured coefficient. Some methods only need A."));
 
     mCalibrateButton = new QPushButton(Utility::getIcon("icons/Circled Play-96.png"), tr("Calibrate..."), this);
     mCalibrateButton->setToolTip(tr("Automatically select an HFI method and measure the motor profile."));
@@ -333,8 +331,6 @@ void HfiLabWidget::updateProfile()
     mMethod->setText(HfiLab::profileModeName(mode));
     mPolarity->setText(mode ? (p->getParamBool("foc_hfi_sat_invert") ? tr("Inverted") : tr("Normal")) : "—");
     mCurrent->setText(mode ? tr("%1 A").arg(p->getParamDouble("foc_hfi_sat_current"), 0, 'f', 1) : "—");
-    mCoeffA->setText(mode ? QString::number(p->getParamDouble("foc_hfi_sat_a"), 'g', 7) : "—");
-    mCoeffB->setText(mode ? QString::number(p->getParamDouble("foc_hfi_sat_b"), 'g', 7) : "—");
     updateUi();
 }
 

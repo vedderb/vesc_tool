@@ -49,6 +49,7 @@ private slots:
     void on_offsetMeasureButton_clicked();
 
 private:
+    void reloadHfiParams();
     Ui::PageFoc *ui;
     VescInterface *mVesc;
 

@@ -50,6 +50,11 @@ void PageFoc::setVesc(VescInterface *vesc)
         ui->detectFocHall->setVesc(mVesc);
         ui->detectFocEncoder->setVesc(mVesc);
         ui->hfiLab->setVesc(mVesc);
+        connect(mVesc->mcConfig(), &ConfigParams::paramChangedInt, this, [this](QObject *, const QString &name) {
+            if (name == "foc_hfi_sat_mode") {
+                reloadHfiParams();
+            }
+        });
 
         reloadParams();
     }
@@ -62,7 +67,6 @@ void PageFoc::reloadParams()
         ui->sensorlessTab->clearParams();
         ui->hallTab->clearParams();
         ui->encoderTab->clearParams();
-        ui->hfiTab->clearParams();
         ui->vssTab->clearParams();
         ui->filterTab->clearParams();
         ui->offsetTab->clearParams();
@@ -73,22 +77,7 @@ void PageFoc::reloadParams()
         ui->sensorlessTab->addParamSubgroup(mVesc->mcConfig(), "foc", "sensorless");
         ui->hallTab->addParamSubgroup(mVesc->mcConfig(), "foc", "hall sensors");
         ui->encoderTab->addParamSubgroup(mVesc->mcConfig(), "foc", "encoder");
-        ConfigParams *p = mVesc->mcConfig();
-        if (HfiLab::hasOverlay(p)) {
-            // Only the observer transition is shared with the original HFI modes.
-            ui->hfiTab->addRowSeparator(tr("HFI Saturation"));
-            ui->hfiTab->addParamRow(p, "foc_hfi_sat_gain");
-            ui->hfiTab->addParamRow(p, "foc_hfi_sat_scale");
-            ui->hfiTab->addParamRow(p, "foc_sl_erpm_hfi");
-            ui->hfiTab->addRowSeparator(tr("Other HFI modes"));
-            for (const QString &name: p->getParamsFromSubgroup("foc", "hfi")) {
-                if (name != "foc_sl_erpm_hfi") {
-                    ui->hfiTab->addParamRow(p, name);
-                }
-            }
-        } else {
-            ui->hfiTab->addParamSubgroup(p, "foc", "hfi");
-        }
+        reloadHfiParams();
         ui->vssTab->addParamSubgroup(mVesc->mcConfig(), "foc", "vss");
         ui->filterTab->addParamSubgroup(mVesc->mcConfig(), "foc", "filters");
         ui->offsetTab->addParamSubgroup(mVesc->mcConfig(), "foc", "offsets");
@@ -96,6 +85,34 @@ void PageFoc::reloadParams()
         ui->advancedTab->addParamSubgroup(mVesc->mcConfig(), "foc", "advanced");
 
         ui->hfiLab->reloadParams();
+    }
+}
+
+void PageFoc::reloadHfiParams()
+{
+    auto table = ui->hfiTab;
+    auto p = mVesc->mcConfig();
+    table->clearParams();
+    if (!HfiLab::hasOverlay(p)) {
+        table->addParamSubgroup(p, "foc", "hfi");
+        return;
+    }
+
+    table->addRowSeparator(tr("HFI Saturation"));
+    table->addParamRow(p, "foc_hfi_sat_gain");
+    table->addParamRow(p, "foc_hfi_sat_scale");
+    table->addParamRow(p, "foc_sl_erpm_hfi");
+    if (p->getParamInt("foc_hfi_sat_mode") > 0) {
+        HfiLab::describeProfile(p);
+        table->addRowSeparator(tr("Calibrated Values"));
+        table->addParamRow(p, "foc_hfi_sat_a");
+        table->addParamRow(p, "foc_hfi_sat_b");
+    }
+    table->addRowSeparator(tr("Other HFI modes"));
+    for (const QString &name: p->getParamsFromSubgroup("foc", "hfi")) {
+        if (name != "foc_sl_erpm_hfi") {
+            table->addParamRow(p, name);
+        }
     }
 }
 

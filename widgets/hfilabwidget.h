@@ -36,8 +36,6 @@ private:
     QLabel *mMethod;
     QLabel *mPolarity;
     QLabel *mCurrent;
-    QLabel *mCoeffA;
-    QLabel *mCoeffB;
     QLabel *mNoteLabel;
     QLabel *mStatusLabel;
     QLabel *mResultLabel;

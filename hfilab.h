@@ -99,6 +99,7 @@ bool fwMatches(const FW_RX_PARAMS &params);
 QStringList paramNames();
 bool hasOverlay(ConfigParams *mcConfig);
 bool referenceFits(ConfigParams *mcConfig);
+void describeProfile(ConfigParams *mcConfig);
 bool applyOverlay(ConfigParams *mcConfig);
 bool removeOverlay(ConfigParams *mcConfig);
 

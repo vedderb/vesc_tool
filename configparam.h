@@ -54,6 +54,9 @@ public:
     int valInt;
     QString valString;
     QStringList enumNames;
+    // Optional labels for a zero-based integer editor. Unlike enumNames
+    // these are presentation only and do not change the wire signature.
+    QStringList intNames;
     double maxDouble;
     double minDouble;
     double stepDouble;

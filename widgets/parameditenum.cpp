@@ -20,6 +20,7 @@
 #include "parameditenum.h"
 #include "ui_parameditenum.h"
 #include <QDebug>
+#include <QSignalBlocker>
 #include <QStylePainter>
 #include <QStyleOptionComboBox>
 #include "helpdialog.h"
@@ -72,15 +73,17 @@ void ParamEditEnum::setConfig(ConfigParams *config)
         ui->readButton->setVisible(param->transmittable);
         ui->readDefaultButton->setVisible(param->transmittable);
 
-        int val = param->valInt;
-        ui->valueBox->insertItems(0, param->enumNames);
-        if (val >= 0 && val < param->enumNames.size()) {
-            ui->valueBox->setCurrentIndex(val);
+        QSignalBlocker blocker(ui->valueBox);
+        ui->valueBox->clear();
+        if (param->type == CFG_T_INT) {
+            ui->valueBox->addItems(param->intNames);
+            connect(mConfig, &ConfigParams::paramChangedInt, this, &ParamEditEnum::paramChangedEnum);
+        } else {
+            ui->valueBox->addItems(param->enumNames);
+            connect(mConfig, &ConfigParams::paramChangedEnum, this, &ParamEditEnum::paramChangedEnum);
         }
+        ui->valueBox->setCurrentIndex(param->valInt);
     }
-
-    connect(mConfig, SIGNAL(paramChangedEnum(QObject*,QString,int)),
-            this, SLOT(paramChangedEnum(QObject*,QString,int)));
 }
 
 QString ParamEditEnum::name() const
@@ -96,6 +99,7 @@ void ParamEditEnum::setName(const QString &name)
 void ParamEditEnum::paramChangedEnum(QObject *src, QString name, int newParam)
 {
     if (src != this && name == mName) {
+        QSignalBlocker blocker(ui->valueBox);
         ui->valueBox->setCurrentIndex(newParam);
     }
 }
@@ -129,6 +133,11 @@ void ParamEditEnum::on_valueBox_currentIndexChanged(int index)
         if (mConfig->getUpdateOnly() != mName) {
             mConfig->setUpdateOnly("");
         }
-        mConfig->updateParamEnum(mName, index, this);
+        ConfigParam *param = mConfig->getParam(mName);
+        if (param && param->type == CFG_T_INT) {
+            mConfig->updateParamInt(mName, index, this);
+        } else if (param) {
+            mConfig->updateParamEnum(mName, index, this);
+        }
     }
 }

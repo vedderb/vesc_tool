@@ -28,14 +28,10 @@ private slots:
     void finished(HFI_SAT_STATUS status);
     void failed(int op, QString reason);
     void updateUi();
-    void updateProfile();
 
 private:
     VescInterface *mVesc;
     HfiLabRunner *mRunner;
-    QLabel *mMethod;
-    QLabel *mPolarity;
-    QLabel *mCurrent;
     QLabel *mNoteLabel;
     QLabel *mStatusLabel;
     QLabel *mResultLabel;

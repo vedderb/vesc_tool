@@ -98,16 +98,16 @@ void PageFoc::reloadHfiParams()
         return;
     }
 
+    HfiLab::describeProfile(p);
     table->addRowSeparator(tr("HFI Saturation"));
+    table->addParamRow(p, "foc_hfi_sat_mode");
+    table->addParamRow(p, "foc_hfi_sat_invert");
+    table->addParamRow(p, "foc_hfi_sat_current");
+    table->addParamRow(p, "foc_hfi_sat_a");
+    table->addParamRow(p, "foc_hfi_sat_b");
     table->addParamRow(p, "foc_hfi_sat_gain");
     table->addParamRow(p, "foc_hfi_sat_scale");
     table->addParamRow(p, "foc_sl_erpm_hfi");
-    if (p->getParamInt("foc_hfi_sat_mode") > 0) {
-        HfiLab::describeProfile(p);
-        table->addRowSeparator(tr("Calibrated Values"));
-        table->addParamRow(p, "foc_hfi_sat_a");
-        table->addParamRow(p, "foc_hfi_sat_b");
-    }
     table->addRowSeparator(tr("Other HFI modes"));
     for (const QString &name: p->getParamsFromSubgroup("foc", "hfi")) {
         if (name != "foc_sl_erpm_hfi") {
@@ -124,12 +124,12 @@ bool PageFoc::checkHfiWrite()
     if (!HfiLab::hasOverlay(p) || p->getParamEnum("foc_sensor_mode") != HfiLab::sensorMode) {
         return true;
     }
-    bool calibrated = p->getParamInt("foc_hfi_sat_mode") > 0;
-    if (!calibrated || !HfiLab::referenceFits(p)) {
+    bool selected = p->getParamInt("foc_hfi_sat_mode") > 0;
+    if (!selected || !HfiLab::referenceFits(p)) {
         ui->tabWidget->setCurrentWidget(ui->tab_6);
-        mVesc->emitStatusMessage(calibrated ?
-            tr("Current limit below HFI reference. Write in Sensorless mode, then recalibrate.") :
-            tr("Calibrate HFI Saturation before writing the motor configuration."), false);
+        mVesc->emitStatusMessage(selected ?
+            tr("Set Reference Current within the motor limits or calibrate.") :
+            tr("Select an HFI method or calibrate."), false);
         return false;
     }
     return true;

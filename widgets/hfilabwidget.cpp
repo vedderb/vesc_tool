@@ -4,7 +4,6 @@
 #include "hfilabwidget.h"
 #include "vescinterface.h"
 #include "utility.h"
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
@@ -17,31 +16,6 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
     mVesc = nullptr;
     mRunner = nullptr;
     setTitle(tr("HFI Saturation calibration"));
-
-    // Keep the identity and current scale beside the calibration action.
-    QGridLayout *profile = new QGridLayout;
-    profile->setHorizontalSpacing(16);
-    profile->setVerticalSpacing(3);
-    auto field = [this, profile](int column, const QString &title, const QString &help) {
-        auto label = new QLabel(title, this);
-        label->setStyleSheet(QString("color: %1;").arg(Utility::getAppHexColor("normalText")));
-        label->setToolTip(help);
-        auto value = new QLabel(this);
-        value->setAccessibleName(title);
-        value->setToolTip(help);
-        value->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        QFont font = value->font();
-        font.setBold(true);
-        value->setFont(font);
-        profile->addWidget(label, 0, column);
-        profile->addWidget(value, 1, column);
-        profile->setColumnStretch(column, column == 0 ? 2 : 1);
-        return value;
-    };
-    mMethod = field(0, tr("Method"), tr("The injection method selected by calibration."));
-    mPolarity = field(1, tr("Polarity"), tr("Which end of the measured axis points toward the rotor pole."));
-    mCurrent = field(2, tr("Reference"), tr("Calibration scales the profile to this current. "
-                                             "Recalibrate if either motor current limit drops below it."));
 
     mCalibrateButton = new QPushButton(Utility::getIcon("icons/Circled Play-96.png"), tr("Calibrate..."), this);
     mCalibrateButton->setToolTip(tr("Automatically select an HFI method and measure the motor profile."));
@@ -73,7 +47,6 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
     auto layout = new QVBoxLayout(this);
     layout->setContentsMargins(12, 10, 12, 10);
     layout->setSpacing(10);
-    layout->addLayout(profile);
     layout->addLayout(buttons);
     layout->addWidget(mStatusLabel);
     layout->addWidget(mResultLabel);
@@ -116,13 +89,12 @@ void HfiLabWidget::setVesc(VescInterface *vesc)
     connect(mVesc->commands(), &Commands::hfiLabChanged, this, &HfiLabWidget::updateUi);
     connect(mVesc->mcConfig(), &ConfigParams::paramChanged, this, [this](QObject *src, QString name) {
         (void)src;
-        if (name.startsWith("foc_hfi_sat_")) {
-            updateProfile();
-        } else if (name == "foc_sensor_mode" || name.startsWith("l_current_") || name == "l_abs_current_max") {
+        if (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode" ||
+                name.startsWith("l_current_") || name == "l_abs_current_max") {
             updateUi();
         }
     });
-    connect(mVesc->mcConfig(), &ConfigParams::changedParamsChanged, this, &HfiLabWidget::updateProfile);
+    connect(mVesc->mcConfig(), &ConfigParams::changedParamsChanged, this, &HfiLabWidget::updateUi);
 
     reloadParams();
 }
@@ -145,7 +117,7 @@ void HfiLabWidget::reloadParams()
         mResultLabel->setVisible(false);
     }
 
-    updateProfile();
+    updateUi();
 }
 
 void HfiLabWidget::calibrate()
@@ -269,7 +241,7 @@ void HfiLabWidget::updateUi()
     int storedMode = saved ? saved->getParamEnum("foc_sensor_mode") : sensorMode;
     bool sensorOk = storedMode == 0 || storedMode == HfiLab::sensorMode;
     bool canStart = active && idle && sensorOk && !mRunner->controllerBusy();
-    bool calibrated = p->getParamInt("foc_hfi_sat_mode") > 0;
+    bool selected = p->getParamInt("foc_hfi_sat_mode") > 0;
     bool pending = false;
     for (const QString &name: p->getChangedParams()) {
         if (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode") {
@@ -301,11 +273,14 @@ void HfiLabWidget::updateUi()
         note = tr("Controller busy.");
     } else if (!sensorOk) {
         note = tr("Select Sensorless in General and press Write first.");
-    } else if (!calibrated) {
-        note = tr("Leave the shaft free to turn.");
+    } else if (!selected) {
+        note = tr("Choose a method or calibrate with the shaft free to turn.");
         color = "normalText";
     } else if (sensorMode == HfiLab::sensorMode && !HfiLab::referenceFits(p)) {
-        note = tr("Current limit below reference. Write in Sensorless mode, then recalibrate.");
+        note = tr("Set Reference Current within the motor limits or calibrate.");
+    } else if (sensorMode == HfiLab::sensorMode && p->getParamDouble("foc_hfi_sat_scale") < 0.30) {
+        note = pending ? tr("Low carrier. Tracking may fail. Press Write to save.") :
+                         tr("HFI Saturation active. Low carrier. Tracking may fail.");
     } else if (pending) {
         note = tr("Press Write to save.");
     } else if (sensorMode == HfiLab::sensorMode) {
@@ -318,20 +293,6 @@ void HfiLabWidget::updateUi()
 
     mNoteLabel->setText(note);
     mNoteLabel->setStyleSheet(QString("color: %1;").arg(Utility::getAppHexColor(color)));
-}
-
-void HfiLabWidget::updateProfile()
-{
-    if (!mVesc || !HfiLab::hasOverlay(mVesc->mcConfig())) {
-        return;
-    }
-
-    ConfigParams *p = mVesc->mcConfig();
-    int mode = p->getParamInt("foc_hfi_sat_mode");
-    mMethod->setText(HfiLab::profileModeName(mode));
-    mPolarity->setText(mode ? (p->getParamBool("foc_hfi_sat_invert") ? tr("Inverted") : tr("Normal")) : "—");
-    mCurrent->setText(mode ? tr("%1 A").arg(p->getParamDouble("foc_hfi_sat_current"), 0, 'f', 1) : "—");
-    updateUi();
 }
 
 void HfiLabWidget::setStatus(const QString &text, const QString &color)

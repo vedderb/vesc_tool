@@ -22,7 +22,7 @@ QString sensorModeHelp()
     return QString(paragraph) + "<br /></p>" +
             paragraph + "<span style=\" font-weight:600;\">HFI Saturation</span></p>" +
             paragraph + "Tracks rotor position at low speed using current pulses. "
-                        "Calibrate on the HFI tab with the shaft free to turn, then press Write. "
+                        "Set the motor profile on the HFI tab or calibrate with the shaft free to turn. "
                         "Sensorless ERPM HFI sets the transition speed to the flux observer.</p>";
 }
 
@@ -49,18 +49,22 @@ void add(ConfigParams *c)
     // Method, polarity and reference current identify the calibration.
     // Its two fitted terms share the same wire format across methods.
     ConfigParam p;
-    p.longName = "HFI Saturation Profile";
+    p.longName = "Method";
     p.cDefine = "MCCONF_FOC_HFI_SAT_MODE";
-    p.description = "Kind of response that the calibration found: 0 is not calibrated, 1 axis, 2 rotating, "
-                    "3 curvature, 4 slots, 5 echo and 6 axis with sixth harmonic. Set by the calibration.";
+    p.description = "Select the injection method or let calibration choose it. Changing the method "
+                    "keeps both values below. Check their meaning before writing.";
     p.setInt(0, HfiLab::profileModeMax, 0, 1);
     p.vTx = VESC_TX_UINT8;
+    for (int i = 0; i <= HfiLab::profileModeMax; i++) {
+        p.intNames.append(HfiLab::profileModeName(i));
+    }
     c->addParam("foc_hfi_sat_mode", p);
 
     p = ConfigParam();
-    p.longName = "HFI Saturation Profile Inverted";
+    p.longName = "Invert Polarity";
     p.cDefine = "MCCONF_FOC_HFI_SAT_INVERT";
-    p.description = "Direction of the response that the calibration found. Set by the calibration.";
+    p.description = "Reverse the magnetic pole decision by 180 electrical degrees. "
+                    "Calibration determines this from the direction of shaft movement.";
     p.setBool(false);
     c->addParam("foc_hfi_sat_invert", p);
 
@@ -73,24 +77,23 @@ void add(ConfigParams *c)
                     "Calibrate to measure the motor response.",
                     0.0, -99.999, 99.999, 0.001, 6, VESC_TX_DOUBLE32_AUTO, 1.0, ""));
     c->addParam("foc_hfi_sat_current", makeDouble(
-                    "HFI Saturation Profile Current", "MCCONF_FOC_HFI_SAT_CURRENT",
-                    "Calibration chooses this reference from the motor measurements and current limits. "
-                    "Zero means uncalibrated. Recalibrate if a motor current limit falls below the reference.",
+                    "Reference Current", "MCCONF_FOC_HFI_SAT_CURRENT",
+                    "Calibration uses the motor current limits, flux and available voltage to set this "
+                    "reference for the fitted coefficients. Use Carrier Scale to change the pulse level. "
+                    "Zero means unset.",
                     0.0, 0.0, HfiLab::currentMax, 0.1, 1, VESC_TX_DOUBLE16, 10.0, " A"));
 
     c->addParam("foc_hfi_sat_gain", makeDouble(
-                    "HFI Saturation Tracker Gain", "MCCONF_FOC_HFI_SAT_GAIN",
-                    "Gain of the tracker that follows the rotor in the HFI Saturation sensor mode. A higher "
-                    "gain follows faster changes and passes on more noise. The default is 0.30. "
-                    "It does not increase the current used to move the shaft during calibration.",
+                    "Tracker Gain", "MCCONF_FOC_HFI_SAT_GAIN",
+                    "Higher gain follows faster changes in rotor speed but passes more noise. "
+                    "The default is 0.30.",
                     0.30, 0.15, 0.60, 0.01, 3, VESC_TX_DOUBLE16, 1000.0, ""));
     c->addParam("foc_hfi_sat_scale", makeDouble(
-                    "HFI Saturation Carrier Scale", "MCCONF_FOC_HFI_SAT_SCALE",
-                    "Scale of the injected carrier while the motor runs in the HFI Saturation sensor mode. "
-                    "The firmware calculates the carrier from the motor parameters. Reduce the scale for "
-                    "quieter operation or increase it for a stronger signal. The default is 1.00. "
-                    "The starting scan sets its own pulse voltage.",
-                    1.0, 0.70, 1.20, 0.01, 3, VESC_TX_DOUBLE16, 1000.0, ""));
+                    "Carrier Scale", "MCCONF_FOC_HFI_SAT_SCALE",
+                    "At 1.00 the controller adjusts the running pulses to motor saliency, load and "
+                    "measurement noise. Lower this ceiling for quieter operation. Too little signal "
+                    "can cause loss of position. Startup and calibration use their own levels.",
+                    1.0, 0.01, 1.20, 0.01, 3, VESC_TX_DOUBLE16, 1000.0, ""));
 
     c->setSerializeOrder(c->getSerializeOrder() + HfiLab::paramNames());
 }
@@ -154,6 +157,11 @@ void describeProfile(ConfigParams *mcConfig)
     };
 
     switch (mcConfig->getParamInt("foc_hfi_sat_mode")) {
+    case 0:
+        a->longName = QObject::tr("Load Correction");
+        b->longName = QObject::tr("Response Correction");
+        a->description = b->description = QObject::tr("Select a method to see how it uses this value.");
+        break;
     case 1:
         crossSaturation(a);
         b->longName = QObject::tr("Slot Harmonics");
@@ -457,7 +465,7 @@ QString resultName(int result)
 QString profileModeName(int mode)
 {
     switch (mode) {
-    case 0: return QObject::tr("Not calibrated");
+    case 0: return QObject::tr("Not set");
     case 1: return QObject::tr("Axis");
     case 2: return QObject::tr("Rotating");
     case 3: return QObject::tr("Curvature");

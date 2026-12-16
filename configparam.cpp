@@ -46,6 +46,7 @@ void ConfigParam::reset()
     vTxDoubleScale = 1.0;
     suffix = "";
     enumNames.clear();
+    intNames.clear();
     editAsPercentage = false;
     showDisplay = false;
     transmittable = true;

@@ -704,7 +704,8 @@ QWidget *ConfigParams::getEditor(const QString &name, QWidget *parent)
     if (mParams.contains(name)) {
         ConfigParam &p = mParams[name];
 
-        switch (p.type) {
+        const bool namedInt = p.type == CFG_T_INT && !p.intNames.isEmpty();
+        switch (namedInt ? CFG_T_ENUM : p.type) {
         case CFG_T_DOUBLE: {
             ParamEditDouble *edit = new ParamEditDouble(parent);
             edit->setName(name);

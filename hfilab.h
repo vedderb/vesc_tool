@@ -36,9 +36,8 @@ struct HFI_SAT_STATUS {
 Q_DECLARE_METATYPE(HFI_SAT_STATUS)
 
 /*
- * Everything that is specific to the experimental HFI Lab firmware, which is firmware 8.00 with the
- * name "HFI Lab". It has the motor configuration of the stock firmware 8.00 with one more sensor
- * mode and seven more parameters at the end, and one more command. The additions are made to the
+ * Additions to firmware 8.00. The second revision includes the saturated flux observer and
+ * one extra byte in the motor configuration. The additions are made to the
  * loaded stock configuration when that firmware is connected and taken away again afterwards, so
  * that there is no second copy of the configuration XML and nothing changes for other firmwares.
  */
@@ -47,11 +46,14 @@ namespace HfiLab {
 const int fwMajor = 8;
 const int fwMinor = 0;
 const char * const fwName = "HFI Lab";
+const char * const fluxFwName = "HFI Lab 2";
 
 // Motor configuration signatures of the stock firmware 8.00 and with the additions. The firmware
 // has the second one as MCCONF_SIGNATURE.
 const quint32 stockSignature = 471314414;
 const quint32 signature = 2629101766;
+const quint32 fluxSignature = 18482858;
+const int fluxObserver = 7;
 
 // Index of HFI Saturation in foc_sensor_mode
 const int sensorMode = 10;
@@ -67,7 +69,8 @@ enum Op {
     OpScan,
     OpForward,
     OpBackward,
-    OpStop
+    OpStop,
+    OpFlux
 };
 
 enum State {
@@ -100,13 +103,23 @@ QStringList paramNames();
 bool hasOverlay(ConfigParams *mcConfig);
 bool referenceFits(ConfigParams *mcConfig);
 void describeProfile(ConfigParams *mcConfig);
-bool applyOverlay(ConfigParams *mcConfig);
+bool applyOverlay(ConfigParams *mcConfig, bool flux = false);
 bool removeOverlay(ConfigParams *mcConfig);
 
 QByteArray request(int op);
 bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error = nullptr);
 bool profileValid(const HFI_SAT_STATUS &status);
 bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status);
+
+// The observer test reuses the eight float slots in the original reply.
+struct FluxResult {
+    explicit FluxResult(const HFI_SAT_STATUS &status);
+    bool valid() const;
+    bool apply(ConfigParams *mcConfig) const;
+
+    double lqPercent, drop, deadUs, resistance;
+    bool measured;
+};
 
 QString opName(int op);
 QString stateName(int state);

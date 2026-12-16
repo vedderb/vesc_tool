@@ -12,6 +12,7 @@ namespace {
 
 const char * const sensorModeParam = "foc_sensor_mode";
 const char * const sensorModeName = "HFI Saturation";
+const char * const fluxObserverName = "FOC_OBSERVER_SATURATED_FLUX";
 
 const char * const paragraph = "<p style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; "
                                "margin-right:0px; -qt-block-indent:0; text-indent:0px;\">";
@@ -24,6 +25,26 @@ QString sensorModeHelp()
             paragraph + "Tracks rotor position at low speed using current pulses. "
                         "Set the motor profile on the HFI tab or calibrate with the shaft free to turn. "
                         "Sensorless ERPM HFI sets the transition speed to the flux observer.</p>";
+}
+
+QString fluxHelp()
+{
+    return QString(paragraph) + "<b>Saturated flux observer</b></p>" + paragraph +
+            "Factor models the fall in q-axis inductance with load. The percentage is the drop "
+            "when low-current Lq times Iq equals the motor flux linkage. The observer limits this "
+            "drop to 95%. Lambda tracks changes in magnet flux. Choose Lambda and Factor for both "
+            "corrections.</p>";
+}
+
+// The standard percentage editor only displays whole percent. Observer
+// calibration uses the full resolution of the existing 1/1000 wire field.
+void setFactorEditor(ConfigParam *factor, bool flux)
+{
+    factor->editAsPercentage = !flux;
+    factor->editorScale = flux ? 100.0 : 1.0;
+    factor->editorDecimalsDouble = flux ? 1 : 2;
+    factor->stepDouble = flux ? 0.1 : 0.01;
+    factor->suffix = flux ? " %" : "";
 }
 
 ConfigParam makeDouble(QString longName, QString cDefine, QString description, double val, double min,
@@ -40,7 +61,7 @@ ConfigParam makeDouble(QString longName, QString cDefine, QString description, d
 }
 
 // The same for the reference, which is a copy of the configuration as the device has it
-void add(ConfigParams *c)
+void add(ConfigParams *c, bool flux)
 {
     ConfigParam *mode = c->getParam(sensorModeParam);
     mode->enumNames.append(sensorModeName);
@@ -95,12 +116,45 @@ void add(ConfigParams *c)
                     "can cause loss of position. Startup and calibration use their own levels.",
                     1.0, 0.01, 1.20, 0.01, 3, VESC_TX_DOUBLE16, 1000.0, ""));
 
-    c->setSerializeOrder(c->getSerializeOrder() + HfiLab::paramNames());
+    QStringList order = c->getSerializeOrder() + HfiLab::paramNames();
+    if (flux) {
+        c->getParam("foc_observer_type")->enumNames.append(fluxObserverName);
+        auto factor = c->getParam("foc_sat_comp");
+        setFactorEditor(factor, true);
+        factor->description.replace("</body>", fluxHelp() + "</body>");
+        p = ConfigParam();
+        p.setInt(111, 255, 35, 1);
+        p.suffix = " %";
+        p.vTx = VESC_TX_UINT8;
+        p.cDefine = "MCCONF_FOC_FLUX_LQ";
+        p.longName = "Low-Current Lq";
+        p.description = "Unsaturated q-axis inductance as a percentage of the detected Lq. "
+                        "The saturated flux observer uses this value to predict flux at high torque. "
+                        "111% reverses the standard detection adjustment.";
+        c->addParam("foc_flux_lq", p);
+        order.append("foc_flux_lq");
+    }
+    c->setSerializeOrder(order);
 }
 
 void strip(ConfigParams *c)
 {
-    const QStringList names = HfiLab::paramNames();
+    QStringList names = HfiLab::paramNames();
+    if (c->hasParam("foc_flux_lq")) {
+        names.append("foc_flux_lq");
+        if (auto factor = c->getParam("foc_sat_comp")) {
+            setFactorEditor(factor, false);
+            factor->description.remove(fluxHelp());
+        }
+        ConfigParam *observer = c->getParam("foc_observer_type");
+        if (observer && !observer->enumNames.isEmpty() && observer->enumNames.last() == fluxObserverName) {
+            observer->enumNames.removeLast();
+            if (observer->valInt == HfiLab::fluxObserver) {
+                c->updateParamEnum("foc_observer_type", 3);
+                c->updateParamEnum("foc_sat_comp_mode", 0);
+            }
+        }
+    }
     QStringList order = c->getSerializeOrder();
     for (const QString &name: names) {
         c->deleteParam(name);
@@ -130,7 +184,7 @@ namespace HfiLab {
 bool fwMatches(const FW_RX_PARAMS &params)
 {
     return params.hwType == HW_TYPE_VESC && params.major == fwMajor && params.minor == fwMinor &&
-            params.fwName == QLatin1String(fwName);
+            (params.fwName == QLatin1String(fwName) || params.fwName == QLatin1String(fluxFwName));
 }
 
 // In the order that they are sent in after the parameters of the stock firmware
@@ -223,26 +277,30 @@ bool referenceFits(ConfigParams *mcConfig)
  * true if the configuration has the additions now. false if it is not the one of the stock firmware
  * 8.00, it is left as it was then.
  */
-bool applyOverlay(ConfigParams *mcConfig)
+bool applyOverlay(ConfigParams *mcConfig, bool flux)
 {
+    const quint32 expected = flux ? fluxSignature : signature;
+    if (hasOverlay(mcConfig) && mcConfig->hasParam("foc_flux_lq") != flux) {
+        removeOverlay(mcConfig);
+    }
     if (hasOverlay(mcConfig)) {
-        return mcConfig->getSignature() == signature;
+        return mcConfig->getSignature() == expected;
     }
 
     if (mcConfig->getSignature() != stockSignature) {
         return false;
     }
 
-    add(mcConfig);
+    add(mcConfig, flux);
 
     ConfigParams *reference = mcConfig->getReference();
     if (reference && reference->hasParam(sensorModeParam) && !hasOverlay(reference)) {
-        add(reference);
+        add(reference, flux);
     }
 
-    if (mcConfig->getSignature() != signature) {
+    if (mcConfig->getSignature() != expected) {
         qWarning() << "HFI Lab: the motor configuration signature is" << mcConfig->getSignature()
-                   << "and not" << signature;
+                   << "expected" << expected;
         removeOverlay(mcConfig);
         return false;
     }
@@ -336,7 +394,7 @@ bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error
         }
     }
 
-    if (st.op > OpStop) {
+    if (st.op > OpFlux) {
         return fail(QObject::tr("unknown operation %1").arg(st.op));
     }
 
@@ -365,13 +423,19 @@ bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error
     }
 
     // Calibrations, scans and moves answer once, when they have ended
-    bool powered = st.op >= OpCalibrate && st.op <= OpBackward;
+    bool powered = st.op != OpStatus && st.op != OpStop;
     if (powered && st.state != StateSuccess && st.state != StateFailed) {
         return fail(QObject::tr("%1 reported as %2").arg(opName(st.op), stateName(st.state)));
     }
 
     if (st.op == OpCalibrate && st.state == StateSuccess && !profileValid(st)) {
         return fail(QObject::tr("successful calibration without a valid profile"));
+    }
+
+    if (st.op == OpFlux && st.state == StateSuccess &&
+            (st.fault || st.profileMode || st.current <= 0.0 || st.peak <= 0.0 ||
+             (st.saliency != 0.0 && st.saliency != 1.0) || !FluxResult(st).valid())) {
+        return fail(QObject::tr("invalid flux observer measurement"));
     }
 
     *status = st;
@@ -417,6 +481,51 @@ bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status)
             mcConfig->getParamEnum(sensorModeParam) == sensorMode;
 }
 
+FluxResult::FluxResult(const HFI_SAT_STATUS &st) :
+    lqPercent(st.a), drop(st.b), deadUs(st.angle), resistance(st.snr), measured(st.saliency == 1.0)
+{
+}
+
+bool FluxResult::valid() const
+{
+    return lqPercent >= 35 && lqPercent <= 255 && std::round(lqPercent) == lqPercent &&
+            drop >= 0.0 && drop <= 0.95 && deadUs > 0.0 && deadUs < 2.0 &&
+            resistance > 0.0 && resistance <= 1000.0;
+}
+
+bool FluxResult::apply(ConfigParams *p) const
+{
+    if (!p || !p->hasParam("foc_flux_lq") || !valid()) {
+        return false;
+    }
+
+    // Keep the current loop bandwidth Ki/R unchanged. Leave the sensor mode
+    // and HFI calibration alone, even when the observer is used above HFI.
+    double r = p->getParamDouble("foc_motor_r");
+    if (!(resistance > 0.25 * r && resistance < 1.25 * r)) {
+        return false;
+    }
+    double ki = p->getParamDouble("foc_current_ki") * resistance / r;
+    if (!(ki >= 0.0 && ki <= p->getParam("foc_current_ki")->maxDouble)) {
+        return false;
+    }
+
+    double factor = std::round(drop * 1000.0) / 1000.0;
+    p->updateParamDouble("foc_motor_r", resistance);
+    p->updateParamDouble("foc_current_ki", ki);
+    p->updateParamDouble("foc_dt_us", deadUs);
+    p->updateParamInt("foc_flux_lq", int(lqPercent));
+    p->updateParamDouble("foc_sat_comp", factor);
+    p->updateParamEnum("foc_sat_comp_mode", 3); // Lambda and Factor
+    p->updateParamEnum("foc_cc_decoupling", 3); // Cross coupling and back-EMF
+    p->updateParamEnum("foc_observer_type", fluxObserver);
+
+    return p->getParamEnum("foc_observer_type") == fluxObserver &&
+            p->getParamDouble("foc_motor_r") == resistance &&
+            p->getParamInt("foc_flux_lq") == int(lqPercent) &&
+            p->getParamDouble("foc_sat_comp") == factor;
+}
+
 QString opName(int op)
 {
     switch (op) {
@@ -426,6 +535,7 @@ QString opName(int op)
     case OpForward: return QObject::tr("move forward");
     case OpBackward: return QObject::tr("move backward");
     case OpStop: return QObject::tr("stop");
+    case OpFlux: return QObject::tr("flux observer calibration");
     default: return QObject::tr("operation %1").arg(op);
     }
 }
@@ -454,7 +564,7 @@ QString resultName(int result)
     case 7: return QObject::tr("configuration");
     case 8: return QObject::tr("not idle or busy");
     case 9: return QObject::tr("timing");
-    case 10: return QObject::tr("current or voltage guard");
+    case 10: return QObject::tr("current, voltage or temperature limit");
     case 11: return QObject::tr("fault");
     case 12: return QObject::tr("timeout");
     case 13: return QObject::tr("missing profile");
@@ -481,6 +591,7 @@ int opTimeout(int op)
     switch (op) {
     case OpStatus: return timeoutStatus;
     case OpCalibrate: return timeoutCalibrate;
+    case OpFlux: return timeoutScan;
     case OpScan: return timeoutScan;
     case OpForward:
     case OpBackward: return timeoutMove;
@@ -554,7 +665,8 @@ bool HfiLabRunner::readStatus()
  */
 bool HfiLabRunner::start(int op)
 {
-    if (op < HfiLab::OpCalibrate || op > HfiLab::OpBackward || mPhase != Idle || mControllerBusy ||
+    if (op < HfiLab::OpCalibrate || op > HfiLab::OpFlux || op == HfiLab::OpStop ||
+            mPhase != Idle || mControllerBusy ||
             !mCommands->hfiSat(op)) {
         return false;
     }

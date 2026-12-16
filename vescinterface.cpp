@@ -3918,6 +3918,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
 
     // The HFI Lab firmware has the motor configuration of the stock firmware 8.00 with additions
     mHfiLabFw = HfiLab::fwMatches(params);
+    mFluxObserverFw = mHfiLabFw && params.fwName == QLatin1String(HfiLab::fluxFwName);
     hfiLabUpdate(true);
 
     // Hack for old unity devices with a firmware fork
@@ -5354,6 +5355,7 @@ void VescInterface::updateFwRx(bool fwRx)
 
         if (mHfiLabFw) {
             mHfiLabFw = false;
+            mFluxObserverFw = false;
             hfiLabUpdate(true);
         }
     }
@@ -5371,10 +5373,11 @@ void VescInterface::updateFwRx(bool fwRx)
 void VescInterface::hfiLabUpdate(bool notify)
 {
     bool had = HfiLab::hasOverlay(mMcConfig);
+    bool hadFlux = mMcConfig->hasParam("foc_flux_lq");
     bool ok = false;
 
     if (mHfiLabFw) {
-        ok = HfiLab::applyOverlay(mMcConfig);
+        ok = HfiLab::applyOverlay(mMcConfig, mFluxObserverFw);
 
         if (!ok && notify) {
             emitMessageDialog(tr("HFI Lab Firmware"),
@@ -5397,7 +5400,7 @@ void VescInterface::hfiLabUpdate(bool notify)
 #endif
     mCommands->setHfiLab(direct);
 
-    if (notify && had != HfiLab::hasOverlay(mMcConfig)) {
+    if (notify && (had != HfiLab::hasOverlay(mMcConfig) || hadFlux != mMcConfig->hasParam("foc_flux_lq"))) {
         emit configurationChanged();
     }
 }

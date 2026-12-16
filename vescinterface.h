@@ -424,6 +424,7 @@ private:
     bool mIsLastFwBootloader;
     bool mFwSupportsConfiguration;
     bool mHfiLabFw;
+    bool mFluxObserverFw = false;
 
     // FW Upload
     bool mCancelFwUpload;

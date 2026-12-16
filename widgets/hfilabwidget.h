@@ -20,7 +20,8 @@ class HfiLabWidget : public QGroupBox
 public:
     explicit HfiLabWidget(QWidget *parent = nullptr);
 
-    void setVesc(VescInterface *vesc);
+    void setVesc(VescInterface *vesc, HfiLabRunner *runner = nullptr,
+                 HfiLab::Op operation = HfiLab::OpCalibrate);
     void reloadParams();
 
 private slots:
@@ -32,6 +33,7 @@ private slots:
 private:
     VescInterface *mVesc;
     HfiLabRunner *mRunner;
+    HfiLab::Op mOperation = HfiLab::OpCalibrate;
     QLabel *mNoteLabel;
     QLabel *mStatusLabel;
     QLabel *mResultLabel;

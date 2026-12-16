@@ -49,7 +49,9 @@ void PageFoc::setVesc(VescInterface *vesc)
         ui->detectFoc->setVesc(mVesc);
         ui->detectFocHall->setVesc(mVesc);
         ui->detectFocEncoder->setVesc(mVesc);
-        ui->hfiLab->setVesc(mVesc);
+        auto runner = new HfiLabRunner(mVesc->commands(), this);
+        ui->hfiLab->setVesc(mVesc, runner);
+        ui->fluxLab->setVesc(mVesc, runner, HfiLab::OpFlux);
         connect(mVesc->mcConfig(), &ConfigParams::paramChangedInt, this, [this](QObject *, const QString &name) {
             if (name == "foc_hfi_sat_mode") {
                 reloadHfiParams();
@@ -74,7 +76,22 @@ void PageFoc::reloadParams()
         ui->advancedTab->clearParams();
 
         ui->generalTab->addParamSubgroup(mVesc->mcConfig(), "foc", "general");
-        ui->sensorlessTab->addParamSubgroup(mVesc->mcConfig(), "foc", "sensorless");
+        auto p = mVesc->mcConfig();
+        if (p->hasParam("foc_flux_lq")) {
+            ui->sensorlessTab->addRowSeparator(tr("Sensorless"));
+            for (const QString &name: p->getParamsFromSubgroup("foc", "sensorless")) {
+                if (name == "foc_sat_comp_mode") {
+                    ui->sensorlessTab->addRowSeparator(tr("Flux Observer"));
+                    ui->sensorlessTab->addParamRow(p, "foc_observer_type");
+                }
+                ui->sensorlessTab->addParamRow(p, name);
+                if (name == "foc_sat_comp") {
+                    ui->sensorlessTab->addParamRow(p, "foc_flux_lq");
+                }
+            }
+        } else {
+            ui->sensorlessTab->addParamSubgroup(p, "foc", "sensorless");
+        }
         ui->hallTab->addParamSubgroup(mVesc->mcConfig(), "foc", "hall sensors");
         ui->encoderTab->addParamSubgroup(mVesc->mcConfig(), "foc", "encoder");
         reloadHfiParams();
@@ -85,6 +102,7 @@ void PageFoc::reloadParams()
         ui->advancedTab->addParamSubgroup(mVesc->mcConfig(), "foc", "advanced");
 
         ui->hfiLab->reloadParams();
+        ui->fluxLab->reloadParams();
     }
 }
 

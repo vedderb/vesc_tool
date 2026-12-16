@@ -69,27 +69,33 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
     setVisible(false);
 }
 
-void HfiLabWidget::setVesc(VescInterface *vesc)
+void HfiLabWidget::setVesc(VescInterface *vesc, HfiLabRunner *runner, HfiLab::Op operation)
 {
     if (mVesc || !vesc) {
         return;
     }
 
     mVesc = vesc;
-    mRunner = new HfiLabRunner(mVesc->commands(), this);
+    mRunner = runner ? runner : new HfiLabRunner(mVesc->commands(), this);
+    mOperation = operation;
+    if (mOperation == HfiLab::OpFlux) {
+        setTitle(tr("Flux observer calibration"));
+        mCalibrateButton->setToolTip(tr("Measure resistance, inverter dead time and q-axis saturation."));
+    } else {
+        connect(mRunner, &HfiLabRunner::statusRead, this, &HfiLabWidget::checkStopped);
+        connect(mRunner, &HfiLabRunner::ignored, this, [this](QString reason) {
+            mVesc->emitStatusMessage(reason, false);
+        });
+    }
 
     connect(mRunner, &HfiLabRunner::phaseChanged, this, &HfiLabWidget::updateUi);
-    connect(mRunner, &HfiLabRunner::statusRead, this, &HfiLabWidget::checkStopped);
     connect(mRunner, &HfiLabRunner::finished, this, &HfiLabWidget::finished);
     connect(mRunner, &HfiLabRunner::failed, this, &HfiLabWidget::failed);
-    connect(mRunner, &HfiLabRunner::ignored, this, [this](QString reason) {
-        mVesc->emitStatusMessage(reason, false);
-    });
 
     connect(mVesc->commands(), &Commands::hfiLabChanged, this, &HfiLabWidget::updateUi);
     connect(mVesc->mcConfig(), &ConfigParams::paramChanged, this, [this](QObject *src, QString name) {
         (void)src;
-        if (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode" ||
+        if (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode" || name == "foc_observer_type" ||
                 name.startsWith("l_current_") || name == "l_abs_current_max") {
             updateUi();
         }
@@ -106,7 +112,8 @@ void HfiLabWidget::setVesc(VescInterface *vesc)
  */
 void HfiLabWidget::reloadParams()
 {
-    bool show = mVesc && HfiLab::hasOverlay(mVesc->mcConfig());
+    bool show = mVesc && HfiLab::hasOverlay(mVesc->mcConfig()) &&
+            (mOperation != HfiLab::OpFlux || mVesc->mcConfig()->hasParam("foc_flux_lq"));
     setVisible(show);
 
     // Nothing of the device that was connected before is left
@@ -126,7 +133,8 @@ void HfiLabWidget::calibrate()
         return;
     }
 
-    QMessageBox box(QMessageBox::Warning, tr("Calibrate HFI Saturation"),
+    bool flux = mOperation == HfiLab::OpFlux;
+    QMessageBox box(QMessageBox::Warning, flux ? tr("Calibrate Flux Observer") : tr("Calibrate HFI Saturation"),
                     tr("The motor will turn. Keep the shaft clear."), QMessageBox::Cancel, this);
     const QStringList changed = mVesc->mcConfig()->getChangedParams();
     for (const auto &name: {"foc_motor_r", "foc_motor_l", "foc_motor_ld_lq_diff", "foc_motor_flux_linkage",
@@ -150,7 +158,7 @@ void HfiLabWidget::calibrate()
     setStatus(QString());
     mResultLabel->clear();
     mResultLabel->hide();
-    if (!mRunner->start(HfiLab::OpCalibrate)) {
+    if (!mRunner->start(mOperation)) {
         setStatus(tr("Could not start calibration."), "dangerText");
         return;
     }
@@ -161,12 +169,22 @@ void HfiLabWidget::calibrate()
 
 void HfiLabWidget::finished(HFI_SAT_STATUS status)
 {
+    if (status.op != mOperation) {
+        return;
+    }
+
     mElapsedTimer.stop();
+    bool flux = mOperation == HfiLab::OpFlux;
+    HfiLab::FluxResult result(status);
     QStringList fields;
     if (status.peak > 0) {
         fields << tr("Peak  %1 A").arg(status.peak, 0, 'f', 2);
     }
-    if (status.snr > 0) {
+    if (flux && status.state == HfiLab::StateSuccess) {
+        fields << tr("R  %1 mΩ").arg(result.resistance * 1000.0, 0, 'f', 2);
+        fields << tr("Dead time  %1 µs").arg(result.deadUs, 0, 'f', 3);
+        fields << (result.measured ? tr("Lq measured") : tr("Lq estimated at this current limit"));
+    } else if (!flux && status.snr > 0) {
         fields << tr("SNR  %1").arg(status.snr, 0, 'f', 1);
         fields << tr("Saliency  %1%").arg(100.0 * status.saliency, 0, 'f', 1);
     }
@@ -174,9 +192,11 @@ void HfiLabWidget::finished(HFI_SAT_STATUS status)
     mResultLabel->setVisible(!fields.isEmpty());
 
     if (status.state == HfiLab::StateSuccess) {
-        if (!HfiLab::applyProfile(mVesc->mcConfig(), status)) {
+        auto p = mVesc->mcConfig();
+        if (!(flux ? result.apply(p) : HfiLab::applyProfile(p, status))) {
             setStatus(tr("Could not apply the calibration."), "dangerText");
         }
+        updateUi();
         return;
     }
 
@@ -195,8 +215,13 @@ void HfiLabWidget::finished(HFI_SAT_STATUS status)
     case 4:
         setStatus(tr("Ambiguous result. Try a different starting position."), "dangerText");
         break;
+    case 7:
+        setStatus(tr("Check motor settings. Use Sensorless or HFI Saturation with V0 at 30 or 40 kHz."),
+                  "dangerText");
+        break;
     case 10:
-        setStatus(tr("Current or voltage limit reached. Check motor settings and connections."), "dangerText");
+        setStatus(tr("Check current limits, supply (22–25.8 V) and FET temperature (10–42 °C)."),
+                  "dangerText");
         break;
     default:
         setStatus(tr("Calibration failed (%1).").arg(HfiLab::resultName(status.result)), "dangerText");
@@ -219,6 +244,9 @@ void HfiLabWidget::checkStopped()
 
 void HfiLabWidget::failed(int op, QString reason)
 {
+    if (op != mOperation && op != HfiLab::OpStatus && op != HfiLab::OpStop) {
+        return;
+    }
     mElapsedTimer.stop();
     setStatus(reason, "dangerText");
     if (op != HfiLab::OpStatus) {
@@ -228,7 +256,9 @@ void HfiLabWidget::failed(int op, QString reason)
 
 void HfiLabWidget::updateUi()
 {
-    if (!mVesc || !mRunner || !HfiLab::hasOverlay(mVesc->mcConfig())) {
+    bool flux = mOperation == HfiLab::OpFlux;
+    if (!mVesc || !mRunner || !HfiLab::hasOverlay(mVesc->mcConfig()) ||
+            (flux && !mVesc->mcConfig()->hasParam("foc_flux_lq"))) {
         return;
     }
 
@@ -241,10 +271,14 @@ void HfiLabWidget::updateUi()
     int storedMode = saved ? saved->getParamEnum("foc_sensor_mode") : sensorMode;
     bool sensorOk = storedMode == 0 || storedMode == HfiLab::sensorMode;
     bool canStart = active && idle && sensorOk && !mRunner->controllerBusy();
-    bool selected = p->getParamInt("foc_hfi_sat_mode") > 0;
+    bool selected = flux ? p->getParamEnum("foc_observer_type") == HfiLab::fluxObserver :
+                           p->getParamInt("foc_hfi_sat_mode") > 0;
     bool pending = false;
     for (const QString &name: p->getChangedParams()) {
-        if (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode") {
+        if (flux ? (name == "foc_observer_type" || name == "foc_flux_lq" || name.startsWith("foc_sat_comp") ||
+                    name == "foc_motor_r" || name == "foc_current_ki" || name == "foc_dt_us" ||
+                    name == "foc_cc_decoupling") :
+                   (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode")) {
             pending = true;
             break;
         }
@@ -273,6 +307,16 @@ void HfiLabWidget::updateUi()
         note = tr("Controller busy.");
     } else if (!sensorOk) {
         note = tr("Select Sensorless in General and press Write first.");
+    } else if (flux) {
+        if (pending) {
+            note = tr("Press Write to save.");
+        } else if (selected) {
+            note = tr("Saturated flux observer active");
+            color = "positiveText";
+        } else {
+            note = tr("Run motor detection first. Leave the shaft free to turn.");
+            color = "normalText";
+        }
     } else if (!selected) {
         note = tr("Choose a method or calibrate with the shaft free to turn.");
         color = "normalText";

@@ -2434,7 +2434,8 @@ void Commands::setHfiLab(bool hfiLab)
  */
 bool Commands::hfiSat(int op)
 {
-    if (!mHfiLab || mSendCan || op < HfiLab::OpStatus || op > HfiLab::OpStop) {
+    if (!mHfiLab || mSendCan || op < HfiLab::OpStatus || op > HfiLab::OpFlux ||
+            (op == HfiLab::OpFlux && (!mMcConfig || !mMcConfig->hasParam("foc_flux_lq")))) {
         return false;
     }
 

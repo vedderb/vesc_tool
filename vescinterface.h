@@ -63,6 +63,8 @@
 #include <QJniEnvironment>
 #endif
 
+class HfiLabRunner;
+
 class VescInterface : public QObject
 {
     Q_OBJECT
@@ -236,6 +238,7 @@ public:
 
     Q_INVOKABLE bool getFwSupportsConfiguration() const;
     bool hasHfiCalibration() const;
+    HfiLabRunner *hfiLabRunner() const;
 
     // Configuration backups
     Q_INVOKABLE bool confStoreBackup(bool can, QString name = "");
@@ -427,6 +430,7 @@ private:
     bool mHfiFw; // The firmware has the HFI settings
     bool mHfiCalibrationFw; // and can calibrate them
     bool mHfiCalibration; // and the settings were added
+    HfiLabRunner *mHfiLabRunner;
 
     // FW Upload
     bool mCancelFwUpload;

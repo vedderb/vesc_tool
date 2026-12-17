@@ -186,7 +186,7 @@ void HfiLabWidget::calibrate()
     setStatus(QString());
     mResultLabel->clear();
     mResultLabel->hide();
-    if (!mRunner->start(mOperation)) {
+    if (!mRunner->start(mOperation, this)) {
         setStatus(tr("Could not start calibration."), "dangerText");
         return;
     }
@@ -197,7 +197,7 @@ void HfiLabWidget::calibrate()
 
 void HfiLabWidget::finished(HFI_SAT_STATUS status)
 {
-    if (status.op != mOperation) {
+    if (!owner() || status.op != mOperation) {
         return;
     }
 
@@ -233,43 +233,14 @@ void HfiLabWidget::finished(HFI_SAT_STATUS status)
         return;
     }
 
-    switch (status.result) {
-    case HfiLab::ResultAborted:
-        setStatus(tr("Calibration stopped."));
-        break;
-    case HfiLab::ResultMotion:
-        setStatus(tr("Too little movement. Check that the shaft turns freely."), "dangerText");
-        break;
-    case HfiLab::ResultAmbiguous:
-        setStatus(tr("Ambiguous result. Try a different starting position."), "dangerText");
-        break;
-    case HfiLab::ResultUnsupported:
-        // The request was forwarded over CAN to another controller
-        setStatus(tr("Calibration runs only on the controller connected by USB."), "dangerText");
-        break;
-    case HfiLab::ResultConfig:
-        setStatus(tr("Check motor settings. Calibration needs motor type FOC, sensor mode Sensorless or "
-                     "HFI Saturation, sample mode V0, a zero vector frequency between 20 and 40 kHz, and "
-                     "a completed motor detection (resistance, inductance, flux linkage and current "
-                     "controller gains)."), "dangerText");
-        break;
-    case HfiLab::ResultLimit:
-        setStatus(tr("A current, voltage or temperature limit stopped the test. Check that the motor current "
-                     "limits allow the reference current, that the input voltage is within the configured "
-                     "limits and that the FETs are not too hot."), "dangerText");
-        break;
-    default:
-        setStatus(tr("Calibration failed (%1).").arg(HfiLab::resultName(status.result)), "dangerText");
-        break;
-    }
+    setStatus(HfiLab::failureText(status), status.result == HfiLab::ResultAborted ? "" : "dangerText");
 }
 
 // The panel that started the last calibration shows its progress and failures. When none was
-// started here, the HFI panel does.
+// started, the HFI panel does. The motor setup wizard shows its own.
 bool HfiLabWidget::owner() const
 {
-    int started = mRunner->started();
-    return started == mOperation || (started < 0 && mOperation == HfiLab::OpCalibrate);
+    return mRunner->started() < 0 ? mOperation == HfiLab::OpCalibrate : mRunner->owner() == this;
 }
 
 // A lost or delayed reply can leave the controller busy after a stop.

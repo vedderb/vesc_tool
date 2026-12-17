@@ -111,6 +111,7 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mHfiFw = false;
     mHfiCalibrationFw = false;
     mHfiCalibration = false;
+    mHfiLabRunner = new HfiLabRunner(mCommands, this);
 
     mCancelFwUpload = false;
     mFwUploadStatus = "FW Upload Status";
@@ -5426,6 +5427,16 @@ void VescInterface::hfiLabUpdate(bool notify)
 bool VescInterface::hasHfiCalibration() const
 {
     return mHfiCalibration;
+}
+
+/**
+ * @brief VescInterface::hfiLabRunner
+ * @return
+ * Runs the calibrations. There is only one, as the controller runs one operation at a time.
+ */
+HfiLabRunner *VescInterface::hfiLabRunner() const
+{
+    return mHfiLabRunner;
 }
 
 void VescInterface::setLastConnectionType(conn_t type)

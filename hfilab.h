@@ -170,6 +170,8 @@ struct FluxResult {
 QString opName(int op);
 QString stateName(int state);
 QString resultName(int result);
+// What to tell when a calibration failed
+QString failureText(const HFI_SAT_STATUS &status);
 QString profileModeName(int mode);
 int opTimeout(int op);
 
@@ -196,10 +198,11 @@ public:
     Phase phase() const;
     int op() const;
     int started() const;
+    const QObject *owner() const;
     bool controllerBusy() const;
 
     bool readStatus();
-    bool start(int op);
+    bool start(int op, const QObject *owner = nullptr);
     void stop();
 
 signals:
@@ -224,6 +227,7 @@ private:
     Phase mPhase;
     int mOp;
     int mStarted;
+    const QObject *mOwner;
     bool mControllerBusy;
     bool mNoReply;
 

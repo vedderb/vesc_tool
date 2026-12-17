@@ -671,6 +671,37 @@ QString resultName(int result)
     }
 }
 
+QString failureText(const HFI_SAT_STATUS &status)
+{
+    switch (status.result) {
+    case ResultAborted:
+        return QObject::tr("Calibration stopped.");
+    case ResultMotion:
+        return QObject::tr("Too little movement. Check that the shaft turns freely.");
+    case ResultAmbiguous:
+        return QObject::tr("Ambiguous result. Try a different starting position.");
+    case ResultUnsupported:
+        if (status.op == OpCalibrate && status.peak > 0.0) {
+            return QObject::tr("No HFI method fits this motor.");
+        }
+
+        // The request was forwarded over CAN to another controller
+        return QObject::tr("Calibration runs only on the controller connected by USB.");
+    case ResultConfig:
+        return QObject::tr("Calibration needs a detected FOC motor, sensor mode Sensorless or HFI Saturation, "
+                           "Control Sample Mode V0 Only, Zero Vector Frequency 20 to 40 kHz, and an app timeout "
+                           "of 800 to 1500 ms without brake current.");
+    case ResultNotIdle:
+        return QObject::tr("The motor was still turning or in use. Try again at standstill.");
+    case ResultLimit:
+        return QObject::tr("A current, voltage or temperature limit stopped the test. Check that the motor current "
+                           "limits allow the reference current, that the input voltage is within the configured "
+                           "limits and that the FETs are not too hot.");
+    default:
+        return QObject::tr("Calibration failed (%1).").arg(resultName(status.result));
+    }
+}
+
 QString profileModeName(int mode)
 {
     switch (mode) {
@@ -703,6 +734,7 @@ HfiLabRunner::HfiLabRunner(Commands *commands, QObject *parent) : QObject(parent
     mPhase = Idle;
     mOp = -1;
     mStarted = -1;
+    mOwner = nullptr;
     mControllerBusy = false;
     mNoReply = false;
 
@@ -744,6 +776,16 @@ int HfiLabRunner::started() const
 }
 
 /**
+ * @brief HfiLabRunner::owner
+ * @return
+ * Who started that calibration and shows or applies its result.
+ */
+const QObject *HfiLabRunner::owner() const
+{
+    return mOwner;
+}
+
+/**
  * @brief HfiLabRunner::controllerBusy
  * @return
  * true when the last operation ended here without the controller saying that it ended there too.
@@ -770,7 +812,7 @@ bool HfiLabRunner::readStatus()
  * @brief HfiLabRunner::start
  * Start a calibration. The user has to have agreed to exactly this operation, as it powers the motor.
  */
-bool HfiLabRunner::start(int op)
+bool HfiLabRunner::start(int op, const QObject *owner)
 {
     if ((op != HfiLab::OpCalibrate && op != HfiLab::OpFlux) ||
             mPhase != Idle || mControllerBusy ||
@@ -779,6 +821,7 @@ bool HfiLabRunner::start(int op)
     }
 
     mStarted = op;
+    mOwner = owner;
     setPhase(Running, op);
     mCommands->sendAlive();
     mAliveTimer.start();

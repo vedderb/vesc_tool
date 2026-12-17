@@ -49,7 +49,7 @@ void PageFoc::setVesc(VescInterface *vesc)
         ui->detectFoc->setVesc(mVesc);
         ui->detectFocHall->setVesc(mVesc);
         ui->detectFocEncoder->setVesc(mVesc);
-        auto runner = new HfiLabRunner(mVesc->commands(), this);
+        auto runner = mVesc->hfiLabRunner();
         ui->hfiLab->setVesc(mVesc, runner);
         ui->fluxLab->setVesc(mVesc, runner, HfiLab::OpFlux);
         connect(mVesc->mcConfig(), &ConfigParams::paramChangedInt, this, [this](QObject *, const QString &name) {

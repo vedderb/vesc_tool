@@ -2662,7 +2662,11 @@ void MainWindow::on_actionExportConfigurationParser_triggered()
         return;
     }
 
-    Utility::createParamParserC(mVesc, path);
+    if (!Utility::createParamParserC(mVesc, path)) {
+        mVesc->emitMessageDialog(tr("Export Configuration Parser"),
+                                 tr("Could not write the configuration parser. See the debug console for details."), false);
+        return;
+    }
     mLastParamParserCPath = path;
 }
 

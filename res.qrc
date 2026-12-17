@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
+        <file>res/config/confparser.c.in</file>
         <file>res/images/rc_rx.jpg</file>
         <file>res/images/ebike_throttle.jpg</file>
         <file>res/images/nunchuk.jpg</file>

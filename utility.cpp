@@ -56,6 +56,7 @@
 #include "heatshrink/heatshrinkif.h"
 #include "hexfile.h"
 #include "hfilab.h"
+#include <QSaveFile>
 #include <QQmlEngine>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQuickImageProvider>
@@ -1715,28 +1716,149 @@ bool Utility::almostEqual(double A, double B, double eps)
     return fabs(A - B) <= eps * fmax(1.0f, fmax(fabs(A), fabs(B)));
 }
 
+// The type that a parameter is sent as, for CONF_FIELD. Empty if the tables do not support it.
+static QString confSentType(const ConfigParam &p)
+{
+    switch (p.type) {
+    case CFG_T_BOOL:
+    case CFG_T_ENUM:
+    case CFG_T_BITFIELD:
+        return "U8";
+
+    case CFG_T_INT:
+        switch (p.vTx) {
+        case VESC_TX_UINT8: return "U8";
+        case VESC_TX_INT8: return "I8";
+        case VESC_TX_UINT16: return "U16";
+        case VESC_TX_INT16: return "I16";
+        case VESC_TX_UINT32: return "U32";
+        case VESC_TX_INT32: return "I32";
+        default: return "";
+        }
+
+    case CFG_T_DOUBLE:
+        switch (p.vTx) {
+        // With the scale in the name, such as F16_1000
+        case VESC_TX_DOUBLE16: return "F16_" + QString::number(p.vTxDoubleScale).replace(QRegularExpression("\\W"), "_");
+        case VESC_TX_DOUBLE32_AUTO: return "F32";
+        default: return "";
+        }
+
+    default:
+        return "";
+    }
+}
+
+// Use the same wire order as the XML. The C compiler checks the type and
+// offset of each member against the board's actual configuration struct.
+static bool confFields(ConfigParams *params, const QString &type, QString &fields,
+                       QMap<double, QString> &scales)
+{
+    bool ok = true;
+    for (const QString &name: params->getSerializeOrder()) {
+        const ConfigParam *p = params->getParam(name);
+        const QString sent = p ? confSentType(*p) : "";
+        if (sent.isEmpty()) {
+            qWarning() << name << (p ? ": type not supported." : "not found.");
+            ok = false;
+            continue;
+        }
+
+        // name__N is element N of an array
+        QString member = name;
+        member.replace(QRegularExpression("__(\\d+)$"), "[\\1]");
+
+        fields += QString("\tCONF_FIELD(%1, %2, %3),\n").arg(type, member, sent);
+        if (p->type == CFG_T_DOUBLE && p->vTx == VESC_TX_DOUBLE16) {
+            scales[p->vTxDoubleScale] = sent;
+        }
+    }
+
+    return ok;
+}
+
 bool Utility::createParamParserC(VescInterface *vesc, QString filename)
+{
+    return createParamParserC(vesc->mcConfig(), vesc->appConfig(), filename);
+}
+
+/**
+ * @brief Utility::createParamParserC
+ * Generate confgenerator.c and confgenerator.h of the firmware. The settings are in tables that the same functions
+ * go through, because code for every setting takes four times as much flash.
+ *
+ * @param mcConfig
+ * The motor configuration
+ *
+ * @param appConfig
+ * The app configuration
+ *
+ * @param filename
+ * The path of one of the files. The other one gets the same name.
+ *
+ * @return
+ * true for success. Nothing is written if there are parameters that the tables do not support.
+ */
+bool Utility::createParamParserC(ConfigParams *mcConfig, ConfigParams *appConfig, QString filename)
 {
     if (filename.toLower().endsWith(".c") || filename.toLower().endsWith(".h")) {
         filename.chop(2);
     }
 
+    // The configuration has the additional settings when an HFI firmware is connected. Start without them.
+    ConfigParams mcStock;
+    mcStock = *mcConfig;
+    HfiLab::removeOverlay(&mcStock);
+
+    QString mcFields, appFields;
+    QMap<double, QString> scales;
+    bool ok = confFields(&mcStock, "mc_configuration", mcFields, scales);
+    ok = confFields(appConfig, "app_configuration", appFields, scales) && ok;
+
+    // The HFI firmwares have more motor settings after the stock ones, so they have another signature
+    QString mcSignature = QString("#define MCCONF_SIGNATURE\t\t%1\n").arg(mcStock.getSignature());
+    ConfigParams mcHfi;
+    mcHfi = mcStock;
+    const bool hfi = HfiLab::applyOverlay(&mcHfi, false);
+    if (hfi) {
+        uint32_t length = 0;
+        ok = calculateSerializedLength(&mcHfi, length) && ok;
+        mcSignature = QString("#ifdef HFI_SAT_FOC\n#define MCCONF_SIGNATURE\t\t%1\n#define HFI_MCCONF_LEN\t\t\t%2\n#else\n%3#endif\n").
+                arg(mcHfi.getSignature()).arg(length).arg(mcSignature);
+
+        QString fields;
+        mcHfi.setSerializeOrder(HfiLab::paramNames());
+        ok = confFields(&mcHfi, "mc_configuration", fields, scales) && ok;
+        mcFields += "#ifdef HFI_SAT_FOC\n" + fields + "#endif\n";
+    } else {
+        qWarning() << "HFI is unavailable for this configuration. Check the motor signature and forwarded packet size.";
+        mcSignature += "#ifdef HFI_SAT_FOC\n#error \"Update the HFI motor configuration signature and verify the packet size before enabling HFI.\"\n#endif\n";
+    }
+    if (!ok) {
+        return false;
+    }
+
+    QFile parser(":/res/config/confparser.c.in");
+    if (!parser.open(QIODevice::ReadOnly)) {
+        qWarning() << "Could not read" << parser.fileName();
+        return false;
+    }
+
     QString sourceFileName = filename + ".c";
     QString headerFileName = filename + ".h";
 
-    QFile sourceFile(sourceFileName);
+    QSaveFile sourceFile(sourceFileName);
     if (!sourceFile.open(QIODevice::WriteOnly)) {
         qWarning() << tr("Could not open %1 for writing").arg(sourceFileName);
         return false;
     }
 
-    QFile headerFile(headerFileName);
+    QSaveFile headerFile(headerFileName);
     if (!headerFile.open(QIODevice::WriteOnly)) {
         qWarning() << tr("Could not open %1 for writing").arg(headerFileName);
         return false;
     }
 
-    bool ok = true;
     QTextStream outSource(&sourceFile);
     QTextStream outHeader(&headerFile);
     QFileInfo headerInfo(headerFile);
@@ -1754,8 +1876,8 @@ bool Utility::createParamParserC(VescInterface *vesc, QString filename)
     outHeader << "#include <stdbool.h>\n\n";
 
     outHeader << "// Constants\n";
-    outHeader << "#define MCCONF_SIGNATURE\t\t" << vesc->mcConfig()->getSignature() << "\n";
-    outHeader << "#define APPCONF_SIGNATURE\t\t" << vesc->appConfig()->getSignature() << "\n\n";
+    outHeader << mcSignature;
+    outHeader << "#define APPCONF_SIGNATURE\t\t" << appConfig->getSignature() << "\n\n";
 
     outHeader << "// Functions\n";
     outHeader << "int32_t " << prefix << "_serialize_mcconf(uint8_t *buffer, const mc_configuration *conf);\n";
@@ -1765,65 +1887,48 @@ bool Utility::createParamParserC(VescInterface *vesc, QString filename)
     outHeader << "bool " << prefix << "_deserialize_appconf(const uint8_t *buffer, app_configuration *conf);\n\n";
 
     outHeader << "void " << prefix << "_set_defaults_mcconf(mc_configuration *conf);\n";
-    outHeader << "void " << prefix << "_set_defaults_appconf(app_configuration *conf);\n\n";
+    outHeader << "void " << prefix << "_set_defaults_appconf(app_configuration *conf);\n";
+    outHeader << "#ifdef HFI_SAT_FOC\n";
+    outHeader << "void " << prefix << "_set_hfi_defaults(mc_configuration *conf);\n";
+    outHeader << "#endif\n\n";
 
     outHeader << "// " + headerNameStr + "\n";
     outHeader << "#endif\n";
 
-    outSource << "// This file is autogenerated by VESC Tool\n\n";
-    outSource << "#include <string.h>\n";
-    outSource << "#include \"buffer.h\"\n";
-    outSource << "#include \"conf_general.h\"\n";
-    outSource << "#include \"" << headerInfo.fileName() << "\"\n\n";
+    QStringList scaleValues;
+    QString scaleMacros;
+    for (auto it = scales.constBegin();it != scales.constEnd();++it) {
+        scaleMacros += QString("#define CONF_%1(x) CONF_F16(x, %2)\n").arg(it.value()).arg(scaleValues.size());
+        scaleValues += QString::number(it.key());
+    }
+    QString source = QString::fromUtf8(parser.readAll());
+    source.replace("@HEADER@", headerInfo.fileName());
+    source.replace("@PREFIX@", prefix);
+    source.replace("@SCALES@", "static const float conf_scales[] = {" + scaleValues.join(", ") + "};\n" + scaleMacros);
+    source.replace("@MOTOR_FIELDS@", mcFields);
+    source.replace("@APP_FIELDS@", appFields);
+    outSource << source << "\n";
 
-    outSource << "int32_t " << prefix << "_serialize_mcconf(uint8_t *buffer, const mc_configuration *conf) {\n";
-    outSource << "\t" << "int32_t ind = 0;\n\n";
-    outSource << "\t" << "buffer_append_uint32(buffer, MCCONF_SIGNATURE, &ind);\n\n";
-    ok = serialFunc(vesc->mcConfig(), outSource) && ok;
-    outSource << "\n\t" << "return ind;\n";
-    outSource << "}\n\n";
-
-    outSource << "int32_t " << prefix << "_serialize_appconf(uint8_t *buffer, const app_configuration *conf) {\n";
-    outSource << "\t" << "int32_t ind = 0;\n\n";
-    outSource << "\t" << "buffer_append_uint32(buffer, APPCONF_SIGNATURE, &ind);\n\n";
-    ok = serialFunc(vesc->appConfig(), outSource) && ok;
-    outSource << "\n\t" << "return ind;\n";
-    outSource << "}\n\n";
-
-    outSource << "bool " << prefix << "_deserialize_mcconf(const uint8_t *buffer, mc_configuration *conf) {\n";
-    outSource << "\t" << "int32_t ind = 0;\n\n";
-    outSource << "\t" << "uint32_t signature = buffer_get_uint32(buffer, &ind);\n";
-    outSource << "\t" << "if (signature != MCCONF_SIGNATURE) {\n";
-    outSource << "\t\t" << "return false;\n";
-    outSource << "\t" << "}\n\n";
-    ok = deserialFunc(vesc->mcConfig(), outSource) && ok;
-    outSource << "\n\t" << "return true;\n";
-    outSource << "}\n\n";
-
-    outSource << "bool " << prefix << "_deserialize_appconf(const uint8_t *buffer, app_configuration *conf) {\n";
-    outSource << "\t" << "int32_t ind = 0;\n\n";
-    outSource << "\t" << "uint32_t signature = buffer_get_uint32(buffer, &ind);\n";
-    outSource << "\t" << "if (signature != APPCONF_SIGNATURE) {\n";
-    outSource << "\t\t" << "return false;\n";
-    outSource << "\t" << "}\n\n";
-    ok = deserialFunc(vesc->appConfig(), outSource) && ok;
-    outSource << "\n\t" << "return true;\n";
-    outSource << "}\n\n";
-
+    // Keep ordinary assignments for defaults. Some are runtime expressions
+    // and LispBM reads them in conf-get without sending a packet.
     outSource << "void " << prefix << "_set_defaults_mcconf(mc_configuration *conf) {\n";
-    ok = defaultFunc(vesc->mcConfig(), outSource) && ok;
+    ok = defaultFunc(&mcStock, outSource) && ok;
+    if (hfi) {
+        outSource << "#ifdef HFI_SAT_FOC\n\t" << prefix << "_set_hfi_defaults(conf);\n#endif\n";
+    }
     outSource << "}\n\n";
-
+    if (hfi) {
+        outSource << "#ifdef HFI_SAT_FOC\nvoid " << prefix << "_set_hfi_defaults(mc_configuration *conf) {\n";
+        ok = defaultFunc(&mcHfi, outSource) && ok;
+        outSource << "\thfi_storage_clear(conf);\n}\n#endif\n\n";
+    }
     outSource << "void " << prefix << "_set_defaults_appconf(app_configuration *conf) {\n";
-    ok = defaultFunc(vesc->appConfig(), outSource) && ok;
+    ok = defaultFunc(appConfig, outSource) && ok;
     outSource << "}\n";
-
     outHeader.flush();
     outSource.flush();
-    headerFile.close();
-    sourceFile.close();
-
-    return ok;
+    return ok && outHeader.status() == QTextStream::Ok && outSource.status() == QTextStream::Ok &&
+            sourceFile.commit() && headerFile.commit();
 }
 
 bool Utility::createParamParserC(ConfigParams *params, QString configName, QString filename)

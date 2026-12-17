@@ -106,6 +106,7 @@ public:
     Q_INVOKABLE static bool restoreConfAll(VescInterface *vesc, bool can, bool mc, bool app);
     Q_INVOKABLE static bool almostEqual(double A, double B, double eps);
     static bool createParamParserC(VescInterface *vesc, QString filename);
+    static bool createParamParserC(ConfigParams *mcConfig, ConfigParams *appConfig, QString filename);
     static bool createParamParserC(ConfigParams *params, QString configName, QString filename);
     static bool createCompressedConfigC(ConfigParams *params, QString configName, QString filename);
     static uint32_t crc32c(uint8_t *data, uint32_t len);

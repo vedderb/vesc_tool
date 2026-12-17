@@ -271,6 +271,7 @@ static void showHelp()
     qDebug() << "--testPkgDesc [hwtype:hwname:optfwname] : Test isCompatible from package QML description after build";
     qDebug() << "--useBoardSetupWindow : Start board setup window instead of the main UI";
     qDebug() << "--xmlConfToCode [xml-file] : Generate C code from XML configuration file (the files are saved in the same directory as the XML)";
+    qDebug() << "--exportConfParser [path] : Generate the configuration parser of the firmware from the built-in parameters, e.g. bldc/confgenerator.c";
     qDebug() << "--vescPort [port] : Device Port for commands that connect, e.g. /dev/ttyACM0. If this command is left out autoconnect will be used.";
     qDebug() << "--canFwd [canId] : Can ID for CAN forwarding";
     qDebug() << "--getMcConf [confPath] : Connect and read motor configuration and store the XML to confPath.";
@@ -598,6 +599,7 @@ int main(int argc, char *argv[])
     QString pkgDesc = "";
     QStringList pkgDescTests;
     QString xmlCodePath = "";
+    QString confParserPath = "";
     QString vescPort = "";
     int canFwd = -1;
     QString getMcConfPath = "";
@@ -796,6 +798,18 @@ int main(int argc, char *argv[])
             } else {
                 i++;
                 qCritical() << "No path to xml file";
+                return 1;
+            }
+        }
+
+        if (str == "--exportConfParser") {
+            if ((i + 1) < args.size()) {
+                i++;
+                confParserPath = args.at(i);
+                found = true;
+            } else {
+                i++;
+                qCritical() << "No path to the parser";
                 return 1;
             }
         }
@@ -1076,6 +1090,25 @@ int main(int argc, char *argv[])
         ok = conf.saveCDefines(pathDefines, true) && ok;
 
         if (ok) {
+            qDebug() << "Done!";
+            return 0;
+        } else {
+            qCritical() << "Errors while generating files.";
+            return 2;
+        }
+    }
+
+    if (!confParserPath.isEmpty()) {
+        const QString dir = "://res/config/" + QString::number(VT_VERSION, 'f', 2);
+        ConfigParams mcConf;
+        ConfigParams appConf;
+        if (!mcConf.loadParamsXml(dir + "/parameters_mcconf.xml") ||
+                !appConf.loadParamsXml(dir + "/parameters_appconf.xml")) {
+            qCritical() << "Could not load the parameters from" << dir;
+            return 1;
+        }
+
+        if (Utility::createParamParserC(&mcConf, &appConf, confParserPath)) {
             qDebug() << "Done!";
             return 0;
         } else {

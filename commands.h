@@ -74,10 +74,11 @@ public:
     Q_INVOKABLE bool getMaxPowerLossBug() const;
     void setMaxPowerLossBug(bool maxPowerLossBug);
 
-    // The HFI Lab firmware is connected. Only then is COMM_HFI_SAT sent and are replies to it passed on.
-    Q_INVOKABLE bool hfiLab() const;
+    // HFI firmware with calibration is connected by USB. Only then is COMM_HFI_SAT sent and are
+    // replies to it passed on. Not for scripts: HfiLabRunner keeps the motor safe while it runs.
+    bool hfiLab() const;
     void setHfiLab(bool hfiLab);
-    Q_INVOKABLE bool hfiSat(int op);
+    bool hfiSat(int op);
 
     Q_INVOKABLE QVariantList fileBlockList(QString path);
     Q_INVOKABLE QByteArray fileBlockRead(QString path);

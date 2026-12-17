@@ -77,10 +77,10 @@ void ParamEditEnum::setConfig(ConfigParams *config)
         ui->valueBox->clear();
         if (param->type == CFG_T_INT) {
             ui->valueBox->addItems(param->intNames);
-            connect(mConfig, &ConfigParams::paramChangedInt, this, &ParamEditEnum::paramChangedEnum);
+            connect(mConfig, &ConfigParams::paramChangedInt, this, &ParamEditEnum::paramChangedIndex);
         } else {
             ui->valueBox->addItems(param->enumNames);
-            connect(mConfig, &ConfigParams::paramChangedEnum, this, &ParamEditEnum::paramChangedEnum);
+            connect(mConfig, &ConfigParams::paramChangedEnum, this, &ParamEditEnum::paramChangedIndex);
         }
         ui->valueBox->setCurrentIndex(param->valInt);
     }
@@ -96,7 +96,7 @@ void ParamEditEnum::setName(const QString &name)
     mName = name;
 }
 
-void ParamEditEnum::paramChangedEnum(QObject *src, QString name, int newParam)
+void ParamEditEnum::paramChangedIndex(QObject *src, QString name, int newParam)
 {
     if (src != this && name == mName) {
         QSignalBlocker blocker(ui->valueBox);

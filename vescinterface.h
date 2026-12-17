@@ -235,6 +235,7 @@ public:
     Q_INVOKABLE void emitConfigurationChanged();
 
     Q_INVOKABLE bool getFwSupportsConfiguration() const;
+    bool hasHfiCalibration() const;
 
     // Configuration backups
     Q_INVOKABLE bool confStoreBackup(bool can, QString name = "");
@@ -423,8 +424,9 @@ private:
     bool mIsUploadingFw;
     bool mIsLastFwBootloader;
     bool mFwSupportsConfiguration;
-    bool mHfiLabFw;
-    bool mFluxObserverFw = false;
+    bool mHfiFw; // The firmware has the HFI settings
+    bool mHfiCalibrationFw; // and can calibrate them
+    bool mHfiCalibration; // and the settings were added
 
     // FW Upload
     bool mCancelFwUpload;

@@ -1526,7 +1526,7 @@ void MainWindow::on_actionReadMcconfDefault_triggered()
 void MainWindow::on_actionWriteMcconf_triggered()
 {
     if (!mPageFoc->checkHfiWrite()) {
-        ui->pageList->setCurrentRow(ui->pageWidget->indexOf(mPageFoc));
+        ui->pageList->setCurrentRow(mPageNameIdList.value("motor_foc"));
         return;
     }
     mVesc->commands()->setMcconfAck();

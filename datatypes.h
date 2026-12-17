@@ -1044,7 +1044,7 @@ typedef enum {
 
     COMM_MOTOR_ESTOP						= 159,
 
-    // HFI Lab firmware
+    // HFI firmware
     COMM_HFI_SAT							= 160,
 } COMM_PACKET_ID;
 

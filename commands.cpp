@@ -2427,15 +2427,17 @@ void Commands::setHfiLab(bool hfiLab)
 
 /**
  * @brief Commands::hfiSat
- * Send one request to the HFI Lab firmware. See hfilab.h for the operations.
+ * Send one request to HFI firmware with calibration. See hfilab.h for the operations.
+ *
+ * It is also sent with CAN forwarding, because the second motor of a dual controller is reached that
+ * way. The firmware refuses requests that came from another controller over CAN.
  *
  * @return
- * true if it was sent, which it is not to other firmwares and not to devices on the CAN-bus.
+ * true if it was sent, which it is not to other firmwares and not over other ports than USB.
  */
 bool Commands::hfiSat(int op)
 {
-    if (!mHfiLab || mSendCan || op < HfiLab::OpStatus || op > HfiLab::OpFlux ||
-            (op == HfiLab::OpFlux && (!mMcConfig || !mMcConfig->hasParam("foc_flux_lq")))) {
+    if (!mHfiLab || !HfiLab::opValid(op)) {
         return false;
     }
 

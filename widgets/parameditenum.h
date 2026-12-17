@@ -42,7 +42,7 @@ protected:
     bool eventFilter(QObject *object, QEvent *event) override;
 
 private slots:
-    void paramChangedEnum(QObject *src, QString name, int newParam);
+    void paramChangedIndex(QObject *src, QString name, int newParam);
 
     void on_readButton_clicked();
     void on_readDefaultButton_clicked();

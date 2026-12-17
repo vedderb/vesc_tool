@@ -599,6 +599,9 @@ QString ConfigParams::getParamValueString(const QString &name)
         }
         return QString::number(p.valDouble * p.editorScale, 'f', p.editorDecimalsDouble) + p.suffix;
     case CFG_T_INT:
+        if (!p.intNames.isEmpty()) {
+            return p.intNames.value(p.valInt);
+        }
         if (p.editAsPercentage) {
             return QString("%1 %").arg(qRound(100.0 * p.valInt / qMax(qAbs(p.maxInt), qAbs(p.minInt))));
         }

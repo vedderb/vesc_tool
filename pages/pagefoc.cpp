@@ -77,7 +77,7 @@ void PageFoc::reloadParams()
 
         ui->generalTab->addParamSubgroup(mVesc->mcConfig(), "foc", "general");
         auto p = mVesc->mcConfig();
-        if (p->hasParam("foc_flux_lq")) {
+        if (HfiLab::hasOverlay(p)) {
             ui->sensorlessTab->addRowSeparator(tr("Sensorless"));
             for (const QString &name: p->getParamsFromSubgroup("foc", "sensorless")) {
                 if (name == "foc_sat_comp_mode") {
@@ -134,20 +134,26 @@ void PageFoc::reloadHfiParams()
     }
 }
 
-// The controller rejects an empty profile. Keep the edits and go straight
-// to calibration instead of retrying the write and restoring the old mode.
+// HFI Saturation cannot run without a method and a reference current that fits the motor
+// limits. Keep the edits and go to the HFI tab, where they are set or calibrated.
 bool PageFoc::checkHfiWrite()
 {
     ConfigParams *p = mVesc->mcConfig();
     if (!HfiLab::hasOverlay(p) || p->getParamEnum("foc_sensor_mode") != HfiLab::sensorMode) {
         return true;
     }
-    bool selected = p->getParamInt("foc_hfi_sat_mode") > 0;
+    bool selected = p->getParamInt("foc_hfi_sat_mode") > HfiLab::ProfileNone;
     if (!selected || !HfiLab::referenceFits(p)) {
         ui->tabWidget->setCurrentWidget(ui->tab_6);
-        mVesc->emitStatusMessage(selected ?
-            tr("Set Reference Current within the motor limits or calibrate.") :
-            tr("Select an HFI method or calibrate."), false);
+        QString message;
+        if (mVesc->hasHfiCalibration()) {
+            message = selected ? tr("Set Reference Current within the motor limits or calibrate.") :
+                                 tr("Select an HFI method or calibrate.");
+        } else {
+            message = selected ? tr("Set Reference Current within the motor limits.") :
+                                 tr("Select an HFI method and set Reference Current.");
+        }
+        mVesc->emitStatusMessage(message, false);
         return false;
     }
     return true;

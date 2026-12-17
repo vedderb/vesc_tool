@@ -330,7 +330,7 @@ Item {
         ProgressBar {
             Layout.fillWidth: true
             Material.accent: Utility.getAppHexColor("lightAccent")
-            indeterminate: scanning
+            indeterminate: scanning && rootItem.opened && rootItem.visible && Qt.application.state === Qt.ApplicationActive
             opacity: scanning ? 1 : 0
         }
 

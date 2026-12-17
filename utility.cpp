@@ -624,6 +624,7 @@ QString Utility::faultToDescription(mc_fault_code fault)
     case FAULT_CODE_ABS_OVERSPEED: return "Motor speed went above ERPM ABS Overspeed. Only checked when Absolute Overspeed is enabled in Additional Faults.";
     case FAULT_CODE_THROTTLE_RANGE: return "The ADC throttle voltage went outside ADC1 Abs Min Voltage to ADC1 Abs Max Voltage, or the two channels of a redundant throttle differed by more than Redundant Throttle Max Diff. Usually a broken throttle wire, connector or sensor.";
     case FAULT_CODE_HFI: return "HFI could not track the rotor. Check the motor connections and repeat HFI calibration.";
+    case FAULT_CODE_ESTOP: return "The motors were stopped. Wait a few seconds before running detection again.";
     default: return "";
     }
 }

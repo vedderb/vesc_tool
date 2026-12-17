@@ -126,7 +126,8 @@ typedef enum {
     FAULT_CODE_UNDERSPEED,
     FAULT_CODE_ABS_OVERSPEED,
     FAULT_CODE_THROTTLE_RANGE,
-    FAULT_CODE_HFI
+    FAULT_CODE_HFI,
+    FAULT_CODE_ESTOP
 } mc_fault_code;
 
 typedef enum {

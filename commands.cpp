@@ -2819,6 +2819,7 @@ QString Commands::faultToStr(mc_fault_code fault)
     case FAULT_CODE_ABS_OVERSPEED: return "FAULT_CODE_ABS_OVERSPEED";
     case FAULT_CODE_THROTTLE_RANGE: return "FAULT_CODE_THROTTLE_RANGE";
     case FAULT_CODE_HFI: return "FAULT_CODE_HFI";
+    case FAULT_CODE_ESTOP: return "FAULT_CODE_ESTOP";
     }
 
     return "Unknown fault";

@@ -186,7 +186,12 @@ Item {
         target: mCommands
 
         function onEncoderParamReceived(res) {
-            if (res.offset > 1000.0) {
+            if (res.offset > 1001.5) {
+                VescIf.emitStatusMessage("Encoder detection failed", false)
+                VescIf.emitMessageDialog("Error",
+                                         "Encoder detection was stopped or failed. Check that the motor can turn freely and that the encoder turns with it.",
+                                         false, false)
+            } else if (res.offset > 1000.0) {
                 VescIf.emitStatusMessage("Encoder not enabled in firmware", false)
                 VescIf.emitMessageDialog("Error",
                                          "Encoder support is not enabled. Enable it in the general settings.",

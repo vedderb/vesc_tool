@@ -205,7 +205,7 @@ ApplicationWindow {
         if (!VescIf.isIntroDone()) {
             introWizard.openDialog()
         }
-        Utility.keepScreenOn(VescIf.keepScreenOn())
+        Utility.keepScreenOn(VescIf.keepScreenOn() && VescIf.isPortConnected())
         Utility.allowScreenRotation(VescIf.getAllowScreenRotation())
         Utility.stopGnssForegroundService()
     }
@@ -1623,6 +1623,7 @@ ApplicationWindow {
         target: VescIf
         function onPortConnectedChanged() {
             updateConnectionInfo()
+            Utility.keepScreenOn(VescIf.keepScreenOn() && VescIf.isPortConnected())
             if (!VescIf.isPortConnected()) {
                 confTimer.mcConfRx = null
                 confTimer.appConfRx = null

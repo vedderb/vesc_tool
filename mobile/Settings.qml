@@ -364,7 +364,7 @@ Item {
             VescIf.setShowFwUpdateAvailable(fwUpdateAvailableBox.checked)
             VescIf.storeSettings()
 
-            Utility.keepScreenOn(VescIf.keepScreenOn())
+            Utility.keepScreenOn(VescIf.keepScreenOn() && VescIf.isPortConnected())
 
             if (VescIf.useWakeLock()) {
                 VescIf.setWakeLock(VescIf.isPortConnected())

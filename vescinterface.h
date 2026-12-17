@@ -237,7 +237,7 @@ public:
     Q_INVOKABLE void emitConfigurationChanged();
 
     Q_INVOKABLE bool getFwSupportsConfiguration() const;
-    bool hasHfiCalibration() const;
+    Q_INVOKABLE bool hasHfiCalibration() const;
     HfiLabRunner *hfiLabRunner() const;
 
     // Configuration backups

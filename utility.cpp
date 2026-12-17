@@ -55,6 +55,7 @@
 #include "maddy/parser.h"
 #include "heatshrink/heatshrinkif.h"
 #include "hexfile.h"
+#include "hfilab.h"
 #include <QQmlEngine>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQuickImageProvider>
@@ -804,6 +805,185 @@ QString Utility::detectAllFoc(VescInterface *vesc,
     vesc->commands()->disableAppOutput(0, true);
 
     return res;
+}
+
+// Run one calibration and wait for its result, or for the reason that there is none
+static bool hfiLabBlocking(HfiLabRunner *runner, int op, HFI_SAT_STATUS *status, QString *error)
+{
+    QEventLoop loop;
+    bool res = false;
+
+    QObject::connect(runner, &HfiLabRunner::finished, &loop, [&](HFI_SAT_STATUS st) {
+        *status = st;
+        res = true;
+        loop.quit();
+    });
+
+    QObject::connect(runner, &HfiLabRunner::failed, &loop, [&](int, QString reason) {
+        *error = reason;
+        loop.quit();
+    });
+
+    if (!runner->start(op)) {
+        *error = QObject::tr("Could not start calibration.");
+        return false;
+    }
+
+    loop.exec();
+
+    // After a lost reply the controller can still be busy, when it ignores most other commands
+    for (int i = 0;i < 5 && runner->controllerBusy();i++) {
+        Utility::sleepWithEventLoop(HfiLab::statusReadDelay);
+        if (runner->readStatus()) {
+            Utility::waitSignal(runner, SIGNAL(phaseChanged()), 2 * HfiLab::timeoutStatus);
+        }
+    }
+
+    return res;
+}
+
+/**
+ * @brief Utility::calibrateFoc
+ * Calibrate the saturated flux observer, and HFI Saturation on motors without sensors, and store the
+ * results. The motors have to be detected first. They turn, so ask before calling this.
+ *
+ * @param vesc
+ * VescInterface pointer
+ *
+ * @param canIds
+ * The motors to calibrate, -1 is the local VESC. Only the controller connected by USB can do it, the
+ * others refuse. After calibrateFocStop, or a failure that does not depend on the motor, no other
+ * motor is started.
+ *
+ * @return
+ * The canId, name and text of each calibration, and failed if trying again can help.
+ */
+QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
+{
+    QVariantList res;
+    Commands *cmd = vesc->commands();
+    ConfigParams *p = vesc->mcConfig();
+    HfiLabRunner *runner = vesc->hfiLabRunner();
+    bool ended = !cmd->hfiLab();
+
+    auto add = [&res](int canId, int op, const QString &text, bool failed) {
+        res.append(QVariantMap({{"canId", canId}, {"text", text}, {"failed", failed},
+                                {"name", op == HfiLab::OpFlux ? tr("Flux observer") : tr("HFI")}}));
+    };
+
+    auto readConf = [cmd, p]() {
+        cmd->getMcconf();
+        return waitSignal(p, SIGNAL(updated()), 4000);
+    };
+
+    // Returns false if the controller refused, which it also does for the other calibration then
+    auto calibrate = [&](int canId, int op) {
+        if (!ended) {
+            waitMotorStop(vesc, 10.0, 10000);
+        }
+
+        if (ended) {
+            add(canId, op, tr("Not calibrated."), true);
+            return true;
+        }
+
+        HFI_SAT_STATUS st;
+        QString error;
+        if (!hfiLabBlocking(runner, op, &st, &error)) {
+            ended = true;
+            add(canId, op, error, true);
+            return true;
+        }
+
+        if (st.result == HfiLab::ResultUnsupported || st.result == HfiLab::ResultConfig) {
+            int mode = p->getParamEnum("foc_sensor_mode");
+            bool sensor = mode != 0 && mode != HfiLab::sensorMode;
+            add(canId, op, st.result == HfiLab::ResultConfig && sensor ?
+                    tr("Needs sensor mode Sensorless in this firmware.") : HfiLab::failureText(st), false);
+            return false;
+        }
+
+        if (st.state != HfiLab::StateSuccess) {
+            // Only these say nothing about the next calibration
+            bool next = st.result == HfiLab::ResultWeak || st.result == HfiLab::ResultMotion ||
+                    st.result == HfiLab::ResultAmbiguous || st.result == HfiLab::ResultFit;
+            ended = ended || !next || st.fault != FAULT_CODE_NONE;
+            error = faultToDescription(mc_fault_code(st.fault));
+            add(canId, op, error.isEmpty() ? HfiLab::failureText(st) : error, true);
+            return true;
+        }
+
+        if (!readConf() || !(op == HfiLab::OpFlux ? HfiLab::FluxResult(st).apply(p) : HfiLab::applyProfile(p, st))) {
+            add(canId, op, tr("Could not apply the calibration."), true);
+            return true;
+        }
+
+        // The write is confirmed when it is stored. Then compare what the controller uses.
+        ConfigParams written;
+        written = *p;
+        bool ok = writeConfigBlocking(vesc, true) && readConf();
+        for (const QString &name: p->checkDifference(&written, true)) {
+            ok = ok && name.startsWith("foc_offsets_");
+        }
+
+        ended = ended || !ok;
+        add(canId, op, ok ? tr("Calibrated") : tr("Could not write the calibration."), !ok);
+        return true;
+    };
+
+    // Stop can also be pressed between two calibrations
+    auto conn = connect(runner, &HfiLabRunner::phaseChanged, [&ended, runner]() {
+        ended = ended || runner->phase() == HfiLabRunner::Stopping;
+    });
+
+    cmd->disableAppOutput(180000, true);
+    sleepWithEventLoop(100);
+
+    for (int id: canIds) {
+        vesc->canTmpOverride(id >= 0, id);
+
+        // Other firmwares and devices do not know the request
+        FW_RX_PARAMS fw;
+        if (!ended && getFwVersionBlocking(vesc, &fw) && !HfiLab::fwHasCalibration(fw)) {
+            continue;
+        }
+
+        bool confRead = !ended && readConf();
+        ended = ended || !confRead;
+        if (!calibrate(id, HfiLab::OpFlux) || !confRead) {
+            continue;
+        }
+
+        int mode = p->getParamEnum("foc_sensor_mode");
+        int port = p->getParamEnum("m_sensor_port_mode");
+        if (mode == 0 || mode == HfiLab::sensorMode) {
+            if (port == 0) {
+                calibrate(id, HfiLab::OpCalibrate);
+            } else {
+                // Detection does not find all encoders
+                add(id, HfiLab::OpCalibrate, tr("Not calibrated, the sensor port is set to %1.").
+                    arg(p->getParamEnumNames("m_sensor_port_mode").value(port)), false);
+            }
+        }
+    }
+
+    disconnect(conn);
+    vesc->canTmpOverrideEnd();
+    cmd->disableAppOutput(0, true);
+    if (vesc->isPortConnected()) {
+        readConf();
+    }
+
+    return res;
+}
+
+/**
+ * @brief Utility::calibrateFocStop
+ * Stop the calibration that is running and do not start another one.
+ */
+void Utility::calibrateFocStop(VescInterface *vesc)
+{
+    vesc->hfiLabRunner()->stop();
 }
 
 QVector<double> Utility::measureRLBlocking(VescInterface *vesc)

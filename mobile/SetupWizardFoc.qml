@@ -40,6 +40,9 @@ Item {
     property int battCells: mMcConf.getParamInt("si_battery_cells")
     property string detectResult: ""
     property bool detecting: false
+    // Results of Utility.calibrateFoc for the detected motors
+    property var calibration: []
+    property bool calibrating: false
     // Set by the desktop: a wide and low dialog in the look of the desktop pages
     property bool desktop: false
     // The layouts for landscape phones and for tablets, the desktop always has the tablet one
@@ -834,6 +837,7 @@ Item {
                         DetectResultView {
                             width: resultPane.availableWidth
                             result: detectResult
+                            calibration: topItem.calibration
                         }
                     }
                 }
@@ -1091,20 +1095,36 @@ Item {
         acceptText: qsTr("Run detection")
         title: "Detect FOC Parameters"
         iconSource: "qrc" + Utility.getThemePath() + "icons/Detect FOC-96.png"
+        property bool canCalibrate: false
+        readonly property bool calibrate: canCalibrate && calibrateBox.checked
+
+        onAboutToShow: {
+            canCalibrate = mCommands.hfiLab()
+            calibrateBox.visible = VescIf.hasHfiCalibration()
+        }
 
         ColumnLayout {
             anchors.fill: parent
 
             WarningBanner {
                 Layout.fillWidth: true
-                text: detectCanBox.checked ? qsTr("All motors will spin. Make sure nothing is in the way.") :
-                                            qsTr("Motors on the selected controller will spin. Make sure nothing is in the way.")
+                text: (detectCanBox.checked ? qsTr("All motors will spin. Make sure nothing is in the way.") :
+                                             qsTr("Motors on the selected controller will spin. Make sure nothing is in the way.")) +
+                      (detectDialog.calibrate ? " " + qsTr("Calibration turns the motors again, so keep the shafts free.") : "")
             }
 
             CheckBox {
                 id: detectCanBox
                 checked: true
                 text: "Detect all motors over CAN Bus"
+            }
+
+            CheckBox {
+                id: calibrateBox
+                enabled: detectDialog.canCalibrate
+                checked: true
+                text: enabled ? qsTr("Calibrate flux observer and HFI") :
+                                qsTr("Calibrate flux observer and HFI (connect by USB)")
             }
         }
 
@@ -1138,6 +1158,7 @@ Item {
 
                 Utility.setMcParamsFromCurrentConfigAllCan(VescIf, targets, ["m_motor_temp_sens_type", "m_ntc_motor_beta"])
 
+                calibration = []
                 detecting = true
                 var res  = Utility.detectAllFoc(VescIf, detectCanBox.checked,
                                                 maxPowerLossBox.realValue,
@@ -1171,7 +1192,10 @@ Item {
                     // -1 is the local ESC
                     var motors = detectCanBox.checked ? [-1, ...canDevs] :
                                                         [mCommands.getSendCan() ? mCommands.getCanSendId() : -1]
-                    setHfiStart(motors)
+                    if (detectDialog.calibrate) {
+                        calibrateMotors(motors)
+                    }
+                    setHfiStart(motors, true)
                 } else {
                     Utility.setBatteryCutCan(VescIf, targets, cutStart, cutEnd)
                 }
@@ -1189,9 +1213,17 @@ Item {
         }
     }
 
+    function calibrateMotors(motors) {
+        calibrating = true
+        commDialog.open()
+        var res = Utility.calibrateFoc(VescIf, motors)
+        calibrating = false
+        calibration = calibration.filter(c => !motors.includes(c.canId)).concat(res)
+    }
+
     // Set sensor mode to HFI start where the motor is sensorless, if the firmware supports it
-    // and the motor and application suggest it.
-    function setHfiStart(motors) {
+    // and the motor and application suggest it. Or back to sensorless, which calibration needs.
+    function setHfiStart(motors, start) {
         var motorType = motorModel.get(motorList.currentIndex)
         if (!VescIf.isPortConnected() || mMcConf.getParamEnumNames("foc_sensor_mode").length < 5 ||
                 !usageModel.get(usageList.currentIndex).hfi_start || !motorType || !motorType.hfi_start) {
@@ -1203,8 +1235,8 @@ Item {
             if (Utility.isConnectedToHwVesc(VescIf)) {
                 mCommands.getMcconf()
                 if (Utility.waitSignal(mMcConf, "2updated()", 4000) &&
-                        mMcConf.getParamEnum("foc_sensor_mode") === 0) {
-                    mMcConf.updateParamEnum("foc_sensor_mode", 4, null)
+                        mMcConf.getParamEnum("foc_sensor_mode") === (start ? 0 : 4)) {
+                    mMcConf.updateParamEnum("foc_sensor_mode", start ? 4 : 0, null)
                     Utility.writeConfigBlocking(VescIf, true)
                 }
             }
@@ -1255,6 +1287,7 @@ Item {
     component DetectResultView: ColumnLayout {
         id: resultView
         property string result
+        property var calibration: []
         readonly property bool success: result.startsWith("Success!")
         readonly property var devs: success ? devices() : []
         readonly property var names: ({"Motor current": qsTr("Max current"), "Motor R": qsTr("Resistance"),
@@ -1412,6 +1445,32 @@ Item {
                                 table: motorCard.hallTable
                             }
                         }
+
+                        Repeater {
+                            model: resultView.calibration.filter(c => c.canId === Number(modelData.id) ||
+                                                                      (c.canId < 0 && !modelData.can))
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 10
+                                spacing: 8
+
+                                Text {
+                                    Layout.preferredWidth: 110
+                                    Layout.alignment: Qt.AlignTop
+                                    text: modelData.name
+                                    color: Utility.getAppHexColor("normalText")
+                                    font.pointSize: desktop ? 12 : 11
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: modelData.text
+                                    wrapMode: Text.WordWrap
+                                    color: Utility.getAppHexColor(modelData.failed ? "dangerText" : "lightText")
+                                    font.pointSize: desktop ? 12 : 11
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1426,6 +1485,8 @@ Item {
         // Wide enough on the desktop for two cards with the hall plot beside the values
         sheetWidth: desktop ? Math.max(0, Math.min(parentWidth - 10, 940)) : Math.min(parentWidth, 640)
         iconSource: "qrc" + Utility.getThemePath() + "icons/Detect FOC-96.png"
+        // Stays open under the busy card while calibration is tried again
+        enabled: stackLayout.enabled
 
         ScrollView {
             id: resultScroll
@@ -1440,6 +1501,29 @@ Item {
                 DetectResultView {
                     Layout.fillWidth: true
                     result: detectResult
+                    calibration: topItem.calibration
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: calibration.some(c => c.failed)
+                    spacing: 12
+
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: Utility.getAppHexColor("normalText")
+                        font.pointSize: desktop ? 12 : 11
+                        text: qsTr("Trying again turns the motors. Keep the shafts free.")
+                    }
+
+                    Button {
+                        text: qsTr("Retry calibration")
+                        onClicked: {
+                            disableDialog()
+                            workaroundTimerRetry.start()
+                        }
+                    }
                 }
 
                 Text {
@@ -1457,6 +1541,21 @@ Item {
             if (stackLayout.currentIndex == (stackLayout.count - 1)) {
                 workaroundNotFocusTimer.start()
             }
+        }
+    }
+
+    Timer {
+        id: workaroundTimerRetry
+        interval: 0
+        repeat: false
+        running: false
+
+        onTriggered: {
+            var motors = [...new Set(calibration.filter(c => c.failed).map(c => c.canId))]
+            setHfiStart(motors, false)
+            calibrateMotors(motors)
+            setHfiStart(motors, true)
+            enableDialog()
         }
     }
 
@@ -1516,18 +1615,26 @@ Item {
 
     BusyDialog {
         id: commDialog
-        title: detecting ? qsTr("Detecting motors...") : "Processing..."
+        title: detecting ? qsTr("Detecting motors...") : calibrating ? qsTr("Calibrating motors...") : "Processing..."
+        cancelText: calibrating ? qsTr("Stop") : ""
         // The wizard dims the window already
         dim: !desktop
 
         Text {
             Layout.fillWidth: true
-            visible: detecting
+            visible: detecting || calibrating
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             color: Utility.getAppHexColor("normalText")
             font.pointSize: desktop ? 12 : 11
-            text: qsTr("The motors make some noise and then spin. This can take a minute or two.")
+            text: detecting ? qsTr("The motors make some noise and then spin. This can take a minute or two.") :
+                              qsTr("The motors turn again. Keep the shafts free.")
+        }
+
+        // The button closes the card, show it again if stopping takes a while
+        onRejected: {
+            Utility.calibrateFocStop(VescIf)
+            busyTimer.start()
         }
     }
 }

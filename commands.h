@@ -75,8 +75,8 @@ public:
     void setMaxPowerLossBug(bool maxPowerLossBug);
 
     // HFI firmware with calibration is connected by USB. Only then is COMM_HFI_SAT sent and are
-    // replies to it passed on. Not for scripts: HfiLabRunner keeps the motor safe while it runs.
-    bool hfiLab() const;
+    // replies to it passed on. Sending is not for scripts: HfiLabRunner keeps the motor safe.
+    Q_INVOKABLE bool hfiLab() const;
     void setHfiLab(bool hfiLab);
     bool hfiSat(int op);
 

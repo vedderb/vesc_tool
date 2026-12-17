@@ -290,7 +290,7 @@ void HfiLabWidget::updateUi()
     ConfigParams *saved = p->getReference();
     int sensorMode = p->getParamEnum("foc_sensor_mode");
     int storedMode = saved ? saved->getParamEnum("foc_sensor_mode") : sensorMode;
-    bool sensorOk = storedMode == 0 || storedMode == HfiLab::sensorMode;
+    bool sensorOk = flux || storedMode == 0 || storedMode == HfiLab::sensorMode;
     bool canStart = active && idle && sensorOk && !controllerBusy;
     bool selected = flux ? p->getParamEnum("foc_observer_type") == HfiLab::fluxObserver :
                            p->getParamInt("foc_hfi_sat_mode") > HfiLab::ProfileNone;

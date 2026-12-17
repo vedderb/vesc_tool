@@ -878,8 +878,10 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
 
     // Returns false if the controller refused, which it also does for the other calibration then
     auto calibrate = [&](int canId, int op) {
-        if (!ended) {
-            waitMotorStop(vesc, 10.0, 10000);
+        if (!ended && !waitMotorStop(vesc, 10.0, 10000)) {
+            ended = true;
+            add(canId, op, tr("Could not confirm the motor stopped."), true);
+            return false;
         }
 
         if (ended) {
@@ -914,6 +916,7 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
         }
 
         if (!readConf() || !(op == HfiLab::OpFlux ? HfiLab::FluxResult(st).apply(p) : HfiLab::applyProfile(p, st))) {
+            ended = true;
             add(canId, op, tr("Could not apply the calibration."), true);
             return true;
         }
@@ -944,8 +947,12 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
 
         // Other firmwares and devices do not know the request
         FW_RX_PARAMS fw;
-        if (!ended && getFwVersionBlocking(vesc, &fw) && !HfiLab::fwHasCalibration(fw)) {
-            continue;
+        if (!ended) {
+            if (!getFwVersionBlocking(vesc, &fw)) {
+                ended = true;
+            } else if (!HfiLab::fwHasCalibration(fw)) {
+                continue;
+            }
         }
 
         bool confRead = !ended && readConf();
@@ -1060,17 +1067,27 @@ ENCODER_DETECT_RES Utility::measureEncoderBlocking(VescInterface *vesc, double c
 
 bool Utility::waitMotorStop(VescInterface *vesc, double erpmTres, int timeoutMs)
 {
-    QTimer t;
-    t.start(timeoutMs);
-    t.setSingleShot(true);
-
-    auto val = getMcValuesBlocking(vesc);
-    while (t.isActive() && fabs(val.rpm) > erpmTres) {
-        val = getMcValuesBlocking(vesc);
-        sleepWithEventLoop(100);
+    // A missing reply or a selective update without RPM cannot confirm a stop.
+    bool stopped = false;
+    QEventLoop loop;
+    QTimer poll;
+    Commands *cmd = vesc->commands();
+    connect(cmd, &Commands::valuesReceived, &loop, [&](const MC_VALUES &values, unsigned int mask) {
+        if ((mask & (1u << 7)) && fabs(values.rpm) <= erpmTres) {
+            stopped = true;
+            loop.quit();
+        }
+    });
+    connect(vesc, &VescInterface::portConnectedChanged, &loop, &QEventLoop::quit);
+    connect(&poll, &QTimer::timeout, &loop, [cmd]() { cmd->getValues(); });
+    poll.start(100);
+    QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);
+    cmd->getValues();
+    if (!stopped && vesc->isPortConnected()) {
+        loop.exec();
     }
 
-    return t.isActive();
+    return stopped;
 }
 
 bool Utility::resetInputCan(VescInterface *vesc, QVector<int> canIds)

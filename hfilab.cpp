@@ -48,8 +48,8 @@ const int fluxLqMax = 255;
 const double fluxDropMax = 0.95;
 const double fluxDeadTimeMaxUs = 2.0;
 const double fluxResistanceMax = 1000.0;
-// A measured resistance outside this range of the detected one is not applied
-const double fluxResistanceRatioMin = 0.25;
+// The firmware checks a third DC level before accepting a reduction larger than 4:1.
+const double fluxResistanceRatioMin = 0.125;
 const double fluxResistanceRatioMax = 1.25;
 
 const char * const paragraph = "<p style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; "
@@ -688,9 +688,7 @@ QString failureText(const HFI_SAT_STATUS &status)
         // The request was forwarded over CAN to another controller
         return QObject::tr("Calibration runs only on the controller connected by USB.");
     case ResultConfig:
-        return QObject::tr("Calibration needs a detected FOC motor, sensor mode Sensorless or HFI Saturation, "
-                           "Control Sample Mode V0 Only, Zero Vector Frequency 20 to 40 kHz, and an app timeout "
-                           "of 800 to 1500 ms without brake current.");
+        return QObject::tr("Detect the motor in FOC mode. Select V0 Only and a zero vector frequency of 20 to 40 kHz.");
     case ResultNotIdle:
         return QObject::tr("The motor was still turning or in use. Try again at standstill.");
     case ResultLimit:

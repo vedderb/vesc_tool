@@ -85,10 +85,10 @@ bool QmlUi::eventFilter(QObject *object, QEvent *e)
 
 void QmlUi::setVisible(bool visible)
 {
-    if (mEngine) {
+    if (mEngine && !mEngine->rootObjects().isEmpty()) {
         QObject *rootObject = mEngine->rootObjects().first();
         QQuickWindow *window = qobject_cast<QQuickWindow *>(rootObject);
-        if (window) {
+        if (window && window->isVisible() != visible) {
             window->setVisible(visible);
         }
     }

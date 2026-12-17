@@ -1038,7 +1038,12 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVariantList motors, boo
         }
 
         ended = ended || !ok;
-        add(id, op, ok ? tr("Calibrated") : tr("Could not write the calibration."), !ok, values);
+        QString status = tr("Could not write the calibration.");
+        if (ok) {
+            status = op == HfiLab::OpFlux ? tr("Calibrated") :
+                     tr("Calibrated (%1)").arg(HfiLab::profileModeName(p->getParamInt("foc_hfi_sat_mode")));
+        }
+        add(id, op, status, !ok, values);
         return true;
     };
 

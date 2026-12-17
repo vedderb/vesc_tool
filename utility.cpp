@@ -672,7 +672,12 @@ QString Utility::detectAllFoc(VescInterface *vesc,
             ConfigParams *p = vesc->mcConfig();
             ConfigParams *ap = vesc->appConfig();
 
-            // MCConf should have been sent after the detection
+            // MCConf should have been sent after the detection. It is the one of motor 1 on dual controllers.
+            if (vesc->commands()->getSendCan()) {
+                vesc->commands()->getMcconf();
+                waitSignal(p, SIGNAL(updated()), 4000);
+            }
+
             vesc->commands()->getAppConf();
             waitSignal(ap, SIGNAL(updated()), 4000);
 
@@ -725,6 +730,18 @@ QString Utility::detectAllFoc(VescInterface *vesc,
             int canLastFwd = vesc->commands()->getSendCan();
             int canLastId = vesc->commands()->getCanSendId();
             vesc->ignoreCanChange(true);
+
+            // The local VESC, if another one is selected
+            if (detect_can && canLastFwd) {
+                vesc->commands()->setSendCan(false);
+                if (isConnectedToHwVesc(vesc)) {
+                    vesc->commands()->getMcconf();
+                    waitSignal(p, SIGNAL(updated()), 4000);
+                    vesc->commands()->getAppConf();
+                    waitSignal(ap, SIGNAL(updated()), 4000);
+                    res = genRes();
+                }
+            }
 
             if (!canDevs.empty()) {
                 res += "\n\nVESCs on CAN-bus:";

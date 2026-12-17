@@ -1165,17 +1165,12 @@ Item {
                         updateAllParams.push("foc_openloop_rpm")
                     }
 
-                    // Set sensor mode to HFI start if the motor is sensorless, the firmware supports it
-                    // and the motor and application suggest it.
-                    if (mMcConf.getParamEnumNames("foc_sensor_mode").length >= 5 &&
-                            mMcConf.getParamEnum("foc_sensor_mode") === 0 &&
-                            usageModel.get(usageList.currentIndex).hfi_start &&
-                            motorModel.get(motorList.currentIndex).hfi_start) {
-                        mMcConf.updateParamEnum("foc_sensor_mode", 4, null)
-                        updateAllParams.push("foc_sensor_mode")
-                    }
-
                     Utility.setMcParamsFromCurrentConfigAllCan(VescIf, targets, updateAllParams)
+
+                    // -1 is the local ESC
+                    var motors = detectCanBox.checked ? [-1, ...canDevs] :
+                                                        [mCommands.getSendCan() ? mCommands.getCanSendId() : -1]
+                    setHfiStart(motors)
                 } else {
                     Utility.setBatteryCutCan(VescIf, targets, cutStart, cutEnd)
                 }
@@ -1191,6 +1186,31 @@ Item {
                 resultDialog.open()
             }
         }
+    }
+
+    // Set sensor mode to HFI start where the motor is sensorless, if the firmware supports it
+    // and the motor and application suggest it.
+    function setHfiStart(motors) {
+        var motorType = motorModel.get(motorList.currentIndex)
+        if (!VescIf.isPortConnected() || mMcConf.getParamEnumNames("foc_sensor_mode").length < 5 ||
+                !usageModel.get(usageList.currentIndex).hfi_start || !motorType || !motorType.hfi_start) {
+            return
+        }
+
+        motors.forEach(function(id) {
+            VescIf.canTmpOverride(id >= 0, id)
+            if (Utility.isConnectedToHwVesc(VescIf)) {
+                mCommands.getMcconf()
+                if (Utility.waitSignal(mMcConf, "2updated()", 4000) &&
+                        mMcConf.getParamEnum("foc_sensor_mode") === 0) {
+                    mMcConf.updateParamEnum("foc_sensor_mode", 4, null)
+                    Utility.writeConfigBlocking(VescIf, true)
+                }
+            }
+        })
+        VescIf.canTmpOverrideEnd()
+        mCommands.getMcconf()
+        Utility.waitSignal(mMcConf, "2updated()", 4000)
     }
 
     // Options of a step. Beside the list on landscape phones, with the step hint and scrolling when taller than the dialog

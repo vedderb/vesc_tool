@@ -726,6 +726,15 @@ QString Utility::detectAllFoc(VescInterface *vesc,
                 canDevs = Utility::scanCanVescOnly(vesc);
             } else {
                 res = genRes();
+
+                // Dual controllers always detect both motors
+                int selected = vesc->commands()->getSendCan() ? vesc->commands()->getCanSendId() : -1;
+                QMap<int, int> controllers;
+                for (const QVariant &m: findMotors(vesc, scanCanVescOnly(vesc))) {
+                    controllers[m.toMap().value("canId").toInt()] = m.toMap().value("controller").toInt();
+                }
+                canDevs = controllers.keys(controllers.value(selected, -2));
+                canDevs.removeAll(selected);
             }
 
             int canLastFwd = vesc->commands()->getSendCan();
@@ -744,12 +753,12 @@ QString Utility::detectAllFoc(VescInterface *vesc,
                 }
             }
 
-            if (!canDevs.empty()) {
+            if (canDevs.value(0, -1) >= 0) {
                 res += "\n\nVESCs on CAN-bus:";
             }
 
             for (int id: canDevs) {
-                vesc->commands()->setSendCan(true, id);
+                vesc->commands()->setSendCan(id >= 0, id);
                 if (!checkFwCompatibility(vesc)) {
                     vesc->emitMessageDialog("FW Versions",
                                             "All ESCs must have the latest firmware to perform this operation.",
@@ -843,6 +852,81 @@ static bool hfiLabBlocking(HfiLabRunner *runner, int op, HFI_SAT_STATUS *status,
 }
 
 /**
+ * @brief Utility::findMotors
+ * Ask the local VESC and the listed CAN devices who they are. Dual controllers answer at two CAN IDs,
+ * as one VESC per motor.
+ *
+ * @param vesc
+ * VescInterface pointer
+ *
+ * @param canIds
+ * A list with CAN-IDs to ask
+ *
+ * @return
+ * For each motor the canId to select it, -1 for the local VESC, its own id and uuid, controller, which
+ * is the canId of motor 1 of the controller, and hfi if the firmware can calibrate. VESCs that do not
+ * answer are left out.
+ */
+QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
+{
+    struct Motor {
+        int canId;
+        int id;
+        FW_RX_PARAMS fw;
+    };
+    QVector<Motor> motors;
+    Commands *cmd = vesc->commands();
+
+    canIds.prepend(-1);
+    for (int canId: canIds) {
+        vesc->canTmpOverride(canId >= 0, canId);
+
+        Motor m = {canId, canId, FW_RX_PARAMS()};
+        if (!getFwVersionBlocking(vesc, &m.fw) || m.fw.hwType != HW_TYPE_VESC) {
+            continue;
+        }
+
+        if (canId < 0) {
+            // All values, with an unused bit that tells the reply from one to a request of the realtime data
+            const unsigned int mask = 0x7FFFFFFF;
+            auto conn = connect(cmd, &Commands::valuesReceived, [&m](const MC_VALUES &values, unsigned int maskRx) {
+                if (maskRx == mask) {
+                    m.id = values.vesc_id;
+                }
+            });
+            for (int i = 0;i < 8 && m.id < 0;i++) {
+                cmd->getValuesSelective(mask);
+                waitSignal(cmd, SIGNAL(valuesReceived(MC_VALUES, unsigned int)), 500);
+            }
+            disconnect(conn);
+        }
+
+        motors.append(m);
+    }
+    vesc->canTmpOverrideEnd();
+
+    QVariantList res;
+    for (const Motor &m: motors) {
+        // Motor 2 has the hardware name of motor 1, and the last byte of the UUID and the CAN ID are one higher
+        int controller = m.canId;
+        for (const Motor &first: motors) {
+            QByteArray uuid = first.fw.uuid;
+            if (!uuid.isEmpty()) {
+                uuid.back()++;
+                if (m.fw.uuid == uuid && m.fw.hw == first.fw.hw && m.id == (first.id + 1) % 255) {
+                    controller = first.canId;
+                }
+            }
+        }
+
+        res.append(QVariantMap({{"canId", m.canId}, {"id", m.id}, {"uuid", uuid2Str(m.fw.uuid, false)},
+                                {"controller", controller}, {"hfi", m.id >= 0 && HfiLab::fwHasCalibration(m.fw)}}));
+    }
+
+    return res;
+}
+
+/**
  * @brief Utility::calibrateFoc
  * Calibrate the saturated flux observer, and HFI Saturation on motors without sensors, and store the
  * results. The motors have to be detected first. They turn, so ask before calling this.
@@ -850,45 +934,53 @@ static bool hfiLabBlocking(HfiLabRunner *runner, int op, HFI_SAT_STATUS *status,
  * @param vesc
  * VescInterface pointer
  *
- * @param canIds
- * The motors to calibrate, -1 is the local VESC. Only the controller connected by USB can do it, the
- * others refuse. After calibrateFocStop, or a failure that does not depend on the motor, no other
- * motor is started.
+ * @param motors
+ * The motors to calibrate, from findMotors. Only the ones of the controller connected by USB turn, and
+ * only if they still answer as they did then. After STOP, calibrateFocStop, or a failure that does not
+ * depend on the motor, no other motor is started.
+ *
+ * @param stopped
+ * Nothing is started, for a STOP that came before.
  *
  * @return
- * The canId, name and text of each calibration, and failed if trying again can help.
+ * The id of the motor, name and text of each calibration, and failed if trying again can help. The
+ * values are the ones in the result of detectAllFoc that changed, as the motor has stored them.
  */
-QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
+QVariantList Utility::calibrateFoc(VescInterface *vesc, QVariantList motors, bool stopped)
 {
     QVariantList res;
     Commands *cmd = vesc->commands();
     ConfigParams *p = vesc->mcConfig();
     HfiLabRunner *runner = vesc->hfiLabRunner();
-    bool ended = !cmd->hfiLab();
+    bool ended = stopped || !cmd->hfiLab();
 
-    auto add = [&res](int canId, int op, const QString &text, bool failed) {
-        res.append(QVariantMap({{"canId", canId}, {"text", text}, {"failed", failed},
+    auto add = [&res](int id, int op, const QString &text, bool failed, const QVariantMap &values = QVariantMap()) {
+        res.append(QVariantMap({{"id", id}, {"text", text}, {"failed", failed}, {"values", values},
                                 {"name", op == HfiLab::OpFlux ? tr("Flux observer") : tr("HFI")}}));
     };
 
-    auto readConf = [cmd, p]() {
+    auto readConf = [vesc, cmd, p]() {
+        if (!vesc->isPortConnected()) {
+            return false;
+        }
+
         cmd->getMcconf();
         return waitSignal(p, SIGNAL(updated()), 4000);
     };
 
     // Returns false if the controller refused, which it also does for the other calibration then
-    auto calibrate = [&](int canId, int op) {
+    auto calibrate = [&](int id, int op) {
         // The controller reports whole ERPM and requires strictly less than 10.
-        bool stopped = !ended && waitMotorStop(vesc, 9.0, 10000);
+        bool standstill = !ended && waitMotorStop(vesc, 9.0, 10000);
 
         if (ended) {
-            add(canId, op, tr("Not calibrated."), true);
+            add(id, op, tr("Not calibrated."), true);
             return true;
         }
 
-        if (!stopped) {
+        if (!standstill) {
             ended = true;
-            add(canId, op, tr("Could not confirm the motor stopped."), true);
+            add(id, op, tr("Could not confirm the motor stopped."), true);
             return false;
         }
 
@@ -896,12 +988,12 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
         QString error;
         if (!hfiLabBlocking(runner, op, &st, &error)) {
             ended = true;
-            add(canId, op, error, true);
+            add(id, op, error, true);
             return true;
         }
 
         if (st.result == HfiLab::ResultUnsupported || st.result == HfiLab::ResultConfig) {
-            add(canId, op, HfiLab::failureText(st, p), false);
+            add(id, op, HfiLab::failureText(st, p), false);
             return false;
         }
 
@@ -911,32 +1003,39 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
                     st.result == HfiLab::ResultAmbiguous || st.result == HfiLab::ResultFit;
             ended = ended || !next || st.fault != FAULT_CODE_NONE;
             error = faultToDescription(mc_fault_code(st.fault));
-            add(canId, op, error.isEmpty() ? HfiLab::failureText(st, p) : error, true);
+            add(id, op, error.isEmpty() ? HfiLab::failureText(st, p) : error, true);
             return true;
         }
 
         bool ready = !ended && readConf();
         if (ended) {
-            add(canId, op, tr("Not calibrated."), true);
+            add(id, op, tr("Not calibrated."), true);
             return true;
         }
 
         if (!ready || !(op == HfiLab::OpFlux ? HfiLab::FluxResult(st).apply(p) : HfiLab::applyProfile(p, st))) {
             ended = true;
-            add(canId, op, tr("Could not apply the calibration."), true);
+            add(id, op, tr("Could not apply the calibration."), true);
             return true;
         }
 
         // The write is confirmed when it is stored. Then compare what the controller uses.
         ConfigParams written;
         written = *p;
-        bool ok = writeConfigBlocking(vesc, true) && readConf();
+        bool ok = writeConfigBlocking(vesc, true);
+        QVariantMap values;
+        if (readConf()) {
+            values["Motor R"] = QString("%1 mΩ").arg(p->getParamDouble("foc_motor_r") * 1e3, 0, 'f', 2);
+            values["Sensors"] = p->getParamEnumNames("foc_sensor_mode").value(p->getParamEnum("foc_sensor_mode"));
+        } else {
+            ok = false;
+        }
         for (const QString &name: p->checkDifference(&written)) {
             ok = ok && name.startsWith("foc_offsets_");
         }
 
         ended = ended || !ok;
-        add(canId, op, ok ? tr("Calibrated") : tr("Could not write the calibration."), !ok);
+        add(id, op, ok ? tr("Calibrated") : tr("Could not write the calibration."), !ok, values);
         return true;
     };
 
@@ -951,19 +1050,36 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
     cmd->disableAppOutput(180000, true);
     sleepWithEventLoop(100);
 
-    for (int id: canIds) {
-        vesc->canTmpOverride(id >= 0, id);
+    for (const QVariant &m: motors) {
+        const QVariantMap motor = m.toMap();
+        int canId = motor.value("canId").toInt();
+        int id = motor.value("id").toInt();
 
-        // Other firmwares and devices do not know the request
-        FW_RX_PARAMS fw;
-        if (!ended) {
-            if (!getFwVersionBlocking(vesc, &fw)) {
-                ended = true;
-            } else if (!HfiLab::fwHasCalibration(fw)) {
-                continue;
-            }
+        // Other firmwares do not know the request
+        if (!motor.value("hfi").toBool()) {
+            continue;
         }
 
+        if (motor.value("controller").toInt() >= 0) {
+            add(id, HfiLab::OpFlux, tr("Calibration runs only on the controller connected by USB."), false);
+            continue;
+        }
+
+        // Ask again who answers here before anything can turn. The controller can be another one by now.
+        QVariantMap now;
+        if (!ended) {
+            for (const QVariant &n: findMotors(vesc, canId >= 0 ? QVector<int>({canId}) : QVector<int>())) {
+                now = n.toMap();
+            }
+            ended = ended || now.value("canId") != canId || now.value("controller") != -1;
+        }
+
+        if (!ended && now.value("uuid") != motor.value("uuid")) {
+            add(id, HfiLab::OpFlux, tr("Not calibrated, another controller is connected."), true);
+            continue;
+        }
+
+        vesc->canTmpOverride(canId >= 0, canId);
         bool confRead = !ended && readConf();
         ended = ended || !confRead;
         if (!calibrate(id, HfiLab::OpFlux) || !confRead) {
@@ -985,9 +1101,7 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
 
     vesc->canTmpOverrideEnd();
     cmd->disableAppOutput(0, true);
-    if (vesc->isPortConnected()) {
-        readConf();
-    }
+    readConf();
 
     return res;
 }
@@ -1075,13 +1189,15 @@ ENCODER_DETECT_RES Utility::measureEncoderBlocking(VescInterface *vesc, double c
 
 bool Utility::waitMotorStop(VescInterface *vesc, double erpmTres, int timeoutMs)
 {
-    // A missing reply or a selective update without RPM cannot confirm a stop.
+    // A missing reply, a selective update without RPM or a late reply from before the CAN ID was changed
+    // cannot confirm a stop.
     bool stopped = false;
     QEventLoop loop;
     QTimer poll;
     Commands *cmd = vesc->commands();
     connect(cmd, &Commands::valuesReceived, &loop, [&](const MC_VALUES &values, unsigned int mask) {
-        if ((mask & (1u << 7)) && fabs(values.rpm) <= erpmTres) {
+        if ((mask & (1u << 7)) && fabs(values.rpm) <= erpmTres &&
+                (!cmd->getSendCan() || values.vesc_id == cmd->getCanSendId())) {
             stopped = true;
             loop.quit();
         }

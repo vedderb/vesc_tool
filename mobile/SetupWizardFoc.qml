@@ -81,6 +81,10 @@ Item {
     property alias opened: dialog.opened
 
     function openDialog() {
+        // A new controller or motor can have very different current limits.
+        overrideBox.checked = false
+        motorList.currentIndex = -1
+        resetMotorSettings()
         dialog.open()
         openTimer.start()
     }
@@ -108,6 +112,14 @@ Item {
             updateUsageListParams()
             loadDefaultDialog.open()
         }
+    }
+
+    function resetMotorSettings() {
+        var preset = motorList.currentIndex >= 0 ? motorModel.get(motorList.currentIndex) : null
+        maxPowerLossBox.realValue = preset ? preset.maxLosses : 10
+        openloopErpmBox.realValue = preset ? preset.openloopErpm : 500
+        sensorlessBox.realValue = preset ? preset.sensorlessErpm : 1500
+        motorPolesBox.realValue = preset ? preset.poles : 2
     }
 
     function scanMotors() {
@@ -494,10 +506,9 @@ Item {
                         delegate: motorDelegate
 
                         onCurrentIndexChanged: {
-                            maxPowerLossBox.realValue = motorModel.get(motorList.currentIndex).maxLosses
-                            openloopErpmBox.realValue = motorModel.get(motorList.currentIndex).openloopErpm
-                            sensorlessBox.realValue = motorModel.get(motorList.currentIndex).sensorlessErpm
-                            motorPolesBox.realValue = motorModel.get(motorList.currentIndex).poles
+                            if (currentIndex >= 0) {
+                                resetMotorSettings()
+                            }
                         }
                     }
 
@@ -517,10 +528,7 @@ Item {
 
                             onToggled: {
                                 if (!checked) {
-                                    maxPowerLossBox.realValue = motorModel.get(motorList.currentIndex).maxLosses
-                                    openloopErpmBox.realValue = motorModel.get(motorList.currentIndex).openloopErpm
-                                    sensorlessBox.realValue = motorModel.get(motorList.currentIndex).sensorlessErpm
-                                    motorPolesBox.realValue = motorModel.get(motorList.currentIndex).poles
+                                    resetMotorSettings()
                                 }
                             }
                         }
@@ -569,8 +577,8 @@ Item {
                                 label: qsTr("Max power loss")
                                 labelFont.pointSize: desktop ? 12 : 11
                                 decimals: 1
-                                realFrom: 0
-                                realTo: 5000
+                                realFrom: 0.1
+                                realTo: 20000
                                 realValue: 10
                                 suffix: " W"
                             }
@@ -610,10 +618,6 @@ Item {
                                 realTo: 512
                                 realValue: 2
                                 realStepSize: 2
-
-                                onRealValueChanged: {
-                                    mMcConf.updateParamInt("si_motor_poles", realValue, null)
-                                }
                             }
                         }
                     }
@@ -1065,13 +1069,12 @@ Item {
 
         WarningBanner {
             width: parent.width
-            text: "This selection determines the recommended max current for your motor based on heat dissipation. " +
-                  "Selecting a motor here that is significantly larger than your motor is likely to destroy your motor " +
-                  "during detection. It is important to choose a motor size similar to the motor you are using. " +
-                  "Are you sure that your motor selection is within range?"
+            text: qsTr("Use %1 W of winding loss to set the current limit? A value that is too high can damage the motor during detection.")
+                  .arg(Number(maxPowerLossBox.realValue.toFixed(1)))
         }
 
         onAccepted: {
+            mMcConf.updateParamInt("si_motor_poles", motorPolesBox.realValue, null)
             stackLayout.currentIndex++
             updateButtonText()
 
@@ -1302,7 +1305,7 @@ Item {
     // Set sensor mode to HFI start where the motor is sensorless, if the firmware supports it
     // and the motor and application suggest it. Or back to sensorless, which calibration needs.
     function setHfiStart(motors, start) {
-        var motorType = motorModel.get(motorList.currentIndex)
+        var motorType = motorList.currentIndex >= 0 ? motorModel.get(motorList.currentIndex) : null
         if (!VescIf.isPortConnected() || mMcConf.getParamEnumNames("foc_sensor_mode").length < 5 ||
                 !usageModel.get(usageList.currentIndex).hfi_start || !motorType || !motorType.hfi_start) {
             return

@@ -1131,6 +1131,7 @@ Item {
                 var cutStart = mMcConf.getParamDouble("l_battery_cut_start")
                 var cutEnd = mMcConf.getParamDouble("l_battery_cut_end")
                 if (!Utility.setBatteryCutCan(VescIf, targets, 6.0, 6.0)) {
+                    Utility.setBatteryCutCan(VescIf, targets, cutStart, cutEnd)
                     enableDialog()
                     return
                 }

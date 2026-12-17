@@ -1695,7 +1695,9 @@ Item {
         running: false
 
         onTriggered: {
-            dirSetup.setCanDevs(detectDialog.detected.filter(m => m.canId >= 0).map(m => m.canId))
+            var motors = detectDialog.detected
+            var local = motors.find(m => m.canId < 0)
+            dirSetup.setCanDevs(motors.filter(m => m.canId >= 0).map(m => m.canId), local ? local.id : -1)
         }
     }
 

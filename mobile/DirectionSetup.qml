@@ -53,15 +53,16 @@ Item {
         repeat: false
         running: false
         onTriggered: {
-            setCanDevs(Utility.scanCanVescOnly(VescIf))
+            var local = !mCommands.getSendCan() && Utility.isConnectedToHwVesc(VescIf)
+            setCanDevs(Utility.scanCanVescOnly(VescIf), local ? mAppConf.getParamInt("controller_id") : -1)
         }
     }
 
-    function setCanDevs(canDevs) {
+    function setCanDevs(canDevs, localId) {
         canIdModel.clear()
-        if (!mCommands.getSendCan() && Utility.isConnectedToHwVesc(VescIf)) {
+        if (localId >= 0) {
             canIdModel.append({"name": "This ESC",
-                                  "canId": mAppConf.getParamInt("controller_id"),
+                                  "canId": localId,
                                   "isCan": false,
                                   "isInv": Utility.getInvertDirection(VescIf, -1)})
         }

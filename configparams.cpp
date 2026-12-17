@@ -33,6 +33,13 @@
 #include "utility.h"
 #include "lzokay/lzokay.hpp"
 
+// Values from older configurations or firmwares can be outside of the current options, which
+// would show an empty selection.
+static int clampEnum(const ConfigParam &p, int val)
+{
+    return p.enumNames.isEmpty() ? val : qBound(0, val, int(p.enumNames.size()) - 1);
+}
+
 ConfigParams::ConfigParams(QObject *parent) : QObject(parent)
 {
     mUpdateOnlyName.clear();
@@ -893,6 +900,9 @@ void ConfigParams::setParamSerial(VByteArray &vb, const QString &name, QObject *
         case CFG_T_ENUM:
         case CFG_T_BOOL: {
             int val = vb.vbPopFrontInt8();
+            if (p.type == CFG_T_ENUM) {
+                val = clampEnum(p, val);
+            }
 
             if (mUpdatesEnabled && (mUpdateOnlyName.isEmpty() || mUpdateOnlyName == name)) {
                 if (p.valInt != val) {
@@ -962,6 +972,7 @@ void ConfigParams::updateParamEnum(QString name, int param, QObject *src)
     if (mParams.contains(name)) {
         ConfigParam &p = mParams[name];
         if (p.type == CFG_T_ENUM) {
+            param = clampEnum(p, param);
             if (p.valInt != param) {
                 p.valInt = param;
                 emit paramChangedEnum(src, name, param);
@@ -1219,6 +1230,7 @@ bool ConfigParams::setXML(QXmlStreamReader &stream, QString configName)
                     break;
 
                 case CFG_T_ENUM:
+                    valInt = clampEnum(p, valInt);
                     if (valInt != p.valInt) {
                         p.valInt = valInt;
                         emit paramChangedEnum(nullptr, name, valInt);

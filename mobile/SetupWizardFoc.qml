@@ -1197,17 +1197,12 @@ Item {
                     return
                 }
 
-                // The cutoff is set back if detection fails or no cutoff can be set for the battery type
-                var cutStart = mMcConf.getParamDouble("l_battery_cut_start")
-                var cutEnd = mMcConf.getParamDouble("l_battery_cut_end")
-                if (!setDetected(ids => Utility.setBatteryCutCan(VescIf, ids, 6.0, 6.0))) {
-                    setDetected(ids => Utility.setBatteryCutCan(VescIf, ids, cutStart, cutEnd))
+                // Writes persist through a power loss. Keep each motor's battery cutoff until detection succeeds.
+                var sensorParams = ["m_motor_temp_sens_type", "m_ntc_motor_beta"]
+                if (!setDetected(ids => Utility.setMcParamsFromCurrentConfigAllCan(VescIf, ids, sensorParams))) {
                     enableDialog()
                     return
                 }
-
-                var sensorParams = ["m_motor_temp_sens_type", "m_ntc_motor_beta"]
-                setDetected(ids => Utility.setMcParamsFromCurrentConfigAllCan(VescIf, ids, sensorParams))
 
                 calibration = []
                 stored = {}
@@ -1232,9 +1227,7 @@ Item {
                     resDetect = true
 
                     var cautious = usageModel.get(usageList.currentIndex).batt_cut_cautious
-                    if (!setDetected(ids => Utility.setBatteryCutCanFromCurrentConfig(VescIf, ids, cautious))) {
-                        setDetected(ids => Utility.setBatteryCutCan(VescIf, ids, cutStart, cutEnd))
-                    }
+                    setDetected(ids => Utility.setBatteryCutCanFromCurrentConfig(VescIf, ids, cautious))
 
                     var updateAllParams = ["l_duty_start"]
 
@@ -1254,8 +1247,6 @@ Item {
                         calibrateMotors(detectDialog.detected)
                     }
                     setHfiStart(detectDialog.detected, true)
-                } else {
-                    setDetected(ids => Utility.setBatteryCutCan(VescIf, ids, cutStart, cutEnd))
                 }
                 enableDialog()
 

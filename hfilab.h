@@ -171,7 +171,7 @@ QString opName(int op);
 QString stateName(int state);
 QString resultName(int result);
 // What to tell when a calibration failed
-QString failureText(const HFI_SAT_STATUS &status);
+QString failureText(const HFI_SAT_STATUS &status, ConfigParams *mcConfig);
 QString profileModeName(int mode);
 int opTimeout(int op);
 

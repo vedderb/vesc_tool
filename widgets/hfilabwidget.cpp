@@ -233,7 +233,8 @@ void HfiLabWidget::finished(HFI_SAT_STATUS status)
         return;
     }
 
-    setStatus(HfiLab::failureText(status), status.result == HfiLab::ResultAborted ? "" : "dangerText");
+    setStatus(HfiLab::failureText(status, mVesc->mcConfig()),
+              status.result == HfiLab::ResultAborted ? "" : "dangerText");
 }
 
 // The panel that started the last calibration shows its progress and failures. When none was

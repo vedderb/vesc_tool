@@ -2331,6 +2331,7 @@ void Commands::motorEstop(int stopMs)
     vb.vbAppendUint8(COMM_MOTOR_ESTOP);
     vb.vbAppendUint16(stopMs);
     emitData(vb);
+    emit motorEstopSent();
 }
 
 void Commands::timerSlot()

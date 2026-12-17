@@ -671,7 +671,7 @@ QString resultName(int result)
     }
 }
 
-QString failureText(const HFI_SAT_STATUS &status)
+QString failureText(const HFI_SAT_STATUS &status, ConfigParams *mcConfig)
 {
     switch (status.result) {
     case ResultAborted:
@@ -687,8 +687,17 @@ QString failureText(const HFI_SAT_STATUS &status)
 
         // The request was forwarded over CAN to another controller
         return QObject::tr("Calibration runs only on the controller connected by USB.");
-    case ResultConfig:
+    case ResultConfig: {
+        // Some firmwares calibrate only without sensors, and refuse all settings with the same code
+        int mode = mcConfig->getParamEnum(sensorModeParam);
+        double f = mcConfig->getParamDouble("foc_f_zv");
+        if (mode != 0 && mode != sensorMode && mcConfig->getParamEnum("foc_control_sample_mode") == 0 &&
+                f >= 20000.0 && f <= 40000.0) {
+            return QObject::tr("Needs sensor mode Sensorless in this firmware.");
+        }
+
         return QObject::tr("Detect the motor in FOC mode. Select V0 Only and a zero vector frequency of 20 to 40 kHz.");
+    }
     case ResultNotIdle:
         return QObject::tr("The motor was still turning or in use. Try again at standstill.");
     case ResultLimit:

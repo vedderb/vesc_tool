@@ -179,6 +179,7 @@ signals:
 
     void hfiLabChanged(bool hfiLab);
     void hfiSatReceived(QByteArray packet);
+    void motorEstopSent();
 
 public slots:
     void processPacket(QByteArray data);

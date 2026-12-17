@@ -878,15 +878,18 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
 
     // Returns false if the controller refused, which it also does for the other calibration then
     auto calibrate = [&](int canId, int op) {
-        if (!ended && !waitMotorStop(vesc, 10.0, 10000)) {
-            ended = true;
-            add(canId, op, tr("Could not confirm the motor stopped."), true);
-            return false;
-        }
+        // The controller reports whole ERPM and requires strictly less than 10.
+        bool stopped = !ended && waitMotorStop(vesc, 9.0, 10000);
 
         if (ended) {
             add(canId, op, tr("Not calibrated."), true);
             return true;
+        }
+
+        if (!stopped) {
+            ended = true;
+            add(canId, op, tr("Could not confirm the motor stopped."), true);
+            return false;
         }
 
         HFI_SAT_STATUS st;
@@ -898,10 +901,7 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
         }
 
         if (st.result == HfiLab::ResultUnsupported || st.result == HfiLab::ResultConfig) {
-            int mode = p->getParamEnum("foc_sensor_mode");
-            bool sensor = mode != 0 && mode != HfiLab::sensorMode;
-            add(canId, op, st.result == HfiLab::ResultConfig && sensor ?
-                    tr("Needs sensor mode Sensorless in this firmware.") : HfiLab::failureText(st), false);
+            add(canId, op, HfiLab::failureText(st, p), false);
             return false;
         }
 
@@ -911,11 +911,17 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
                     st.result == HfiLab::ResultAmbiguous || st.result == HfiLab::ResultFit;
             ended = ended || !next || st.fault != FAULT_CODE_NONE;
             error = faultToDescription(mc_fault_code(st.fault));
-            add(canId, op, error.isEmpty() ? HfiLab::failureText(st) : error, true);
+            add(canId, op, error.isEmpty() ? HfiLab::failureText(st, p) : error, true);
             return true;
         }
 
-        if (!readConf() || !(op == HfiLab::OpFlux ? HfiLab::FluxResult(st).apply(p) : HfiLab::applyProfile(p, st))) {
+        bool ready = !ended && readConf();
+        if (ended) {
+            add(canId, op, tr("Not calibrated."), true);
+            return true;
+        }
+
+        if (!ready || !(op == HfiLab::OpFlux ? HfiLab::FluxResult(st).apply(p) : HfiLab::applyProfile(p, st))) {
             ended = true;
             add(canId, op, tr("Could not apply the calibration."), true);
             return true;
@@ -925,7 +931,7 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
         ConfigParams written;
         written = *p;
         bool ok = writeConfigBlocking(vesc, true) && readConf();
-        for (const QString &name: p->checkDifference(&written, true)) {
+        for (const QString &name: p->checkDifference(&written)) {
             ok = ok && name.startsWith("foc_offsets_");
         }
 
@@ -934,10 +940,13 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
         return true;
     };
 
-    // Stop can also be pressed between two calibrations
-    auto conn = connect(runner, &HfiLabRunner::phaseChanged, [&ended, runner]() {
+    // STOP also ends the sequence if it arrives between motors or during readback.
+    QObject context;
+    connect(runner, &HfiLabRunner::phaseChanged, &context, [&ended, runner]() {
         ended = ended || runner->phase() == HfiLabRunner::Stopping;
     });
+    connect(cmd, &Commands::motorEstopSent, &context, [&ended]() { ended = true; });
+    connect(vesc, &VescInterface::portConnectedChanged, &context, [&ended]() { ended = true; });
 
     cmd->disableAppOutput(180000, true);
     sleepWithEventLoop(100);
@@ -974,7 +983,6 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVector<int> canIds)
         }
     }
 
-    disconnect(conn);
     vesc->canTmpOverrideEnd();
     cmd->disableAppOutput(0, true);
     if (vesc->isPortConnected()) {
@@ -1079,6 +1087,13 @@ bool Utility::waitMotorStop(VescInterface *vesc, double erpmTres, int timeoutMs)
         }
     });
     connect(vesc, &VescInterface::portConnectedChanged, &loop, &QEventLoop::quit);
+    connect(cmd, &Commands::motorEstopSent, &loop, &QEventLoop::quit);
+    HfiLabRunner *runner = vesc->hfiLabRunner();
+    connect(runner, &HfiLabRunner::phaseChanged, &loop, [&loop, runner]() {
+        if (runner->phase() == HfiLabRunner::Stopping) {
+            loop.quit();
+        }
+    });
     connect(&poll, &QTimer::timeout, &loop, [cmd]() { cmd->getValues(); });
     poll.start(100);
     QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);

@@ -43,6 +43,9 @@ Item {
     // Results of Utility.calibrateFoc for the detected motors
     property var calibration: []
     property bool calibrating: false
+    // Keep STOP latched through detection and all subsequent calibrations.
+    property bool stopped: false
+    property bool connected: VescIf.isPortConnected()
     // Set by the desktop: a wide and low dialog in the look of the desktop pages
     property bool desktop: false
     // The layouts for landscape phones and for tablets, the desktop always has the tablet one
@@ -115,6 +118,25 @@ Item {
                 battCells + "S " + mMcConf.getParamDouble("si_battery_ah").toFixed(1) + " Ah",
                 (directDriveBox.checked ? qsTr("Direct") : motorPulleyBox.value + ":" + wheelPulleyBox.value) + ", " +
                 (mMcConf.getParamDouble("si_wheel_diameter") * 1000).toFixed(0) + " mm"]
+    }
+
+    Connections {
+        target: mCommands
+
+        function onMotorEstopSent() {
+            stopped = true
+        }
+    }
+
+    Connections {
+        target: VescIf
+
+        function onPortConnectedChanged() {
+            connected = VescIf.isPortConnected()
+            if (!connected) {
+                stopped = true
+            }
+        }
     }
 
     Connections {
@@ -1124,7 +1146,7 @@ Item {
                 enabled: detectDialog.canCalibrate
                 checked: true
                 text: enabled ? qsTr("Calibrate flux observer and HFI") :
-                                qsTr("Calibrate flux observer and HFI (connect by USB)")
+                                qsTr("Calibrate flux observer and HFI (needs a computer connected by USB)")
             }
         }
 
@@ -1144,6 +1166,10 @@ Item {
 
             onTriggered: {
                 Utility.waitSignal(mCommands, "2ackReceived(QString)", 4000)
+                if (stopped) {
+                    enableDialog()
+                    return
+                }
 
                 // Without CAN detection only the selected controller is set up
                 var targets = detectCanBox.checked ? canDevs : []
@@ -1159,14 +1185,21 @@ Item {
                 Utility.setMcParamsFromCurrentConfigAllCan(VescIf, targets, ["m_motor_temp_sens_type", "m_ntc_motor_beta"])
 
                 calibration = []
-                detecting = true
-                var res  = Utility.detectAllFoc(VescIf, detectCanBox.checked,
-                                                maxPowerLossBox.realValue,
-                                                currentInMinBox.realValue,
-                                                currentInMaxBox.realValue,
-                                                openloopErpmBox.realValue,
-                                                sensorlessBox.realValue)
-                detecting = false
+                var res = ""
+                if (!stopped) {
+                    detecting = true
+                    res = Utility.detectAllFoc(VescIf, detectCanBox.checked,
+                                               maxPowerLossBox.realValue,
+                                               currentInMinBox.realValue,
+                                               currentInMaxBox.realValue,
+                                               openloopErpmBox.realValue,
+                                               sensorlessBox.realValue)
+                    detecting = false
+                }
+
+                if (stopped) {
+                    res = qsTr("Detection interrupted. Run detection again.")
+                }
 
                 var resDetect = false
                 if (res.startsWith("Success!")) {
@@ -1192,6 +1225,7 @@ Item {
                     // -1 is the local ESC
                     var motors = detectCanBox.checked ? [-1, ...canDevs] :
                                                         [mCommands.getSendCan() ? mCommands.getCanSendId() : -1]
+                    forgetCalibration(motors)
                     if (detectDialog.calibrate) {
                         calibrateMotors(motors)
                     }
@@ -1214,6 +1248,10 @@ Item {
     }
 
     function calibrateMotors(motors) {
+        if (stopped) {
+            return
+        }
+
         calibrating = true
         commDialog.open()
         var res = Utility.calibrateFoc(VescIf, motors)
@@ -1230,13 +1268,44 @@ Item {
             return
         }
 
+        changeMotors(motors, function() {
+            if (mMcConf.getParamEnum("foc_sensor_mode") !== (start ? 0 : 4)) {
+                return false
+            }
+
+            mMcConf.updateParamEnum("foc_sensor_mode", start ? 4 : 0, null)
+            return true
+        })
+    }
+
+    // Detection may have measured another motor than the one that was calibrated before
+    function forgetCalibration(motors) {
+        if (!mMcConf.hasParam("foc_hfi_sat_mode")) {
+            return
+        }
+
+        changeMotors(motors, function() {
+            var flux = mMcConf.getParamEnum("foc_observer_type") === 7
+            if (!flux && mMcConf.getParamInt("foc_hfi_sat_mode") === 0) {
+                return false
+            }
+
+            if (flux) {
+                mMcConf.updateParamEnum("foc_observer_type", 3, null)
+                mMcConf.updateParamEnum("foc_sat_comp_mode", 0, null)
+            }
+            mMcConf.updateParamInt("foc_hfi_sat_mode", 0, null)
+            return true
+        })
+    }
+
+    // Read the configuration of each motor and write it where change returns true
+    function changeMotors(motors, change) {
         motors.forEach(function(id) {
             VescIf.canTmpOverride(id >= 0, id)
             if (Utility.isConnectedToHwVesc(VescIf)) {
                 mCommands.getMcconf()
-                if (Utility.waitSignal(mMcConf, "2updated()", 4000) &&
-                        mMcConf.getParamEnum("foc_sensor_mode") === (start ? 0 : 4)) {
-                    mMcConf.updateParamEnum("foc_sensor_mode", start ? 4 : 0, null)
+                if (Utility.waitSignal(mMcConf, "2updated()", 4000) && change()) {
                     Utility.writeConfigBlocking(VescIf, true)
                 }
             }
@@ -1514,10 +1583,12 @@ Item {
                         wrapMode: Text.WordWrap
                         color: Utility.getAppHexColor("normalText")
                         font.pointSize: desktop ? 12 : 11
-                        text: qsTr("Trying again turns the motors. Keep the shafts free.")
+                        text: connected ? qsTr("Trying again turns the motors. Keep the shafts free.") :
+                                          qsTr("Not connected. Connect and run the wizard again to calibrate.")
                     }
 
                     Button {
+                        visible: connected
                         text: qsTr("Retry calibration")
                         onClicked: {
                             disableDialog()
@@ -1588,6 +1659,7 @@ Item {
     }
 
     function disableDialog() {
+        stopped = false
         // On the desktop the busy card shows only for work that takes a while, a quick CAN scan does not blink
         if (desktop) {
             busyTimer.start()
@@ -1633,6 +1705,7 @@ Item {
 
         // The button closes the card, show it again if stopping takes a while
         onRejected: {
+            stopped = true
             Utility.calibrateFocStop(VescIf)
             busyTimer.start()
         }

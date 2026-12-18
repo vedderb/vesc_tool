@@ -266,15 +266,23 @@ void strip(ConfigParams *c, ConfigParams *owner)
 
 namespace HfiLab {
 
+// A board may append its vendor version or no-limits label to the tag.
+static bool hasTag(const QString &name, const char *tag)
+{
+    const auto prefix = QLatin1String(tag);
+    return name == prefix || (name.startsWith(prefix + QStringLiteral(" / ")) &&
+                              !name.mid(prefix.size() + 3).trimmed().isEmpty());
+}
+
 bool fwMatches(const FW_RX_PARAMS &params)
 {
     return params.hwType == HW_TYPE_VESC && params.major == fwMajor && params.minor == fwMinor &&
-            (params.fwName == QLatin1String(fwName) || params.fwName == QLatin1String(satFwName));
+            (hasTag(params.fwName, fwName) || hasTag(params.fwName, satFwName));
 }
 
 bool fwHasCalibration(const FW_RX_PARAMS &params)
 {
-    return fwMatches(params) && params.fwName == QLatin1String(fwName);
+    return fwMatches(params) && hasTag(params.fwName, fwName);
 }
 
 // In the order that they are sent in after the parameters of the stock firmware

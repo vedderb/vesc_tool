@@ -1809,7 +1809,9 @@ QStringList ConfigParams::checkDifference(ConfigParams *config, bool editorSteps
         ConfigParam *thisParam = this->getParam(p);
         ConfigParam *otherParam = config->getParam(p);
 
-        if (thisParam && otherParam) {
+        // Both configurations are compared to the device, which never gets the parameters that are not
+        // transmitted. E.g. the motor description becomes HTML when the configuration is saved as XML.
+        if (thisParam && otherParam && thisParam->transmittable) {
             if (thisParam->type == otherParam->type) {
                 switch (thisParam->type) {
                 case CFG_T_BOOL:

@@ -133,7 +133,7 @@ void add(ConfigParams *c)
                     0.0, -99.999, 99.999, 0.001, 6, VESC_TX_DOUBLE32_AUTO, 1.0, ""));
     c->addParam("foc_hfi_sat_b", makeDouble(
                     QString(), "MCCONF_FOC_HFI_SAT_B", QString(),
-                    0.0, -99.999, 99.999, 0.001, 6, VESC_TX_DOUBLE32_AUTO, 1.0, ""));
+                    0.0, -3.2, 3.2, 0.001, 4, VESC_TX_DOUBLE16, 10000.0, ""));
     c->addParam("foc_hfi_sat_current", makeDouble(
                     QObject::tr("Reference Current"), "MCCONF_FOC_HFI_SAT_CURRENT", QString(),
                     0.0, 0.0, HfiLab::currentMax, 0.1, 1, VESC_TX_DOUBLE16, 10.0, " A"));

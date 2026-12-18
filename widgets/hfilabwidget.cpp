@@ -347,8 +347,8 @@ void HfiLabWidget::updateUi()
                                 "type with HFI firmware that can calibrate.");
         color = "normalText";
     } else if (sensorMode == HfiLab::sensorMode && !HfiLab::referenceFits(p)) {
-        note = calibration ? tr("Set Reference Current within the motor limits or calibrate.") :
-                             tr("Set Reference Current within the motor limits.");
+        note = calibration ? tr("Check the measured reference and absolute current limit or recalibrate.") :
+                             tr("Check the measured reference and absolute current limit.");
     } else if (sensorMode == HfiLab::sensorMode && p->getParamDouble("foc_hfi_sat_scale") < HfiLab::lowCarrierScale) {
         note = pending ? tr("Low carrier. Tracking may fail. Press Write to save.") :
                          tr("HFI Saturation active. Low carrier. Tracking may fail.");

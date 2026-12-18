@@ -195,12 +195,10 @@ void describeCalibration(ConfigParams *c, bool calibration)
                 QObject::tr("Reverse the magnetic pole decision by 180 electrical degrees. "
                             "Use the value that calibration found for this motor and controller type.");
     c->getParam("foc_hfi_sat_current")->description = calibration ?
-                QObject::tr("Calibration uses the motor current limits, flux and available voltage to set this "
-                            "reference for the fitted coefficients. Use Carrier Scale to change the pulse level. "
-                            "Zero means unset.") :
-                QObject::tr("The reference for the fitted coefficients. Use the value that calibration found for "
-                            "this motor and controller type. It has to fit within the motor current limits. "
-                            "Use Carrier Scale to change the pulse level. Zero means unset.");
+                QObject::tr("Calibration sets this reference for the fitted coefficients. Keep it when changing "
+                            "drive or brake limits. Use Carrier Scale to change the pulse level. Zero means unset.") :
+                QObject::tr("Use the reference measured with these coefficients on the same motor and controller "
+                            "type. Keep it when changing drive or brake limits. Zero means unset.");
 }
 
 // Set the value directly, so that it is in range even when updates are switched off
@@ -355,15 +353,13 @@ void describeProfile(ConfigParams *mcConfig)
     }
 }
 
-// Use the same single-precision products as the motor controller.
+// The reference is part of the fit. The controller also checks ADC
+// resolution and limits the probe separately from the commanded torque.
 bool referenceFits(ConfigParams *mcConfig)
 {
-    const float current = mcConfig->getParamDouble("foc_hfi_sat_current");
-    const float high = mcConfig->getParamDouble("l_current_max");
-    const float low = mcConfig->getParamDouble("l_current_min");
-    return current > 0 && current <= high * float(mcConfig->getParamDouble("l_current_max_scale")) &&
-            current <= -low * float(mcConfig->getParamDouble("l_current_min_scale")) &&
-            current <= float(mcConfig->getParamDouble("l_abs_current_max"));
+    const double current = mcConfig->getParamDouble("foc_hfi_sat_current");
+    return current >= 0.1 && current <= currentMax &&
+            float(current) <= float(mcConfig->getParamDouble("l_abs_current_max"));
 }
 
 /**
@@ -556,7 +552,7 @@ bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error
 bool profileValid(const HFI_SAT_STATUS &status)
 {
     return status.profileMode >= ProfileAxis && status.profileMode <= profileModeMax &&
-            std::isfinite(status.a) && std::isfinite(status.b) && std::isfinite(status.current) &&
+            std::abs(status.a) < 100.0 && std::abs(status.b) < 100.0 && std::isfinite(status.current) &&
             std::round(status.current * 10.0) >= 1.0 && std::round(status.current * 10.0) <= currentMax * 10.0;
 }
 
@@ -574,7 +570,17 @@ bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status)
         return false;
     }
 
-    double current = std::round(status.current * 10.0) / 10.0;
+    // Calibration excites both polarities. Check a new measurement against
+    // the limits used to obtain it, before changing the editor or writing.
+    const double current = std::round(status.current * 10.0) / 10.0;
+    const float high = mcConfig->getParamDouble("l_current_max");
+    const float low = mcConfig->getParamDouble("l_current_min");
+    if (!(float(current) <= high * float(mcConfig->getParamDouble("l_current_max_scale")) &&
+          float(current) <= -low * float(mcConfig->getParamDouble("l_current_min_scale")) &&
+          float(current) <= float(mcConfig->getParamDouble("l_abs_current_max")))) {
+        return false;
+    }
+
     mcConfig->updateParamInt("foc_hfi_sat_mode", status.profileMode);
     mcConfig->updateParamBool("foc_hfi_sat_invert", status.invert);
     mcConfig->updateParamDouble("foc_hfi_sat_a", status.a);

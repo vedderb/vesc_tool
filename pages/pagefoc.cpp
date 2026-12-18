@@ -134,8 +134,7 @@ void PageFoc::reloadHfiParams()
     }
 }
 
-// HFI Saturation cannot run without a method and a reference current that fits the motor
-// limits. Keep the edits and go to the HFI tab, where they are set or calibrated.
+// Keep the edits and show the HFI tab if the motor is missing a valid fit.
 bool PageFoc::checkHfiWrite()
 {
     ConfigParams *p = mVesc->mcConfig();
@@ -147,10 +146,10 @@ bool PageFoc::checkHfiWrite()
         ui->tabWidget->setCurrentWidget(ui->tab_6);
         QString message;
         if (mVesc->hasHfiCalibration()) {
-            message = selected ? tr("Set Reference Current within the motor limits or calibrate.") :
+            message = selected ? tr("Check the measured reference and absolute current limit or recalibrate.") :
                                  tr("Select an HFI method or calibrate.");
         } else {
-            message = selected ? tr("Set Reference Current within the motor limits.") :
+            message = selected ? tr("Check the measured reference and absolute current limit.") :
                                  tr("Select an HFI method and set Reference Current.");
         }
         mVesc->emitStatusMessage(message, false);

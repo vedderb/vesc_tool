@@ -100,9 +100,8 @@ public:
     Q_INVOKABLE static bool setBatteryCutCan(VescInterface *vesc, QVector<int> canIds, double cutStart, double cutEnd);
     Q_INVOKABLE static bool updateBatteryCut(ConfigParams *config, bool cautious);
     Q_INVOKABLE static bool setBatteryCutCanFromCurrentConfig(VescInterface *vesc, QVector<int> canIds, bool cautious);
-    Q_INVOKABLE static bool setMcParamsFromCurrentConfigAllCan(VescInterface *vesc, QVector<int> canIds, QStringList params);
-    Q_INVOKABLE static bool setFocMotorParams(VescInterface *vesc, QVariantList motors,
-                                               QStringList params, bool beforeDetection);
+    Q_INVOKABLE static bool setMcParamsFromCurrentConfigAllCan(VescInterface *vesc, QVector<int> canIds,
+                                                              QStringList params, bool verify = false);
     Q_INVOKABLE static bool setInvertDirection(VescInterface *vesc, int canId, bool inverted);
     Q_INVOKABLE static bool getInvertDirection(VescInterface *vesc, int canId);
     Q_INVOKABLE static QString testDirection(VescInterface *vesc, int canId, double duty, int ms);

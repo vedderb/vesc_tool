@@ -552,7 +552,7 @@ bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error
 bool profileValid(const HFI_SAT_STATUS &status)
 {
     return status.profileMode >= ProfileAxis && status.profileMode <= profileModeMax &&
-            std::abs(status.a) < 100.0 && std::abs(status.b) < 100.0 && std::isfinite(status.current) &&
+            std::isfinite(status.a) && std::isfinite(status.b) && std::isfinite(status.current) &&
             std::round(status.current * 10.0) >= 1.0 && std::round(status.current * 10.0) <= currentMax * 10.0;
 }
 
@@ -570,17 +570,7 @@ bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status)
         return false;
     }
 
-    // Calibration excites both polarities. Check a new measurement against
-    // the limits used to obtain it, before changing the editor or writing.
-    const double current = std::round(status.current * 10.0) / 10.0;
-    const float high = mcConfig->getParamDouble("l_current_max");
-    const float low = mcConfig->getParamDouble("l_current_min");
-    if (!(float(current) <= high * float(mcConfig->getParamDouble("l_current_max_scale")) &&
-          float(current) <= -low * float(mcConfig->getParamDouble("l_current_min_scale")) &&
-          float(current) <= float(mcConfig->getParamDouble("l_abs_current_max")))) {
-        return false;
-    }
-
+    double current = std::round(status.current * 10.0) / 10.0;
     mcConfig->updateParamInt("foc_hfi_sat_mode", status.profileMode);
     mcConfig->updateParamBool("foc_hfi_sat_invert", status.invert);
     mcConfig->updateParamDouble("foc_hfi_sat_a", status.a);

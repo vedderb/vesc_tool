@@ -627,36 +627,12 @@ QString Utility::faultToDescription(mc_fault_code fault)
     }
 }
 
-static bool canReadMotor(VescInterface *vesc, const FW_RX_PARAMS &fw)
-{
-    return fw.hwType == HW_TYPE_VESC &&
-            vesc->getSupportedFirmwarePairs().contains(qMakePair(fw.major, fw.minor)) &&
-            HfiLab::fwMatches(fw) == HfiLab::hasOverlay(vesc->mcConfig());
-}
-
 QString Utility::detectAllFoc(VescInterface *vesc,
                               bool detect_can, double max_power_loss, double min_current_in,
                               double max_current_in, double openloop_rpm, double sl_erpm)
 {
     QString res;
     bool detectOk = true;
-
-    // Also cover detection started directly from a parameter page.
-    // An HFI and a stock controller can report the same firmware version.
-    if (detect_can) {
-        auto ids = vesc->scanCan();
-        ids.prepend(-1);
-        for (int id: ids) {
-            FW_RX_PARAMS fw;
-            if (!getFwVersionBlockingCan(vesc, &fw, id)) {
-                return tr("Detection cancelled.\nCould not identify all controllers. Check the connection.");
-            }
-            if (fw.hwType == HW_TYPE_VESC && !canReadMotor(vesc, fw)) {
-                QString device = id < 0 ? tr("The local ESC") : tr("ESC %1").arg(id);
-                return tr("Detection cancelled.\n%1 uses an incompatible motor configuration. Run setup separately.").arg(device);
-            }
-        }
-    }
 
     vesc->commands()->disableAppOutput(180000, true);
     Utility::sleepWithEventLoop(100);
@@ -698,18 +674,14 @@ QString Utility::detectAllFoc(VescInterface *vesc,
             ConfigParams *p = vesc->mcConfig();
             ConfigParams *ap = vesc->appConfig();
 
-            // An unsolicited detection result on a dual is for motor 1.
-            // Never label a previous motor's configuration with a new ID.
-            auto readMotor = [&]() {
+            // MCConf should have been sent after the detection. It is the one of motor 1 on dual controllers.
+            if (vesc->commands()->getSendCan()) {
                 vesc->commands()->getMcconf();
-                if (!waitSignal(p, SIGNAL(updated()), 4000)) {
-                    return false;
-                }
-                vesc->commands()->getAppConf();
-                return waitSignal(ap, SIGNAL(updated()), 4000) &&
-                        (!vesc->commands()->getSendCan() ||
-                         ap->getParamInt("controller_id") == vesc->commands()->getCanSendId());
-            };
+                waitSignal(p, SIGNAL(updated()), 4000);
+            }
+
+            vesc->commands()->getAppConf();
+            waitSignal(ap, SIGNAL(updated()), 4000);
 
             auto genRes = [&p, &ap]() {
                 QString sensors;
@@ -746,21 +718,18 @@ QString Utility::detectAllFoc(VescInterface *vesc,
                 return text;
             };
 
-            const bool canLastFwd = vesc->commands()->getSendCan();
-            const int canLastId = vesc->commands()->getCanSendId();
-            if (!detect_can || !canLastFwd) {
-                detectOk = readMotor();
-                if (detectOk) {
-                    res = genRes();
-                }
-            }
-
             QVector<int> canDevs;
             if (detect_can) {
+                if (!vesc->commands()->getSendCan()) {
+                    res = genRes();
+                }
+
                 canDevs = Utility::scanCanVescOnly(vesc);
             } else {
+                res = genRes();
+
                 // Dual controllers always detect both motors
-                int selected = canLastFwd ? canLastId : -1;
+                int selected = vesc->commands()->getSendCan() ? vesc->commands()->getCanSendId() : -1;
                 QMap<int, int> controllers;
                 for (const QVariant &m: findMotors(vesc, scanCanVescOnly(vesc))) {
                     controllers[m.toMap().value("canId").toInt()] = m.toMap().value("controller").toInt();
@@ -769,16 +738,19 @@ QString Utility::detectAllFoc(VescInterface *vesc,
                 canDevs.removeAll(selected);
             }
 
+            int canLastFwd = vesc->commands()->getSendCan();
+            int canLastId = vesc->commands()->getCanSendId();
             vesc->ignoreCanChange(true);
 
             // The local VESC, if another one is selected
             if (detect_can && canLastFwd) {
                 vesc->commands()->setSendCan(false);
                 if (isConnectedToHwVesc(vesc)) {
-                    detectOk = readMotor();
-                    if (detectOk) {
-                        res = genRes();
-                    }
+                    vesc->commands()->getMcconf();
+                    waitSignal(p, SIGNAL(updated()), 4000);
+                    vesc->commands()->getAppConf();
+                    waitSignal(ap, SIGNAL(updated()), 4000);
+                    res = genRes();
                 }
             }
 
@@ -787,25 +759,27 @@ QString Utility::detectAllFoc(VescInterface *vesc,
             }
 
             for (int id: canDevs) {
-                if (!detectOk) {
-                    break;
-                }
                 vesc->commands()->setSendCan(id >= 0, id);
-                FW_RX_PARAMS fw;
-                if (!getFwVersionBlocking(vesc, &fw) || !canReadMotor(vesc, fw) || !readMotor()) {
-                    detectOk = false;
+                if (!checkFwCompatibility(vesc)) {
+                    vesc->emitMessageDialog("FW Versions",
+                                            "All ESCs must have the latest firmware to perform this operation.",
+                                            false, false);
                     break;
                 }
+
+                vesc->commands()->getMcconf();
+                waitSignal(p, SIGNAL(updated()), 4000);
+                vesc->commands()->getAppConf();
+                waitSignal(ap, SIGNAL(updated()), 4000);
                 res += "\n\n" + genRes();
             }
 
             vesc->commands()->setSendCan(canLastFwd, canLastId);
             vesc->ignoreCanChange(false);
-            const bool changedMotor = !canDevs.isEmpty() || (detect_can && canLastFwd);
-            if ((changedMotor && !readMotor()) || !detectOk || res.isEmpty()) {
-                res = tr("Detection finished.\nCould not verify the detected settings. Check the connection and run detection again.");
-                detectOk = false;
-            }
+            vesc->commands()->getMcconf();
+            waitSignal(p, SIGNAL(updated()), 4000);
+            vesc->commands()->getAppConf();
+            waitSignal(ap, SIGNAL(updated()), 4000);
         } else {
             QString reason;
             switch (resDetect) {
@@ -891,9 +865,8 @@ static bool hfiLabBlocking(HfiLabRunner *runner, int op, HFI_SAT_STATUS *status,
  *
  * @return
  * For each motor the canId to select it, -1 for the local VESC, its own id and uuid, controller, which
- * is the canId of motor 1 of the controller, hfiSettings for the extended motor configuration and
- * hfi if the firmware can calibrate. The supported flag checks the loaded firmware version.
- * VESCs that do not answer are left out.
+ * is the canId of motor 1 of the controller, and hfi if the firmware can calibrate. VESCs that do not
+ * answer are left out.
  */
 QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
 {
@@ -949,7 +922,6 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
 
         res.append(QVariantMap({{"canId", m.canId}, {"id", m.id}, {"uuid", uuid2Str(m.fw.uuid, false)},
                                 {"controller", controller}, {"hfiSettings", HfiLab::fwMatches(m.fw)},
-                                {"supported", vesc->getSupportedFirmwarePairs().contains(qMakePair(m.fw.major, m.fw.minor))},
                                 {"hfi", m.id >= 0 && HfiLab::fwHasCalibration(m.fw)}}));
     }
 
@@ -1122,15 +1094,8 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVariantList motors, boo
         }
 
         int mode = p->getParamEnum("foc_sensor_mode");
-        int port = p->getParamEnum("m_sensor_port_mode");
         if (mode == 0 || mode == HfiLab::sensorMode) {
-            if (port == 0) {
-                calibrate(id, HfiLab::OpCalibrate);
-            } else {
-                // Detection does not find all encoders
-                add(id, HfiLab::OpCalibrate, tr("Not calibrated, the sensor port is set to %1.").
-                    arg(p->getParamEnumNames("m_sensor_port_mode").value(port)), false);
-            }
+            calibrate(id, HfiLab::OpCalibrate);
         }
     }
 
@@ -1414,79 +1379,6 @@ bool Utility::setBatteryCutCanFromCurrentConfig(VescInterface *vesc, QVector<int
                                               "si_battery_type", "si_battery_cells"});
 }
 
-// The wizard has already saved the selected motor before detection. Verify it
-// and copy only the shared fields to the other motors that will turn.
-bool Utility::setFocMotorParams(VescInterface *vesc, QVariantList motors, QStringList params, bool beforeDetection)
-{
-    auto *cmd = vesc->commands();
-    auto *config = vesc->mcConfig();
-    int selected = cmd->getSendCan() ? cmd->getCanSendId() : -1;
-    QVector<ConfigParam> values;
-    auto packed = [&]() {
-        VByteArray bytes;
-        for (const auto &name: params) {
-            config->getParamSerial(bytes, name);
-        }
-        return bytes;
-    };
-    const auto expected = packed();
-    for (const auto &name: params) {
-        values.append(config->getParamCopy(name));
-    }
-
-    auto read = [&]() {
-        cmd->getMcconf();
-        return waitSignal(config, SIGNAL(updated()), 4000);
-    };
-
-    QString error;
-    for (const auto &m: motors) {
-        const auto motor = m.toMap();
-        int canId = motor.value("canId").toInt();
-        int id = motor.value("id").toInt();
-        vesc->canTmpOverride(canId >= 0, canId);
-
-        FW_RX_PARAMS fw;
-        if (!getFwVersionBlocking(vesc, &fw) || !canReadMotor(vesc, fw) ||
-                uuid2Str(fw.uuid, false) != motor.value("uuid").toString() || !read()) {
-            error = tr("Could not read the settings of ESC %1. Check the connection.").arg(id);
-            break;
-        }
-
-        const bool alreadyWritten = beforeDetection && canId == selected;
-        if (!alreadyWritten && packed() != expected) {
-            for (int i = 0;i < params.size();i++) {
-                config->updateParamFromOther(params.at(i), values.at(i), nullptr);
-            }
-            if (!writeConfigBlocking(vesc, true) || !read()) {
-                error = tr("Could not save the settings of ESC %1.").arg(id);
-                break;
-            }
-        }
-        if (expected.isEmpty() || packed() != expected) {
-            error = tr("Could not verify the motor settings on ESC %1.").arg(id);
-            break;
-        }
-        if (beforeDetection) {
-            const auto state = getMcValuesBlocking(vesc);
-            if (state.vesc_id != id || !(state.v_in > config->getParamDouble("l_battery_cut_end") + 0.1)) {
-                error = tr("Could not confirm that ESC %1 is above the battery cutoff. Check the battery and cell count.").arg(id);
-                break;
-            }
-        }
-    }
-
-    vesc->canTmpOverrideEnd();
-    if (!read() && error.isEmpty()) {
-        error = tr("Could not read the selected motor settings.");
-    }
-    if (!error.isEmpty()) {
-        vesc->emitMessageDialog(tr("Motor Setup"), error, false, false);
-        return false;
-    }
-    return true;
-}
-
 /**
  * @brief Utility::setMcParamsFromCurrentConfigAllCan
  * Apply parameters to the selected VESC, or to the local VESC and the listed CAN devices.
@@ -1503,7 +1395,8 @@ bool Utility::setFocMotorParams(VescInterface *vesc, QVariantList motors, QStrin
  * @return
  * True for success, false otherwise.
  */
-bool Utility::setMcParamsFromCurrentConfigAllCan(VescInterface *vesc, QVector<int> canIds, QStringList params)
+bool Utility::setMcParamsFromCurrentConfigAllCan(VescInterface *vesc, QVector<int> canIds,
+                                                 QStringList params, bool verify)
 {
     bool res = true;
 
@@ -1514,7 +1407,7 @@ bool Utility::setMcParamsFromCurrentConfigAllCan(VescInterface *vesc, QVector<in
         paramVec.append(qMakePair(s, config->getParamCopy(s)));
     }
 
-    auto updateConf = [&vesc, &config, &paramVec]() {
+    auto updateConf = [&vesc, &config, &paramVec, verify]() {
         if (!checkFwCompatibility(vesc)) {
             vesc->emitMessageDialog("FW Versions",
                                     "All ESCs must have the latest firmware to perform this operation.",
@@ -1532,8 +1425,12 @@ bool Utility::setMcParamsFromCurrentConfigAllCan(VescInterface *vesc, QVector<in
             return false;
         }
 
-        for (auto p: paramVec) {
+        VByteArray expected;
+        for (const auto &p: paramVec) {
             config->updateParamFromOther(p.first, p.second, nullptr);
+            if (verify) {
+                config->getParamSerial(expected, p.first);
+            }
         }
 
         if (!writeConfigBlocking(vesc, true)) {
@@ -1542,6 +1439,22 @@ bool Utility::setMcParamsFromCurrentConfigAllCan(VescInterface *vesc, QVector<in
                                     false, false);
 
             return false;
+        }
+
+        if (verify) {
+            vesc->commands()->getMcconf();
+            VByteArray stored;
+            if (waitSignal(config, SIGNAL(updated()), 4000)) {
+                for (const auto &p: paramVec) {
+                    config->getParamSerial(stored, p.first);
+                }
+            }
+            if (stored != expected || stored.isEmpty()) {
+                vesc->emitMessageDialog(tr("Motor Setup"),
+                                        tr("Could not verify the motor settings. Check the connection and try again."),
+                                        false, false);
+                return false;
+            }
         }
 
         return true;

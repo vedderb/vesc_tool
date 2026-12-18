@@ -31,6 +31,7 @@ class HistoryLineEdit : public QLineEdit
 {
 public:
     HistoryLineEdit(QWidget *parent = 0);
+    void addToHistory(const QString &command);
     bool eventFilter(QObject *object, QEvent *e);
 
 private:

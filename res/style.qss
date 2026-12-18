@@ -809,12 +809,12 @@ QFrame[keys="true"] {
 }
 
 /* In compact the keys are in one column, without the names of the groups */
-MainWindow[compact="true"] #rail QToolButton {
+#rail[compact="true"] QToolButton {
     min-height: 18px;
     max-height: 18px;
 }
 
-MainWindow[compact="true"] #rail #liveKeys QToolButton, MainWindow[compact="true"] #rail #helpKeys QToolButton {
+#rail[compact="true"] #liveKeys QToolButton, #rail[compact="true"] #helpKeys QToolButton {
     min-width: 24px;
     max-width: 24px;
     min-height: 18px;
@@ -822,7 +822,7 @@ MainWindow[compact="true"] #rail #liveKeys QToolButton, MainWindow[compact="true
     qproperty-iconSize: 18px;
 }
 
-MainWindow[compact="true"] #rail #liveKeys #actionCanFwdButton {
+#rail[compact="true"] #liveKeys #actionCanFwdButton {
     min-width: 24px;
     max-width: 24px;
     qproperty-iconSize: 14px;
@@ -864,15 +864,15 @@ QFrame[cell="true"] {
     background: @wellBackground;
     border: 1px solid @lineFrame;
     border-radius: 7px;
-    min-width: 148px;
-    max-width: 148px;
+    min-width: 10em;
+    max-width: 10em;
     min-height: 25px;
     max-height: 25px;
 }
 
 #brakeCurrentCell, #handbrakeCell {
-    min-width: 184px;
-    max-width: 184px;
+    min-width: 10.5em;
+    max-width: 10.5em;
 }
 
 QFrame[cell="true"][running="true"] {
@@ -928,10 +928,10 @@ QFrame[cell="true"][running="true"] > QLabel {
     border-radius: 9px;
     color: @lightText;
     padding: 7px 0px 5px 0px;
-    font-size: 7pt;
+    font-size: 8pt;
     font-weight: 500;
-    min-width: 64px;
-    max-width: 64px;
+    min-width: 76px;
+    max-width: 76px;
     min-height: 44px;
     max-height: 44px;
     qproperty-iconSize: 25px;
@@ -972,19 +972,32 @@ QFrame[cell="true"][running="true"] > QLabel {
 /* In compact the bottom bar is lower and narrower */
 /* In em, so that the values also fit with the larger fonts of Linux and Windows */
 MainWindow[compact="true"] QFrame[cell="true"] {
-    min-width: 10em;
-    max-width: 10em;
+    min-width: 8em;
+    max-width: 8em;
     min-height: 18px;
     max-height: 18px;
 }
 
-MainWindow[compact="true"] #brakeCurrentCell, MainWindow[compact="true"] #handbrakeCell {
-    min-width: 11em;
-    max-width: 11em;
+MainWindow[compact="true"] #speedCell,
+MainWindow[compact="true"] #posCell {
+    min-width: 8.5em;
+    max-width: 8.5em;
 }
 
-MainWindow[compact="true"] QFrame[cell="true"] QLabel {
-    font-size: 7pt;
+MainWindow[compact="true"] #brakeCurrentCell,
+MainWindow[compact="true"] #handbrakeCell {
+    min-width: 8.6em;
+    max-width: 8.6em;
+}
+
+MainWindow[compact="true"] QFrame[cell="true"] QAbstractSpinBox {
+    font-size: 10pt;
+    padding-right: 4px;
+}
+
+MainWindow[compact="true"] QFrame[cell="true"] > QLabel {
+    font-size: 8pt;
+    letter-spacing: 0px;
 }
 
 MainWindow[compact="true"] QFrame[cell="true"] QPushButton {
@@ -994,6 +1007,7 @@ MainWindow[compact="true"] QFrame[cell="true"] QPushButton {
 }
 
 MainWindow[compact="true"] #fullBrakeButton {
+    font-size: 7pt;
     padding: 4px 0px 3px 0px;
     min-width: 7.2em;
     max-width: 7.2em;

@@ -42,8 +42,11 @@ class SearchBox : public QFrame
 {
     Q_OBJECT
 public:
+    static constexpr int PageIdRole = Qt::UserRole + 1;
+
     SearchBox(QLineEdit *edit, QListWidget *pages, QStackedWidget *stack, QListWidget *canList,
               VescInterface *vesc, QMainWindow *window);
+    void focusSearch();
     bool eventFilter(QObject *object, QEvent *event) override;
 
 protected:
@@ -66,6 +69,7 @@ private:
         QVector<QPair<QPointer<QTabWidget>, int>> tabs;
         QPointer<QObject> target;
         QString key;
+        QString pinKey;
         // The row of an example or package, the id of a CAN device
         int row;
         bool changed;
@@ -82,6 +86,10 @@ private:
     SearchDelegate *mDelegate;
     QLabel *mKey;
     QVector<Entry> mEntries;
+    QStringList mPinned;
+    QStringList mRecent;
+
+    void togglePin(const QString &key);
 
     Entry &add(Kind kind, const QString &title, const QString &place, int page);
     bool reachable(QWidget *w, QWidget *page, QVector<QPair<QPointer<QTabWidget>, int>> &tabs);

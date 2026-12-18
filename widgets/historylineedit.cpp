@@ -27,6 +27,15 @@ HistoryLineEdit::HistoryLineEdit(QWidget *parent) :
     installEventFilter(this);
 }
 
+void HistoryLineEdit::addToHistory(const QString &command)
+{
+    if (!command.trimmed().isEmpty() && (mHistory.isEmpty() || mHistory.last() != command)) {
+        mHistory.append(command);
+    }
+    mIndexNow = 0;
+    mCurrentText.clear();
+}
+
 bool HistoryLineEdit::eventFilter(QObject *object, QEvent *e)
 {
     Q_UNUSED(object);
@@ -81,13 +90,7 @@ bool HistoryLineEdit::eventFilter(QObject *object, QEvent *e)
 
         case Qt::Key_Return:
         case Qt::Key_Enter:
-            if (!text().isEmpty()) {
-                if (mHistory.isEmpty() || mHistory.last() != text()) {
-                    mHistory.append(text());
-                }
-            }
-            mIndexNow = 0;
-            mCurrentText.clear();
+            addToHistory(text());
             retval = false;
             break;
 

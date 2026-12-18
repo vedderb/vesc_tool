@@ -181,6 +181,7 @@ private:
     QTimer *mDebugTimer;
     QTimer *mTimer;
     QTimer *mPolishTimer;
+    QAction *mNarrowToolbar;
     // The largest minimum size the window has had in the normal state
     QSize mNormalMin;
     // The smallest size of the pages in the compact state, the last time all of them were compact
@@ -263,6 +264,7 @@ private:
     void setRunning(QWidget *cell);
     void releaseKeys();
     bool updateCompact();
+    void updateToolbar();
     void polishPage(QWidget *page);
     void polishPages();
     void addPageItem(QString name,

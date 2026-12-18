@@ -700,7 +700,8 @@ QString failureText(const HFI_SAT_STATUS &status, ConfigParams *mcConfig)
             return QObject::tr("Needs sensor mode Sensorless in this firmware.");
         }
 
-        return QObject::tr("Detect the motor in FOC mode. Select V0 Only and a zero vector frequency of 20 to 40 kHz.");
+        return QObject::tr("Detect the motor in FOC mode. Select V0 Only and set the zero vector frequency "
+                           "to 20–30 kHz on dual controllers or 20–40 kHz on single controllers.");
     }
     case ResultNotIdle:
         return QObject::tr("The motor was still turning or in use. Try again at standstill.");

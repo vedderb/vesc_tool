@@ -37,8 +37,7 @@ Item {
     property real encOffset: -1.0
     property real encRatio: -1.0
     property bool encInverted: false
-    // The firmware sends -1 when no valid encoder was found, 1001 when it is not enabled and 1002 when
-    // detection was stopped or failed
+    // The firmware sends -1 when no valid encoder was found and 1001 when it is not enabled
     property bool encOk: encOffset >= 0 && encOffset < 1000 && encRatio >= 0
 
     property Commands mCommands: VescIf.commands()

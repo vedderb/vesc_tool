@@ -107,10 +107,7 @@ void DetectFocEncoder::encoderParamReceived(ENCODER_DETECT_RES res)
     Utility::setStyleProperty(ui->applyButton, "primary", ok);
     Utility::setStyleProperty(ui->applyStep, "next", ok);
 
-    if (res.offset > 1001.5) {
-        mVesc->emitStatusMessage(tr("Encoder detection failed"), false);
-        QMessageBox::critical(this, "Error", "Encoder detection was stopped or failed. Check that the motor can turn freely and that the encoder turns with it.");
-    } else if (res.offset > 1000.0) {
+    if (res.offset > 1000.0) {
         mVesc->emitStatusMessage(tr("Encoder not enabled in firmware"), false);
         QMessageBox::critical(this, "Error", "Encoder support is not enabled. Enable it in the general settings.");
     } else {

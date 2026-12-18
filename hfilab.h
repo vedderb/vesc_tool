@@ -129,7 +129,7 @@ const double lowCarrierScale = 0.30;
 
 // Milliseconds to wait for a reply, including a possible second alignment.
 const int timeoutStatus = 2000;
-const int timeoutCalibrate = 15000;
+const int timeoutCalibrate = 30000;
 const int timeoutFlux = 10000;
 const int timeoutStop = 3000;
 

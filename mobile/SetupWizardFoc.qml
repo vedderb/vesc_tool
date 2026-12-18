@@ -127,6 +127,51 @@ Item {
         motors = Utility.findMotors(VescIf, canDevs)
     }
 
+    // Check the motors the rider confirmed, including both outputs of a dual ESC.
+    // Another controller can take an old CAN ID while the dialog is open.
+    function sameMotors(selected, all) {
+        var ids = Utility.scanCanVescOnly(VescIf)
+        var now = Utility.findMotors(VescIf, ids)
+        if (!selected.length || (all && (selected.length !== now.length ||
+                                         ids.length !== now.filter(m => m.canId >= 0).length))) {
+            return false
+        }
+        return selected.every(function(m) {
+            var n = now.find(other => other.canId === m.canId)
+            return n && m.id >= 0 && m.uuid && n.id === m.id && n.uuid === m.uuid &&
+                    n.controller === m.controller && n.supported === m.supported &&
+                    n.hfiSettings === m.hfiSettings && n.hfi === m.hfi
+        })
+    }
+
+    // Stock and HFI firmware can report the same version but use different settings.
+    function compatibleMotors(selected, all, confirmedId) {
+        var target = mCommands.getSendCan() ? mCommands.getCanSendId() : -1
+        if ((confirmedId !== undefined && (target !== confirmedId || !selected.some(m => m.canId === target))) ||
+                !sameMotors(selected, all)) {
+            VescIf.emitMessageDialog(qsTr("Motor Setup"),
+                                     qsTr("The selected controllers or CAN IDs changed. Reopen motor setup and check the connections."), false, false)
+            return false
+        }
+        var unsupported = selected.filter(m => !m.supported)
+        if (unsupported.length) {
+            VescIf.emitMessageDialog(qsTr("Motor Setup"),
+                                     qsTr("ESC %1 has an incompatible firmware version. Check the firmware before setup.")
+                                     .arg(motorNames(unsupported)), false, false)
+            return false
+        }
+        var hfi = mMcConf.hasParam("foc_hfi_sat_mode")
+        var incompatible = selected.filter(m => m.hfiSettings !== hfi)
+        if (!incompatible.length) {
+            return true
+        }
+
+        VescIf.emitMessageDialog(qsTr("Motor Setup"),
+                                 qsTr("ESC %1 uses a different motor configuration format. Run setup separately for controllers with and without HFI firmware.")
+                                 .arg(motorNames(incompatible)), false, false)
+        return false
+    }
+
     function updateUsageListParams() {
         mMcConf.updateParamDouble("l_duty_start", usageModel.get(usageList.currentIndex).duty_start, null)
         mMcConf.updateParamInt("m_fault_stop_time_ms", usageModel.get(usageList.currentIndex).fault_stop_ms, null)
@@ -1052,7 +1097,13 @@ Item {
             repeat: false
             running: false
             onTriggered: {
-                Utility.restoreConfAll(VescIf, true, true, true)
+                if (!compatibleMotors(motors, true)) {
+                    enableDialog()
+                    return
+                }
+                if (!Utility.restoreConfAll(VescIf, true, true, true)) {
+                    VescIf.emitMessageDialog(qsTr("Motor Setup"), qsTr("Could not restore all defaults. Check the connection."), false, false)
+                }
                 // The CAN IDs can be other ones now
                 scanMotors()
                 enableDialog()
@@ -1158,6 +1209,7 @@ Item {
                 text: (detectCanBox.checked ? qsTr("All motors will spin. Make sure nothing is in the way.") :
                                              qsTr("All motors on the selected controller (ESC %1) will spin. Make sure nothing is in the way.").
                                              arg(motorNames(detectDialog.detected))) +
+                      " " + qsTr("The selected battery settings will be saved before the motors spin.") +
                       (detectDialog.calibrate ? " " + calibrationWarning(detectDialog.calibrated) : "")
             }
 
@@ -1184,7 +1236,6 @@ Item {
 
             mMcConf.updateParamDouble("si_gear_ratio", directDriveBox.checked ?
                                           1 : (wheelPulleyBox.value / motorPulleyBox.value), null)
-            mCommands.setMcconf(false)
             workaroundTimerDetectDialog.start()
         }
         Timer {
@@ -1194,15 +1245,28 @@ Item {
             running: false
 
             onTriggered: {
-                Utility.waitSignal(mCommands, "2ackReceived(QString)", 4000)
-                if (stopped) {
+                if (!compatibleMotors(detectDialog.detected, detectCanBox.checked, detectDialog.selected) || stopped) {
                     enableDialog()
                     return
                 }
 
-                // Writes persist through a power loss. Keep each motor's battery cutoff until detection succeeds.
-                var sensorParams = ["m_motor_temp_sens_type", "m_ntc_motor_beta"]
-                if (!setDetected(ids => Utility.setMcParamsFromCurrentConfigAllCan(VescIf, ids, sensorParams))) {
+                // Save the cutoffs with the pack settings. A previous pack's
+                // higher threshold can inhibit the measurement current.
+                var params = ["m_motor_temp_sens_type", "m_ntc_motor_beta", "si_battery_type", "si_battery_cells"]
+                if (Utility.updateBatteryCut(mMcConf, usageModel.get(usageList.currentIndex).batt_cut_cautious)) {
+                    params.push("l_battery_cut_start", "l_battery_cut_end")
+                }
+                if (!Utility.writeConfigBlocking(VescIf, true)) {
+                    if (!stopped) {
+                        VescIf.emitMessageDialog(qsTr("Detect Motors"),
+                                                 qsTr("Could not save the setup. Check the motor settings and connection."), false, false)
+                    }
+                    enableDialog()
+                    return
+                }
+
+                if (stopped || !Utility.setFocMotorParams(VescIf, detectDialog.detected, params, true) ||
+                        !compatibleMotors(detectDialog.detected, detectCanBox.checked, detectDialog.selected)) {
                     enableDialog()
                     return
                 }
@@ -1227,10 +1291,11 @@ Item {
 
                 var resDetect = false
                 if (res.startsWith("Success!")) {
+                    if (!compatibleMotors(detectDialog.detected, detectCanBox.checked, detectDialog.selected)) {
+                        enableDialog()
+                        return
+                    }
                     resDetect = true
-
-                    var cautious = usageModel.get(usageList.currentIndex).batt_cut_cautious
-                    setDetected(ids => Utility.setBatteryCutCanFromCurrentConfig(VescIf, ids, cautious))
 
                     var updateAllParams = ["l_duty_start"]
 
@@ -1243,9 +1308,15 @@ Item {
                         updateAllParams.push("foc_openloop_rpm")
                     }
 
-                    setDetected(ids => Utility.setMcParamsFromCurrentConfigAllCan(VescIf, ids, updateAllParams))
+                    if (!Utility.setFocMotorParams(VescIf, detectDialog.detected, updateAllParams, false)) {
+                        enableDialog()
+                        return
+                    }
 
-                    forgetCalibration(detectDialog.detected)
+                    if (!forgetCalibration(detectDialog.detected)) {
+                        enableDialog()
+                        return
+                    }
                     if (detectDialog.calibrate) {
                         calibrateMotors(detectDialog.detected)
                     }
@@ -1273,19 +1344,6 @@ Item {
         return qsTr("Calibration turns ESC %1 again. Keep the shafts clear.").arg(motorNames(motors))
     }
 
-    // Apply settings of the selected motor to the motors to detect. The functions of Utility for this
-    // take an empty list for only the selected motor, and always set the local one with other lists.
-    function setDetected(set) {
-        if (detectCanBox.checked) {
-            return set(canDevs)
-        }
-
-        return set([]) && detectDialog.detected.filter(m => m.canId !== detectDialog.selected).every(function(motor) {
-            VescIf.canTmpOverride(motor.canId >= 0, motor.canId)
-            return set([])
-        })
-    }
-
     function calibrateMotors(motors) {
         if (!stopped) {
             calibrating = motors.filter(m => m.hfi && m.controller < 0)
@@ -1308,10 +1366,10 @@ Item {
         var motorType = motorList.currentIndex >= 0 ? motorModel.get(motorList.currentIndex) : null
         if (!VescIf.isPortConnected() || mMcConf.getParamEnumNames("foc_sensor_mode").length < 5 ||
                 !usageModel.get(usageList.currentIndex).hfi_start || !motorType || !motorType.hfi_start) {
-            return
+            return true
         }
 
-        changeMotors(motors, function() {
+        return changeMotors(motors, function() {
             if (mMcConf.getParamEnum("foc_sensor_mode") !== (start ? 0 : 4)) {
                 return false
             }
@@ -1324,10 +1382,10 @@ Item {
     // Detection may have measured another motor than the one that was calibrated before
     function forgetCalibration(motors) {
         if (!mMcConf.hasParam("foc_hfi_sat_mode")) {
-            return
+            return true
         }
 
-        changeMotors(motors, function() {
+        return changeMotors(motors, function() {
             var flux = mMcConf.getParamEnum("foc_observer_type") === 7
             if (!flux && mMcConf.getParamInt("foc_hfi_sat_mode") === 0) {
                 return false
@@ -1344,19 +1402,34 @@ Item {
 
     // Read the configuration of each motor and write it where change returns true
     function changeMotors(motors, change) {
-        motors.forEach(function(motor) {
+        var ok = motors.every(function(motor) {
             VescIf.canTmpOverride(motor.canId >= 0, motor.canId)
             var uuid = Utility.uuid2Str(Utility.getFwVersionBlocking(VescIf).uuid, false)
-            if (uuid === motor.uuid && readMcConf() && change()) {
-                Utility.writeConfigBlocking(VescIf, true)
-                if (readMcConf()) {
-                    var mode = mMcConf.getParamEnum("foc_sensor_mode")
-                    setStored(motor.id, {"Sensors": mMcConf.getParamEnumNames("foc_sensor_mode")[mode]})
-                }
+            if (uuid !== motor.uuid || !readMcConf()) {
+                return false
             }
+            if (!change()) {
+                return true
+            }
+
+            var mode = mMcConf.getParamEnum("foc_sensor_mode")
+            var observer = mMcConf.getParamEnum("foc_observer_type")
+            var method = mMcConf.hasParam("foc_hfi_sat_mode") ? mMcConf.getParamInt("foc_hfi_sat_mode") : 0
+            if (!Utility.writeConfigBlocking(VescIf, true) || !readMcConf() ||
+                    mMcConf.getParamEnum("foc_sensor_mode") !== mode ||
+                    mMcConf.getParamEnum("foc_observer_type") !== observer ||
+                    (mMcConf.hasParam("foc_hfi_sat_mode") && mMcConf.getParamInt("foc_hfi_sat_mode") !== method)) {
+                return false
+            }
+            setStored(motor.id, {"Sensors": mMcConf.getParamEnumNames("foc_sensor_mode")[mode]})
+            return true
         })
         VescIf.canTmpOverrideEnd()
-        readMcConf()
+        if (!readMcConf() || !ok) {
+            VescIf.emitMessageDialog(qsTr("Motor Setup"), qsTr("Could not verify the motor settings. Check the connection and try again."), false, false)
+            return false
+        }
+        return true
     }
 
     function readMcConf() {
@@ -1675,9 +1748,15 @@ Item {
 
         onTriggered: {
             var retry = resultDialog.retry
-            setHfiStart(retry, false)
-            calibrateMotors(retry)
-            setHfiStart(retry, true)
+            if (!sameMotors(retry, false)) {
+                calibration = calibration.filter(c => !retry.some(m => m.id === c.id)).concat(retry.map(m => ({
+                    id: m.id, name: qsTr("Flux observer"), failed: true,
+                    text: qsTr("Not calibrated, another controller is connected.")
+                })))
+            } else if (!stopped && setHfiStart(retry, false)) {
+                calibrateMotors(retry)
+                setHfiStart(retry, true)
+            }
             enableDialog()
         }
     }
@@ -1690,6 +1769,12 @@ Item {
 
         onTriggered: {
             var motors = detectDialog.detected
+            if (!sameMotors(motors, false)) {
+                dirSetup.setCanDevs([], -1)
+                VescIf.emitMessageDialog(qsTr("Motor Setup"),
+                                         qsTr("Check the connected controllers and run detection again before testing direction."), false, false)
+                return
+            }
             var local = motors.find(m => m.canId < 0)
             dirSetup.setCanDevs(motors.filter(m => m.canId >= 0).map(m => m.canId), local ? local.id : -1)
         }

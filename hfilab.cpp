@@ -152,15 +152,15 @@ void add(ConfigParams *c)
                     0.0, 0.0, HfiLab::currentMax, 0.1, 1, VESC_TX_DOUBLE16, 10.0, " A"));
 
     p = ConfigParam();
-    p.longName = QObject::tr("Carrier Scale");
-    p.cDefine = "MCCONF_FOC_HFI_SAT_SCALE";
-    p.description = QObject::tr("The carrier while HFI tracks, in percent of the level that the controller "
-                                "works out from the motor and the dead time. Lower is quieter. Too little "
-                                "can lose the position. Startup and calibration use their own levels.");
-    p.setInt(100, 200, 50, 1);
+    p.longName = QObject::tr("D-Axis Floor");
+    p.cDefine = "MCCONF_FOC_HFI_SAT_FLOOR";
+    p.description = QObject::tr("The least d-axis current while HFI tracks, in percent of Load Current. Some "
+                                "motors have no saliency without torque unless it flows. Calibration uses "
+                                "it only where it helps.");
+    p.setInt(0, 100, 0, 1);
     p.vTx = VESC_TX_UINT8;
     p.suffix = " %";
-    c->addParam("foc_hfi_sat_scale", p);
+    c->addParam("foc_hfi_sat_floor", p);
 
     c->getParam("foc_observer_type")->enumNames.append(fluxObserverName);
 
@@ -201,8 +201,7 @@ void describeCalibration(ConfigParams *c, bool calibration)
                             "Use the value that calibration found for this motor and controller type.");
     c->getParam("foc_hfi_sat_current")->description = calibration ?
                 QObject::tr("Calibration sets this reference for the pulse levels. Keep it when changing "
-                            "drive or brake limits. Use Carrier Scale to change the pulse level. Zero means "
-                            "that the motor is not calibrated.") :
+                            "drive or brake limits. Zero means that the motor is not calibrated.") :
                 QObject::tr("Use the reference that calibration found on the same motor and controller "
                             "type. Keep it when changing drive or brake limits. Zero means unset.");
 }
@@ -294,7 +293,7 @@ QStringList paramNames()
 {
     return {"foc_hfi_sat_invert", "foc_hfi_sat_cross_1", "foc_hfi_sat_cross_2", "foc_hfi_sat_cross_3",
             "foc_hfi_sat_cross_4", "foc_hfi_sat_bias", "foc_hfi_sat_current",
-            "foc_hfi_sat_load", "foc_hfi_sat_scale", "foc_flux_lq"};
+            "foc_hfi_sat_load", "foc_hfi_sat_floor", "foc_flux_lq"};
 }
 
 bool hasOverlay(ConfigParams *mcConfig)
@@ -529,7 +528,8 @@ bool profileValid(const HFI_SAT_STATUS &status)
     };
 
     bool ok = status.profile && amps(status.current) && amps(status.a) &&
-            std::isfinite(status.bias) && status.bias >= 0.0 && std::round(status.bias) <= 100.0;
+            std::isfinite(status.bias) && status.bias >= 0.0 && std::round(status.bias) <= 100.0 &&
+            status.b >= 0.0 && std::round(status.b) <= 100.0;
     for (double cross: status.cross) {
         ok = ok && std::isfinite(cross) && std::fabs(cross) <= 300.0;
     }
@@ -574,8 +574,10 @@ bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status)
     double current = std::round(status.current * 10.0) / 10.0;
     double load = std::round(status.a * 10.0) / 10.0;
     int bias = int(std::round(status.bias));
+    int floor = int(std::round(status.b));
     mcConfig->updateParamBool("foc_hfi_sat_invert", status.invert);
     mcConfig->updateParamInt("foc_hfi_sat_bias", bias);
+    mcConfig->updateParamInt("foc_hfi_sat_floor", floor);
     mcConfig->updateParamDouble("foc_hfi_sat_current", current);
     mcConfig->updateParamDouble("foc_hfi_sat_load", load);
     mcConfig->updateParamEnum(sensorModeParam, sensorMode);
@@ -583,6 +585,7 @@ bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status)
     // Updates can be switched off
     bool ok = mcConfig->getParamBool("foc_hfi_sat_invert") == status.invert &&
             mcConfig->getParamInt("foc_hfi_sat_bias") == bias &&
+            mcConfig->getParamInt("foc_hfi_sat_floor") == floor &&
             mcConfig->getParamDouble("foc_hfi_sat_current") == current &&
             mcConfig->getParamDouble("foc_hfi_sat_load") == load &&
             mcConfig->getParamEnum(sensorModeParam) == sensorMode;

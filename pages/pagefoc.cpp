@@ -118,7 +118,7 @@ void PageFoc::reloadHfiParams()
         table->addParamRow(p, QString("foc_hfi_sat_cross_%1").arg(i));
     }
     table->addParamRow(p, "foc_hfi_sat_bias");
-    table->addParamRow(p, "foc_hfi_sat_scale");
+    table->addParamRow(p, "foc_hfi_sat_floor");
     table->addParamRow(p, "foc_sl_erpm_hfi");
     table->addRowSeparator(tr("Other HFI modes"));
     for (const QString &name: p->getParamsFromSubgroup("foc", "hfi")) {

@@ -38,7 +38,8 @@ struct HFI_SAT_STATUS {
     bool profile = false;
     bool invert = false;
     int fault = 0;
-    // The two results of the observer test. In a profile a is the load current in A.
+    // The two results of the observer test. In a profile a is the load current in A and b the least
+    // d current in percent of it.
     double a = 0.0;
     double b = 0.0;
     double current = 0.0; // A, reference of the scan
@@ -68,7 +69,7 @@ const char * const satFwName = "HFI Sat";
 // Motor configuration signatures of the stock firmware 8.00 and with the additions. The firmware
 // has the second one as MCCONF_SIGNATURE.
 const quint32 stockSignature = 319406124;
-const quint32 signature = 498028357;
+const quint32 signature = 204647552;
 
 // The added enum entries go after the stock ones, so these are their indices
 const int sensorMode = 10; // HFI Saturation in foc_sensor_mode
@@ -116,8 +117,6 @@ const int points = 4;
 
 // Signed 16-bit tenths of an amp. The controller selects the reference.
 const double currentMax = 32767 / 10.0;
-
-// Below this Carrier Scale tracking may fail
 
 // Milliseconds to wait for a reply, including a possible second alignment.
 const int timeoutStatus = 2000;

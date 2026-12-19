@@ -537,6 +537,27 @@ bool profileValid(const HFI_SAT_STATUS &status)
 }
 
 /**
+ * @brief returnedHundredth
+ * The controller keeps a hundredth as a float and cuts off what is below a hundredth when it sends
+ * the value back. Some hundredths come back one lower, and the next one can do the same.
+ *
+ * @return
+ * The nearest hundredth at or below the value in size that the controller returns as it was sent.
+ */
+static double returnedHundredth(double value)
+{
+    int n = int(std::round(value * 100.0));
+    for (;;) {
+        float kept = float(n) / 100.0f;
+        float sent = kept * 100.0f;
+        if (int(sent) == n) {
+            return double(n) / 100.0;
+        }
+        n = int(sent);
+    }
+}
+
+/**
  * @brief applyProfile
  * Put the profile of a reply in the motor configuration that is being edited and select the HFI
  * Saturation sensor mode. Nothing is written to the device.
@@ -567,8 +588,9 @@ bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status)
             mcConfig->getParamEnum(sensorModeParam) == sensorMode;
     for (int i = 0; i < points; i++) {
         QString name = QString("foc_hfi_sat_cross_%1").arg(i + 1);
-        mcConfig->updateParamDouble(name, status.cross[i]);
-        ok = ok && mcConfig->getParamDouble(name) == status.cross[i];
+        double cross = returnedHundredth(status.cross[i]);
+        mcConfig->updateParamDouble(name, cross);
+        ok = ok && mcConfig->getParamDouble(name) == cross;
     }
     return ok;
 }

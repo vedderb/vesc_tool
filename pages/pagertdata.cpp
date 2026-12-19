@@ -552,7 +552,9 @@ void PageRtData::on_logRtButton_toggled(bool checked)
     QSettings set;
     set.sync();
     if (checked) {
-        if (mVesc && mVesc->openRtLogFile(set.value("path_rt_log", "./log").toString())) {
+        if (mVesc && mVesc->openRtLogFile(set.value("path_rt_log", "./log").toString(),
+                                         set.value("binary_rt_log", false).toBool(),
+                                         set.value("poll_rate_rt_data", 50.0).toDouble())) {
             mVesc->emitStatusMessage("Logging to " + mVesc->rtLogFilePath(), true);
         }
     } else {

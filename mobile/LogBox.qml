@@ -56,7 +56,7 @@ Item {
                                          "You must be connected to a device in order to log data.",
                                          false, false)
             }
-        } else if (VescIf.openRtLogFile(rtLogFileText.text)) {
+        } else if (VescIf.openRtLogFile(rtLogFileText.text, binaryLog.checked)) {
             VescIf.emitStatusMessage("Logging Started", true)
             Utility.requestNotificationPermission()
             Utility.startGnssForegroundService()
@@ -130,6 +130,17 @@ Item {
                                 VescIf.infoConfig().getDescription("help_rt_logging"),
                                 true, true)
                 }
+            }
+        }
+
+        CheckBox {
+            id: binaryLog
+            text: qsTr("Efficient binary logs")
+            enabled: !logging
+            Layout.fillWidth: true
+
+            Settings {
+                property alias binary_rt_log: binaryLog.checked
             }
         }
 

@@ -194,6 +194,10 @@ public:
     Q_INVOKABLE static QString md2html(QString md);
 
     Q_INVOKABLE static QByteArray readAllFromFile(const QString &filePath);
+    Q_INVOKABLE static bool writeBytesToFile(QString path, const QByteArray &data);
+    Q_INVOKABLE static QVariantMap decodeLog(const QString &name, const QByteArray &data);
+    Q_INVOKABLE static bool writeLogCsv(QString path, const QByteArray &data, int firstRow = 0, int lastRow = -1);
+    Q_INVOKABLE static FILE_LIST_ENTRY logFileInfo(QString path);
     Q_INVOKABLE static QVariantList parseHexFile(QString path);
 
     static QByteArray removeFirmwareHeader(QByteArray in);

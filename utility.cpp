@@ -1990,9 +1990,10 @@ double Utility::distLlhToLlh(double lat, double lon, double height,
 }
 
 /**
- * Whether the firmware will short the phases on the faults selected in m_fault_short_phases. It only
- * does when twice the short-circuit current lambda / Ld, about the peak when the short starts, is below
- * the absolute maximum current. Returns an empty string for firmware without the option.
+ * Whether the firmware can short the phases on the faults selected in m_fault_short_phases. It only
+ * does when twice the short-circuit current lambda / Ld, about the peak when the short starts, plus the
+ * current at the fault is below the absolute maximum current. willShort is set when that holds up to the
+ * motor current limits. Returns an empty string for firmware without the option.
  */
 QString Utility::faultShortInfo(ConfigParams *mcConf, bool *willShort)
 {
@@ -2012,18 +2013,29 @@ QString Utility::faultShortInfo(ConfigParams *mcConf, bool *willShort)
     }
 
     const double iShort = lambda / ld;
-    *willShort = 2.0 * iShort <= absMax;
+    // The current at the fault adds to the peak, and it can be up to the motor current limits
+    const double iMotor = qMax(fabs(mcConf->getParamDouble("l_current_max")), fabs(mcConf->getParamDouble("l_current_min")));
+    const double iFaultMax = absMax - 2.0 * iShort;
+    *willShort = iFaultMax >= iMotor;
 
-    QString res = QObject::tr("Short-circuit current: %1 A, with a peak of up to %2 A when the short starts. ").
-            arg(iShort, 0, 'f', 0).arg(2.0 * iShort, 0, 'f', 0);
+    QString res = QObject::tr("Short-circuit current: %1 A, with a peak of up to %2 A when the short starts, plus the "
+                              "current at the fault. ").arg(iShort, 0, 'f', 0).arg(2.0 * iShort, 0, 'f', 0);
 
     if (*willShort) {
-        res += QObject::tr("That is below the absolute maximum current of %1 A, so the phases are shorted on the "
-                           "selected faults. ").arg(absMax, 0, 'f', 0);
+        res += QObject::tr("With the motor current limits of up to %1 A that stays below the absolute maximum current "
+                           "of %2 A, so the phases are shorted on the selected faults. ").
+                arg(iMotor, 0, 'f', 0).arg(absMax, 0, 'f', 0);
+    } else if (iFaultMax > 0.0) {
+        res += QObject::tr("The phases are only shorted when the current at the fault is below %1 A, the absolute "
+                           "maximum current of %2 A minus the peak, and switched off otherwise, e.g. when braking "
+                           "hard. An absolute maximum current of %3 A covers the motor current limits, which only "
+                           "makes sense if the hardware can take that current. ").
+                arg(iFaultMax, 0, 'f', 0).arg(absMax, 0, 'f', 0).arg(2.0 * iShort + iMotor, 0, 'f', 0);
     } else {
-        res += QObject::tr("That is above the absolute maximum current of %1 A, so the phases are switched off "
-                           "instead. The absolute maximum current has to be at least %2 A, which only makes sense "
-                           "if the hardware can take that current. ").arg(absMax, 0, 'f', 0).arg(2.0 * iShort, 0, 'f', 0);
+        res += QObject::tr("The peak alone is above the absolute maximum current of %1 A, so the phases are switched "
+                           "off instead. The absolute maximum current has to be at least %2 A to cover the motor "
+                           "current limits, which only makes sense if the hardware can take that current. ").
+                arg(absMax, 0, 'f', 0).arg(2.0 * iShort + iMotor, 0, 'f', 0);
     }
 
     res += QObject::tr("Switched off phases charge the input above %1 ERPM at the maximum input voltage of %2 V.").
@@ -2098,10 +2110,10 @@ QVariantList Utility::motorCalc(ConfigParams *mcConf, double vIn)
     QString fault;
     if (faultShortInfo(mcConf, &willShort).isEmpty()) {
         fault = tr("Not supported by the firmware");
-    } else if (willShort) {
-        fault = tr("Possible, the peak is below the abs max current of %1 A").arg(num(absMax, 0));
+    } else if (absMax > 2.0 * iSc) {
+        fault = tr("Up to %1 A at the fault, the abs max current minus the peak").arg(num(absMax - 2.0 * iSc, 0));
     } else {
-        fault = tr("Not possible, needs abs max current %1 A (now %2 A)").arg(num(2.0 * iSc, 0), num(absMax, 0));
+        fault = tr("Not possible, needs abs max current above %1 A (now %2 A)").arg(num(2.0 * iSc, 0), num(absMax, 0));
     }
 
     res.append(section(tr("Short Circuit"), {
@@ -2112,7 +2124,7 @@ QVariantList Utility::motorCalc(ConfigParams *mcConf, double vIn)
                            QStringList {tr("Short Phases on Fault"), fault}},
                        tr("Field weakening can reach any speed when the short-circuit current is below the motor "
                           "current max. Shorting the phases on faults needs the abs max current to cover the "
-                          "peak.")));
+                          "peak and the current at the fault.")));
 
     return res;
 }

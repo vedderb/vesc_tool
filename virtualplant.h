@@ -32,7 +32,8 @@
  * on real hardware.
  *
  * Simplifications: the current controller is ideal up to the voltage limit,
- * id is 0 and both motors share the state of motor 1.
+ * id is 0 while it runs, the currents are steady state on faults and both
+ * motors share the state of motor 1.
  */
 class VirtualPlant
 {
@@ -79,11 +80,12 @@ public:
     double appDisabledS;
 
     int fault; // mc_fault_code, the motor is off when set
+    bool shorted; // The phases are shorted on the fault, see m_fault_short_phases
     int faultForced;
     QVector<double> cellOverride; // NAN when not overridden
 
     // State
-    double timeS, speed, erpm, iq, vd, vq, duty, vBus, iIn;
+    double timeS, speed, erpm, id, iq, vd, vq, duty, vBus, iIn;
     double tempFet, tempMotor, angleE;
     double ah, ahCharged, wh, whCharged, tacho, tachoAbs, dist, distAbs, odometer;
     double slope, heading, lat, lon, accel;

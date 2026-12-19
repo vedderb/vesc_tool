@@ -2142,42 +2142,50 @@ bool Utility::configCheckCompatibility(int fwMajor, int fwMinor)
     return false;
 }
 
-bool Utility::configLoad(VescInterface *vesc, int fwMajor, int fwMinor)
+/**
+ * The configuration directory of a firmware version, for configPath. Empty when there is none.
+ */
+QString Utility::configDir(int fwMajor, int fwMinor)
 {
     QDirIterator it(Utility::configPath(""));
 
     while (it.hasNext()) {
         QFileInfo fi(it.next());
-        QStringList names = fi.fileName().split("_o_");
 
         if (fi.isDir()) {
-            foreach (auto name, names) {
+            foreach (auto name, fi.fileName().split("_o_")) {
                 auto parts = name.split(".");
-                if (parts.size() == 2) {
-                    int major = parts.at(0).toInt();
-                    int minor = parts.at(1).toInt();
-                    if (major == fwMajor && minor == fwMinor) {
-                        QFileInfo fMc(Utility::configPath(it.fileName() + "/parameters_mcconf.xml"));
-                        QFileInfo fApp(Utility::configPath(it.fileName() + "/parameters_appconf.xml"));
-                        QFileInfo fInfo(Utility::configPath(it.fileName() + "/info.xml"));
-
-                        if (fMc.exists() && fApp.exists() && fInfo.exists()) {
-                            vesc->mcConfig()->loadParamsXml(fMc.absoluteFilePath());
-                            vesc->appConfig()->loadParamsXml(fApp.absoluteFilePath());
-                            vesc->infoConfig()->loadParamsXml(fInfo.absoluteFilePath());
-                            vesc->emitConfigurationChanged();
-                            return true;
-                        } else {
-                            qWarning() << "Configurations not found in firmware directory" << it.path();
-                            return false;
-                        }
-                    }
+                if (parts.size() == 2 && parts.at(0).toInt() == fwMajor && parts.at(1).toInt() == fwMinor) {
+                    return fi.fileName();
                 }
             }
         }
     }
 
-    return false;
+    return "";
+}
+
+bool Utility::configLoad(VescInterface *vesc, int fwMajor, int fwMinor)
+{
+    QString dir = configDir(fwMajor, fwMinor);
+    if (dir.isEmpty()) {
+        return false;
+    }
+
+    QFileInfo fMc(Utility::configPath(dir + "/parameters_mcconf.xml"));
+    QFileInfo fApp(Utility::configPath(dir + "/parameters_appconf.xml"));
+    QFileInfo fInfo(Utility::configPath(dir + "/info.xml"));
+
+    if (fMc.exists() && fApp.exists() && fInfo.exists()) {
+        vesc->mcConfig()->loadParamsXml(fMc.absoluteFilePath());
+        vesc->appConfig()->loadParamsXml(fApp.absoluteFilePath());
+        vesc->infoConfig()->loadParamsXml(fInfo.absoluteFilePath());
+        vesc->emitConfigurationChanged();
+        return true;
+    } else {
+        qWarning() << "Configurations not found in firmware directory" << dir;
+        return false;
+    }
 }
 
 QPair<int, int> Utility::configLatestSupported()

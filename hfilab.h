@@ -60,10 +60,8 @@ namespace HfiLab {
 
 const int fwMajor = 8;
 const int fwMinor = 0;
-// The settings and on-board calibration
+// The firmware with the on-board calibration
 const char * const fwName = "HFI Lab 2";
-// The same settings without calibration. The profile is entered by hand.
-const char * const satFwName = "HFI Sat";
 
 const int sensorMode = 10; // HFI Saturation in foc_sensor_mode
 const int fluxObserver = 7; // Saturated flux in foc_observer_type
@@ -123,9 +121,7 @@ const int statusReadDelay = 500;
 // The firmware aborts a powered operation when these stop arriving
 const int aliveInterval = 100;
 
-// One of the HFI firmwares
-bool fwMatches(const FW_RX_PARAMS &params);
-// It also answers COMM_HFI_SAT
+// The firmware answers COMM_HFI_SAT
 bool fwHasCalibration(const FW_RX_PARAMS &params);
 
 // The motor configuration has the HFI parameters. Those of older firmware versions do not.

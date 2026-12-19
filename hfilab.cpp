@@ -56,15 +56,10 @@ static bool hasTag(const QString &name, const char *tag)
                               !name.mid(prefix.size() + 3).trimmed().isEmpty());
 }
 
-bool fwMatches(const FW_RX_PARAMS &params)
-{
-    return params.hwType == HW_TYPE_VESC && params.major == fwMajor && params.minor == fwMinor &&
-            (hasTag(params.fwName, fwName) || hasTag(params.fwName, satFwName));
-}
-
 bool fwHasCalibration(const FW_RX_PARAMS &params)
 {
-    return fwMatches(params) && hasTag(params.fwName, fwName);
+    return params.hwType == HW_TYPE_VESC && params.major == fwMajor && params.minor == fwMinor &&
+            hasTag(params.fwName, fwName);
 }
 
 bool hasSettings(ConfigParams *mcConfig)

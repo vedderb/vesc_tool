@@ -35,7 +35,7 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
     setTitle(tr("HFI Saturation calibration"));
 
     mCalibrateButton = new QPushButton(Utility::getIcon("icons/Circled Play-96.png"), tr("Calibrate..."), this);
-    mCalibrateButton->setToolTip(tr("Automatically select an HFI method and measure the motor profile."));
+    mCalibrateButton->setToolTip(tr("Measure the HFI profile of the motor, at rest and under load."));
     mStopButton = new QPushButton(Utility::getIcon("icons/Stop Sign-96.png"), tr("Stop"), this);
     mStopButton->setToolTip(tr("Stop calibration."));
 
@@ -294,7 +294,7 @@ void HfiLabWidget::updateUi()
     bool sensorOk = flux || storedMode == 0 || storedMode == HfiLab::sensorMode;
     bool canStart = active && idle && sensorOk && !controllerBusy;
     bool selected = flux ? p->getParamEnum("foc_observer_type") == HfiLab::fluxObserver :
-                           p->getParamInt("foc_hfi_sat_mode") > HfiLab::ProfileNone;
+                           HfiLab::hasProfile(p);
     bool pending = false;
     for (const QString &name: p->getChangedParams()) {
         if (flux ? (name == "foc_observer_type" || name == "foc_flux_lq" || name.startsWith("foc_sat_comp") ||
@@ -341,17 +341,18 @@ void HfiLabWidget::updateUi()
             color = "normalText";
         }
     } else if (!selected) {
-        note = calibration ? tr("Choose a method or calibrate with the shaft free to turn.") :
-                             tr("This firmware has no on-board calibration. Enter Method, Invert Polarity and "
-                                "Reference Current by hand, from a calibration of the same motor and controller "
-                                "type with HFI firmware that can calibrate.");
+        note = calibration ? tr("Calibrate with the shaft free to turn.") :
+                             tr("This firmware has no on-board calibration. Enter the HFI Saturation values "
+                                "by hand, from a calibration of the same motor and controller type with HFI "
+                                "firmware that can calibrate.");
         color = "normalText";
     } else if (sensorMode == HfiLab::sensorMode && !HfiLab::referenceFits(p)) {
         note = calibration ? tr("Check the measured reference and absolute current limit or recalibrate.") :
                              tr("Check the measured reference and absolute current limit.");
-    } else if (sensorMode == HfiLab::sensorMode && p->getParamDouble("foc_hfi_sat_scale") < HfiLab::lowCarrierScale) {
-        note = pending ? tr("Low carrier. Tracking may fail. Press Write to save.") :
-                         tr("HFI Saturation active. Low carrier. Tracking may fail.");
+    } else if (sensorMode == HfiLab::sensorMode && !HfiLab::loadCovered(p)) {
+        QString load = QString::number(p->getParamDouble("foc_hfi_sat_load"), 'f', 1);
+        note = calibration ? tr("The current limit is above the %1 A of the calibration. Recalibrate.").arg(load) :
+                             tr("The current limit is above the %1 A of the calibration.").arg(load);
     } else if (pending) {
         note = tr("Press Write to save.");
     } else if (sensorMode == HfiLab::sensorMode) {

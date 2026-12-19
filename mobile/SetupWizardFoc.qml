@@ -129,7 +129,7 @@ Item {
 
     // Stock and HFI firmware can report the same version but use different settings.
     function compatibleMotors(selected) {
-        var hfi = mMcConf.hasParam("foc_hfi_sat_mode")
+        var hfi = mMcConf.hasParam("foc_hfi_sat_current")
         var incompatible = selected.filter(m => m.hfiSettings !== hfi)
         if (!incompatible.length) {
             return true
@@ -1356,13 +1356,13 @@ Item {
 
     // Detection may have measured another motor than the one that was calibrated before
     function forgetCalibration(motors) {
-        if (!mMcConf.hasParam("foc_hfi_sat_mode")) {
+        if (!mMcConf.hasParam("foc_hfi_sat_current")) {
             return true
         }
 
         return changeMotors(motors, function() {
             var flux = mMcConf.getParamEnum("foc_observer_type") === 7
-            if (!flux && mMcConf.getParamInt("foc_hfi_sat_mode") === 0) {
+            if (!flux && mMcConf.getParamDouble("foc_hfi_sat_current") === 0) {
                 return false
             }
 
@@ -1370,7 +1370,7 @@ Item {
                 mMcConf.updateParamEnum("foc_observer_type", 3, null)
                 mMcConf.updateParamEnum("foc_sat_comp_mode", 0, null)
             }
-            mMcConf.updateParamInt("foc_hfi_sat_mode", 0, null)
+            mMcConf.updateParamDouble("foc_hfi_sat_current", 0, null)
             return true
         })
     }
@@ -1391,11 +1391,12 @@ Item {
 
             var mode = mMcConf.getParamEnum("foc_sensor_mode")
             var observer = mMcConf.getParamEnum("foc_observer_type")
-            var method = mMcConf.hasParam("foc_hfi_sat_mode") ? mMcConf.getParamInt("foc_hfi_sat_mode") : 0
+            var reference = mMcConf.hasParam("foc_hfi_sat_current") ? mMcConf.getParamDouble("foc_hfi_sat_current") : 0
             if (!Utility.writeConfigBlocking(VescIf, true) || !readMcConf() ||
                     mMcConf.getParamEnum("foc_sensor_mode") !== mode ||
                     mMcConf.getParamEnum("foc_observer_type") !== observer ||
-                    (mMcConf.hasParam("foc_hfi_sat_mode") && mMcConf.getParamInt("foc_hfi_sat_mode") !== method)) {
+                    (mMcConf.hasParam("foc_hfi_sat_current") &&
+                     mMcConf.getParamDouble("foc_hfi_sat_current") !== reference)) {
                 return false
             }
             setStored(motor.id, {"Sensors": mMcConf.getParamEnumNames("foc_sensor_mode")[mode]})

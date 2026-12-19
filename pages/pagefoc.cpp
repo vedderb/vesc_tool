@@ -52,12 +52,6 @@ void PageFoc::setVesc(VescInterface *vesc)
         auto runner = mVesc->hfiLabRunner();
         ui->hfiLab->setVesc(mVesc, runner);
         ui->fluxLab->setVesc(mVesc, runner, HfiLab::OpFlux);
-        connect(mVesc->mcConfig(), &ConfigParams::paramChangedInt, this, [this](QObject *, const QString &name) {
-            if (name == "foc_hfi_sat_mode") {
-                reloadHfiParams();
-            }
-        });
-
         reloadParams();
     }
 }
@@ -116,14 +110,14 @@ void PageFoc::reloadHfiParams()
         return;
     }
 
-    HfiLab::describeProfile(p);
     table->addRowSeparator(tr("HFI Saturation"));
-    table->addParamRow(p, "foc_hfi_sat_mode");
     table->addParamRow(p, "foc_hfi_sat_invert");
     table->addParamRow(p, "foc_hfi_sat_current");
-    table->addParamRow(p, "foc_hfi_sat_a");
-    table->addParamRow(p, "foc_hfi_sat_b");
-    table->addParamRow(p, "foc_hfi_sat_gain");
+    table->addParamRow(p, "foc_hfi_sat_load");
+    for (int i = 1; i <= HfiLab::points; i++) {
+        table->addParamRow(p, QString("foc_hfi_sat_cross_%1").arg(i));
+    }
+    table->addParamRow(p, "foc_hfi_sat_bias");
     table->addParamRow(p, "foc_hfi_sat_scale");
     table->addParamRow(p, "foc_sl_erpm_hfi");
     table->addRowSeparator(tr("Other HFI modes"));
@@ -141,16 +135,16 @@ bool PageFoc::checkHfiWrite()
     if (!HfiLab::hasOverlay(p) || p->getParamEnum("foc_sensor_mode") != HfiLab::sensorMode) {
         return true;
     }
-    bool selected = p->getParamInt("foc_hfi_sat_mode") > HfiLab::ProfileNone;
+    bool selected = HfiLab::hasProfile(p);
     if (!selected || !HfiLab::referenceFits(p)) {
         ui->tabWidget->setCurrentWidget(ui->tab_6);
         QString message;
         if (mVesc->hasHfiCalibration()) {
             message = selected ? tr("Check the measured reference and absolute current limit or recalibrate.") :
-                                 tr("Select an HFI method or calibrate.");
+                                 tr("Calibrate the motor or set Reference Current.");
         } else {
             message = selected ? tr("Check the measured reference and absolute current limit.") :
-                                 tr("Select an HFI method and set Reference Current.");
+                                 tr("Set Reference Current and the profile of this motor.");
         }
         mVesc->emitStatusMessage(message, false);
         return false;

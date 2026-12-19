@@ -35,16 +35,19 @@ struct HFI_SAT_STATUS {
     int op = 0;
     int state = 0;
     int result = 0;
-    int profileMode = 0;
+    bool profile = false;
     bool invert = false;
     int fault = 0;
+    // The two results of the observer test. In a profile a is the load current in A.
     double a = 0.0;
     double b = 0.0;
-    double current = 0.0; // A, normalization of a and b
+    double current = 0.0; // A, reference of the scan
     double angle = 0.0; // Electrical degrees
     double peak = 0.0; // A
     double snr = 0.0;
     double saliency = 0.0;
+    double bias = 0.0; // Percent
+    double cross[4] = {0.0, 0.0, 0.0, 0.0}; // Percent
 };
 
 /*
@@ -65,7 +68,7 @@ const char * const satFwName = "HFI Sat";
 // Motor configuration signatures of the stock firmware 8.00 and with the additions. The firmware
 // has the second one as MCCONF_SIGNATURE.
 const quint32 stockSignature = 319406124;
-const quint32 signature = 780602785;
+const quint32 signature = 498028357;
 
 // The added enum entries go after the stock ones, so these are their indices
 const int sensorMode = 10; // HFI Saturation in foc_sensor_mode
@@ -73,8 +76,8 @@ const int fluxObserver = 7; // Saturated flux in foc_observer_type
 
 // The request is the command, the three characters HFI, the protocol version and the operation.
 // The reply starts with the same and has the same operation.
-const int protocolVersion = 1;
-const int replyLength = 44;
+const int protocolVersion = 2;
+const int replyLength = 60;
 
 // The numbers are fixed by the protocol. 2 to 4 are retired.
 enum Op {
@@ -108,24 +111,13 @@ enum Result {
     ResultNoProfile
 };
 
-// Values of foc_hfi_sat_mode
-enum ProfileMode {
-    ProfileNone = 0,
-    ProfileAxis,
-    ProfileRotating,
-    ProfileCurvature,
-    ProfileSlots,
-    ProfileEcho,
-    ProfileAxisSix
-};
-
-const int profileModeMax = ProfileAxisSix;
+// The profile has the angle of the response axis at this many load currents
+const int points = 4;
 
 // Signed 16-bit tenths of an amp. The controller selects the reference.
 const double currentMax = 32767 / 10.0;
 
 // Below this Carrier Scale tracking may fail
-const double lowCarrierScale = 0.30;
 
 // Milliseconds to wait for a reply, including a possible second alignment.
 const int timeoutStatus = 2000;
@@ -146,8 +138,10 @@ bool fwHasCalibration(const FW_RX_PARAMS &params);
 
 QStringList paramNames();
 bool hasOverlay(ConfigParams *mcConfig);
+// The configuration has the profile of a calibration
+bool hasProfile(ConfigParams *mcConfig);
 bool referenceFits(ConfigParams *mcConfig);
-void describeProfile(ConfigParams *mcConfig);
+bool loadCovered(ConfigParams *mcConfig);
 bool applyOverlay(ConfigParams *mcConfig, bool calibration);
 bool removeOverlay(ConfigParams *mcConfig);
 
@@ -157,7 +151,7 @@ bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error
 bool profileValid(const HFI_SAT_STATUS &status);
 bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status);
 
-// The observer test reuses the eight float slots in the original reply.
+// The observer test reuses the float slots of the reply.
 struct FluxResult {
     explicit FluxResult(const HFI_SAT_STATUS &status);
     bool valid() const;
@@ -172,7 +166,6 @@ QString stateName(int state);
 QString resultName(int result);
 // What to tell when a calibration failed
 QString failureText(const HFI_SAT_STATUS &status, ConfigParams *mcConfig);
-QString profileModeName(int mode);
 int opTimeout(int op);
 
 }

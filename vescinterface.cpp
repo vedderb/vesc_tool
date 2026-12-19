@@ -477,10 +477,14 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
                         "wrong with the configuration or that the setup is pushed beyond reasonable limits.");
         }
 
-        if (mMcConfig->hasParam("foc_overmod_factor") && mMcConfig->getParamDouble("foc_overmod_factor") >= 1.16) {
-            notes += tr("<b>Overmodulation Check</b><br>"
-                        "The FOC overmodulation factor is set to more than 1.15, which causes high distortion for minimal "
-                        "gain. It is best to leave it at 1.15 or less, which is similar to BLDC commutation.");
+        bool willShort = false;
+        const QString shortInfo = Utility::faultShortInfo(mMcConfig, &willShort);
+        if (mMcConfig->hasParam("m_fault_short_phases") && mMcConfig->getParamInt("m_fault_short_phases") != 0 && !willShort) {
+            if (!notes.isEmpty()) {
+                notes.append("<br><br>");
+            }
+
+            notes += tr("<b>Short Phases on Fault</b><br>") + shortInfo;
         }
 
         if (!notes.isEmpty()) {

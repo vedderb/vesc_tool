@@ -1076,6 +1076,12 @@
     <addaction name="actionAppSetupWizard"/>
     <addaction name="actionMotorSetupWizard"/>
    </widget>
+   <widget class="QMenu" name="menuMotorTools">
+    <property name="title">
+     <string>Tools</string>
+    </property>
+    <addaction name="actionMotorCalculator"/>
+   </widget>
    <widget class="QMenu" name="menuTools_2">
     <property name="title">
      <string>ConfBackup</string>
@@ -1091,6 +1097,7 @@
    <addaction name="menuTools_2"/>
    <addaction name="menuWizards"/>
    <addaction name="menuTerminal"/>
+   <addaction name="menuMotorTools"/>
    <addaction name="menuTools"/>
    <addaction name="menuHelp"/>
   </widget>
@@ -1504,6 +1511,11 @@ p, li { white-space: pre-wrap; }
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actionMotorCalculator">
+   <property name="text">
+    <string>Motor Calculator</string>
    </property>
   </action>
   <action name="actionPreferences">

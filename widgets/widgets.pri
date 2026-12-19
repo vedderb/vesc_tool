@@ -34,6 +34,7 @@ HEADERS += \
     $$PWD/displaybar.h \
     $$PWD/displaypercentage.h \
     $$PWD/helpdialog.h \
+    $$PWD/motorcalculator.h \
     $$PWD/cachemanager.h \
     $$PWD/helppanel.h \
     $$PWD/knowledgebase.h \
@@ -76,6 +77,7 @@ SOURCES += \
     $$PWD/displaybar.cpp \
     $$PWD/displaypercentage.cpp \
     $$PWD/helpdialog.cpp \
+    $$PWD/motorcalculator.cpp \
     $$PWD/cachemanager.cpp \
     $$PWD/helppanel.cpp \
     $$PWD/knowledgebase.cpp \

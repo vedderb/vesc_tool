@@ -1989,6 +1989,134 @@ double Utility::distLlhToLlh(double lat, double lon, double height,
     return sqrt(SQ(x - x2) + SQ(y - y2) + SQ(z - z2));
 }
 
+/**
+ * Whether the firmware will short the phases on the faults selected in m_fault_short_phases. It only
+ * does when twice the short-circuit current lambda / Ld, about the peak when the short starts, is below
+ * the absolute maximum current. Returns an empty string for firmware without the option.
+ */
+QString Utility::faultShortInfo(ConfigParams *mcConf, bool *willShort)
+{
+    *willShort = false;
+
+    if (!mcConf->hasParam("m_fault_short_phases")) {
+        return "";
+    }
+
+    const double ld = mcConf->getParamDouble("foc_motor_l") - 0.5 * mcConf->getParamDouble("foc_motor_ld_lq_diff");
+    const double lambda = mcConf->getParamDouble("foc_motor_flux_linkage");
+    const double absMax = mcConf->getParamDouble("l_abs_current_max");
+    const double vMax = mcConf->getParamDouble("l_max_vin");
+
+    if (ld <= 0.0 || lambda <= 0.0) {
+        return QObject::tr("The motor inductance and flux linkage are not set, so the phases are not shorted on faults.");
+    }
+
+    const double iShort = lambda / ld;
+    *willShort = 2.0 * iShort <= absMax;
+
+    QString res = QObject::tr("Short-circuit current: %1 A, with a peak of up to %2 A when the short starts. ").
+            arg(iShort, 0, 'f', 0).arg(2.0 * iShort, 0, 'f', 0);
+
+    if (*willShort) {
+        res += QObject::tr("That is below the absolute maximum current of %1 A, so the phases are shorted on the "
+                           "selected faults. ").arg(absMax, 0, 'f', 0);
+    } else {
+        res += QObject::tr("That is above the absolute maximum current of %1 A, so the phases are switched off "
+                           "instead. The absolute maximum current has to be at least %2 A, which only makes sense "
+                           "if the hardware can take that current. ").arg(absMax, 0, 'f', 0).arg(2.0 * iShort, 0, 'f', 0);
+    }
+
+    res += QObject::tr("Switched off phases charge the input above %1 ERPM at the maximum input voltage of %2 V.").
+            arg(vMax / (sqrt(3.0) * lambda) * 60.0 / (2.0 * M_PI), 0, 'f', 0).arg(vMax, 0, 'f', 1);
+
+    return res;
+}
+
+/**
+ * Motor Calculator results for desktop and mobile, as sections with a title, rows of name and value and a
+ * note. Empty when the motor parameters are not set.
+ */
+QVariantList Utility::motorCalc(ConfigParams *mcConf, double vIn)
+{
+    const double r = mcConf->getParamDouble("foc_motor_r");
+    const double ld = mcConf->getParamDouble("foc_motor_l") - 0.5 * mcConf->getParamDouble("foc_motor_ld_lq_diff");
+    const double lq = mcConf->getParamDouble("foc_motor_l") + 0.5 * mcConf->getParamDouble("foc_motor_ld_lq_diff");
+    const double lambda = mcConf->getParamDouble("foc_motor_flux_linkage");
+    const int poles = mcConf->getParamInt("si_motor_poles");
+    const double pp = poles / 2.0;
+    const double iMax = mcConf->getParamDouble("l_current_max");
+    const double absMax = mcConf->getParamDouble("l_abs_current_max");
+
+    if (r <= 0.0 || ld <= 0.0 || lambda <= 0.0 || pp <= 0.0) {
+        return {};
+    }
+
+    auto num = [](double val, int dec) {
+        return QLocale().toString(val, 'f', dec);
+    };
+    auto section = [](QString title, QVariantList rows, QString note) {
+        return QVariantMap {{"title", title}, {"rows", rows}, {"note", note}};
+    };
+
+    const double kt = 1.5 * pp * lambda;
+    // MTPA as in the firmware, the d axis current that gives the most torque for the current magnitude
+    const double lDiff = lq - ld;
+    const double idMtpa = fabs(lDiff) > 1e-12 ?
+                (lambda - sqrt(lambda * lambda + 8.0 * lDiff * lDiff * iMax * iMax)) / (4.0 * lDiff) : 0.0;
+    const double iqMtpa = sqrt(qMax(0.0, iMax * iMax - idMtpa * idMtpa));
+    // Where the line back-EMF peak reaches the input voltage, at the limit of linear modulation
+    const double erpmBase = vIn / (sqrt(3.0) * lambda) * 60.0 / (2.0 * M_PI);
+    const double iSc = lambda / ld;
+
+    QVariantList res;
+    res.append(section(tr("Motor"), {
+                           QStringList {tr("Ld / Lq"), tr("%1 / %2 µH (saliency %3)").
+                                        arg(num(ld * 1e6, 2), num(lq * 1e6, 2), num(lq / ld, 2))},
+                           QStringList {tr("Electrical time constant d / q"), tr("%1 / %2 ms").
+                                        arg(num(ld / r * 1e3, 2), num(lq / r * 1e3, 2))},
+                           // As in Motor Comparison
+                           QStringList {tr("Equivalent BLDC KV"), tr("%1 RPM/V").
+                                        arg(num((60.0 * 0.95) / (lambda * 1.5 * 2.0 * M_PI * pp), 1))},
+                           QStringList {tr("Torque constant"), tr("%1 Nm/A").arg(num(kt, 4))},
+                           QStringList {tr("Torque at motor current max, id = 0"), tr("%1 Nm at %2 A").
+                                        arg(num(kt * iMax, 2), num(iMax, 1))},
+                           QStringList {tr("Torque at motor current max, MTPA"), tr("%1 Nm with id %2 A, iq %3 A").
+                                        arg(num(1.5 * pp * (lambda * iqMtpa - lDiff * idMtpa * iqMtpa), 2),
+                                            num(idMtpa, 1), num(iqMtpa, 1))},
+                           QStringList {tr("Copper loss at motor current max"), tr("%1 W").
+                                        arg(num(1.5 * r * iMax * iMax, 0))}},
+                       tr("The torque constant and the torque at id = 0 are only the magnet torque. MTPA adds "
+                          "the reluctance torque. Speeds use %1 motor poles.").arg(poles)));
+
+    res.append(section(tr("Speed"), {
+                           QStringList {tr("Back-EMF reaches input voltage"), tr("%1 ERPM, %2 RPM").
+                                        arg(num(erpmBase, 0), num(erpmBase / pp, 0))}},
+                       tr("The no-load speed without field weakening. Above it, switched off phases rectify "
+                          "into the input, which brakes the motor and charges the input.")));
+
+    bool willShort = false;
+    QString fault;
+    if (faultShortInfo(mcConf, &willShort).isEmpty()) {
+        fault = tr("Not supported by the firmware");
+    } else if (willShort) {
+        fault = tr("Possible, the peak is below the abs max current of %1 A").arg(num(absMax, 0));
+    } else {
+        fault = tr("Not possible, needs abs max current %1 A (now %2 A)").arg(num(2.0 * iSc, 0), num(absMax, 0));
+    }
+
+    res.append(section(tr("Short Circuit"), {
+                           QStringList {tr("Short-circuit current (λ / Ld)"), tr("%1 A").arg(num(iSc, 1))},
+                           QStringList {tr("Peak when the short starts"), tr("up to %1 A").arg(num(2.0 * iSc, 1))},
+                           QStringList {tr("Field weakening"), iSc < iMax ?
+                                        tr("Constant power to any speed, ideally") : tr("Limited speed range")},
+                           QStringList {tr("Short Phases on Fault"), fault}},
+                       tr("Field weakening can reach any speed when the short-circuit current is below the motor "
+                          "current max. Shorting the phases on faults needs the abs max current to cover the "
+                          "peak.")));
+
+    return res;
+}
+
 bool Utility::configCheckCompatibility(int fwMajor, int fwMinor)
 {
     QDirIterator it(Utility::configPath(""));

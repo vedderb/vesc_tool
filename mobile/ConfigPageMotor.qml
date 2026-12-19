@@ -65,6 +65,10 @@ Item {
         dialogParent: confPageMotorItem.dialogParent
     }
 
+    MotorCalculator {
+        id: motorCalculator
+    }
+
     SheetDialog {
         id: directionSetupDialog
         title: "Invert Motor Directions"
@@ -330,6 +334,11 @@ Item {
                         text: "Controls..."
                         iconFile: "Controller-96.png"
                         onTriggered: confPageMotorItem.controlsRequested()
+                    }
+                    MenuEntry {
+                        text: "Motor Calculator..."
+                        iconFile: "Calculator-96.png"
+                        onTriggered: motorCalculator.open()
                     }
                     MenuSeparator {}
                     MenuEntry {

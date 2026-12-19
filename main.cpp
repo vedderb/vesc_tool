@@ -1319,8 +1319,8 @@ int main(int argc, char *argv[])
 
     // As background running is allowed, make sure to not update the GUI when
     // running in the background.
-    QObject::connect(a, &QApplication::applicationStateChanged, [&qml](Qt::ApplicationState state) {
-        if(state == Qt::ApplicationHidden) {
+    QObject::connect(a, &QApplication::applicationStateChanged, qml, [qml](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationHidden || state == Qt::ApplicationSuspended) {
             qml->setVisible(false);
         } else {
             qml->setVisible(true);

@@ -117,17 +117,19 @@ void add(ConfigParams *c)
     p.setBool(false);
     c->addParam("foc_hfi_sat_invert", p);
 
-    for (int i = 1; i <= HfiLab::points; i++) {
-        c->addParam(QString("foc_hfi_sat_cross_%1").arg(i), makeDouble(
-                        QObject::tr("Cross Response at %1% Load").arg(100 * i / HfiLab::points),
-                        QString("MCCONF_FOC_HFI_SAT_CROSS_%1").arg(i),
-                        QObject::tr("Torque current turns the axis of the magnetic response away from the "
-                                    "magnet pole, so a carrier on the pole draws some current across "
-                                    "itself. This is that current in percent of the carrier current at %1% "
-                                    "of Load Current. Between the four points it is interpolated, and it "
-                                    "has the opposite sign when braking.").arg(100 * i / HfiLab::points),
-                        0.0, -300.0, 300.0, 0.01, 2, VESC_TX_DOUBLE16, 100.0, " %"));
-    }
+    c->addParam("foc_hfi_sat_cross_1", makeDouble(
+                    QObject::tr("Cross Response, Linear"), "MCCONF_FOC_HFI_SAT_CROSS_1",
+                    QObject::tr("Torque current turns the axis of the magnetic response away from the "
+                                "magnet pole, so a carrier on the pole draws some current across "
+                                "itself. This is the part of that current that grows with the torque "
+                                "current, in percent of the carrier current at Load Current. It has the "
+                                "opposite sign when braking."),
+                    0.0, -300.0, 300.0, 0.01, 2, VESC_TX_DOUBLE16, 100.0, " %"));
+    c->addParam("foc_hfi_sat_cross_2", makeDouble(
+                    QObject::tr("Cross Response, Quadratic"), "MCCONF_FOC_HFI_SAT_CROSS_2",
+                    QObject::tr("The part of the current across the carrier that grows with the square of "
+                                "the torque current, in percent of the carrier current at Load Current."),
+                    0.0, -300.0, 300.0, 0.01, 2, VESC_TX_DOUBLE16, 100.0, " %"));
 
     p = ConfigParam();
     p.longName = QObject::tr("D-Axis Bias");
@@ -146,9 +148,8 @@ void add(ConfigParams *c)
 
     c->addParam("foc_hfi_sat_load", makeDouble(
                     QObject::tr("Load Current"), "MCCONF_FOC_HFI_SAT_LOAD",
-                    QObject::tr("The largest current of the calibration under load. The four cross responses are "
-                                "at a quarter, half, three quarters and the whole of it. Above it the last "
-                                "part of them continues."),
+                    QObject::tr("The largest current of the calibration under load. The cross responses are "
+                                "given at this current. A quarter above it they stay as they are there."),
                     0.0, 0.0, HfiLab::currentMax, 0.1, 1, VESC_TX_DOUBLE16, 10.0, " A"));
 
     p = ConfigParam();
@@ -291,8 +292,8 @@ bool fwHasCalibration(const FW_RX_PARAMS &params)
 // In the order that they are sent in after the parameters of the stock firmware
 QStringList paramNames()
 {
-    return {"foc_hfi_sat_invert", "foc_hfi_sat_cross_1", "foc_hfi_sat_cross_2", "foc_hfi_sat_cross_3",
-            "foc_hfi_sat_cross_4", "foc_hfi_sat_bias", "foc_hfi_sat_current",
+    return {"foc_hfi_sat_invert", "foc_hfi_sat_cross_1", "foc_hfi_sat_cross_2",
+            "foc_hfi_sat_bias", "foc_hfi_sat_current",
             "foc_hfi_sat_load", "foc_hfi_sat_floor", "foc_flux_lq"};
 }
 
@@ -461,8 +462,9 @@ bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error
     vb.vbPopFrontUint8(); // Hall state, not used
     st.fault = vb.vbPopFrontUint8();
 
+    double spare = 0.0;
     double *values[12] = {&st.a, &st.b, &st.current, &st.angle, &st.peak, &st.snr, &st.saliency, &st.bias,
-                          &st.cross[0], &st.cross[1], &st.cross[2], &st.cross[3]};
+                          &st.cross[0], &st.cross[1], &spare, &spare};
     for (double *value: values) {
         *value = vb.vbPopFrontDouble32Auto();
         if (!std::isfinite(*value)) {
@@ -589,7 +591,7 @@ bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status)
             mcConfig->getParamDouble("foc_hfi_sat_current") == current &&
             mcConfig->getParamDouble("foc_hfi_sat_load") == load &&
             mcConfig->getParamEnum(sensorModeParam) == sensorMode;
-    for (int i = 0; i < points; i++) {
+    for (int i = 0; i < terms; i++) {
         QString name = QString("foc_hfi_sat_cross_%1").arg(i + 1);
         double cross = returnedHundredth(status.cross[i]);
         mcConfig->updateParamDouble(name, cross);

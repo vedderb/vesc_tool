@@ -48,7 +48,7 @@ struct HFI_SAT_STATUS {
     double snr = 0.0;
     double saliency = 0.0;
     double bias = 0.0; // Percent
-    double cross[4] = {0.0, 0.0, 0.0, 0.0}; // Percent
+    double cross[2] = {0.0, 0.0}; // Percent
 };
 
 /*
@@ -69,7 +69,7 @@ const char * const satFwName = "HFI Sat";
 // Motor configuration signatures of the stock firmware 8.00 and with the additions. The firmware
 // has the second one as MCCONF_SIGNATURE.
 const quint32 stockSignature = 319406124;
-const quint32 signature = 204647552;
+const quint32 signature = 3353199129;
 
 // The added enum entries go after the stock ones, so these are their indices
 const int sensorMode = 10; // HFI Saturation in foc_sensor_mode
@@ -112,8 +112,8 @@ enum Result {
     ResultNoProfile
 };
 
-// The profile has the angle of the response axis at this many load currents
-const int points = 4;
+// The profile has the response across the carrier as a line and a square of the load current
+const int terms = 2;
 
 // Signed 16-bit tenths of an amp. The controller selects the reference.
 const double currentMax = 32767 / 10.0;

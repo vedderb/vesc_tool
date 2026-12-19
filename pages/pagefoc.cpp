@@ -114,7 +114,7 @@ void PageFoc::reloadHfiParams()
     table->addParamRow(p, "foc_hfi_sat_invert");
     table->addParamRow(p, "foc_hfi_sat_current");
     table->addParamRow(p, "foc_hfi_sat_load");
-    for (int i = 1; i <= HfiLab::points; i++) {
+    for (int i = 1; i <= HfiLab::terms; i++) {
         table->addParamRow(p, QString("foc_hfi_sat_cross_%1").arg(i));
     }
     table->addParamRow(p, "foc_hfi_sat_bias");

@@ -5001,7 +5001,6 @@ p, li { white-space: pre-wrap; }
             <subgroup>
                 <subgroupName>HFI</subgroupName>
                 <subgroupParams>
-                    <param>foc_sensor_mode</param>
                     <param>::sep::HFI Saturation</param>
                     <param>foc_sl_erpm_hfi</param>
                     <param>foc_hfi_sat_current</param>

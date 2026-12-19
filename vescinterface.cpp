@@ -111,6 +111,8 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mSatDetectFw = false;
     mSatDetectAvail = false;
     mSatDetectRunner = new SatDetectRunner(mCommands, this);
+    mSatDetectProbeTimer = new QTimer(this);
+    mSatDetectProbeTimer->setSingleShot(true);
 
     mCancelFwUpload = false;
     mFwUploadStatus = "FW Upload Status";
@@ -444,6 +446,15 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     // anything else, so calibration is updated when the pages reload it.
     connect(this, &VescInterface::configurationChanged, this, [this]() {
         satDetectUpdate(false);
+    });
+    connect(mCommands, &Commands::hfiSatReceived, this, [this](QByteArray packet) {
+        HFI_SAT_STATUS st;
+        if (mSatDetectProbeTimer->isActive() && SatDetect::parseReply(packet, &st) &&
+                SatDetect::answersStatus(st)) {
+            mSatDetectProbeTimer->stop();
+            mSatDetectFw = true;
+            satDetectUpdate(true);
+        }
     });
     // Remember the devices on the local CAN bus from every scan
     connect(mCommands, &Commands::pingCanRx, [this](QVector<int> devs, bool isTimeout) {
@@ -3930,8 +3941,14 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
     }
 
-    mSatDetectFw = SatDetect::fwHasCalibration(params);
+    // Ask the controller whether it has the detection. Other firmware does not answer.
+    mSatDetectFw = false;
+    mSatDetectProbeTimer->stop();
     satDetectUpdate(true);
+    if (params.hwType == HW_TYPE_VESC && SatDetect::hasSettings(mMcConfig)) {
+        mSatDetectProbeTimer->start(SatDetect::timeoutProbe);
+        mCommands->satDetectProbe();
+    }
 
     // Hack for old unity devices with a firmware fork
     if ((fw_connected >= qMakePair(3, 100) && fw_connected <= qMakePair(3, 103)) ||
@@ -5365,6 +5382,7 @@ void VescInterface::updateFwRx(bool fwRx)
         mQmlHwLoaded = false;
         mQmlAppLoaded = false;
 
+        mSatDetectProbeTimer->stop();
         if (mSatDetectFw) {
             mSatDetectFw = false;
             satDetectUpdate(true);

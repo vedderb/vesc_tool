@@ -74,11 +74,13 @@ public:
     Q_INVOKABLE bool getMaxPowerLossBug() const;
     void setMaxPowerLossBug(bool maxPowerLossBug);
 
-    // HFI firmware with calibration is connected by USB. Only then is COMM_HFI_SAT sent and are
-    // replies to it passed on. Sending is not for scripts: SatDetectRunner keeps the motor safe.
+    // The controller connected by USB has the detection. Only then are its operations sent. Sending
+    // is not for scripts: SatDetectRunner keeps the motor safe.
     Q_INVOKABLE bool satDetect() const;
     void setSatDetect(bool satDetect);
     bool hfiSat(int op);
+    // Read the status, which firmware with the detection answers on any port
+    void satDetectProbe();
 
     Q_INVOKABLE QVariantList fileBlockList(QString path);
     Q_INVOKABLE QByteArray fileBlockRead(QString path);

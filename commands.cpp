@@ -1157,9 +1157,7 @@ void Commands::processPacket(QByteArray data)
     } break;
 
     case COMM_HFI_SAT:
-        if (mSatDetect) {
-            emit hfiSatReceived(data);
-        }
+        emit hfiSatReceived(data);
         break;
 
     default:
@@ -2444,6 +2442,16 @@ bool Commands::hfiSat(int op)
 
     emitData(SatDetect::request(op));
     return true;
+}
+
+/**
+ * @brief Commands::satDetectProbe
+ * Send a status read to find out whether the controller has the detection. It is sent with CAN
+ * forwarding too. Other firmware does not answer.
+ */
+void Commands::satDetectProbe()
+{
+    emitData(SatDetect::request(SatDetect::OpStatus));
 }
 
 QVariantList Commands::fileBlockList(QString path)

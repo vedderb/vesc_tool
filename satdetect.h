@@ -53,15 +53,11 @@ struct HFI_SAT_STATUS {
 };
 
 /*
- * The HFI firmwares: HFI Saturation and the saturated flux observer, which have their parameters in the motor
- * configuration, and the on-board calibration that measures them.
+ * HFI Saturation and the saturated flux observer have their parameters in the motor configuration.
+ * Firmware with the detection on the controller, which measures them, answers COMM_HFI_SAT. Other firmware
+ * does not know the command.
  */
 namespace SatDetect {
-
-const int fwMajor = 8;
-const int fwMinor = 0;
-// The firmware with the on-board calibration
-const char * const fwName = "HFI Lab 2";
 
 const int sensorMode = 10; // HFI Saturation in foc_sensor_mode
 const int fluxObserver = 7; // Saturated flux in foc_observer_type
@@ -111,6 +107,8 @@ const double currentMax = 32767 / 10.0;
 
 // Milliseconds to wait for a reply, including a possible second alignment.
 const int timeoutStatus = 2000;
+// For the status read that finds out whether the controller has the detection
+const int timeoutProbe = 1000;
 const int timeoutCalibrate = 30000;
 const int timeoutFlux = 10000;
 const int timeoutStop = 3000;
@@ -121,9 +119,6 @@ const int statusReadDelay = 500;
 // The firmware aborts a powered operation when these stop arriving
 const int aliveInterval = 100;
 
-// The firmware answers COMM_HFI_SAT
-bool fwHasCalibration(const FW_RX_PARAMS &params);
-
 // The motor configuration has the HFI parameters. Those of older firmware versions do not.
 bool hasSettings(ConfigParams *mcConfig);
 // The configuration has the profile of a calibration
@@ -132,6 +127,8 @@ bool referenceFits(ConfigParams *mcConfig);
 bool loadCovered(ConfigParams *mcConfig);
 
 bool opValid(int op);
+// The reply to a status read of firmware with the detection
+bool answersStatus(const HFI_SAT_STATUS &status);
 QByteArray request(int op);
 bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error = nullptr);
 bool profileValid(const HFI_SAT_STATUS &status);

@@ -852,6 +852,30 @@ static bool satDetectBlocking(SatDetectRunner *runner, int op, HFI_SAT_STATUS *s
     return res;
 }
 
+// Ask the selected controller whether it has the detection, if the motor configuration of its
+// firmware version has the settings. Other firmware does not answer.
+static bool satDetectProbeBlocking(VescInterface *vesc, const FW_RX_PARAMS &fw)
+{
+    if (!vesc->getSupportedFirmwarePairs().contains(qMakePair(fw.major, fw.minor)) ||
+            !SatDetect::hasSettings(vesc->mcConfig())) {
+        return false;
+    }
+
+    bool res = false;
+    QEventLoop loop;
+    QObject::connect(vesc->commands(), &Commands::hfiSatReceived, &loop, [&](QByteArray packet) {
+        HFI_SAT_STATUS st;
+        if (SatDetect::parseReply(packet, &st) && SatDetect::answersStatus(st)) {
+            res = true;
+            loop.quit();
+        }
+    });
+    QTimer::singleShot(SatDetect::timeoutProbe, &loop, &QEventLoop::quit);
+    vesc->commands()->satDetectProbe();
+    loop.exec();
+    return res;
+}
+
 /**
  * @brief Utility::findMotors
  * Ask the local VESC and the listed CAN devices who they are. Dual controllers answer at two CAN IDs,
@@ -865,8 +889,8 @@ static bool satDetectBlocking(SatDetectRunner *runner, int op, HFI_SAT_STATUS *s
  *
  * @return
  * For each motor the canId to select it, -1 for the local VESC, its own id and uuid, controller, which
- * is the canId of motor 1 of the controller, and hfi if the firmware can calibrate. VESCs that do not
- * answer are left out.
+ * is the canId of motor 1 of the controller, and satDetect if the controller has the detection. VESCs that
+ * do not answer are left out.
  */
 QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
 {
@@ -874,6 +898,7 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
         int canId;
         int id;
         FW_RX_PARAMS fw;
+        bool satDetect;
     };
     QVector<Motor> motors;
     Commands *cmd = vesc->commands();
@@ -882,7 +907,7 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
     for (int canId: canIds) {
         vesc->canTmpOverride(canId >= 0, canId);
 
-        Motor m = {canId, canId, FW_RX_PARAMS()};
+        Motor m = {canId, canId, FW_RX_PARAMS(), false};
         if (!getFwVersionBlocking(vesc, &m.fw) || m.fw.hwType != HW_TYPE_VESC) {
             continue;
         }
@@ -902,6 +927,7 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
             disconnect(conn);
         }
 
+        m.satDetect = m.id >= 0 && satDetectProbeBlocking(vesc, m.fw);
         motors.append(m);
     }
     vesc->canTmpOverrideEnd();
@@ -921,7 +947,7 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
         }
 
         res.append(QVariantMap({{"canId", m.canId}, {"id", m.id}, {"uuid", uuid2Str(m.fw.uuid, false)},
-                                {"controller", controller}, {"satDetect", m.id >= 0 && SatDetect::fwHasCalibration(m.fw)}}));
+                                {"controller", controller}, {"satDetect", m.satDetect}}));
     }
 
     return res;

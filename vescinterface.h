@@ -427,9 +427,10 @@ private:
     bool mIsUploadingFw;
     bool mIsLastFwBootloader;
     bool mFwSupportsConfiguration;
-    bool mSatDetectFw; // The firmware can calibrate the HFI settings
-    bool mSatDetectAvail; // and the motor configuration has them
+    bool mSatDetectFw; // The controller answered the status read of the detection
+    bool mSatDetectAvail; // and the motor configuration has the settings
     SatDetectRunner *mSatDetectRunner;
+    QTimer *mSatDetectProbeTimer; // Runs while that answer is awaited
 
     // FW Upload
     bool mCancelFwUpload;

@@ -48,20 +48,6 @@ const double fluxResistanceRatioMax = 1.25;
 
 namespace SatDetect {
 
-// A board may append its vendor version or no-limits label to the tag.
-static bool hasTag(const QString &name, const char *tag)
-{
-    const auto prefix = QLatin1String(tag);
-    return name == prefix || (name.startsWith(prefix + QStringLiteral(" / ")) &&
-                              !name.mid(prefix.size() + 3).trimmed().isEmpty());
-}
-
-bool fwHasCalibration(const FW_RX_PARAMS &params)
-{
-    return params.hwType == HW_TYPE_VESC && params.major == fwMajor && params.minor == fwMinor &&
-            hasTag(params.fwName, fwName);
-}
-
 bool hasSettings(ConfigParams *mcConfig)
 {
     return mcConfig->hasParam("foc_hfi_sat_current");
@@ -100,6 +86,11 @@ bool loadCovered(ConfigParams *mcConfig)
 bool opValid(int op)
 {
     return op == OpStatus || op == OpCalibrate || op == OpStop || op == OpFlux;
+}
+
+bool answersStatus(const HFI_SAT_STATUS &status)
+{
+    return status.op == OpStatus && (status.state == StateIdle || status.state == StateBusy);
 }
 
 QByteArray request(int op)
@@ -562,6 +553,10 @@ void SatDetectRunner::stop()
 
 void SatDetectRunner::packetReceived(QByteArray packet)
 {
+    if (!mCommands->satDetect()) {
+        return;
+    }
+
     HFI_SAT_STATUS st;
     QString error;
     if (!SatDetect::parseReply(packet, &st, &error)) {
@@ -578,6 +573,11 @@ void SatDetectRunner::packetReceived(QByteArray packet)
         }
 
         fail(tr("Invalid reply from the controller: %1").arg(error));
+        return;
+    }
+
+    // Status reads that were not sent from here find out whether a controller has the detection
+    if (mPhase == Idle && st.op == SatDetect::OpStatus) {
         return;
     }
 

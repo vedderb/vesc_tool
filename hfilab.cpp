@@ -130,6 +130,13 @@ void add(ConfigParams *c)
                     QObject::tr("The part of the current across the carrier that grows with the square of "
                                 "the torque current, in percent of the carrier current at Load Current."),
                     0.0, -300.0, 300.0, 0.01, 2, VESC_TX_DOUBLE16, 100.0, " %"));
+    c->addParam("foc_hfi_sat_slot", makeDouble(
+                    QObject::tr("Cross Response, Slots"), "MCCONF_FOC_HFI_SAT_SLOT",
+                    QObject::tr("The slots of the stator add a part to the current across the carrier that "
+                                "goes around six times in an electrical turn of the rotor. This is its size "
+                                "without load, in percent of the carrier current. The calibration leaves it "
+                                "at zero where it cannot tell the slots from a rotor that lags the current."),
+                    0.0, -50.0, 50.0, 0.01, 2, VESC_TX_DOUBLE16, 100.0, " %"));
 
     p = ConfigParam();
     p.longName = QObject::tr("D-Axis Bias");
@@ -293,7 +300,7 @@ bool fwHasCalibration(const FW_RX_PARAMS &params)
 QStringList paramNames()
 {
     return {"foc_hfi_sat_invert", "foc_hfi_sat_cross_1", "foc_hfi_sat_cross_2",
-            "foc_hfi_sat_bias", "foc_hfi_sat_current",
+            "foc_hfi_sat_slot", "foc_hfi_sat_bias", "foc_hfi_sat_current",
             "foc_hfi_sat_load", "foc_hfi_sat_floor", "foc_flux_lq"};
 }
 
@@ -464,7 +471,7 @@ bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error
 
     double spare = 0.0;
     double *values[12] = {&st.a, &st.b, &st.current, &st.angle, &st.peak, &st.snr, &st.saliency, &st.bias,
-                          &st.cross[0], &st.cross[1], &spare, &spare};
+                          &st.cross[0], &st.cross[1], &st.slot, &spare};
     for (double *value: values) {
         *value = vb.vbPopFrontDouble32Auto();
         if (!std::isfinite(*value)) {
@@ -535,7 +542,7 @@ bool profileValid(const HFI_SAT_STATUS &status)
     for (double cross: status.cross) {
         ok = ok && std::isfinite(cross) && std::fabs(cross) <= 300.0;
     }
-    return ok;
+    return ok && std::isfinite(status.slot) && std::fabs(status.slot) <= 50.0;
 }
 
 /**
@@ -597,7 +604,9 @@ bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status)
         mcConfig->updateParamDouble(name, cross);
         ok = ok && mcConfig->getParamDouble(name) == cross;
     }
-    return ok;
+    double slot = returnedHundredth(status.slot);
+    mcConfig->updateParamDouble("foc_hfi_sat_slot", slot);
+    return ok && mcConfig->getParamDouble("foc_hfi_sat_slot") == slot;
 }
 
 FluxResult::FluxResult(const HFI_SAT_STATUS &st) :

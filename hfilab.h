@@ -49,6 +49,7 @@ struct HFI_SAT_STATUS {
     double saliency = 0.0;
     double bias = 0.0; // Percent
     double cross[2] = {0.0, 0.0}; // Percent
+    double slot = 0.0; // Percent
 };
 
 /*
@@ -69,7 +70,7 @@ const char * const satFwName = "HFI Sat";
 // Motor configuration signatures of the stock firmware 8.00 and with the additions. The firmware
 // has the second one as MCCONF_SIGNATURE.
 const quint32 stockSignature = 319406124;
-const quint32 signature = 3353199129;
+const quint32 signature = 2221170387;
 
 // The added enum entries go after the stock ones, so these are their indices
 const int sensorMode = 10; // HFI Saturation in foc_sensor_mode

@@ -300,22 +300,33 @@ void PageVescPackage::on_writeButton_clicked()
         return;
     }
 
-    QProgressDialog dialog(tr("Writing..."), QString(), 0, 0, this);
+    QProgressDialog dialog(tr("Writing..."), tr("Cancel"), 0, 0, this);
     dialog.setWindowModality(Qt::WindowModal);
     dialog.show();
 
     QTimer closeStopTimer;
     closeStopTimer.start(100);
-    auto conn1 = connect(&closeStopTimer, &QTimer::timeout, [&dialog]() {
-        if (!dialog.isVisible()) {
+    auto conn1 = connect(&closeStopTimer, &QTimer::timeout, [&dialog, this]() {
+        if (dialog.wasCanceled()) {
+            mLoader.abortDownloadUpload();
+        } else if (!dialog.isVisible()) {
             dialog.show();
         }
     });
+
+    auto conn2 = connect(&mLoader, &CodeLoader::pkgInstallProgress,
+                         [&dialog](qint64 bytes, qint64 bytesTotal) {
+                             if (!dialog.wasCanceled()) {
+                                 dialog.setMaximum(bytesTotal);
+                                 dialog.setValue(bytes);
+                             }
+                         });
 
     auto pkg = mLoader.unpackVescPackageFromPath(ui->loadEdit->text());
 
     if (!pkg.loadOk) {
         disconnect(conn1);
+        disconnect(conn2);
         return;
     }
 
@@ -335,6 +346,7 @@ void PageVescPackage::on_writeButton_clicked()
     }
 
     disconnect(conn1);
+    disconnect(conn2);
 }
 
 void PageVescPackage::on_outputRefreshButton_clicked()

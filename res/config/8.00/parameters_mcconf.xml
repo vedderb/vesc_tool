@@ -4952,6 +4952,14 @@ p, li { white-space: pre-wrap; }
             <subgroup>
                 <subgroupName>Sensorless</subgroupName>
                 <subgroupParams>
+                    <param>::sep::Observer</param>
+                    <param>foc_observer_type</param>
+                    <param>foc_sat_comp_mode</param>
+                    <param>foc_sat_comp</param>
+                    <param>foc_flux_lq</param>
+                    <param>foc_temp_comp</param>
+                    <param>foc_temp_comp_base_temp</param>
+                    <param>::sep::Startup</param>
                     <param>foc_openloop_rpm</param>
                     <param>foc_openloop_rpm_low</param>
                     <param>foc_sl_openloop_hyst</param>
@@ -4962,13 +4970,6 @@ p, li { white-space: pre-wrap; }
                     <param>foc_sl_openloop_max_q</param>
                     <param>foc_start_curr_dec</param>
                     <param>foc_start_curr_dec_rpm</param>
-                    <param>::sep::Flux Observer</param>
-                    <param>foc_observer_type</param>
-                    <param>foc_sat_comp_mode</param>
-                    <param>foc_sat_comp</param>
-                    <param>foc_flux_lq</param>
-                    <param>foc_temp_comp</param>
-                    <param>foc_temp_comp_base_temp</param>
                 </subgroupParams>
             </subgroup>
             <subgroup>
@@ -5000,16 +5001,17 @@ p, li { white-space: pre-wrap; }
             <subgroup>
                 <subgroupName>HFI</subgroupName>
                 <subgroupParams>
+                    <param>foc_sensor_mode</param>
                     <param>::sep::HFI Saturation</param>
-                    <param>foc_hfi_sat_invert</param>
+                    <param>foc_sl_erpm_hfi</param>
                     <param>foc_hfi_sat_current</param>
                     <param>foc_hfi_sat_load</param>
+                    <param>foc_hfi_sat_invert</param>
+                    <param>foc_hfi_sat_bias</param>
+                    <param>foc_hfi_sat_floor</param>
                     <param>foc_hfi_sat_cross__0</param>
                     <param>foc_hfi_sat_cross__1</param>
                     <param>foc_hfi_sat_slot</param>
-                    <param>foc_hfi_sat_bias</param>
-                    <param>foc_hfi_sat_floor</param>
-                    <param>foc_sl_erpm_hfi</param>
                     <param>::sep::Other HFI modes</param>
                     <param>foc_hfi_amb_mode</param>
                     <param>foc_hfi_amb_current</param>
@@ -5082,10 +5084,10 @@ p, li { white-space: pre-wrap; }
                     <param>foc_duty_dowmramp_ki</param>
                     <param>foc_control_sample_mode</param>
                     <param>foc_current_sample_mode</param>
+                    <param>foc_observer_type</param>
                     <param>foc_observer_gain_slow</param>
                     <param>foc_current_filter_const</param>
                     <param>foc_cc_decoupling</param>
-                    <param>foc_observer_type</param>
                     <param>foc_mtpa_mode</param>
                     <param>foc_observer_offset</param>
                     <param>foc_speed_soure</param>

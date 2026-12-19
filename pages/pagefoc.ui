@@ -67,6 +67,9 @@
         </spacer>
        </item>
        <item>
+        <widget class="HfiLabWidget" name="fluxLab"/>
+       </item>
+       <item>
         <widget class="QGroupBox" name="groupBox">
          <property name="title">
           <string>Openloop Presets</string>
@@ -124,9 +127,6 @@
           </item>
          </layout>
         </widget>
-       </item>
-       <item>
-        <widget class="HfiLabWidget" name="fluxLab"/>
        </item>
       </layout>
      </widget>

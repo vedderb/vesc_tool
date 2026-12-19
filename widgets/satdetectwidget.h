@@ -30,7 +30,8 @@ class QProgressBar;
 class QPushButton;
 class VescInterface;
 
-// HFI Saturation or flux observer calibration on the FOC page
+// HFI Saturation or flux observer detection on the FOC page. It stays in place without a connection
+// and with firmware that does not have the detection, and starting it then says why it cannot run.
 class SatDetectWidget : public QGroupBox
 {
     Q_OBJECT
@@ -60,6 +61,7 @@ private:
     QElapsedTimer mElapsed;
 
     bool owner() const;
+    bool sensorOk() const;
     void checkStopped();
     void setStatus(const QString &text, const QString &color = QString());
 

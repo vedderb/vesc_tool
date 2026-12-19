@@ -82,8 +82,6 @@ SatDetectWidget::SatDetectWidget(QWidget *parent) : QGroupBox(parent)
             mNoteLabel->setText(tr("Detecting… %1 s").arg(mElapsed.elapsed() / 1000));
         }
     });
-
-    setVisible(false);
 }
 
 /**
@@ -115,6 +113,7 @@ void SatDetectWidget::setVesc(VescInterface *vesc, SatDetectRunner *runner, SatD
     connect(mRunner, &SatDetectRunner::failed, this, &SatDetectWidget::failed);
 
     connect(mVesc->commands(), &Commands::satDetectChanged, this, &SatDetectWidget::updateUi);
+    connect(mVesc, &VescInterface::portConnectedChanged, this, &SatDetectWidget::updateUi);
     connect(mVesc->mcConfig(), &ConfigParams::paramChanged, this, [this](QObject *src, QString name) {
         (void)src;
         if (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode" || name == "foc_observer_type" ||
@@ -133,18 +132,8 @@ void SatDetectWidget::setVesc(VescInterface *vesc, SatDetectRunner *runner, SatD
  */
 void SatDetectWidget::reloadParams()
 {
-    // Without calibration the HFI panel only explains how to enter the profile
-    bool calibration = mVesc && mVesc->hasSatDetect();
-    bool show = mVesc && SatDetect::hasSettings(mVesc->mcConfig()) &&
-            (mOperation != SatDetect::OpFlux || calibration);
-    setVisible(show);
-
-    if (mOperation == SatDetect::OpCalibrate) {
-        setTitle(calibration ? tr("Detect HFI Saturation Parameters") : tr("HFI Saturation Parameters"));
-    }
-
     // Nothing of the device that was connected before is left
-    if (!show || !calibration) {
+    if (!mVesc || !mVesc->hasSatDetect()) {
         mElapsedTimer.stop();
         setStatus(QString());
         mResultLabel->clear();
@@ -156,13 +145,32 @@ void SatDetectWidget::reloadParams()
 
 void SatDetectWidget::calibrate()
 {
-    if (!mRunner || !mCalibrateButton->isEnabled()) {
+    if (!mVesc || !mRunner || !mCalibrateButton->isEnabled()) {
         return;
     }
 
     bool flux = mOperation == SatDetect::OpFlux;
-    QMessageBox box(QMessageBox::Warning, flux ? tr("Detect Flux Observer Parameters") : tr("Detect HFI Saturation Parameters"),
-                    tr("The motor will turn. Keep the shaft clear."), QMessageBox::Cancel, this);
+    QString title = flux ? tr("Detect Flux Observer Parameters") : tr("Detect HFI Saturation Parameters");
+    if (!mVesc->isPortConnected()) {
+        QMessageBox::critical(this, tr("Connection Error"), tr("The device is not connected. Please connect it."));
+        return;
+    }
+    if (!mVesc->hasSatDetect()) {
+        QMessageBox::critical(this, title, flux ? tr("The firmware of the device has no flux observer detection.") :
+                                                  tr("The firmware of the device has no HFI Saturation detection."));
+        return;
+    }
+    if (!mVesc->commands()->satDetect()) {
+        QMessageBox::critical(this, title, tr("Detection runs only on the controller connected by USB."));
+        return;
+    }
+    if (!sensorOk()) {
+        QMessageBox::warning(this, title, tr("Select Sensorless in General and press Write first."));
+        return;
+    }
+
+    QMessageBox box(QMessageBox::Warning, title, tr("The motor will turn. Keep the shaft clear."),
+                    QMessageBox::Cancel, this);
     const QStringList changed = mVesc->mcConfig()->getChangedParams();
     for (const auto &name: {"foc_motor_r", "foc_motor_l", "foc_motor_ld_lq_diff", "foc_motor_flux_linkage",
                            "l_current_max", "l_current_min", "l_current_max_scale", "l_current_min_scale",
@@ -243,6 +251,18 @@ bool SatDetectWidget::owner() const
     return mRunner->started() < 0 ? mOperation == SatDetect::OpCalibrate : mRunner->owner() == this;
 }
 
+// Detection starts from sensorless or HFI Saturation, as written to the controller
+bool SatDetectWidget::sensorOk() const
+{
+    if (mOperation == SatDetect::OpFlux || !SatDetect::hasSettings(mVesc->mcConfig())) {
+        return true;
+    }
+    ConfigParams *p = mVesc->mcConfig();
+    ConfigParams *saved = p->getReference();
+    int mode = saved ? saved->getParamEnum("foc_sensor_mode") : p->getParamEnum("foc_sensor_mode");
+    return mode == 0 || mode == SatDetect::sensorMode;
+}
+
 // A lost or delayed reply can leave the controller busy after a stop.
 // Only check status here. Never repeat the calibration request.
 void SatDetectWidget::checkStopped()
@@ -272,12 +292,14 @@ void SatDetectWidget::failed(int op, QString reason)
 
 void SatDetectWidget::updateUi()
 {
-    bool flux = mOperation == SatDetect::OpFlux;
-    bool calibration = mVesc && mVesc->hasSatDetect();
-    if (!mVesc || !mRunner || !SatDetect::hasSettings(mVesc->mcConfig()) || (flux && !calibration)) {
+    if (!mVesc || !mRunner) {
         return;
     }
 
+    bool flux = mOperation == SatDetect::OpFlux;
+    bool calibration = mVesc->hasSatDetect();
+    // Without a connection, starting it says why it cannot run
+    bool offer = calibration || !mVesc->isPortConnected();
     // Only over the USB port of the controller
     bool active = calibration && mVesc->commands()->satDetect();
     bool own = owner();
@@ -286,31 +308,14 @@ void SatDetectWidget::updateUi()
     bool stopping = mRunner->phase() == SatDetectRunner::Stopping;
     bool controllerBusy = mRunner->controllerBusy();
     bool busy = running || stopping || controllerBusy;
-    ConfigParams *p = mVesc->mcConfig();
-    ConfigParams *saved = p->getReference();
-    int sensorMode = p->getParamEnum("foc_sensor_mode");
-    int storedMode = saved ? saved->getParamEnum("foc_sensor_mode") : sensorMode;
-    bool sensorOk = flux || storedMode == 0 || storedMode == SatDetect::sensorMode;
-    bool canStart = active && idle && sensorOk && !controllerBusy;
-    bool selected = flux ? p->getParamEnum("foc_observer_type") == SatDetect::fluxObserver :
-                           SatDetect::hasProfile(p);
-    bool pending = false;
-    for (const QString &name: p->getChangedParams()) {
-        if (flux ? (name == "foc_observer_type" || name == "foc_flux_lq" || name.startsWith("foc_sat_comp") ||
-                    name == "foc_motor_r" || name == "foc_current_ki" || name == "foc_dt_us" ||
-                    name == "foc_cc_decoupling") :
-                   (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode")) {
-            pending = true;
-            break;
-        }
-    }
 
-    mCalibrateButton->setEnabled(canStart);
-    mCalibrateButton->setVisible(calibration && !busy);
+    mCalibrateButton->setEnabled(idle && !controllerBusy);
+    mCalibrateButton->setVisible(!(calibration && busy));
     mStopButton->setVisible(calibration && busy && active);
     mStopButton->setEnabled(active && !stopping);
     mProgress->setVisible(calibration && own && !idle);
 
+    ConfigParams *p = mVesc->mcConfig();
     QString note;
     QString color = "warningText";
     if (calibration && !active) {
@@ -327,39 +332,60 @@ void SatDetectWidget::updateUi()
         note = tr("Stopping…");
     } else if (calibration && controllerBusy) {
         note = tr("Controller busy.");
-    } else if (calibration && !sensorOk) {
+    } else if (!SatDetect::hasSettings(p)) {
+        note = flux ? tr("The motor configuration of this firmware has no saturated flux observer.") :
+                      tr("The motor configuration of this firmware has no HFI Saturation.");
+        color = "normalText";
+    } else if (calibration && !sensorOk()) {
         note = tr("Select Sensorless in General and press Write first.");
-    } else if (flux) {
-        if (pending) {
+    } else {
+        int sensorMode = p->getParamEnum("foc_sensor_mode");
+        bool selected = flux ? p->getParamEnum("foc_observer_type") == SatDetect::fluxObserver :
+                               SatDetect::hasProfile(p);
+        bool pending = false;
+        for (const QString &name: p->getChangedParams()) {
+            if (flux ? (name == "foc_observer_type" || name == "foc_flux_lq" || name.startsWith("foc_sat_comp") ||
+                        name == "foc_motor_r" || name == "foc_current_ki" || name == "foc_dt_us" ||
+                        name == "foc_cc_decoupling") :
+                       (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode")) {
+                pending = true;
+                break;
+            }
+        }
+
+        if (flux) {
+            if (pending) {
+                note = tr("Press Write to save.");
+            } else if (selected) {
+                note = tr("Saturated flux observer active");
+                color = "positiveText";
+            } else {
+                note = offer ? tr("Run motor detection first. Leave the shaft free to turn.") :
+                               tr("This firmware has no flux observer detection.");
+                color = "normalText";
+            }
+        } else if (!selected) {
+            note = offer ? tr("Run detection with the shaft free to turn.") :
+                           tr("This firmware has no HFI Saturation detection. Enter the values by hand, "
+                              "from a detection on the same motor and controller type with firmware that "
+                              "has it.");
+            color = "normalText";
+        } else if (sensorMode == SatDetect::sensorMode && !SatDetect::referenceFits(p)) {
+            note = offer ? tr("Check the measured reference and absolute current limit or run detection again.") :
+                           tr("Check the measured reference and absolute current limit.");
+        } else if (sensorMode == SatDetect::sensorMode && !SatDetect::loadCovered(p)) {
+            QString load = QString::number(p->getParamDouble("foc_hfi_sat_load"), 'f', 1);
+            note = offer ? tr("The current limit is above the %1 A of the detection. Run detection again.").arg(load) :
+                           tr("The current limit is above the %1 A of the detection.").arg(load);
+        } else if (pending) {
             note = tr("Press Write to save.");
-        } else if (selected) {
-            note = tr("Saturated flux observer active");
+        } else if (sensorMode == SatDetect::sensorMode) {
+            note = tr("HFI Saturation active");
             color = "positiveText";
         } else {
-            note = tr("Run motor detection first. Leave the shaft free to turn.");
+            note = tr("Profile saved. Select HFI Saturation in General.");
             color = "normalText";
         }
-    } else if (!selected) {
-        note = calibration ? tr("Run detection with the shaft free to turn.") :
-                             tr("This firmware has no HFI Saturation detection. Enter the values by hand, "
-                                "from a detection on the same motor and controller type with firmware that "
-                                "has it.");
-        color = "normalText";
-    } else if (sensorMode == SatDetect::sensorMode && !SatDetect::referenceFits(p)) {
-        note = calibration ? tr("Check the measured reference and absolute current limit or run detection again.") :
-                             tr("Check the measured reference and absolute current limit.");
-    } else if (sensorMode == SatDetect::sensorMode && !SatDetect::loadCovered(p)) {
-        QString load = QString::number(p->getParamDouble("foc_hfi_sat_load"), 'f', 1);
-        note = calibration ? tr("The current limit is above the %1 A of the detection. Run detection again.").arg(load) :
-                             tr("The current limit is above the %1 A of the detection.").arg(load);
-    } else if (pending) {
-        note = tr("Press Write to save.");
-    } else if (sensorMode == SatDetect::sensorMode) {
-        note = tr("HFI Saturation active");
-        color = "positiveText";
-    } else {
-        note = tr("Profile saved. Select HFI Saturation in General.");
-        color = "normalText";
     }
 
     mNoteLabel->setText(note);

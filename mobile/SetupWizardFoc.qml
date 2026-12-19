@@ -1134,6 +1134,8 @@ Item {
         title: "Detect FOC Parameters"
         iconSource: "qrc" + Utility.getThemePath() + "icons/Detect FOC-96.png"
         property bool canCalibrate: false
+        // The firmware of the connected controller has the detection
+        property bool hasCalibration: false
         // CAN ID of the selected motor, -1 is the local one
         property int selected: -1
         readonly property var selectedMotor: motors.find(m => m.canId === selected)
@@ -1147,7 +1149,7 @@ Item {
         onAboutToShow: {
             selected = mCommands.getSendCan() ? mCommands.getCanSendId() : -1
             canCalibrate = mCommands.satDetect()
-            calibrateBox.visible = VescIf.hasSatDetect()
+            hasCalibration = VescIf.hasSatDetect()
         }
 
         ColumnLayout {
@@ -1175,6 +1177,7 @@ Item {
                 checked: enabled && wanted
                 onToggled: wanted = checked
                 text: enabled ? qsTr("Detect flux observer and HFI Saturation") :
+                                !detectDialog.hasCalibration ? qsTr("Detect flux observer and HFI Saturation (not in this firmware)") :
                                 detectDialog.canCalibrate ? qsTr("Detect flux observer and HFI Saturation (only on the controller connected by USB)") :
                                                             qsTr("Detect flux observer and HFI Saturation (needs a computer connected by USB)")
             }

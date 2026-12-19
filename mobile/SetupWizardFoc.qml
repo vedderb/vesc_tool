@@ -1174,9 +1174,9 @@ Item {
                 enabled: detectDialog.calibrated.length > 0
                 checked: enabled && wanted
                 onToggled: wanted = checked
-                text: enabled ? qsTr("Calibrate flux observer and HFI") :
-                                detectDialog.canCalibrate ? qsTr("Calibrate flux observer and HFI (only on the controller connected by USB)") :
-                                                            qsTr("Calibrate flux observer and HFI (needs a computer connected by USB)")
+                text: enabled ? qsTr("Detect flux observer and HFI Saturation") :
+                                detectDialog.canCalibrate ? qsTr("Detect flux observer and HFI Saturation (only on the controller connected by USB)") :
+                                                            qsTr("Detect flux observer and HFI Saturation (needs a computer connected by USB)")
             }
         }
 
@@ -1285,7 +1285,7 @@ Item {
     }
 
     function calibrationWarning(motors) {
-        return qsTr("Calibration turns ESC %1 again. Keep the shafts clear.").arg(motorNames(motors))
+        return qsTr("Flux observer and HFI Saturation detection turns ESC %1 again. Keep the shafts clear.").arg(motorNames(motors))
     }
 
     // Apply settings of the selected motor to the motors to detect. The functions of Utility for this
@@ -1389,7 +1389,7 @@ Item {
             if (retry && otherController) {
                 calibration = calibration.filter(c => !motors.some(m => m.id === c.id)).concat(motors.map(m => ({
                     id: m.id, name: qsTr("Flux observer"), failed: true,
-                    text: qsTr("Not calibrated, another controller is connected.")
+                    text: qsTr("Detection not run, another controller is connected.")
                 })))
                 return false
             }
@@ -1676,12 +1676,12 @@ Item {
                         color: Utility.getAppHexColor("normalText")
                         font.pointSize: desktop ? 12 : 11
                         text: connected ? calibrationWarning(resultDialog.retry) :
-                                          qsTr("Not connected. Connect and run the wizard again to calibrate.")
+                                          qsTr("Not connected. Connect and start the wizard again to run detection.")
                     }
 
                     Button {
                         visible: connected
-                        text: qsTr("Retry calibration")
+                        text: qsTr("Retry detection")
                         onClicked: {
                             disableDialog()
                             workaroundTimerRetry.start()
@@ -1781,7 +1781,7 @@ Item {
 
     BusyDialog {
         id: commDialog
-        title: detecting ? qsTr("Detecting motors...") : calibrating.length ? qsTr("Calibrating motors...") : "Processing..."
+        title: detecting ? qsTr("Detecting motors...") : calibrating.length ? qsTr("Detecting flux observer and HFI Saturation...") : "Processing..."
         cancelText: calibrating.length ? qsTr("Stop") : ""
         // The wizard dims the window already
         dim: !desktop

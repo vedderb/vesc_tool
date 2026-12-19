@@ -32,12 +32,12 @@ SatDetectWidget::SatDetectWidget(QWidget *parent) : QGroupBox(parent)
     mVesc = nullptr;
     mRunner = nullptr;
     mOperation = SatDetect::OpCalibrate;
-    setTitle(tr("HFI Saturation calibration"));
+    setTitle(tr("Detect HFI Saturation Parameters"));
 
-    mCalibrateButton = new QPushButton(Utility::getIcon("icons/Circled Play-96.png"), tr("Calibrate..."), this);
+    mCalibrateButton = new QPushButton(Utility::getIcon("icons/Circled Play-96.png"), tr("Detect..."), this);
     mCalibrateButton->setToolTip(tr("Measure the HFI profile of the motor, at rest and under load."));
     mStopButton = new QPushButton(Utility::getIcon("icons/Stop Sign-96.png"), tr("Stop"), this);
-    mStopButton->setToolTip(tr("Stop calibration."));
+    mStopButton->setToolTip(tr("Stop detection."));
 
     mProgress = new QProgressBar(this);
     mProgress->setRange(0, 0);
@@ -79,7 +79,7 @@ SatDetectWidget::SatDetectWidget(QWidget *parent) : QGroupBox(parent)
     mElapsedTimer.setInterval(1000);
     connect(&mElapsedTimer, &QTimer::timeout, this, [this]() {
         if (mRunner && mRunner->phase() == SatDetectRunner::Running) {
-            mNoteLabel->setText(tr("Calibrating… %1 s").arg(mElapsed.elapsed() / 1000));
+            mNoteLabel->setText(tr("Detecting… %1 s").arg(mElapsed.elapsed() / 1000));
         }
     });
 
@@ -100,7 +100,7 @@ void SatDetectWidget::setVesc(VescInterface *vesc, SatDetectRunner *runner, SatD
     mRunner = runner;
     mOperation = operation;
     if (mOperation == SatDetect::OpFlux) {
-        setTitle(tr("Flux observer calibration"));
+        setTitle(tr("Detect Flux Observer Parameters"));
         mCalibrateButton->setToolTip(tr("Measure resistance, inverter dead time and q-axis saturation."));
     } else {
         // Once for both panels
@@ -140,7 +140,7 @@ void SatDetectWidget::reloadParams()
     setVisible(show);
 
     if (mOperation == SatDetect::OpCalibrate) {
-        setTitle(calibration ? tr("HFI Saturation calibration") : tr("HFI Saturation"));
+        setTitle(calibration ? tr("Detect HFI Saturation Parameters") : tr("HFI Saturation Parameters"));
     }
 
     // Nothing of the device that was connected before is left
@@ -161,7 +161,7 @@ void SatDetectWidget::calibrate()
     }
 
     bool flux = mOperation == SatDetect::OpFlux;
-    QMessageBox box(QMessageBox::Warning, flux ? tr("Calibrate Flux Observer") : tr("Calibrate HFI Saturation"),
+    QMessageBox box(QMessageBox::Warning, flux ? tr("Detect Flux Observer Parameters") : tr("Detect HFI Saturation Parameters"),
                     tr("The motor will turn. Keep the shaft clear."), QMessageBox::Cancel, this);
     const QStringList changed = mVesc->mcConfig()->getChangedParams();
     for (const auto &name: {"foc_motor_r", "foc_motor_l", "foc_motor_ld_lq_diff", "foc_motor_flux_linkage",
@@ -173,7 +173,7 @@ void SatDetectWidget::calibrate()
         }
     }
 
-    auto start = box.addButton(tr("Calibrate"), QMessageBox::AcceptRole);
+    auto start = box.addButton(tr("Detect"), QMessageBox::AcceptRole);
     box.setDefaultButton(QMessageBox::Cancel);
     box.setEscapeButton(QMessageBox::Cancel);
     connect(mVesc->commands(), &Commands::satDetectChanged, &box, &QDialog::reject);
@@ -186,7 +186,7 @@ void SatDetectWidget::calibrate()
     mResultLabel->clear();
     mResultLabel->hide();
     if (!mRunner->start(mOperation, this)) {
-        setStatus(tr("Could not start calibration."), "dangerText");
+        setStatus(tr("Could not start detection."), "dangerText");
         return;
     }
 
@@ -221,7 +221,7 @@ void SatDetectWidget::finished(HFI_SAT_STATUS status)
     if (status.state == SatDetect::StateSuccess) {
         auto p = mVesc->mcConfig();
         if (!(flux ? result.apply(p) : SatDetect::applyProfile(p, status))) {
-            setStatus(tr("Could not apply the calibration."), "dangerText");
+            setStatus(tr("Could not apply the detection result."), "dangerText");
         }
         updateUi();
         return;
@@ -314,13 +314,13 @@ void SatDetectWidget::updateUi()
     QString note;
     QString color = "warningText";
     if (calibration && !active) {
-        note = tr("Connect by USB to calibrate.");
+        note = tr("Connect by USB to run detection.");
     } else if (calibration && !own && (busy || !idle)) {
         int started = mRunner->started();
         note = started >= 0 ? tr("Busy with the %1.").arg(SatDetect::opName(started)) : tr("Controller busy.");
         color = "normalText";
     } else if (calibration && running) {
-        note = tr("Calibrating…");
+        note = tr("Detecting…");
         color = "normalText";
     } else if (calibration && stopping) {
         mElapsedTimer.stop();
@@ -340,18 +340,18 @@ void SatDetectWidget::updateUi()
             color = "normalText";
         }
     } else if (!selected) {
-        note = calibration ? tr("Calibrate with the shaft free to turn.") :
-                             tr("This firmware has no on-board calibration. Enter the HFI Saturation values "
-                                "by hand, from a calibration of the same motor and controller type with HFI "
-                                "firmware that can calibrate.");
+        note = calibration ? tr("Run detection with the shaft free to turn.") :
+                             tr("This firmware has no HFI Saturation detection. Enter the values by hand, "
+                                "from a detection on the same motor and controller type with firmware that "
+                                "has it.");
         color = "normalText";
     } else if (sensorMode == SatDetect::sensorMode && !SatDetect::referenceFits(p)) {
-        note = calibration ? tr("Check the measured reference and absolute current limit or recalibrate.") :
+        note = calibration ? tr("Check the measured reference and absolute current limit or run detection again.") :
                              tr("Check the measured reference and absolute current limit.");
     } else if (sensorMode == SatDetect::sensorMode && !SatDetect::loadCovered(p)) {
         QString load = QString::number(p->getParamDouble("foc_hfi_sat_load"), 'f', 1);
-        note = calibration ? tr("The current limit is above the %1 A of the calibration. Recalibrate.").arg(load) :
-                             tr("The current limit is above the %1 A of the calibration.").arg(load);
+        note = calibration ? tr("The current limit is above the %1 A of the detection. Run detection again.").arg(load) :
+                             tr("The current limit is above the %1 A of the detection.").arg(load);
     } else if (pending) {
         note = tr("Press Write to save.");
     } else if (sensorMode == SatDetect::sensorMode) {

@@ -835,7 +835,7 @@ static bool satDetectBlocking(SatDetectRunner *runner, int op, HFI_SAT_STATUS *s
     });
 
     if (!runner->start(op)) {
-        *error = QObject::tr("Could not start calibration.");
+        *error = QObject::tr("Could not start detection.");
         return false;
     }
 
@@ -1001,7 +1001,7 @@ QVariantList Utility::satDetectMotors(VescInterface *vesc, QVariantList motors, 
         bool standstill = !ended && waitMotorStop(vesc, 9.0, 10000);
 
         if (ended) {
-            add(id, op, tr("Not calibrated."), true);
+            add(id, op, tr("Detection not run."), true);
             return true;
         }
 
@@ -1036,13 +1036,13 @@ QVariantList Utility::satDetectMotors(VescInterface *vesc, QVariantList motors, 
 
         bool ready = !ended && readConf();
         if (ended) {
-            add(id, op, tr("Not calibrated."), true);
+            add(id, op, tr("Detection not run."), true);
             return true;
         }
 
         if (!ready || !(op == SatDetect::OpFlux ? SatDetect::FluxResult(st).apply(p) : SatDetect::applyProfile(p, st))) {
             ended = true;
-            add(id, op, tr("Could not apply the calibration."), true);
+            add(id, op, tr("Could not apply the detection result."), true);
             return true;
         }
 
@@ -1062,9 +1062,9 @@ QVariantList Utility::satDetectMotors(VescInterface *vesc, QVariantList motors, 
         }
 
         ended = ended || !ok;
-        QString status = tr("Could not write the calibration.");
+        QString status = tr("Could not write the detection result.");
         if (ok) {
-            status = tr("Calibrated");
+            status = tr("Detected");
         }
         add(id, op, status, !ok, values);
         return true;
@@ -1092,7 +1092,7 @@ QVariantList Utility::satDetectMotors(VescInterface *vesc, QVariantList motors, 
         }
 
         if (motor.value("controller").toInt() >= 0) {
-            add(id, SatDetect::OpFlux, tr("Calibration runs only on the controller connected by USB."), false);
+            add(id, SatDetect::OpFlux, tr("Detection runs only on the controller connected by USB."), false);
             continue;
         }
 
@@ -1106,7 +1106,7 @@ QVariantList Utility::satDetectMotors(VescInterface *vesc, QVariantList motors, 
         }
 
         if (!ended && now.value("uuid") != motor.value("uuid")) {
-            add(id, SatDetect::OpFlux, tr("Not calibrated, another controller is connected."), true);
+            add(id, SatDetect::OpFlux, tr("Detection not run, another controller is connected."), true);
             continue;
         }
 

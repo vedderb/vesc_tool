@@ -193,7 +193,7 @@ bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error
     }
 
     if (st.op == OpCalibrate && st.state == StateSuccess && !profileValid(st)) {
-        return fail(QObject::tr("successful calibration without a valid profile"));
+        return fail(QObject::tr("successful detection without a valid profile"));
     }
 
     if (st.op == OpFlux && st.state == StateSuccess &&
@@ -337,9 +337,9 @@ QString opName(int op)
 {
     switch (op) {
     case OpStatus: return QObject::tr("status read");
-    case OpCalibrate: return QObject::tr("HFI Saturation calibration");
+    case OpCalibrate: return QObject::tr("HFI Saturation detection");
     case OpStop: return QObject::tr("stop");
-    case OpFlux: return QObject::tr("flux observer calibration");
+    case OpFlux: return QObject::tr("flux observer detection");
     default: return QObject::tr("operation %1").arg(op);
     }
 }
@@ -380,7 +380,7 @@ QString failureText(const HFI_SAT_STATUS &status, ConfigParams *mcConfig)
 {
     switch (status.result) {
     case ResultAborted:
-        return QObject::tr("Calibration stopped.");
+        return QObject::tr("Detection stopped.");
     case ResultMotion:
         return QObject::tr("Too little movement. Check that the shaft turns freely.");
     case ResultAmbiguous:
@@ -391,7 +391,7 @@ QString failureText(const HFI_SAT_STATUS &status, ConfigParams *mcConfig)
         }
 
         // The request was forwarded over CAN to another controller
-        return QObject::tr("Calibration runs only on the controller connected by USB.");
+        return QObject::tr("Detection runs only on the controller connected by USB.");
     case ResultConfig: {
         // Some firmwares calibrate only without sensors, and refuse all settings with the same code
         int mode = mcConfig->getParamEnum(sensorModeParam);
@@ -411,7 +411,7 @@ QString failureText(const HFI_SAT_STATUS &status, ConfigParams *mcConfig)
                            "limits allow the reference current, that the input voltage is within the configured "
                            "limits and that the FETs are not too hot.");
     default:
-        return QObject::tr("Calibration failed (%1).").arg(resultName(status.result));
+        return QObject::tr("Detection failed (%1).").arg(resultName(status.result));
     }
 }
 

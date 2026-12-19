@@ -101,9 +101,10 @@ VirtualPlant::VirtualPlant(ConfigParams *mcConf, ConfigParams *appConf) :
     inputPolledS = -100.0;
     appDisabledS = 0.0;
     fault = FAULT_CODE_NONE;
+    shorted = false;
     resetParams();
 
-    timeS = speed = erpm = iq = vd = vq = duty = iIn = 0.0;
+    timeS = speed = erpm = id = iq = vd = vq = duty = iIn = 0.0;
     angleE = accel = slope = heading = throttle = 0.0;
     ah = ahCharged = wh = whCharged = tacho = tachoAbs = dist = distAbs = 0.0;
     odometer = 1234567.0;
@@ -183,6 +184,31 @@ double VirtualPlant::erpmPerSpeed() const
     double wheelD = qMax(0.01, mMc->getParamDouble("si_wheel_diameter"));
     double rpmPerMs = mMc->getParamDouble("si_gear_ratio") * 60.0 / (M_PI * wheelD);
     return rpmPerMs * mMc->getParamInt("si_motor_poles") / 2.0;
+}
+
+// The bit of a fault in m_fault_short_phases and m_fault_short_release, as fault_short_bit in the firmware
+static int faultShortBit(int fault)
+{
+    switch (fault) {
+    case FAULT_CODE_OVER_VOLTAGE:
+        return 1 << 0;
+    case FAULT_CODE_OVERSPEED:
+    case FAULT_CODE_ABS_OVERSPEED:
+        return 1 << 1;
+    case FAULT_CODE_ENCODER_SPI:
+    case FAULT_CODE_ENCODER_SINCOS_BELOW_MIN_AMPLITUDE:
+    case FAULT_CODE_ENCODER_SINCOS_ABOVE_MAX_AMPLITUDE:
+    case FAULT_CODE_RESOLVER_LOT:
+    case FAULT_CODE_RESOLVER_DOS:
+    case FAULT_CODE_RESOLVER_LOS:
+    case FAULT_CODE_ENCODER_NO_MAGNET:
+    case FAULT_CODE_ENCODER_MAGNET_TOO_STRONG:
+    case FAULT_CODE_ENCODER_FAULT:
+    case FAULT_CODE_ENCODER_SLIP:
+        return 1 << 2;
+    default:
+        return 0;
+    }
 }
 
 double VirtualPlant::hallTorqueFactor() const
@@ -408,22 +434,63 @@ void VirtualPlant::step(double dt)
     }
 
     // Under- and overvoltage faults, or one set from the terminal
-    fault = faultForced;
-    if (fault == FAULT_CODE_NONE && vBus < mMc->getParamDouble("l_min_vin")) {
-        fault = FAULT_CODE_UNDER_VOLTAGE;
-    } else if (fault == FAULT_CODE_NONE && vBus > mMc->getParamDouble("l_max_vin")) {
-        fault = FAULT_CODE_OVER_VOLTAGE;
+    int faultNew = faultForced;
+    if (faultNew == FAULT_CODE_NONE && vBus < mMc->getParamDouble("l_min_vin")) {
+        faultNew = FAULT_CODE_UNDER_VOLTAGE;
+    } else if (faultNew == FAULT_CODE_NONE && vBus > mMc->getParamDouble("l_max_vin")) {
+        faultNew = FAULT_CODE_OVER_VOLTAGE;
     }
 
-    if (fault != FAULT_CODE_NONE) {
-        iqNew = 0.0;
+    // As in the firmware: the short holds the fault until the back-EMF is below the input voltage, unless
+    // the fault is released, and is only used when the abs max current covers the peak when it starts
+    if (shorted && sqrt(3.0) * fabs(backEmf) < 0.9 * vBus) {
+        shorted = false;
     }
+    if (faultNew == FAULT_CODE_NONE && shorted &&
+            !(mMc->getParamInt("m_fault_short_release") & faultShortBit(fault))) {
+        faultNew = fault;
+    }
+    if (faultNew != FAULT_CODE_NONE && faultNew != fault) {
+        double ldConf = mMc->getParamDouble("foc_motor_l") - 0.5 * mMc->getParamDouble("foc_motor_ld_lq_diff");
+        shorted = mMc->hasParam("m_fault_short_phases") &&
+                (mMc->getParamInt("m_fault_short_phases") & faultShortBit(faultNew)) &&
+                2.0 * mMc->getParamDouble("foc_motor_flux_linkage") <= mMc->getParamDouble("l_abs_current_max") * ldConf;
+    }
+    if (faultNew == FAULT_CODE_NONE) {
+        shorted = false;
+    }
+    fault = faultNew;
 
-    iq = iqNew;
-    vq = motorR * iq + backEmf;
-    vd = -omegaE * motorL * iq;
+    if (fault == FAULT_CODE_NONE) {
+        id = 0.0;
+        iq = iqNew;
+        vq = motorR * iq + backEmf;
+        vd = -omegaE * motorL * iq;
+    } else {
+        // Switched off phases rectify through the body diodes when the back-EMF exceeds the input voltage. The
+        // diodes are a voltage of 2 / pi * vBus against the current, the fundamental of six-step, which is a
+        // resistance of that voltage over the current in series with the motor. Steady state, iterated from the
+        // last step as the resistance depends on the current.
+        double ld = motorL - 0.5 * motorLdLqDiff;
+        double lq = motorL + 0.5 * motorLdLqDiff;
+        double vDiode = shorted ? 0.0 : 2.0 / M_PI * vBus;
+        double iAbs = fabs(backEmf) > vDiode ? qMax(hypot(id, iq), 1.0) : 0.0;
+        id = iq = 0.0;
+        if (iAbs > 0.0) {
+            for (int i = 0;i < 20;i++) {
+                double rt = motorR + vDiode / iAbs;
+                double den = rt * rt + omegaE * omegaE * ld * lq;
+                iq = -backEmf * rt / den;
+                id = -backEmf * omegaE * lq / den;
+                iAbs = 0.5 * iAbs + 0.5 * hypot(id, iq);
+            }
+        }
+        double k = iAbs > 0.0 ? vDiode / hypot(id, iq) : 0.0;
+        vd = -k * id;
+        vq = iAbs > 0.0 ? -k * iq : backEmf;
+    }
     duty = vq / (vBus / sqrt(3.0));
-    iIn = 1.5 * vq * iq / vBus;
+    iIn = 1.5 * (vd * id + vq * iq) / vBus;
 
     // Hall sensors are used below the sensorless ERPM
     double torqueFactor = 1.0;
@@ -434,7 +501,8 @@ void VirtualPlant::step(double dt)
 
     // Vehicle
     double wheelR = qMax(0.01, mMc->getParamDouble("si_wheel_diameter")) / 2.0;
-    double torque = 1.5 * mMc->getParamInt("si_motor_poles") / 2.0 * motorLambda * iq * torqueFactor;
+    double torque = 1.5 * mMc->getParamInt("si_motor_poles") / 2.0 *
+            (motorLambda * iq - motorLdLqDiff * id * iq) * torqueFactor;
     double force = motorCount * torque * mMc->getParamDouble("si_gear_ratio") / wheelR;
     double drag = ROLL_RES * mass * GRAVITY * tanh(speed / 0.1) +
             0.5 * AIR_DENSITY * DRAG_AREA * speed * fabs(speed) + mass * GRAVITY * sin(slope);
@@ -468,8 +536,8 @@ void VirtualPlant::step(double dt)
     }
 
     // First order thermal models
-    tempMotor += dt * (1.5 * motorR * iq * iq - (tempMotor - AMBIENT) / 1.2) / 200.0;
-    tempFet += dt * (1.5 * 0.003 * iq * iq + 1.5 - (tempFet - AMBIENT) / 1.5) / 80.0;
+    tempMotor += dt * (1.5 * motorR * (id * id + iq * iq) - (tempMotor - AMBIENT) / 1.2) / 200.0;
+    tempFet += dt * (1.5 * 0.003 * (id * id + iq * iq) + 1.5 - (tempFet - AMBIENT) / 1.5) / 80.0;
 
     // GNSS and IMU: the vehicle drives in a circle
     heading = fmod(heading + speed * dt / gnssRadius, 2.0 * M_PI);

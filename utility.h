@@ -138,6 +138,9 @@ public:
                               double lat2, double lon2, double height2);
 
     static bool configCheckCompatibility(int fwMajor, int fwMinor);
+    static QString faultShortInfo(ConfigParams *mcConf, bool *willShort);
+    Q_INVOKABLE static QVariantList motorCalc(ConfigParams *mcConf, double vIn);
+    static QString configDir(int fwMajor, int fwMinor);
     static bool configLoad(VescInterface *vesc, int fwMajor, int fwMinor);
     static QPair<int, int> configLatestSupported();
     static bool configLoadLatest(VescInterface *vesc);

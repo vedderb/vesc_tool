@@ -3646,6 +3646,64 @@ p, li { white-space: pre-wrap; }
             <suffix> ms</suffix>
             <vTx>6</vTx>
         </m_fault_stop_time_ms>
+        <m_fault_short_phases>
+            <longName>Short Phases on Fault</longName>
+            <type>6</type>
+            <transmittable>1</transmittable>
+            <description>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+p, li { white-space: pre-wrap; }
+&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; font-weight:400; font-style:normal;&quot;&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Short all phases with the low-side FETs on the selected faults, instead of switching all FETs off. Above the speed where the back-EMF exceeds the input voltage, switched off phases rectify through the body diodes, which brakes the motor and charges the input. Shorted phases send no energy to the input and brake less at high speed, but more at low speed.&lt;/p&gt;
+&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The phases stay shorted and the fault stays active, which blocks all commands, until the back-EMF is below the input voltage, where switching them off no longer charges the input. The fault stop time runs after that. Release Short Fault After Stop Time releases the fault earlier instead.&lt;/p&gt;
+&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Short-circuit current&lt;/span&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The current in the short approaches flux linkage / Ld, and peaks at almost twice that when the short starts. The current at the fault adds to that. The phases are only shorted when twice the short-circuit current plus the current at the fault is below the absolute maximum current, otherwise they are switched off as without this option. This means that the option only works on motors with high inductance relative to the flux linkage.&lt;/p&gt;
+&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Over Voltage&lt;/span&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The main use: when the input is not able to take the braking energy, such as with a disconnected battery, switching off at high speed keeps charging it.&lt;/p&gt;
+&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Overspeed&lt;/span&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Overspeed and absolute overspeed. They happen at high speed, where switching off rectifies into the input.&lt;/p&gt;
+&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Encoder&lt;/span&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Encoder, sin/cos, resolver, magnet and slip faults. The short does not need the position. Note that it brakes hard at low speed, which can lock a wheel.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+            <cDefine>MCCONF_M_FAULT_SHORT_PHASES</cDefine>
+            <valInt>0</valInt>
+            <enumNames>Over Voltage</enumNames>
+            <enumNames>Overspeed</enumNames>
+            <enumNames>Encoder</enumNames>
+            <enumNames>Unused</enumNames>
+            <enumNames>Unused</enumNames>
+            <enumNames>Unused</enumNames>
+            <enumNames>Unused</enumNames>
+            <enumNames>Unused</enumNames>
+        </m_fault_short_phases>
+        <m_fault_short_release>
+            <longName>Release Short Fault After Stop Time</longName>
+            <type>6</type>
+            <transmittable>1</transmittable>
+            <description>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+p, li { white-space: pre-wrap; }
+&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; font-weight:400; font-style:normal;&quot;&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;For the faults selected in Short Phases on Fault: release the fault after the fault stop time while the phases are still shorted, so that the motor can be driven again. Otherwise the fault is held until the back-EMF is below the input voltage. A fault that is not selected in Short Phases on Fault, or that is not shorted because the short-circuit current would be too high, switches the phases off, and this option has no effect on it.&lt;/p&gt;
+&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Useful for overspeed on vehicles, where the braking of the short falls with speed and might never bring the motor below the input voltage, while driving the motor again can brake harder. Holding is better for over voltage, as driving the motor again at high speed charges the input again if its cause is still there.&lt;/p&gt;
+&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;When the motor is driven again, field weakening starts from the d-axis current of the short.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+            <cDefine>MCCONF_M_FAULT_SHORT_RELEASE</cDefine>
+            <valInt>0</valInt>
+            <enumNames>Over Voltage</enumNames>
+            <enumNames>Overspeed</enumNames>
+            <enumNames>Encoder</enumNames>
+            <enumNames>Unused</enumNames>
+            <enumNames>Unused</enumNames>
+            <enumNames>Unused</enumNames>
+            <enumNames>Unused</enumNames>
+            <enumNames>Unused</enumNames>
+        </m_fault_short_release>
         <m_duty_ramp_step>
             <longName>Duty Ramp Step Max</longName>
             <type>1</type>
@@ -4973,6 +5031,8 @@ p, li { white-space: pre-wrap; }
         <ser>cc_gain</ser>
         <ser>cc_ramp_step_max</ser>
         <ser>m_fault_stop_time_ms</ser>
+        <ser>m_fault_short_phases</ser>
+        <ser>m_fault_short_release</ser>
         <ser>m_duty_ramp_step</ser>
         <ser>m_current_backoff_gain</ser>
         <ser>m_encoder_counts</ser>
@@ -5130,6 +5190,8 @@ p, li { white-space: pre-wrap; }
                     <param>l_max_duty</param>
                     <param>cc_min_current</param>
                     <param>m_fault_stop_time_ms</param>
+                    <param>m_fault_short_phases</param>
+                    <param>m_fault_short_release</param>
                     <param>m_out_aux_mode</param>
                     <param>l_duty_start</param>
                     <param>l_additional_faults</param>

@@ -346,7 +346,7 @@ void VirtualVesc::processPacket(QByteArray &data)
         if (has(1)) { reply.vbAppendDouble16(p->tempMotor, 1e1); }
         if (has(2)) { reply.vbAppendDouble32(p->iMotor(), 1e2); }
         if (has(3)) { reply.vbAppendDouble32(p->iIn, 1e2); }
-        if (has(4)) { reply.vbAppendDouble32(0.0, 1e2); } // id
+        if (has(4)) { reply.vbAppendDouble32(p->id, 1e2); }
         if (has(5)) { reply.vbAppendDouble32(p->iq, 1e2); }
         if (has(6)) { reply.vbAppendDouble16(p->duty, 1e3); }
         if (has(7)) { reply.vbAppendDouble32(p->erpm, 1e0); }
@@ -790,6 +790,8 @@ void VirtualVesc::processPacket(QByteArray &data)
             double omega = p->erpm / 60.0 * 2.0 * M_PI;
             double vAmp = hypot(p->vd, p->vq);
             double vAngle = atan2(p->vd, p->vq);
+            double iAmp = hypot(p->id, p->iq);
+            double iAngle = atan2(p->id, p->iq);
 
             mSamples.clear();
             for (int i = 0;i < SAMPLE_MAX_LEN;i++) {
@@ -798,7 +800,7 @@ void VirtualVesc::processPacket(QByteArray &data)
                 s.vbAppendUint8(COMM_SAMPLE_PRINT);
                 s.vbAppendInt16(i);
                 for (int ph = 0;ph < 3;ph++) {
-                    s.vbAppendDouble32Auto(p->iq * cos(th - ph * 2.0 * M_PI / 3.0));
+                    s.vbAppendDouble32Auto(iAmp * cos(th + iAngle - ph * 2.0 * M_PI / 3.0));
                 }
                 for (int ph = 0;ph < 3;ph++) {
                     s.vbAppendDouble32Auto(p->vBus / 2.0 + vAmp * cos(th + vAngle - ph * 2.0 * M_PI / 3.0));
@@ -1243,48 +1245,36 @@ void VirtualVesc::generateLog()
 
 void VirtualVesc::loadMainConfigs()
 {
-    // Same lookup as Utility::configLoad, but into our own config instances
-    QDirIterator it(Utility::configPath(""));
-
-    while (it.hasNext()) {
-        QFileInfo fi(it.next());
-
-        if (!fi.isDir()) {
-            continue;
-        }
-
-        foreach (auto name, fi.fileName().split("_o_")) {
-            auto parts = name.split(".");
-            if (parts.size() == 2 && parts.at(0).toInt() == mFwMajor &&
-                    parts.at(1).toInt() == mFwMinor) {
-                QString mcPath = fi.absoluteFilePath() + "/parameters_mcconf.xml";
-                QString appPath = fi.absoluteFilePath() + "/parameters_appconf.xml";
-
-                mMcConf.loadParamsXml(mcPath);
-                mMcConfDefault.loadParamsXml(mcPath);
-                mAppConf.loadParamsXml(appPath);
-                mAppConfDefault.loadParamsXml(appPath);
-
-                // The defaults of the VESC Classic firmware
-                for (auto conf: {&mMcConf, &mMcConfDefault}) {
-                    conf->updateParamDouble("l_min_vin", 14.0);
-                    conf->updateParamDouble("l_max_vin", 94.0);
-                    conf->updateParamDouble("l_abs_current_max", 120.0);
-                    conf->updateParamDouble("l_in_current_max", 150.0);
-                    conf->updateParamDouble("l_in_current_min", -150.0);
-                }
-
-                // A set up 12S skateboard, the defaults stay as in the firmware
-                mMcConf.updateParamInt("si_battery_cells", 12);
-                mMcConf.updateParamDouble("si_battery_ah", 10.0);
-                mMcConf.updateParamDouble("l_battery_cut_start", 37.2);
-                mMcConf.updateParamDouble("l_battery_cut_end", 36.0);
-                return;
-            }
-        }
+    // The files Utility::configLoad loads for this firmware, so that the signatures are the same as in
+    // VESC Tool, also when a downloaded configuration is newer than the built in one
+    QString dir = Utility::configDir(mFwMajor, mFwMinor);
+    if (dir.isEmpty()) {
+        qWarning() << "VirtualVesc: no configurations found for firmware" << mFwMajor << mFwMinor;
+        return;
     }
 
-    qWarning() << "VirtualVesc: no configurations found for firmware" << mFwMajor << mFwMinor;
+    QString mcPath = Utility::configPath(dir + "/parameters_mcconf.xml");
+    QString appPath = Utility::configPath(dir + "/parameters_appconf.xml");
+
+    mMcConf.loadParamsXml(mcPath);
+    mMcConfDefault.loadParamsXml(mcPath);
+    mAppConf.loadParamsXml(appPath);
+    mAppConfDefault.loadParamsXml(appPath);
+
+    // The defaults of the VESC Classic firmware
+    for (auto conf: {&mMcConf, &mMcConfDefault}) {
+        conf->updateParamDouble("l_min_vin", 14.0);
+        conf->updateParamDouble("l_max_vin", 94.0);
+        conf->updateParamDouble("l_abs_current_max", 120.0);
+        conf->updateParamDouble("l_in_current_max", 150.0);
+        conf->updateParamDouble("l_in_current_min", -150.0);
+    }
+
+    // A set up 12S skateboard, the defaults stay as in the firmware
+    mMcConf.updateParamInt("si_battery_cells", 12);
+    mMcConf.updateParamDouble("si_battery_ah", 10.0);
+    mMcConf.updateParamDouble("l_battery_cut_start", 37.2);
+    mMcConf.updateParamDouble("l_battery_cut_end", 36.0);
 }
 
 void VirtualVesc::updateCustomConfig()

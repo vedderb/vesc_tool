@@ -66,6 +66,7 @@ private:
     bool mEncoderValuesOk;
 
     void updateColors();
+    void updateTcToolTip();
     void setFailed(QList<QWidget*> tiles, bool failed);
     void changeEvent(QEvent *event) override;
 

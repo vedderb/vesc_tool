@@ -169,6 +169,12 @@ void DetectFoc::setVesc(VescInterface *vesc)
                 this, SLOT(encoderParamReceived(ENCODER_DETECT_RES)));
         connect(mVesc->mcConfig(), SIGNAL(paramChangedDouble(QObject*,QString,double)),
                 this, SLOT(paramChangedDouble(QObject*,QString,double)));
+        connect(mVesc->mcConfig(), &ConfigParams::paramChanged, this, &DetectFoc::updateTcToolTip);
+        connect(mVesc->mcConfig(), &ConfigParams::updated, this, &DetectFoc::updateTcToolTip);
+        for (auto box: {ui->resistanceBox, ui->inductanceBox, ui->inductanceDiffBox}) {
+            connect(box, &QDoubleSpinBox::valueChanged, this, &DetectFoc::updateTcToolTip);
+        }
+        updateTcToolTip();
 
         ui->currentBox->setValue(mVesc->mcConfig()->getParamDouble("l_current_max") / 3.0);
     }
@@ -386,6 +392,60 @@ void DetectFoc::setFailed(QList<QWidget*> tiles, bool failed)
     for (auto *t: tiles) {
         Utility::setStyleProperty(t, "failed", failed);
     }
+}
+
+/*
+ * With KP and KI from L and R the controller cancels the pole of the motor, so the open loop is
+ * 1 / (tc * s) with the output delay. Its phase margin is 90 degrees minus the delay over tc in radians.
+ */
+void DetectFoc::updateTcToolTip()
+{
+    // As p_out_delay in the firmware. The duty cycle is written in the interrupt of the sample, but takes
+    // effect at the next timer update and is then held, so the voltage is centred this long after the sample.
+    // V0 and V7 only samples twice per PWM period on hardware with phase shunts.
+    const double tPwm = 2.0 / mVesc->mcConfig()->getParamDouble("foc_f_zv");
+    const int sampleMode = mVesc->mcConfig()->getParamEnum("foc_control_sample_mode");
+    const bool halfPeriod = sampleMode != 0;
+    const double delay = (halfPeriod ? 0.75 : 1.0) * tPwm * 1e6;
+    const double tcMin = 5.0 * delay;
+
+    const double r = ui->resistanceBox->value() / 1e3;
+    const double ld = (ui->inductanceBox->value() - 0.5 * ui->inductanceDiffBox->value()) / 1e6;
+    const double tauD = r > 1e-9 && ld > 1e-12 ? ld / r * 1e6 : 0.0;
+    const double tcMax = tauD / 5.0;
+
+    // In the middle on a logarithmic scale, as faster gives more noise and slower a slower torque response
+    double tcSuggested = tcMin;
+    if (tcMax > tcMin) {
+        tcSuggested = sqrt(tcMin * tcMax);
+    }
+
+    auto us = [](double val) { return QString::number(val, 'f', 0) + " µs"; };
+
+    QString tip = tr("<p>Time constant for calculating KP and KI, which is how fast the current follows its target.</p>");
+    tip += tr("<p><b>Lower: %1</b><br>5 times the delay from the current sample to the centre of the voltage computed "
+              "from it, which is %2 from f_zv and the sample mode%3. The duty cycle is written in the same interrupt, "
+              "but takes effect at the next timer update and is then held. That gives a phase margin of about 80 "
+              "degrees, and about 65 degrees when saturation halves the inductance.</p>").
+            arg(us(tcMin), us(delay), sampleMode == 1 ? tr(" (with phase shunts, otherwise the delay is one PWM period)") : "");
+    if (tauD > 0.0) {
+        tip += tr("<p><b>Upper: %1</b><br>A fifth of the d axis time constant Ld / R = %2 of the motor. With a time "
+                  "constant near that the controller is not faster than the motor with a fixed voltage.</p>").
+                arg(us(tcMax), us(tauD));
+    } else {
+        tip += tr("<p><b>Upper:</b> unknown, as it comes from the motor resistance and inductance.</p>");
+    }
+
+    if (tcMax > tcMin) {
+        tip += tr("<p><b>Suggested: %1</b><br>The middle of the range on a logarithmic scale. Lower gives a faster "
+                  "torque response and more noise, higher the opposite.</p>").arg(us(tcSuggested));
+    } else {
+        tip += tr("<p><b>Suggested: %1</b><br>The lower limit.%2</p>").arg(us(tcSuggested),
+                tauD > 0.0 ? tr(" The motor time constant is short for this control rate, a higher f_zv allows "
+                                 "a faster current loop.") : "");
+    }
+
+    ui->tcBox->setToolTip(tip);
 }
 
 void DetectFoc::on_calcKpKiButton_clicked()

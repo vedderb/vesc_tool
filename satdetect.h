@@ -17,8 +17,8 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#ifndef HFILAB_H
-#define HFILAB_H
+#ifndef SATDETECT_H
+#define SATDETECT_H
 
 #include <QObject>
 #include <QByteArray>
@@ -56,7 +56,7 @@ struct HFI_SAT_STATUS {
  * The HFI firmwares: HFI Saturation and the saturated flux observer, which have their parameters in the motor
  * configuration, and the on-board calibration that measures them.
  */
-namespace HfiLab {
+namespace SatDetect {
 
 const int fwMajor = 8;
 const int fwMinor = 0;
@@ -161,7 +161,7 @@ int opTimeout(int op);
  * repeated, and COMM_ALIVE every 100 ms until their one reply arrives, they are stopped or time out,
  * or the firmware is no longer connected. Replies that were not asked for are ignored.
  */
-class HfiLabRunner : public QObject
+class SatDetectRunner : public QObject
 {
     Q_OBJECT
 public:
@@ -172,7 +172,7 @@ public:
         Stopping
     };
 
-    explicit HfiLabRunner(Commands *commands, QObject *parent = nullptr);
+    explicit SatDetectRunner(Commands *commands, QObject *parent = nullptr);
 
     Phase phase() const;
     int op() const;
@@ -215,4 +215,4 @@ private:
 
 };
 
-#endif // HFILAB_H
+#endif // SATDETECT_H

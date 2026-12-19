@@ -201,7 +201,7 @@ SOURCES += main.cpp\
     mainwindow.cpp \
     boardsetupwindow.cpp \
     packet.cpp \
-    hfilab.cpp \
+    satdetect.cpp \
     pollmanager.cpp \
     preferences.cpp \
     tcphub.cpp \
@@ -231,7 +231,7 @@ HEADERS  += mainwindow.h \
     ctolisp.h \
     boardsetupwindow.h \
     packet.h \
-    hfilab.h \
+    satdetect.h \
     pollmanager.h \
     preferences.h \
     tcphub.h \

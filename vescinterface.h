@@ -63,7 +63,7 @@
 #include <QJniEnvironment>
 #endif
 
-class HfiLabRunner;
+class SatDetectRunner;
 
 class VescInterface : public QObject
 {
@@ -237,8 +237,8 @@ public:
     Q_INVOKABLE void emitConfigurationChanged();
 
     Q_INVOKABLE bool getFwSupportsConfiguration() const;
-    Q_INVOKABLE bool hasHfiCalibration() const;
-    HfiLabRunner *hfiLabRunner() const;
+    Q_INVOKABLE bool hasSatDetect() const;
+    SatDetectRunner *satDetectRunner() const;
 
     // Configuration backups
     Q_INVOKABLE bool confStoreBackup(bool can, QString name = "");
@@ -427,9 +427,9 @@ private:
     bool mIsUploadingFw;
     bool mIsLastFwBootloader;
     bool mFwSupportsConfiguration;
-    bool mHfiCalibrationFw; // The firmware can calibrate the HFI settings
-    bool mHfiCalibration; // and the motor configuration has them
-    HfiLabRunner *mHfiLabRunner;
+    bool mSatDetectFw; // The firmware can calibrate the HFI settings
+    bool mSatDetectAvail; // and the motor configuration has them
+    SatDetectRunner *mSatDetectRunner;
 
     // FW Upload
     bool mCancelFwUpload;
@@ -538,7 +538,7 @@ private:
     bool mIgnoreCustomConfigs;
 
     void updateFwRx(bool fwRx);
-    void hfiLabUpdate(bool notify);
+    void satDetectUpdate(bool notify);
     void setLastConnectionType(conn_t type);
 
 };

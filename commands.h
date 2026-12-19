@@ -75,9 +75,9 @@ public:
     void setMaxPowerLossBug(bool maxPowerLossBug);
 
     // HFI firmware with calibration is connected by USB. Only then is COMM_HFI_SAT sent and are
-    // replies to it passed on. Sending is not for scripts: HfiLabRunner keeps the motor safe.
-    Q_INVOKABLE bool hfiLab() const;
-    void setHfiLab(bool hfiLab);
+    // replies to it passed on. Sending is not for scripts: SatDetectRunner keeps the motor safe.
+    Q_INVOKABLE bool satDetect() const;
+    void setSatDetect(bool satDetect);
     bool hfiSat(int op);
 
     Q_INVOKABLE QVariantList fileBlockList(QString path);
@@ -177,7 +177,7 @@ signals:
 
     void canUpdateBaudRx(bool ok);
 
-    void hfiLabChanged(bool hfiLab);
+    void satDetectChanged(bool satDetect);
     void hfiSatReceived(QByteArray packet);
     void motorEstopSent();
 
@@ -315,7 +315,7 @@ private:
     bool mLimitedSupportsFwdAllCan;
     bool mLimitedSupportsEraseBootloader;
     bool mMaxPowerLossBug;
-    bool mHfiLab;
+    bool mSatDetect;
     QVector<int> mCompatibilityCommands; // int to be QML-compatible
     QMap<int, BMS_VALUES> mBmsValues;
 

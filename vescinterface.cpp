@@ -36,7 +36,7 @@
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
 #include "utility.h"
-#include "hfilab.h"
+#include "satdetect.h"
 #include "heatshrink/heatshrinkif.h"
 
 #ifdef HAS_SERIALPORT
@@ -108,9 +108,9 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mIsUploadingFw = false;
     mIsLastFwBootloader = false;
     mFwSupportsConfiguration = false;
-    mHfiCalibrationFw = false;
-    mHfiCalibration = false;
-    mHfiLabRunner = new HfiLabRunner(mCommands, this);
+    mSatDetectFw = false;
+    mSatDetectAvail = false;
+    mSatDetectRunner = new SatDetectRunner(mCommands, this);
 
     mCancelFwUpload = false;
     mFwUploadStatus = "FW Upload Status";
@@ -443,7 +443,7 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     // The configuration that is loaded can be one without the HFI settings. This is connected before
     // anything else, so calibration is updated when the pages reload it.
     connect(this, &VescInterface::configurationChanged, this, [this]() {
-        hfiLabUpdate(false);
+        satDetectUpdate(false);
     });
     // Remember the devices on the local CAN bus from every scan
     connect(mCommands, &Commands::pingCanRx, [this](QVector<int> devs, bool isTimeout) {
@@ -3930,8 +3930,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
     }
 
-    mHfiCalibrationFw = HfiLab::fwHasCalibration(params);
-    hfiLabUpdate(true);
+    mSatDetectFw = SatDetect::fwHasCalibration(params);
+    satDetectUpdate(true);
 
     // Hack for old unity devices with a firmware fork
     if ((fw_connected >= qMakePair(3, 100) && fw_connected <= qMakePair(3, 103)) ||
@@ -5365,15 +5365,15 @@ void VescInterface::updateFwRx(bool fwRx)
         mQmlHwLoaded = false;
         mQmlAppLoaded = false;
 
-        if (mHfiCalibrationFw) {
-            mHfiCalibrationFw = false;
-            hfiLabUpdate(true);
+        if (mSatDetectFw) {
+            mSatDetectFw = false;
+            satDetectUpdate(true);
         }
     }
 }
 
 /**
- * @brief VescInterface::hfiLabUpdate
+ * @brief VescInterface::satDetectUpdate
  * Allow calibration when the firmware can calibrate and the motor configuration has the HFI settings.
  * Calibration is only allowed over the USB port of a controller. That includes CAN forwarding to the
  * second motor of a dual controller, and the firmware refuses it for other controllers on the CAN-bus.
@@ -5381,43 +5381,43 @@ void VescInterface::updateFwRx(bool fwRx)
  * @param notify
  * Reload the user interface when the availability of calibration changed.
  */
-void VescInterface::hfiLabUpdate(bool notify)
+void VescInterface::satDetectUpdate(bool notify)
 {
-    bool hadCalibration = mHfiCalibration;
-    mHfiCalibration = mHfiCalibrationFw && HfiLab::hasSettings(mMcConfig);
+    bool hadCalibration = mSatDetectAvail;
+    mSatDetectAvail = mSatDetectFw && SatDetect::hasSettings(mMcConfig);
 
     bool direct = false;
 #ifdef HAS_SERIALPORT
-    if (mHfiCalibration && mSerialPort->isOpen()) {
+    if (mSatDetectAvail && mSerialPort->isOpen()) {
         direct = isVescUsbPort(QSerialPortInfo(*mSerialPort));
     }
 #endif
-    mCommands->setHfiLab(direct);
+    mCommands->setSatDetect(direct);
 
-    if (notify && hadCalibration != mHfiCalibration) {
+    if (notify && hadCalibration != mSatDetectAvail) {
         emit configurationChanged();
     }
 }
 
 /**
- * @brief VescInterface::hasHfiCalibration
+ * @brief VescInterface::hasSatDetect
  * @return
  * true if the connected firmware has the HFI settings and can calibrate them, whether it is
  * connected by USB or not.
  */
-bool VescInterface::hasHfiCalibration() const
+bool VescInterface::hasSatDetect() const
 {
-    return mHfiCalibration;
+    return mSatDetectAvail;
 }
 
 /**
- * @brief VescInterface::hfiLabRunner
+ * @brief VescInterface::satDetectRunner
  * @return
  * Runs the calibrations. There is only one, as the controller runs one operation at a time.
  */
-HfiLabRunner *VescInterface::hfiLabRunner() const
+SatDetectRunner *VescInterface::satDetectRunner() const
 {
-    return mHfiLabRunner;
+    return mSatDetectRunner;
 }
 
 void VescInterface::setLastConnectionType(conn_t type)

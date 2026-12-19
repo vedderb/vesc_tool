@@ -17,7 +17,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#include "hfilabwidget.h"
+#include "satdetectwidget.h"
 #include "vescinterface.h"
 #include "utility.h"
 #include <QHBoxLayout>
@@ -27,11 +27,11 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
+SatDetectWidget::SatDetectWidget(QWidget *parent) : QGroupBox(parent)
 {
     mVesc = nullptr;
     mRunner = nullptr;
-    mOperation = HfiLab::OpCalibrate;
+    mOperation = SatDetect::OpCalibrate;
     setTitle(tr("HFI Saturation calibration"));
 
     mCalibrateButton = new QPushButton(Utility::getIcon("icons/Circled Play-96.png"), tr("Calibrate..."), this);
@@ -68,7 +68,7 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
     layout->addWidget(mStatusLabel);
     layout->addWidget(mResultLabel);
 
-    connect(mCalibrateButton, &QPushButton::clicked, this, &HfiLabWidget::calibrate);
+    connect(mCalibrateButton, &QPushButton::clicked, this, &SatDetectWidget::calibrate);
     connect(mStopButton, &QPushButton::clicked, this, [this]() {
         if (mRunner) {
             mRunner->stop();
@@ -78,7 +78,7 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
     mElapsedTimer.setTimerType(Qt::PreciseTimer);
     mElapsedTimer.setInterval(1000);
     connect(&mElapsedTimer, &QTimer::timeout, this, [this]() {
-        if (mRunner && mRunner->phase() == HfiLabRunner::Running) {
+        if (mRunner && mRunner->phase() == SatDetectRunner::Running) {
             mNoteLabel->setText(tr("Calibrating… %1 s").arg(mElapsed.elapsed() / 1000));
         }
     });
@@ -87,10 +87,10 @@ HfiLabWidget::HfiLabWidget(QWidget *parent) : QGroupBox(parent)
 }
 
 /**
- * @brief HfiLabWidget::setVesc
+ * @brief SatDetectWidget::setVesc
  * The HFI and the flux observer panel share one runner, as the controller runs one operation at a time.
  */
-void HfiLabWidget::setVesc(VescInterface *vesc, HfiLabRunner *runner, HfiLab::Op operation)
+void SatDetectWidget::setVesc(VescInterface *vesc, SatDetectRunner *runner, SatDetect::Op operation)
 {
     if (mVesc || !vesc || !runner) {
         return;
@@ -99,22 +99,22 @@ void HfiLabWidget::setVesc(VescInterface *vesc, HfiLabRunner *runner, HfiLab::Op
     mVesc = vesc;
     mRunner = runner;
     mOperation = operation;
-    if (mOperation == HfiLab::OpFlux) {
+    if (mOperation == SatDetect::OpFlux) {
         setTitle(tr("Flux observer calibration"));
         mCalibrateButton->setToolTip(tr("Measure resistance, inverter dead time and q-axis saturation."));
     } else {
         // Once for both panels
-        connect(mRunner, &HfiLabRunner::ignored, this, [this](QString reason) {
+        connect(mRunner, &SatDetectRunner::ignored, this, [this](QString reason) {
             mVesc->emitStatusMessage(reason, false);
         });
     }
 
-    connect(mRunner, &HfiLabRunner::phaseChanged, this, &HfiLabWidget::updateUi);
-    connect(mRunner, &HfiLabRunner::statusRead, this, &HfiLabWidget::checkStopped);
-    connect(mRunner, &HfiLabRunner::finished, this, &HfiLabWidget::finished);
-    connect(mRunner, &HfiLabRunner::failed, this, &HfiLabWidget::failed);
+    connect(mRunner, &SatDetectRunner::phaseChanged, this, &SatDetectWidget::updateUi);
+    connect(mRunner, &SatDetectRunner::statusRead, this, &SatDetectWidget::checkStopped);
+    connect(mRunner, &SatDetectRunner::finished, this, &SatDetectWidget::finished);
+    connect(mRunner, &SatDetectRunner::failed, this, &SatDetectWidget::failed);
 
-    connect(mVesc->commands(), &Commands::hfiLabChanged, this, &HfiLabWidget::updateUi);
+    connect(mVesc->commands(), &Commands::satDetectChanged, this, &SatDetectWidget::updateUi);
     connect(mVesc->mcConfig(), &ConfigParams::paramChanged, this, [this](QObject *src, QString name) {
         (void)src;
         if (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode" || name == "foc_observer_type" ||
@@ -122,24 +122,24 @@ void HfiLabWidget::setVesc(VescInterface *vesc, HfiLabRunner *runner, HfiLab::Op
             updateUi();
         }
     });
-    connect(mVesc->mcConfig(), &ConfigParams::changedParamsChanged, this, &HfiLabWidget::updateUi);
+    connect(mVesc->mcConfig(), &ConfigParams::changedParamsChanged, this, &SatDetectWidget::updateUi);
 
     reloadParams();
 }
 
 /**
- * @brief HfiLabWidget::reloadParams
+ * @brief SatDetectWidget::reloadParams
  * The motor configuration was loaded again.
  */
-void HfiLabWidget::reloadParams()
+void SatDetectWidget::reloadParams()
 {
     // Without calibration the HFI panel only explains how to enter the profile
-    bool calibration = mVesc && mVesc->hasHfiCalibration();
-    bool show = mVesc && HfiLab::hasSettings(mVesc->mcConfig()) &&
-            (mOperation != HfiLab::OpFlux || calibration);
+    bool calibration = mVesc && mVesc->hasSatDetect();
+    bool show = mVesc && SatDetect::hasSettings(mVesc->mcConfig()) &&
+            (mOperation != SatDetect::OpFlux || calibration);
     setVisible(show);
 
-    if (mOperation == HfiLab::OpCalibrate) {
+    if (mOperation == SatDetect::OpCalibrate) {
         setTitle(calibration ? tr("HFI Saturation calibration") : tr("HFI Saturation"));
     }
 
@@ -154,13 +154,13 @@ void HfiLabWidget::reloadParams()
     updateUi();
 }
 
-void HfiLabWidget::calibrate()
+void SatDetectWidget::calibrate()
 {
     if (!mRunner || !mCalibrateButton->isEnabled()) {
         return;
     }
 
-    bool flux = mOperation == HfiLab::OpFlux;
+    bool flux = mOperation == SatDetect::OpFlux;
     QMessageBox box(QMessageBox::Warning, flux ? tr("Calibrate Flux Observer") : tr("Calibrate HFI Saturation"),
                     tr("The motor will turn. Keep the shaft clear."), QMessageBox::Cancel, this);
     const QStringList changed = mVesc->mcConfig()->getChangedParams();
@@ -176,7 +176,7 @@ void HfiLabWidget::calibrate()
     auto start = box.addButton(tr("Calibrate"), QMessageBox::AcceptRole);
     box.setDefaultButton(QMessageBox::Cancel);
     box.setEscapeButton(QMessageBox::Cancel);
-    connect(mVesc->commands(), &Commands::hfiLabChanged, &box, &QDialog::reject);
+    connect(mVesc->commands(), &Commands::satDetectChanged, &box, &QDialog::reject);
     box.exec();
     if (box.clickedButton() != start || !mCalibrateButton->isEnabled()) {
         return;
@@ -194,20 +194,20 @@ void HfiLabWidget::calibrate()
     mElapsedTimer.start();
 }
 
-void HfiLabWidget::finished(HFI_SAT_STATUS status)
+void SatDetectWidget::finished(HFI_SAT_STATUS status)
 {
     if (!owner() || status.op != mOperation) {
         return;
     }
 
     mElapsedTimer.stop();
-    bool flux = mOperation == HfiLab::OpFlux;
-    HfiLab::FluxResult result(status);
+    bool flux = mOperation == SatDetect::OpFlux;
+    SatDetect::FluxResult result(status);
     QStringList fields;
     if (status.peak > 0) {
         fields << tr("Peak  %1 A").arg(status.peak, 0, 'f', 2);
     }
-    if (flux && status.state == HfiLab::StateSuccess) {
+    if (flux && status.state == SatDetect::StateSuccess) {
         fields << tr("R  %1 mΩ").arg(result.resistance * 1000.0, 0, 'f', 2);
         fields << tr("Dead time  %1 µs").arg(result.deadUs, 0, 'f', 3);
         fields << (result.measured ? tr("Lq measured") : tr("Lq estimated at this current limit"));
@@ -218,9 +218,9 @@ void HfiLabWidget::finished(HFI_SAT_STATUS status)
     mResultLabel->setText(fields.join("    ·    "));
     mResultLabel->setVisible(!fields.isEmpty());
 
-    if (status.state == HfiLab::StateSuccess) {
+    if (status.state == SatDetect::StateSuccess) {
         auto p = mVesc->mcConfig();
-        if (!(flux ? result.apply(p) : HfiLab::applyProfile(p, status))) {
+        if (!(flux ? result.apply(p) : SatDetect::applyProfile(p, status))) {
             setStatus(tr("Could not apply the calibration."), "dangerText");
         }
         updateUi();
@@ -232,68 +232,68 @@ void HfiLabWidget::finished(HFI_SAT_STATUS status)
         return;
     }
 
-    setStatus(HfiLab::failureText(status, mVesc->mcConfig()),
-              status.result == HfiLab::ResultAborted ? "" : "dangerText");
+    setStatus(SatDetect::failureText(status, mVesc->mcConfig()),
+              status.result == SatDetect::ResultAborted ? "" : "dangerText");
 }
 
 // The panel that started the last calibration shows its progress and failures. When none was
 // started, the HFI panel does. The motor setup wizard shows its own.
-bool HfiLabWidget::owner() const
+bool SatDetectWidget::owner() const
 {
-    return mRunner->started() < 0 ? mOperation == HfiLab::OpCalibrate : mRunner->owner() == this;
+    return mRunner->started() < 0 ? mOperation == SatDetect::OpCalibrate : mRunner->owner() == this;
 }
 
 // A lost or delayed reply can leave the controller busy after a stop.
 // Only check status here. Never repeat the calibration request.
-void HfiLabWidget::checkStopped()
+void SatDetectWidget::checkStopped()
 {
     if (!owner() || !mRunner->controllerBusy()) {
         return;
     }
 
-    QTimer::singleShot(HfiLab::statusReadDelay, this, [this]() {
+    QTimer::singleShot(SatDetect::statusReadDelay, this, [this]() {
         if (mRunner->controllerBusy()) {
             mRunner->readStatus();
         }
     });
 }
 
-void HfiLabWidget::failed(int op, QString reason)
+void SatDetectWidget::failed(int op, QString reason)
 {
-    if (!owner() || (op != mOperation && op != HfiLab::OpStatus && op != HfiLab::OpStop)) {
+    if (!owner() || (op != mOperation && op != SatDetect::OpStatus && op != SatDetect::OpStop)) {
         return;
     }
     mElapsedTimer.stop();
     setStatus(reason, "dangerText");
-    if (op != HfiLab::OpStatus) {
+    if (op != SatDetect::OpStatus) {
         checkStopped();
     }
 }
 
-void HfiLabWidget::updateUi()
+void SatDetectWidget::updateUi()
 {
-    bool flux = mOperation == HfiLab::OpFlux;
-    bool calibration = mVesc && mVesc->hasHfiCalibration();
-    if (!mVesc || !mRunner || !HfiLab::hasSettings(mVesc->mcConfig()) || (flux && !calibration)) {
+    bool flux = mOperation == SatDetect::OpFlux;
+    bool calibration = mVesc && mVesc->hasSatDetect();
+    if (!mVesc || !mRunner || !SatDetect::hasSettings(mVesc->mcConfig()) || (flux && !calibration)) {
         return;
     }
 
     // Only over the USB port of the controller
-    bool active = calibration && mVesc->commands()->hfiLab();
+    bool active = calibration && mVesc->commands()->satDetect();
     bool own = owner();
-    bool idle = mRunner->phase() == HfiLabRunner::Idle;
-    bool running = mRunner->phase() == HfiLabRunner::Running;
-    bool stopping = mRunner->phase() == HfiLabRunner::Stopping;
+    bool idle = mRunner->phase() == SatDetectRunner::Idle;
+    bool running = mRunner->phase() == SatDetectRunner::Running;
+    bool stopping = mRunner->phase() == SatDetectRunner::Stopping;
     bool controllerBusy = mRunner->controllerBusy();
     bool busy = running || stopping || controllerBusy;
     ConfigParams *p = mVesc->mcConfig();
     ConfigParams *saved = p->getReference();
     int sensorMode = p->getParamEnum("foc_sensor_mode");
     int storedMode = saved ? saved->getParamEnum("foc_sensor_mode") : sensorMode;
-    bool sensorOk = flux || storedMode == 0 || storedMode == HfiLab::sensorMode;
+    bool sensorOk = flux || storedMode == 0 || storedMode == SatDetect::sensorMode;
     bool canStart = active && idle && sensorOk && !controllerBusy;
-    bool selected = flux ? p->getParamEnum("foc_observer_type") == HfiLab::fluxObserver :
-                           HfiLab::hasProfile(p);
+    bool selected = flux ? p->getParamEnum("foc_observer_type") == SatDetect::fluxObserver :
+                           SatDetect::hasProfile(p);
     bool pending = false;
     for (const QString &name: p->getChangedParams()) {
         if (flux ? (name == "foc_observer_type" || name == "foc_flux_lq" || name.startsWith("foc_sat_comp") ||
@@ -317,7 +317,7 @@ void HfiLabWidget::updateUi()
         note = tr("Connect by USB to calibrate.");
     } else if (calibration && !own && (busy || !idle)) {
         int started = mRunner->started();
-        note = started >= 0 ? tr("Busy with the %1.").arg(HfiLab::opName(started)) : tr("Controller busy.");
+        note = started >= 0 ? tr("Busy with the %1.").arg(SatDetect::opName(started)) : tr("Controller busy.");
         color = "normalText";
     } else if (calibration && running) {
         note = tr("Calibrating…");
@@ -345,16 +345,16 @@ void HfiLabWidget::updateUi()
                                 "by hand, from a calibration of the same motor and controller type with HFI "
                                 "firmware that can calibrate.");
         color = "normalText";
-    } else if (sensorMode == HfiLab::sensorMode && !HfiLab::referenceFits(p)) {
+    } else if (sensorMode == SatDetect::sensorMode && !SatDetect::referenceFits(p)) {
         note = calibration ? tr("Check the measured reference and absolute current limit or recalibrate.") :
                              tr("Check the measured reference and absolute current limit.");
-    } else if (sensorMode == HfiLab::sensorMode && !HfiLab::loadCovered(p)) {
+    } else if (sensorMode == SatDetect::sensorMode && !SatDetect::loadCovered(p)) {
         QString load = QString::number(p->getParamDouble("foc_hfi_sat_load"), 'f', 1);
         note = calibration ? tr("The current limit is above the %1 A of the calibration. Recalibrate.").arg(load) :
                              tr("The current limit is above the %1 A of the calibration.").arg(load);
     } else if (pending) {
         note = tr("Press Write to save.");
-    } else if (sensorMode == HfiLab::sensorMode) {
+    } else if (sensorMode == SatDetect::sensorMode) {
         note = tr("HFI Saturation active");
         color = "positiveText";
     } else {
@@ -366,7 +366,7 @@ void HfiLabWidget::updateUi()
     mNoteLabel->setStyleSheet(QString("color: %1;").arg(Utility::getAppHexColor(color)));
 }
 
-void HfiLabWidget::setStatus(const QString &text, const QString &color)
+void SatDetectWidget::setStatus(const QString &text, const QString &color)
 {
     mStatusLabel->setStyleSheet(color.isEmpty() ? QString() :
                                                   QString("color: %1;").arg(Utility::getAppHexColor(color)));

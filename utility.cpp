@@ -55,7 +55,7 @@
 #include "maddy/parser.h"
 #include "heatshrink/heatshrinkif.h"
 #include "hexfile.h"
-#include "hfilab.h"
+#include "satdetect.h"
 #include <QSaveFile>
 #include <QQmlEngine>
 #include <QQmlAbstractUrlInterceptor>
@@ -818,18 +818,18 @@ QString Utility::detectAllFoc(VescInterface *vesc,
 }
 
 // Run one calibration and wait for its result, or for the reason that there is none
-static bool hfiLabBlocking(HfiLabRunner *runner, int op, HFI_SAT_STATUS *status, QString *error)
+static bool satDetectBlocking(SatDetectRunner *runner, int op, HFI_SAT_STATUS *status, QString *error)
 {
     QEventLoop loop;
     bool res = false;
 
-    QObject::connect(runner, &HfiLabRunner::finished, &loop, [&](HFI_SAT_STATUS st) {
+    QObject::connect(runner, &SatDetectRunner::finished, &loop, [&](HFI_SAT_STATUS st) {
         *status = st;
         res = true;
         loop.quit();
     });
 
-    QObject::connect(runner, &HfiLabRunner::failed, &loop, [&](int, QString reason) {
+    QObject::connect(runner, &SatDetectRunner::failed, &loop, [&](int, QString reason) {
         *error = reason;
         loop.quit();
     });
@@ -843,9 +843,9 @@ static bool hfiLabBlocking(HfiLabRunner *runner, int op, HFI_SAT_STATUS *status,
 
     // After a lost reply the controller can still be busy, when it ignores most other commands
     for (int i = 0;i < 5 && runner->controllerBusy();i++) {
-        Utility::sleepWithEventLoop(HfiLab::statusReadDelay);
+        Utility::sleepWithEventLoop(SatDetect::statusReadDelay);
         if (runner->readStatus()) {
-            Utility::waitSignal(runner, SIGNAL(phaseChanged()), 2 * HfiLab::timeoutStatus);
+            Utility::waitSignal(runner, SIGNAL(phaseChanged()), 2 * SatDetect::timeoutStatus);
         }
     }
 
@@ -921,14 +921,14 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
         }
 
         res.append(QVariantMap({{"canId", m.canId}, {"id", m.id}, {"uuid", uuid2Str(m.fw.uuid, false)},
-                                {"controller", controller}, {"hfi", m.id >= 0 && HfiLab::fwHasCalibration(m.fw)}}));
+                                {"controller", controller}, {"satDetect", m.id >= 0 && SatDetect::fwHasCalibration(m.fw)}}));
     }
 
     return res;
 }
 
 /**
- * @brief Utility::calibrateFoc
+ * @brief Utility::satDetectMotors
  * Calibrate the saturated flux observer, and HFI Saturation on motors without sensors, and store the
  * results. The motors have to be detected first. They turn, so ask before calling this.
  *
@@ -937,7 +937,7 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
  *
  * @param motors
  * The motors to calibrate, from findMotors. Only the ones of the controller connected by USB turn, and
- * only if they still answer as they did then. After STOP, calibrateFocStop, or a failure that does not
+ * only if they still answer as they did then. After STOP, satDetectStop, or a failure that does not
  * depend on the motor, no other motor is started.
  *
  * @param stopped
@@ -947,17 +947,17 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
  * The id of the motor, name and text of each calibration, and failed if trying again can help. The
  * values are the ones in the result of detectAllFoc that changed, as the motor has stored them.
  */
-QVariantList Utility::calibrateFoc(VescInterface *vesc, QVariantList motors, bool stopped)
+QVariantList Utility::satDetectMotors(VescInterface *vesc, QVariantList motors, bool stopped)
 {
     QVariantList res;
     Commands *cmd = vesc->commands();
     ConfigParams *p = vesc->mcConfig();
-    HfiLabRunner *runner = vesc->hfiLabRunner();
-    bool ended = stopped || !cmd->hfiLab();
+    SatDetectRunner *runner = vesc->satDetectRunner();
+    bool ended = stopped || !cmd->satDetect();
 
     auto add = [&res](int id, int op, const QString &text, bool failed, const QVariantMap &values = QVariantMap()) {
         res.append(QVariantMap({{"id", id}, {"text", text}, {"failed", failed}, {"values", values},
-                                {"name", op == HfiLab::OpFlux ? tr("Flux observer") : tr("HFI")}}));
+                                {"name", op == SatDetect::OpFlux ? tr("Flux observer") : tr("HFI")}}));
     };
 
     auto readConf = [vesc, cmd, p]() {
@@ -987,24 +987,24 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVariantList motors, boo
 
         HFI_SAT_STATUS st;
         QString error;
-        if (!hfiLabBlocking(runner, op, &st, &error)) {
+        if (!satDetectBlocking(runner, op, &st, &error)) {
             ended = true;
             add(id, op, error, true);
             return true;
         }
 
-        if (st.result == HfiLab::ResultUnsupported || st.result == HfiLab::ResultConfig) {
-            add(id, op, HfiLab::failureText(st, p), false);
+        if (st.result == SatDetect::ResultUnsupported || st.result == SatDetect::ResultConfig) {
+            add(id, op, SatDetect::failureText(st, p), false);
             return false;
         }
 
-        if (st.state != HfiLab::StateSuccess) {
+        if (st.state != SatDetect::StateSuccess) {
             // Only these say nothing about the next calibration
-            bool next = st.result == HfiLab::ResultWeak || st.result == HfiLab::ResultMotion ||
-                    st.result == HfiLab::ResultAmbiguous || st.result == HfiLab::ResultFit;
+            bool next = st.result == SatDetect::ResultWeak || st.result == SatDetect::ResultMotion ||
+                    st.result == SatDetect::ResultAmbiguous || st.result == SatDetect::ResultFit;
             ended = ended || !next || st.fault != FAULT_CODE_NONE;
             error = faultToDescription(mc_fault_code(st.fault));
-            add(id, op, error.isEmpty() ? HfiLab::failureText(st, p) : error, true);
+            add(id, op, error.isEmpty() ? SatDetect::failureText(st, p) : error, true);
             return true;
         }
 
@@ -1014,7 +1014,7 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVariantList motors, boo
             return true;
         }
 
-        if (!ready || !(op == HfiLab::OpFlux ? HfiLab::FluxResult(st).apply(p) : HfiLab::applyProfile(p, st))) {
+        if (!ready || !(op == SatDetect::OpFlux ? SatDetect::FluxResult(st).apply(p) : SatDetect::applyProfile(p, st))) {
             ended = true;
             add(id, op, tr("Could not apply the calibration."), true);
             return true;
@@ -1046,8 +1046,8 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVariantList motors, boo
 
     // STOP also ends the sequence if it arrives between motors or during readback.
     QObject context;
-    connect(runner, &HfiLabRunner::phaseChanged, &context, [&ended, runner]() {
-        ended = ended || runner->phase() == HfiLabRunner::Stopping;
+    connect(runner, &SatDetectRunner::phaseChanged, &context, [&ended, runner]() {
+        ended = ended || runner->phase() == SatDetectRunner::Stopping;
     });
     connect(cmd, &Commands::motorEstopSent, &context, [&ended]() { ended = true; });
     connect(vesc, &VescInterface::portConnectedChanged, &context, [&ended]() { ended = true; });
@@ -1061,12 +1061,12 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVariantList motors, boo
         int id = motor.value("id").toInt();
 
         // Other firmwares do not know the request
-        if (!motor.value("hfi").toBool()) {
+        if (!motor.value("satDetect").toBool()) {
             continue;
         }
 
         if (motor.value("controller").toInt() >= 0) {
-            add(id, HfiLab::OpFlux, tr("Calibration runs only on the controller connected by USB."), false);
+            add(id, SatDetect::OpFlux, tr("Calibration runs only on the controller connected by USB."), false);
             continue;
         }
 
@@ -1080,20 +1080,20 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVariantList motors, boo
         }
 
         if (!ended && now.value("uuid") != motor.value("uuid")) {
-            add(id, HfiLab::OpFlux, tr("Not calibrated, another controller is connected."), true);
+            add(id, SatDetect::OpFlux, tr("Not calibrated, another controller is connected."), true);
             continue;
         }
 
         vesc->canTmpOverride(canId >= 0, canId);
         bool confRead = !ended && readConf();
         ended = ended || !confRead;
-        if (!calibrate(id, HfiLab::OpFlux) || !confRead) {
+        if (!calibrate(id, SatDetect::OpFlux) || !confRead) {
             continue;
         }
 
         int mode = p->getParamEnum("foc_sensor_mode");
-        if (mode == 0 || mode == HfiLab::sensorMode) {
-            calibrate(id, HfiLab::OpCalibrate);
+        if (mode == 0 || mode == SatDetect::sensorMode) {
+            calibrate(id, SatDetect::OpCalibrate);
         }
     }
 
@@ -1105,12 +1105,12 @@ QVariantList Utility::calibrateFoc(VescInterface *vesc, QVariantList motors, boo
 }
 
 /**
- * @brief Utility::calibrateFocStop
+ * @brief Utility::satDetectStop
  * Stop the calibration that is running and do not start another one.
  */
-void Utility::calibrateFocStop(VescInterface *vesc)
+void Utility::satDetectStop(VescInterface *vesc)
 {
-    vesc->hfiLabRunner()->stop();
+    vesc->satDetectRunner()->stop();
 }
 
 QVector<double> Utility::measureRLBlocking(VescInterface *vesc)
@@ -1202,9 +1202,9 @@ bool Utility::waitMotorStop(VescInterface *vesc, double erpmTres, int timeoutMs)
     });
     connect(vesc, &VescInterface::portConnectedChanged, &loop, &QEventLoop::quit);
     connect(cmd, &Commands::motorEstopSent, &loop, &QEventLoop::quit);
-    HfiLabRunner *runner = vesc->hfiLabRunner();
-    connect(runner, &HfiLabRunner::phaseChanged, &loop, [&loop, runner]() {
-        if (runner->phase() == HfiLabRunner::Stopping) {
+    SatDetectRunner *runner = vesc->satDetectRunner();
+    connect(runner, &SatDetectRunner::phaseChanged, &loop, [&loop, runner]() {
+        if (runner->phase() == SatDetectRunner::Stopping) {
             loop.quit();
         }
     });

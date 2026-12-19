@@ -42,7 +42,7 @@ Item {
     property int battCells: mMcConf.getParamInt("si_battery_cells")
     property string detectResult: ""
     property bool detecting: false
-    // Results of Utility.calibrateFoc for the detected motors
+    // Results of Utility.satDetectMotors for the detected motors
     property var calibration: []
     // Values that the motors stored after detection by ID. They replace the ones in detectResult.
     property var stored: ({})
@@ -1141,13 +1141,13 @@ Item {
         readonly property var detected: motors.filter(m => detectCanBox.checked ||
                                                       (selectedMotor && m.controller === selectedMotor.controller))
         // Only the controller connected by USB can calibrate
-        readonly property var calibrated: detected.filter(m => canCalibrate && m.hfi && m.controller < 0)
+        readonly property var calibrated: detected.filter(m => canCalibrate && m.satDetect && m.controller < 0)
         readonly property bool calibrate: calibrateBox.checked
 
         onAboutToShow: {
             selected = mCommands.getSendCan() ? mCommands.getCanSendId() : -1
-            canCalibrate = mCommands.hfiLab()
-            calibrateBox.visible = VescIf.hasHfiCalibration()
+            canCalibrate = mCommands.satDetect()
+            calibrateBox.visible = VescIf.hasSatDetect()
         }
 
         ColumnLayout {
@@ -1303,11 +1303,11 @@ Item {
 
     function calibrateMotors(motors) {
         if (!stopped) {
-            calibrating = motors.filter(m => m.hfi && m.controller < 0)
+            calibrating = motors.filter(m => m.satDetect && m.controller < 0)
             commDialog.open()
         }
 
-        var res = Utility.calibrateFoc(VescIf, motors, stopped)
+        var res = Utility.satDetectMotors(VescIf, motors, stopped)
         calibrating = []
         calibration = calibration.filter(c => !motors.some(m => m.id === c.id)).concat(res)
         res.forEach(c => setStored(c.id, c.values))
@@ -1800,7 +1800,7 @@ Item {
         // The button closes the card, show it again if stopping takes a while
         onRejected: {
             stopped = true
-            Utility.calibrateFocStop(VescIf)
+            Utility.satDetectStop(VescIf)
             busyTimer.start()
         }
     }

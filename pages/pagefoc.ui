@@ -67,7 +67,7 @@
         </spacer>
        </item>
        <item>
-        <widget class="HfiLabWidget" name="fluxLab"/>
+        <widget class="SatDetectWidget" name="fluxDetect"/>
        </item>
        <item>
         <widget class="QGroupBox" name="groupBox">
@@ -204,7 +204,7 @@
         </spacer>
        </item>
        <item>
-        <widget class="HfiLabWidget" name="hfiLab"/>
+        <widget class="SatDetectWidget" name="hfiDetect"/>
        </item>
       </layout>
      </widget>
@@ -306,9 +306,9 @@
    <header>widgets/paramtable.h</header>
   </customwidget>
   <customwidget>
-   <class>HfiLabWidget</class>
+   <class>SatDetectWidget</class>
    <extends>QGroupBox</extends>
-   <header>widgets/hfilabwidget.h</header>
+   <header>widgets/satdetectwidget.h</header>
   </customwidget>
   <customwidget>
    <class>DetectFoc</class>

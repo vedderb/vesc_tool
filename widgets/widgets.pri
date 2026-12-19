@@ -33,7 +33,7 @@ HEADERS += \
     $$PWD/parameditint.h \
     $$PWD/displaybar.h \
     $$PWD/displaypercentage.h \
-    $$PWD/hfilabwidget.h \
+    $$PWD/satdetectwidget.h \
     $$PWD/helpdialog.h \
     $$PWD/motorcalculator.h \
     $$PWD/cachemanager.h \
@@ -77,7 +77,7 @@ SOURCES += \
     $$PWD/parameditint.cpp \
     $$PWD/displaybar.cpp \
     $$PWD/displaypercentage.cpp \
-    $$PWD/hfilabwidget.cpp \
+    $$PWD/satdetectwidget.cpp \
     $$PWD/helpdialog.cpp \
     $$PWD/motorcalculator.cpp \
     $$PWD/cachemanager.cpp \

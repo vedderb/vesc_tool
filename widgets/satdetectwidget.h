@@ -17,13 +17,13 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#ifndef HFILABWIDGET_H
-#define HFILABWIDGET_H
+#ifndef SATDETECTWIDGET_H
+#define SATDETECTWIDGET_H
 
 #include <QGroupBox>
 #include <QElapsedTimer>
 #include <QTimer>
-#include "hfilab.h"
+#include "satdetect.h"
 
 class QLabel;
 class QProgressBar;
@@ -31,13 +31,13 @@ class QPushButton;
 class VescInterface;
 
 // HFI Saturation or flux observer calibration on the FOC page
-class HfiLabWidget : public QGroupBox
+class SatDetectWidget : public QGroupBox
 {
     Q_OBJECT
 public:
-    explicit HfiLabWidget(QWidget *parent = nullptr);
+    explicit SatDetectWidget(QWidget *parent = nullptr);
 
-    void setVesc(VescInterface *vesc, HfiLabRunner *runner, HfiLab::Op operation = HfiLab::OpCalibrate);
+    void setVesc(VescInterface *vesc, SatDetectRunner *runner, SatDetect::Op operation = SatDetect::OpCalibrate);
     void reloadParams();
 
 private slots:
@@ -48,8 +48,8 @@ private slots:
 
 private:
     VescInterface *mVesc;
-    HfiLabRunner *mRunner;
-    HfiLab::Op mOperation;
+    SatDetectRunner *mRunner;
+    SatDetect::Op mOperation;
     QLabel *mNoteLabel;
     QLabel *mStatusLabel;
     QLabel *mResultLabel;
@@ -65,4 +65,4 @@ private:
 
 };
 
-#endif // HFILABWIDGET_H
+#endif // SATDETECTWIDGET_H

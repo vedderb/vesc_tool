@@ -18,7 +18,7 @@
     */
 
 #include "pagefoc.h"
-#include "hfilab.h"
+#include "satdetect.h"
 #include "ui_pagefoc.h"
 #include <QMessageBox>
 
@@ -49,9 +49,9 @@ void PageFoc::setVesc(VescInterface *vesc)
         ui->detectFoc->setVesc(mVesc);
         ui->detectFocHall->setVesc(mVesc);
         ui->detectFocEncoder->setVesc(mVesc);
-        auto runner = mVesc->hfiLabRunner();
-        ui->hfiLab->setVesc(mVesc, runner);
-        ui->fluxLab->setVesc(mVesc, runner, HfiLab::OpFlux);
+        auto runner = mVesc->satDetectRunner();
+        ui->hfiDetect->setVesc(mVesc, runner);
+        ui->fluxDetect->setVesc(mVesc, runner, SatDetect::OpFlux);
         reloadParams();
     }
 }
@@ -81,8 +81,8 @@ void PageFoc::reloadParams()
         ui->fwTab->addParamSubgroup(mVesc->mcConfig(), "foc", "field weakening");
         ui->advancedTab->addParamSubgroup(mVesc->mcConfig(), "foc", "advanced");
 
-        ui->hfiLab->reloadParams();
-        ui->fluxLab->reloadParams();
+        ui->hfiDetect->reloadParams();
+        ui->fluxDetect->reloadParams();
     }
 }
 
@@ -90,14 +90,14 @@ void PageFoc::reloadParams()
 bool PageFoc::checkHfiWrite()
 {
     ConfigParams *p = mVesc->mcConfig();
-    if (!HfiLab::hasSettings(p) || p->getParamEnum("foc_sensor_mode") != HfiLab::sensorMode) {
+    if (!SatDetect::hasSettings(p) || p->getParamEnum("foc_sensor_mode") != SatDetect::sensorMode) {
         return true;
     }
-    bool selected = HfiLab::hasProfile(p);
-    if (!selected || !HfiLab::referenceFits(p)) {
+    bool selected = SatDetect::hasProfile(p);
+    if (!selected || !SatDetect::referenceFits(p)) {
         ui->tabWidget->setCurrentWidget(ui->tab_6);
         QString message;
-        if (mVesc->hasHfiCalibration()) {
+        if (mVesc->hasSatDetect()) {
             message = selected ? tr("Check the measured reference and absolute current limit or recalibrate.") :
                                  tr("Calibrate the motor or set Reference Current.");
         } else {

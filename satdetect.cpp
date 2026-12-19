@@ -17,7 +17,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#include "hfilab.h"
+#include "satdetect.h"
 #include "commands.h"
 #include "configparams.h"
 #include "vbytearray.h"
@@ -46,7 +46,7 @@ const double fluxResistanceRatioMax = 1.25;
 
 }
 
-namespace HfiLab {
+namespace SatDetect {
 
 // A board may append its vendor version or no-limits label to the tag.
 static bool hasTag(const QString &name, const char *tag)
@@ -436,7 +436,7 @@ int opTimeout(int op)
 
 }
 
-HfiLabRunner::HfiLabRunner(Commands *commands, QObject *parent) : QObject(parent)
+SatDetectRunner::SatDetectRunner(Commands *commands, QObject *parent) : QObject(parent)
 {
     mCommands = commands;
     mPhase = Idle;
@@ -446,83 +446,83 @@ HfiLabRunner::HfiLabRunner(Commands *commands, QObject *parent) : QObject(parent
     mControllerBusy = false;
     mNoReply = false;
 
-    mAliveTimer.setInterval(HfiLab::aliveInterval);
+    mAliveTimer.setInterval(SatDetect::aliveInterval);
     mAliveTimer.setTimerType(Qt::PreciseTimer);
     mTimeoutTimer.setSingleShot(true);
     mTimeoutTimer.setTimerType(Qt::PreciseTimer);
 
     connect(&mAliveTimer, &QTimer::timeout, mCommands, &Commands::sendAlive);
-    connect(&mTimeoutTimer, &QTimer::timeout, this, &HfiLabRunner::timeout);
-    connect(mCommands, &Commands::hfiSatReceived, this, &HfiLabRunner::packetReceived);
-    connect(mCommands, &Commands::hfiLabChanged, this, &HfiLabRunner::activeChanged);
+    connect(&mTimeoutTimer, &QTimer::timeout, this, &SatDetectRunner::timeout);
+    connect(mCommands, &Commands::hfiSatReceived, this, &SatDetectRunner::packetReceived);
+    connect(mCommands, &Commands::satDetectChanged, this, &SatDetectRunner::activeChanged);
 }
 
-HfiLabRunner::Phase HfiLabRunner::phase() const
+SatDetectRunner::Phase SatDetectRunner::phase() const
 {
     return mPhase;
 }
 
 /**
- * @brief HfiLabRunner::op
+ * @brief SatDetectRunner::op
  * @return
  * The operation that a reply is awaited for, or -1. While stopping it is the operation that is
  * being stopped, or the stop when no operation was running.
  */
-int HfiLabRunner::op() const
+int SatDetectRunner::op() const
 {
     return mOp;
 }
 
 /**
- * @brief HfiLabRunner::started
+ * @brief SatDetectRunner::started
  * @return
  * The calibration that was started last, which the stops and status reads after it belong to, or -1.
  */
-int HfiLabRunner::started() const
+int SatDetectRunner::started() const
 {
     return mStarted;
 }
 
 /**
- * @brief HfiLabRunner::owner
+ * @brief SatDetectRunner::owner
  * @return
  * Who started that calibration and shows or applies its result.
  */
-const QObject *HfiLabRunner::owner() const
+const QObject *SatDetectRunner::owner() const
 {
     return mOwner;
 }
 
 /**
- * @brief HfiLabRunner::controllerBusy
+ * @brief SatDetectRunner::controllerBusy
  * @return
  * true when the last operation ended here without the controller saying that it ended there too.
  * No operation is started until a status read says that it is not busy, so that a late reply of
  * the old operation is not taken for the reply of a new one.
  */
-bool HfiLabRunner::controllerBusy() const
+bool SatDetectRunner::controllerBusy() const
 {
     return mControllerBusy;
 }
 
-bool HfiLabRunner::readStatus()
+bool SatDetectRunner::readStatus()
 {
-    if (mPhase != Idle || !mCommands->hfiSat(HfiLab::OpStatus)) {
+    if (mPhase != Idle || !mCommands->hfiSat(SatDetect::OpStatus)) {
         return false;
     }
 
-    setPhase(Reading, HfiLab::OpStatus);
-    mTimeoutTimer.start(HfiLab::timeoutStatus);
+    setPhase(Reading, SatDetect::OpStatus);
+    mTimeoutTimer.start(SatDetect::timeoutStatus);
     return true;
 }
 
 /**
- * @brief HfiLabRunner::start
+ * @brief SatDetectRunner::start
  * Start a calibration. The user has to have agreed to exactly this operation, as it powers the motor.
  */
-bool HfiLabRunner::start(int op, const QObject *owner)
+bool SatDetectRunner::start(int op, const QObject *owner)
 {
-    if ((op != HfiLab::OpCalibrate && op != HfiLab::OpFlux) ||
+    if ((op != SatDetect::OpCalibrate && op != SatDetect::OpFlux) ||
             mPhase != Idle || mControllerBusy ||
             !mCommands->hfiSat(op)) {
         return false;
@@ -533,19 +533,19 @@ bool HfiLabRunner::start(int op, const QObject *owner)
     setPhase(Running, op);
     mCommands->sendAlive();
     mAliveTimer.start();
-    mTimeoutTimer.start(HfiLab::opTimeout(op));
+    mTimeoutTimer.start(SatDetect::opTimeout(op));
     return true;
 }
 
 /**
- * @brief HfiLabRunner::stop
+ * @brief SatDetectRunner::stop
  * Always sends a stop, whether an operation was started from here or not.
  */
-void HfiLabRunner::stop()
+void SatDetectRunner::stop()
 {
     mAliveTimer.stop();
 
-    if (!mCommands->hfiSat(HfiLab::OpStop)) {
+    if (!mCommands->hfiSat(SatDetect::OpStop)) {
         return;
     }
 
@@ -554,17 +554,17 @@ void HfiLabRunner::stop()
         mControllerBusy = true;
         setPhase(Stopping, mOp);
     } else if (mPhase != Stopping) {
-        setPhase(Stopping, HfiLab::OpStop);
+        setPhase(Stopping, SatDetect::OpStop);
     }
 
-    mTimeoutTimer.start(HfiLab::timeoutStop);
+    mTimeoutTimer.start(SatDetect::timeoutStop);
 }
 
-void HfiLabRunner::packetReceived(QByteArray packet)
+void SatDetectRunner::packetReceived(QByteArray packet)
 {
     HFI_SAT_STATUS st;
     QString error;
-    if (!HfiLab::parseReply(packet, &st, &error)) {
+    if (!SatDetect::parseReply(packet, &st, &error)) {
         if (mPhase == Idle) {
             emit ignored(tr("Ignored an invalid reply: %1").arg(error));
             return;
@@ -573,7 +573,7 @@ void HfiLabRunner::packetReceived(QByteArray packet)
         // The operation has only this one reply, so it is not waited for any longer
         if (mPhase == Running) {
             mAliveTimer.stop();
-            mCommands->hfiSat(HfiLab::OpStop);
+            mCommands->hfiSat(SatDetect::OpStop);
             mControllerBusy = true;
         }
 
@@ -581,7 +581,7 @@ void HfiLabRunner::packetReceived(QByteArray packet)
         return;
     }
 
-    mControllerBusy = st.state == HfiLab::StateBusy;
+    mControllerBusy = st.state == SatDetect::StateBusy;
     mNoReply = false;
 
     if (mPhase != Idle && st.op == mOp) {
@@ -590,24 +590,24 @@ void HfiLabRunner::packetReceived(QByteArray packet)
         mTimeoutTimer.stop();
         setPhase(Idle, -1);
 
-        if (phase == Reading || st.op == HfiLab::OpStop) {
+        if (phase == Reading || st.op == SatDetect::OpStop) {
             emit statusRead(st);
         } else {
             emit finished(st);
         }
-    } else if (st.op != HfiLab::OpStop) {
+    } else if (st.op != SatDetect::OpStop) {
         // A stop reply is expected here, the reply of the stopped operation follows it
-        emit ignored(tr("Ignored a reply to a %1 that was not asked for.").arg(HfiLab::opName(st.op)));
+        emit ignored(tr("Ignored a reply to a %1 that was not asked for.").arg(SatDetect::opName(st.op)));
     }
 }
 
-void HfiLabRunner::timeout()
+void SatDetectRunner::timeout()
 {
     switch (mPhase) {
     case Running: {
-        double seconds = double(HfiLab::opTimeout(mOp)) / 1000.0;
+        double seconds = double(SatDetect::opTimeout(mOp)) / 1000.0;
         mAliveTimer.stop();
-        mCommands->hfiSat(HfiLab::OpStop);
+        mCommands->hfiSat(SatDetect::OpStop);
         mControllerBusy = true;
         mNoReply = true;
         fail(tr("No reply within %1 s. The heartbeats were stopped and a stop was sent.").arg(seconds));
@@ -615,7 +615,7 @@ void HfiLabRunner::timeout()
 
     case Stopping:
         mNoReply = true;
-        if (mOp == HfiLab::OpStop) {
+        if (mOp == SatDetect::OpStop) {
             fail(tr("No reply to the stop."));
         } else {
             fail(tr("Stop sent, but the controller did not report how the operation ended."));
@@ -639,7 +639,7 @@ void HfiLabRunner::timeout()
 }
 
 // Not active any longer when the port is closed or another firmware or CAN device is selected
-void HfiLabRunner::activeChanged(bool active)
+void SatDetectRunner::activeChanged(bool active)
 {
     if (active) {
         return;
@@ -658,7 +658,7 @@ void HfiLabRunner::activeChanged(bool active)
     mStarted = -1;
 }
 
-void HfiLabRunner::setPhase(Phase phase, int op)
+void SatDetectRunner::setPhase(Phase phase, int op)
 {
     bool changed = phase != mPhase || op != mOp;
     mPhase = phase;
@@ -669,7 +669,7 @@ void HfiLabRunner::setPhase(Phase phase, int op)
     }
 }
 
-void HfiLabRunner::fail(const QString &reason)
+void SatDetectRunner::fail(const QString &reason)
 {
     int op = mOp;
     mAliveTimer.stop();

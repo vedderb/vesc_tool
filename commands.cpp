@@ -18,7 +18,7 @@
     */
 
 #include "commands.h"
-#include "hfilab.h"
+#include "satdetect.h"
 #include "qelapsedtimer.h"
 #include "utility.h"
 #include <QDebug>
@@ -33,7 +33,7 @@ Commands::Commands(QObject *parent) : QObject(parent)
     mLimitedSupportsFwdAllCan = false;
     mLimitedSupportsEraseBootloader = false;
     mMaxPowerLossBug = false;
-    mHfiLab = false;
+    mSatDetect = false;
     mCheckNextMcConfig = false;
 
     mTimer = new QTimer(this);
@@ -1157,7 +1157,7 @@ void Commands::processPacket(QByteArray data)
     } break;
 
     case COMM_HFI_SAT:
-        if (mHfiLab) {
+        if (mSatDetect) {
             emit hfiSatReceived(data);
         }
         break;
@@ -2413,22 +2413,22 @@ void Commands::setMaxPowerLossBug(bool maxPowerLossBug)
     mMaxPowerLossBug = maxPowerLossBug;
 }
 
-bool Commands::hfiLab() const
+bool Commands::satDetect() const
 {
-    return mHfiLab;
+    return mSatDetect;
 }
 
-void Commands::setHfiLab(bool hfiLab)
+void Commands::setSatDetect(bool satDetect)
 {
-    if (mHfiLab != hfiLab) {
-        mHfiLab = hfiLab;
-        emit hfiLabChanged(mHfiLab);
+    if (mSatDetect != satDetect) {
+        mSatDetect = satDetect;
+        emit satDetectChanged(mSatDetect);
     }
 }
 
 /**
  * @brief Commands::hfiSat
- * Send one request to HFI firmware with calibration. See hfilab.h for the operations.
+ * Send one request to HFI firmware with calibration. See satdetect.h for the operations.
  *
  * It is also sent with CAN forwarding, because the second motor of a dual controller is reached that
  * way. The firmware refuses requests that came from another controller over CAN.
@@ -2438,11 +2438,11 @@ void Commands::setHfiLab(bool hfiLab)
  */
 bool Commands::hfiSat(int op)
 {
-    if (!mHfiLab || !HfiLab::opValid(op)) {
+    if (!mSatDetect || !SatDetect::opValid(op)) {
         return false;
     }
 
-    emitData(HfiLab::request(op));
+    emitData(SatDetect::request(op));
     return true;
 }
 

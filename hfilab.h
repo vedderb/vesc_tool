@@ -53,10 +53,8 @@ struct HFI_SAT_STATUS {
 };
 
 /*
- * Additions of the HFI firmwares to firmware 8.00: the HFI Saturation sensor mode, the saturated flux
- * observer and their parameters in the motor configuration. The additions are made to the loaded stock
- * configuration when such a firmware is connected and taken away again afterwards, so that there is
- * no second copy of the configuration XML and nothing changes for other firmwares.
+ * The HFI firmwares: HFI Saturation and the saturated flux observer, which have their parameters in the motor
+ * configuration, and the on-board calibration that measures them.
  */
 namespace HfiLab {
 
@@ -67,12 +65,6 @@ const char * const fwName = "HFI Lab 2";
 // The same settings without calibration. The profile is entered by hand.
 const char * const satFwName = "HFI Sat";
 
-// Motor configuration signatures of the stock firmware 8.00 and with the additions. The firmware
-// has the second one as MCCONF_SIGNATURE.
-const quint32 stockSignature = 319406124;
-const quint32 signature = 2221170387;
-
-// The added enum entries go after the stock ones, so these are their indices
 const int sensorMode = 10; // HFI Saturation in foc_sensor_mode
 const int fluxObserver = 7; // Saturated flux in foc_observer_type
 
@@ -131,19 +123,17 @@ const int statusReadDelay = 500;
 // The firmware aborts a powered operation when these stop arriving
 const int aliveInterval = 100;
 
-// The firmware has the settings that are added here
+// One of the HFI firmwares
 bool fwMatches(const FW_RX_PARAMS &params);
 // It also answers COMM_HFI_SAT
 bool fwHasCalibration(const FW_RX_PARAMS &params);
 
-QStringList paramNames();
-bool hasOverlay(ConfigParams *mcConfig);
+// The motor configuration has the HFI parameters. Those of older firmware versions do not.
+bool hasSettings(ConfigParams *mcConfig);
 // The configuration has the profile of a calibration
 bool hasProfile(ConfigParams *mcConfig);
 bool referenceFits(ConfigParams *mcConfig);
 bool loadCovered(ConfigParams *mcConfig);
-bool applyOverlay(ConfigParams *mcConfig, bool calibration);
-bool removeOverlay(ConfigParams *mcConfig);
 
 bool opValid(int op);
 QByteArray request(int op);

@@ -108,7 +108,6 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mIsUploadingFw = false;
     mIsLastFwBootloader = false;
     mFwSupportsConfiguration = false;
-    mHfiFw = false;
     mHfiCalibrationFw = false;
     mHfiCalibration = false;
     mHfiLabRunner = new HfiLabRunner(mCommands, this);
@@ -441,8 +440,8 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
             this, SLOT(fwVersionReceived(FW_RX_PARAMS)));
     connect(mCommands, SIGNAL(ackReceived(QString)), this, SLOT(ackReceived(QString)));
 
-    // A motor configuration that is loaded again is the one of the stock firmware. This is connected
-    // before anything else, so the additions of the HFI firmware are back when the pages reload it.
+    // The configuration that is loaded can be one without the HFI settings. This is connected before
+    // anything else, so calibration is updated when the pages reload it.
     connect(this, &VescInterface::configurationChanged, this, [this]() {
         hfiLabUpdate(false);
     });
@@ -3931,8 +3930,6 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         }
     }
 
-    // The HFI firmwares have the motor configuration of the stock firmware 8.00 with additions
-    mHfiFw = HfiLab::fwMatches(params);
     mHfiCalibrationFw = HfiLab::fwHasCalibration(params);
     hfiLabUpdate(true);
 
@@ -5368,8 +5365,7 @@ void VescInterface::updateFwRx(bool fwRx)
         mQmlHwLoaded = false;
         mQmlAppLoaded = false;
 
-        if (mHfiFw) {
-            mHfiFw = false;
+        if (mHfiCalibrationFw) {
             mHfiCalibrationFw = false;
             hfiLabUpdate(true);
         }
@@ -5378,36 +5374,17 @@ void VescInterface::updateFwRx(bool fwRx)
 
 /**
  * @brief VescInterface::hfiLabUpdate
- * Make the additions of the HFI firmware to the motor configuration when that firmware is
- * selected, and take them away again when it is not. Calibration is only allowed over the USB port
- * of a controller. That includes CAN forwarding to the second motor of a dual controller, and the
- * firmware refuses it for other controllers on the CAN-bus.
+ * Allow calibration when the firmware can calibrate and the motor configuration has the HFI settings.
+ * Calibration is only allowed over the USB port of a controller. That includes CAN forwarding to the
+ * second motor of a dual controller, and the firmware refuses it for other controllers on the CAN-bus.
  *
  * @param notify
- * Reload the user interface when the parameters of the motor configuration or the availability of
- * calibration changed.
+ * Reload the user interface when the availability of calibration changed.
  */
 void VescInterface::hfiLabUpdate(bool notify)
 {
-    bool had = HfiLab::hasOverlay(mMcConfig);
     bool hadCalibration = mHfiCalibration;
-    bool ok = false;
-
-    if (mHfiFw) {
-        ok = HfiLab::applyOverlay(mMcConfig, mHfiCalibrationFw);
-
-        if (!ok && notify) {
-            emitMessageDialog(tr("HFI Firmware"),
-                              tr("The connected controller has HFI firmware, but the motor configuration "
-                                 "for firmware 8.00 in this VESC Tool is not the one that it is based on. Its motor "
-                                 "configuration cannot be read or written."),
-                              false, false);
-        }
-    } else {
-        HfiLab::removeOverlay(mMcConfig);
-    }
-
-    mHfiCalibration = ok && mHfiCalibrationFw;
+    mHfiCalibration = mHfiCalibrationFw && HfiLab::hasSettings(mMcConfig);
 
     bool direct = false;
 #ifdef HAS_SERIALPORT
@@ -5417,7 +5394,7 @@ void VescInterface::hfiLabUpdate(bool notify)
 #endif
     mCommands->setHfiLab(direct);
 
-    if (notify && (had != HfiLab::hasOverlay(mMcConfig) || hadCalibration != mHfiCalibration)) {
+    if (notify && hadCalibration != mHfiCalibration) {
         emit configurationChanged();
     }
 }

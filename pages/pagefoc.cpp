@@ -63,6 +63,7 @@ void PageFoc::reloadParams()
         ui->sensorlessTab->clearParams();
         ui->hallTab->clearParams();
         ui->encoderTab->clearParams();
+        ui->hfiTab->clearParams();
         ui->vssTab->clearParams();
         ui->filterTab->clearParams();
         ui->offsetTab->clearParams();
@@ -70,25 +71,10 @@ void PageFoc::reloadParams()
         ui->advancedTab->clearParams();
 
         ui->generalTab->addParamSubgroup(mVesc->mcConfig(), "foc", "general");
-        auto p = mVesc->mcConfig();
-        if (HfiLab::hasOverlay(p)) {
-            ui->sensorlessTab->addRowSeparator(tr("Sensorless"));
-            for (const QString &name: p->getParamsFromSubgroup("foc", "sensorless")) {
-                if (name == "foc_sat_comp_mode") {
-                    ui->sensorlessTab->addRowSeparator(tr("Flux Observer"));
-                    ui->sensorlessTab->addParamRow(p, "foc_observer_type");
-                }
-                ui->sensorlessTab->addParamRow(p, name);
-                if (name == "foc_sat_comp") {
-                    ui->sensorlessTab->addParamRow(p, "foc_flux_lq");
-                }
-            }
-        } else {
-            ui->sensorlessTab->addParamSubgroup(p, "foc", "sensorless");
-        }
+        ui->sensorlessTab->addParamSubgroup(mVesc->mcConfig(), "foc", "sensorless");
         ui->hallTab->addParamSubgroup(mVesc->mcConfig(), "foc", "hall sensors");
         ui->encoderTab->addParamSubgroup(mVesc->mcConfig(), "foc", "encoder");
-        reloadHfiParams();
+        ui->hfiTab->addParamSubgroup(mVesc->mcConfig(), "foc", "hfi");
         ui->vssTab->addParamSubgroup(mVesc->mcConfig(), "foc", "vss");
         ui->filterTab->addParamSubgroup(mVesc->mcConfig(), "foc", "filters");
         ui->offsetTab->addParamSubgroup(mVesc->mcConfig(), "foc", "offsets");
@@ -100,40 +86,11 @@ void PageFoc::reloadParams()
     }
 }
 
-void PageFoc::reloadHfiParams()
-{
-    auto table = ui->hfiTab;
-    auto p = mVesc->mcConfig();
-    table->clearParams();
-    if (!HfiLab::hasOverlay(p)) {
-        table->addParamSubgroup(p, "foc", "hfi");
-        return;
-    }
-
-    table->addRowSeparator(tr("HFI Saturation"));
-    table->addParamRow(p, "foc_hfi_sat_invert");
-    table->addParamRow(p, "foc_hfi_sat_current");
-    table->addParamRow(p, "foc_hfi_sat_load");
-    for (int i = 1; i <= HfiLab::terms; i++) {
-        table->addParamRow(p, QString("foc_hfi_sat_cross_%1").arg(i));
-    }
-    table->addParamRow(p, "foc_hfi_sat_slot");
-    table->addParamRow(p, "foc_hfi_sat_bias");
-    table->addParamRow(p, "foc_hfi_sat_floor");
-    table->addParamRow(p, "foc_sl_erpm_hfi");
-    table->addRowSeparator(tr("Other HFI modes"));
-    for (const QString &name: p->getParamsFromSubgroup("foc", "hfi")) {
-        if (name != "foc_sl_erpm_hfi") {
-            table->addParamRow(p, name);
-        }
-    }
-}
-
 // Keep the edits and show the HFI tab if the motor is missing a valid fit.
 bool PageFoc::checkHfiWrite()
 {
     ConfigParams *p = mVesc->mcConfig();
-    if (!HfiLab::hasOverlay(p) || p->getParamEnum("foc_sensor_mode") != HfiLab::sensorMode) {
+    if (!HfiLab::hasSettings(p) || p->getParamEnum("foc_sensor_mode") != HfiLab::sensorMode) {
         return true;
     }
     bool selected = HfiLab::hasProfile(p);

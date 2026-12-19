@@ -22,25 +22,17 @@
 #include "configparams.h"
 #include "vbytearray.h"
 #include <QDebug>
-#include <QHash>
 #include <cmath>
 
 namespace {
 
 const char * const sensorModeParam = "foc_sensor_mode";
-const char * const sensorModeName = "HFI Saturation";
-const char * const fluxObserverName = "FOC_OBSERVER_SATURATED_FLUX";
-
-// Stock entries that are selected again when the added ones go away
-const int observerStock = 3; // FOC_OBSERVER_MXLEMMING_LAMBDA_COMP
-const int satCompDisabled = 0;
 
 // Entries that the flux observer calibration selects
 const int satCompLambdaFactor = 3; // Lambda and Factor
 const int ccDecouplingCrossBemf = 3; // Cross coupling and back-EMF
 
-// foc_flux_lq in percent of the detected Lq. 111% reverses the standard detection adjustment.
-const int fluxLqDefault = 111;
+// foc_flux_lq in percent of the detected Lq
 const int fluxLqMin = 35;
 const int fluxLqMax = 255;
 
@@ -51,227 +43,6 @@ const double fluxResistanceMax = 1000.0;
 // The firmware checks a third DC level before accepting a reduction larger than 4:1.
 const double fluxResistanceRatioMin = 0.125;
 const double fluxResistanceRatioMax = 1.25;
-
-const char * const paragraph = "<p style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; "
-                               "margin-right:0px; -qt-block-indent:0; text-indent:0px;\">";
-
-// Goes at the end of the help of the sensor mode
-QString sensorModeHelp()
-{
-    return QString(paragraph) + "<br /></p>" +
-            paragraph + "<span style=\" font-weight:600;\">" + QObject::tr("HFI Saturation") + "</span></p>" +
-            paragraph + QObject::tr("Tracks rotor position at low speed using current pulses. "
-                                    "Set the motor profile on the HFI tab. "
-                                    "Sensorless ERPM HFI sets the transition speed to the flux observer.") + "</p>";
-}
-
-QString fluxHelp()
-{
-    return QString(paragraph) + "<b>" + QObject::tr("Saturated flux observer") + "</b></p>" + paragraph +
-            QObject::tr("Factor models the fall in q-axis inductance with load. The percentage is the drop "
-                        "when low-current Lq times Iq equals the motor flux linkage. The observer limits this "
-                        "drop to 95%. Lambda tracks changes in magnet flux. Choose Lambda and Factor for both "
-                        "corrections.") + "</p>";
-}
-
-// The stock presentation of foc_sat_comp, kept while the observer editor replaces it
-struct FactorEditor {
-    bool percentage;
-    double scale;
-    int decimals;
-    double step;
-    QString suffix;
-};
-
-QHash<ConfigParams*, FactorEditor> &savedFactorEditors()
-{
-    static QHash<ConfigParams*, FactorEditor> saved;
-    return saved;
-}
-
-ConfigParam makeDouble(QString longName, QString cDefine, QString description, double val, double min,
-                       double max, double step, int decimals, VESC_TX_T tx, double txScale, QString suffix)
-{
-    ConfigParam p;
-    p.longName = longName;
-    p.cDefine = cDefine;
-    p.description = description;
-    p.setDouble(val, max, min, step, decimals);
-    p.setDoubleTx(tx, txScale);
-    p.suffix = suffix;
-    return p;
-}
-
-// The same for the reference, which is a copy of the configuration as the device has it
-void add(ConfigParams *c)
-{
-    ConfigParam *mode = c->getParam(sensorModeParam);
-    mode->enumNames.append(sensorModeName);
-    mode->description.replace("</body>", sensorModeHelp() + "</body>");
-
-    // Polarity, the cross response under load, the d current and the two currents are the profile
-    // of a calibration. A reference current of zero means that there is none.
-    ConfigParam p;
-    p.longName = QObject::tr("Invert Polarity");
-    p.cDefine = "MCCONF_FOC_HFI_SAT_INVERT";
-    p.setBool(false);
-    c->addParam("foc_hfi_sat_invert", p);
-
-    c->addParam("foc_hfi_sat_cross_1", makeDouble(
-                    QObject::tr("Cross Response, Linear"), "MCCONF_FOC_HFI_SAT_CROSS_1",
-                    QObject::tr("Torque current turns the axis of the magnetic response away from the "
-                                "magnet pole, so a carrier on the pole draws some current across "
-                                "itself. This is the part of that current that grows with the torque "
-                                "current, in percent of the carrier current at Load Current. It has the "
-                                "opposite sign when braking."),
-                    0.0, -300.0, 300.0, 0.01, 2, VESC_TX_DOUBLE16, 100.0, " %"));
-    c->addParam("foc_hfi_sat_cross_2", makeDouble(
-                    QObject::tr("Cross Response, Quadratic"), "MCCONF_FOC_HFI_SAT_CROSS_2",
-                    QObject::tr("The part of the current across the carrier that grows with the square of "
-                                "the torque current, in percent of the carrier current at Load Current."),
-                    0.0, -300.0, 300.0, 0.01, 2, VESC_TX_DOUBLE16, 100.0, " %"));
-    c->addParam("foc_hfi_sat_slot", makeDouble(
-                    QObject::tr("Cross Response, Slots"), "MCCONF_FOC_HFI_SAT_SLOT",
-                    QObject::tr("The slots of the stator add a part to the current across the carrier that "
-                                "goes around six times in an electrical turn of the rotor. This is its size "
-                                "without load, in percent of the carrier current. The calibration leaves it "
-                                "at zero where it cannot tell the slots from a rotor that lags the current."),
-                    0.0, -50.0, 50.0, 0.01, 2, VESC_TX_DOUBLE16, 100.0, " %"));
-
-    p = ConfigParam();
-    p.longName = QObject::tr("D-Axis Bias");
-    p.cDefine = "MCCONF_FOC_HFI_SAT_BIAS";
-    p.description = QObject::tr("D-axis current in percent of the torque current while HFI tracks. Some motors "
-                                "lose their saliency under load without it. Calibration uses it only where it "
-                                "helps.");
-    p.setInt(0, 100, 0, 1);
-    p.vTx = VESC_TX_UINT8;
-    p.suffix = " %";
-    c->addParam("foc_hfi_sat_bias", p);
-
-    c->addParam("foc_hfi_sat_current", makeDouble(
-                    QObject::tr("Reference Current"), "MCCONF_FOC_HFI_SAT_CURRENT", QString(),
-                    0.0, 0.0, HfiLab::currentMax, 0.1, 1, VESC_TX_DOUBLE16, 10.0, " A"));
-
-    c->addParam("foc_hfi_sat_load", makeDouble(
-                    QObject::tr("Load Current"), "MCCONF_FOC_HFI_SAT_LOAD",
-                    QObject::tr("The largest current of the calibration under load. The cross responses are "
-                                "given at this current. A quarter above it they stay as they are there."),
-                    0.0, 0.0, HfiLab::currentMax, 0.1, 1, VESC_TX_DOUBLE16, 10.0, " A"));
-
-    p = ConfigParam();
-    p.longName = QObject::tr("D-Axis Floor");
-    p.cDefine = "MCCONF_FOC_HFI_SAT_FLOOR";
-    p.description = QObject::tr("The least d-axis current while HFI tracks, in percent of Load Current. Some "
-                                "motors have no saliency without torque unless it flows. Calibration uses "
-                                "it only where it helps.");
-    p.setInt(0, 100, 0, 1);
-    p.vTx = VESC_TX_UINT8;
-    p.suffix = " %";
-    c->addParam("foc_hfi_sat_floor", p);
-
-    c->getParam("foc_observer_type")->enumNames.append(fluxObserverName);
-
-    // The standard percentage editor only displays whole percent. Observer
-    // calibration uses the full resolution of the existing 1/1000 wire field.
-    auto factor = c->getParam("foc_sat_comp");
-    savedFactorEditors().insert(c, {factor->editAsPercentage, factor->editorScale,
-                                    factor->editorDecimalsDouble, factor->stepDouble, factor->suffix});
-    factor->editAsPercentage = false;
-    factor->editorScale = 100.0;
-    factor->editorDecimalsDouble = 1;
-    factor->stepDouble = 0.1;
-    factor->suffix = " %";
-    factor->description.replace("</body>", fluxHelp() + "</body>");
-
-    p = ConfigParam();
-    p.setInt(fluxLqDefault, fluxLqMax, fluxLqMin, 1);
-    p.suffix = " %";
-    p.vTx = VESC_TX_UINT8;
-    p.cDefine = "MCCONF_FOC_FLUX_LQ";
-    p.longName = QObject::tr("Low-Current Lq");
-    p.description = QObject::tr("Unsaturated q-axis inductance as a percentage of the detected Lq. "
-                                "The saturated flux observer uses this value to predict flux at high torque. "
-                                "111% reverses the standard detection adjustment.");
-    c->addParam("foc_flux_lq", p);
-
-    c->setSerializeOrder(c->getSerializeOrder() + HfiLab::paramNames());
-}
-
-// Only firmware with calibration can measure the profile. Otherwise it comes from a calibration with
-// that firmware on the same motor and controller type.
-void describeCalibration(ConfigParams *c, bool calibration)
-{
-    c->getParam("foc_hfi_sat_invert")->description = calibration ?
-                QObject::tr("Reverse the magnetic pole decision by 180 electrical degrees. "
-                            "Calibration determines this from the direction of shaft movement.") :
-                QObject::tr("Reverse the magnetic pole decision by 180 electrical degrees. "
-                            "Use the value that calibration found for this motor and controller type.");
-    c->getParam("foc_hfi_sat_current")->description = calibration ?
-                QObject::tr("Calibration sets this reference for the pulse levels. Keep it when changing "
-                            "drive or brake limits. Zero means that the motor is not calibrated.") :
-                QObject::tr("Use the reference that calibration found on the same motor and controller "
-                            "type. Keep it when changing drive or brake limits. Zero means unset.");
-}
-
-// Set the value directly, so that it is in range even when updates are switched off
-void resetEnum(ConfigParams *c, const QString &name, int value)
-{
-    ConfigParam *p = c->getParam(name);
-    if (p && p->valInt != value) {
-        p->valInt = value;
-        emit c->paramChangedEnum(nullptr, name, value);
-    }
-}
-
-// The reference gets the additions by being copied from the configuration, without an entry of its
-// own, so it falls back to the entry of the configuration.
-void strip(ConfigParams *c, ConfigParams *owner)
-{
-    QStringList names = HfiLab::paramNames();
-
-    if (auto factor = c->getParam("foc_sat_comp")) {
-        ConfigParams *key = savedFactorEditors().contains(c) ? c : owner;
-        if (savedFactorEditors().contains(key)) {
-            const FactorEditor saved = savedFactorEditors().value(key);
-            factor->editAsPercentage = saved.percentage;
-            factor->editorScale = saved.scale;
-            factor->editorDecimalsDouble = saved.decimals;
-            factor->stepDouble = saved.step;
-            factor->suffix = saved.suffix;
-        }
-        factor->description.remove(fluxHelp());
-    }
-
-    ConfigParam *observer = c->getParam("foc_observer_type");
-    if (observer && !observer->enumNames.isEmpty() && observer->enumNames.last() == fluxObserverName) {
-        observer->enumNames.removeLast();
-        if (observer->valInt == HfiLab::fluxObserver) {
-            resetEnum(c, "foc_observer_type", observerStock);
-            resetEnum(c, "foc_sat_comp_mode", satCompDisabled);
-        }
-    }
-
-    QStringList order = c->getSerializeOrder();
-    for (const QString &name: names) {
-        c->deleteParam(name);
-        order.removeAll(name);
-    }
-    c->setSerializeOrder(order);
-
-    if (c->hasParam(sensorModeParam)) {
-        ConfigParam *mode = c->getParam(sensorModeParam);
-        if (!mode->enumNames.isEmpty() && mode->enumNames.last() == sensorModeName) {
-            mode->enumNames.removeLast();
-            mode->description.remove(sensorModeHelp());
-
-            // The stock firmwares do not have the mode. It is sensorless, so that is what is left.
-            if (mode->valInt >= mode->enumNames.size()) {
-                resetEnum(c, sensorModeParam, 0);
-            }
-        }
-    }
-}
 
 }
 
@@ -296,22 +67,14 @@ bool fwHasCalibration(const FW_RX_PARAMS &params)
     return fwMatches(params) && hasTag(params.fwName, fwName);
 }
 
-// In the order that they are sent in after the parameters of the stock firmware
-QStringList paramNames()
-{
-    return {"foc_hfi_sat_invert", "foc_hfi_sat_cross_1", "foc_hfi_sat_cross_2",
-            "foc_hfi_sat_slot", "foc_hfi_sat_bias", "foc_hfi_sat_current",
-            "foc_hfi_sat_load", "foc_hfi_sat_floor", "foc_flux_lq"};
-}
-
-bool hasOverlay(ConfigParams *mcConfig)
+bool hasSettings(ConfigParams *mcConfig)
 {
     return mcConfig->hasParam("foc_hfi_sat_current");
 }
 
 bool hasProfile(ConfigParams *mcConfig)
 {
-    return hasOverlay(mcConfig) && mcConfig->getParamDouble("foc_hfi_sat_current") > 0.0;
+    return hasSettings(mcConfig) && mcConfig->getParamDouble("foc_hfi_sat_current") > 0.0;
 }
 
 // The reference is part of the profile. The controller also checks ADC
@@ -337,76 +100,6 @@ bool loadCovered(ConfigParams *mcConfig)
     limit = qMin(limit, mcConfig->getParamDouble("l_abs_current_max"));
     // The controller rounds the load current down to 0.1 A
     return limit <= load + 0.1;
-}
-
-/**
- * @brief applyOverlay
- * Add the sensor mode, the observer and the parameters of the HFI firmware to the motor configuration
- * of the stock firmware 8.00. The values of the stock parameters are kept.
- *
- * @param calibration
- * The firmware can calibrate. This only changes the help texts.
- *
- * @return
- * true if the configuration has the additions now. false if it is not the one of the stock firmware
- * 8.00, it is left as it was then.
- */
-bool applyOverlay(ConfigParams *mcConfig, bool calibration)
-{
-    if (hasOverlay(mcConfig)) {
-        describeCalibration(mcConfig, calibration);
-        return mcConfig->getSignature() == signature;
-    }
-
-    if (mcConfig->getSignature() != stockSignature) {
-        return false;
-    }
-
-    add(mcConfig);
-    describeCalibration(mcConfig, calibration);
-
-    ConfigParams *reference = mcConfig->getReference();
-    if (reference && reference->hasParam(sensorModeParam) && !hasOverlay(reference)) {
-        add(reference);
-    }
-
-    if (mcConfig->getSignature() != signature) {
-        qWarning() << "HFI: the motor configuration signature is" << mcConfig->getSignature()
-                   << "expected" << signature;
-        removeOverlay(mcConfig);
-        return false;
-    }
-
-    return true;
-}
-
-/**
- * @brief removeOverlay
- * Take the additions away again, which leaves the motor configuration of the stock firmware with
- * the values that it has.
- *
- * @return
- * true if the configuration had the additions.
- */
-bool removeOverlay(ConfigParams *mcConfig)
-{
-    if (!hasOverlay(mcConfig)) {
-        return false;
-    }
-
-    strip(mcConfig, mcConfig);
-
-    ConfigParams *reference = mcConfig->getReference();
-    if (reference && hasOverlay(reference)) {
-        strip(reference, mcConfig);
-    }
-
-    savedFactorEditors().remove(mcConfig);
-    if (reference) {
-        savedFactorEditors().remove(reference);
-    }
-
-    return true;
 }
 
 bool opValid(int op)
@@ -528,7 +221,7 @@ bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error
 }
 
 // The currents are stored in steps of 0.1 A and a reference of 0 means that there is no profile.
-// The angles are stored in whole degrees and the d current in whole percent.
+// The angles are stored in whole degrees, and the d currents are set in whole percent.
 bool profileValid(const HFI_SAT_STATUS &status)
 {
     auto amps = [](double current) {
@@ -576,30 +269,30 @@ static double returnedHundredth(double value)
  */
 bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status)
 {
-    if (!hasOverlay(mcConfig) || !profileValid(status)) {
+    if (!hasSettings(mcConfig) || !profileValid(status)) {
         return false;
     }
 
     double current = std::round(status.current * 10.0) / 10.0;
     double load = std::round(status.a * 10.0) / 10.0;
-    int bias = int(std::round(status.bias));
-    int floor = int(std::round(status.b));
+    double bias = std::round(status.bias);
+    double floor = std::round(status.b);
     mcConfig->updateParamBool("foc_hfi_sat_invert", status.invert);
-    mcConfig->updateParamInt("foc_hfi_sat_bias", bias);
-    mcConfig->updateParamInt("foc_hfi_sat_floor", floor);
+    mcConfig->updateParamDouble("foc_hfi_sat_bias", bias);
+    mcConfig->updateParamDouble("foc_hfi_sat_floor", floor);
     mcConfig->updateParamDouble("foc_hfi_sat_current", current);
     mcConfig->updateParamDouble("foc_hfi_sat_load", load);
     mcConfig->updateParamEnum(sensorModeParam, sensorMode);
 
     // Updates can be switched off
     bool ok = mcConfig->getParamBool("foc_hfi_sat_invert") == status.invert &&
-            mcConfig->getParamInt("foc_hfi_sat_bias") == bias &&
-            mcConfig->getParamInt("foc_hfi_sat_floor") == floor &&
+            mcConfig->getParamDouble("foc_hfi_sat_bias") == bias &&
+            mcConfig->getParamDouble("foc_hfi_sat_floor") == floor &&
             mcConfig->getParamDouble("foc_hfi_sat_current") == current &&
             mcConfig->getParamDouble("foc_hfi_sat_load") == load &&
             mcConfig->getParamEnum(sensorModeParam) == sensorMode;
     for (int i = 0; i < terms; i++) {
-        QString name = QString("foc_hfi_sat_cross_%1").arg(i + 1);
+        QString name = QString("foc_hfi_sat_cross__%1").arg(i);
         double cross = returnedHundredth(status.cross[i]);
         mcConfig->updateParamDouble(name, cross);
         ok = ok && mcConfig->getParamDouble(name) == cross;
@@ -642,7 +335,7 @@ bool FluxResult::apply(ConfigParams *p) const
     p->updateParamDouble("foc_motor_r", resistance);
     p->updateParamDouble("foc_current_ki", ki);
     p->updateParamDouble("foc_dt_us", deadUs);
-    p->updateParamInt("foc_flux_lq", int(lqPercent));
+    p->updateParamDouble("foc_flux_lq", lqPercent);
     p->updateParamDouble("foc_sat_comp", factor);
     p->updateParamEnum("foc_sat_comp_mode", satCompLambdaFactor);
     p->updateParamEnum("foc_cc_decoupling", ccDecouplingCrossBemf);
@@ -650,7 +343,7 @@ bool FluxResult::apply(ConfigParams *p) const
 
     return p->getParamEnum("foc_observer_type") == fluxObserver &&
             p->getParamDouble("foc_motor_r") == resistance &&
-            p->getParamInt("foc_flux_lq") == int(lqPercent) &&
+            p->getParamDouble("foc_flux_lq") == lqPercent &&
             p->getParamDouble("foc_sat_comp") == factor;
 }
 

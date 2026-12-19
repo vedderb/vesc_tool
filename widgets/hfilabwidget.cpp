@@ -129,14 +129,13 @@ void HfiLabWidget::setVesc(VescInterface *vesc, HfiLabRunner *runner, HfiLab::Op
 
 /**
  * @brief HfiLabWidget::reloadParams
- * The motor configuration was loaded again, which is also when the additions of the HFI firmware
- * are made to it or taken away again.
+ * The motor configuration was loaded again.
  */
 void HfiLabWidget::reloadParams()
 {
     // Without calibration the HFI panel only explains how to enter the profile
     bool calibration = mVesc && mVesc->hasHfiCalibration();
-    bool show = mVesc && HfiLab::hasOverlay(mVesc->mcConfig()) &&
+    bool show = mVesc && HfiLab::hasSettings(mVesc->mcConfig()) &&
             (mOperation != HfiLab::OpFlux || calibration);
     setVisible(show);
 
@@ -275,7 +274,7 @@ void HfiLabWidget::updateUi()
 {
     bool flux = mOperation == HfiLab::OpFlux;
     bool calibration = mVesc && mVesc->hasHfiCalibration();
-    if (!mVesc || !mRunner || !HfiLab::hasOverlay(mVesc->mcConfig()) || (flux && !calibration)) {
+    if (!mVesc || !mRunner || !HfiLab::hasSettings(mVesc->mcConfig()) || (flux && !calibration)) {
         return;
     }
 

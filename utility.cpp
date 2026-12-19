@@ -921,8 +921,7 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
         }
 
         res.append(QVariantMap({{"canId", m.canId}, {"id", m.id}, {"uuid", uuid2Str(m.fw.uuid, false)},
-                                {"controller", controller}, {"hfiSettings", HfiLab::fwMatches(m.fw)},
-                                {"hfi", m.id >= 0 && HfiLab::fwHasCalibration(m.fw)}}));
+                                {"controller", controller}, {"hfi", m.id >= 0 && HfiLab::fwHasCalibration(m.fw)}}));
     }
 
     return res;

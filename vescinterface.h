@@ -427,9 +427,8 @@ private:
     bool mIsUploadingFw;
     bool mIsLastFwBootloader;
     bool mFwSupportsConfiguration;
-    bool mHfiFw; // The firmware has the HFI settings
-    bool mHfiCalibrationFw; // and can calibrate them
-    bool mHfiCalibration; // and the settings were added
+    bool mHfiCalibrationFw; // The firmware can calibrate the HFI settings
+    bool mHfiCalibration; // and the motor configuration has them
     HfiLabRunner *mHfiLabRunner;
 
     // FW Upload

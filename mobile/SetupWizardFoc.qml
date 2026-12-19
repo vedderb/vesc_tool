@@ -127,20 +127,6 @@ Item {
         motors = Utility.findMotors(VescIf, canDevs)
     }
 
-    // Stock and HFI firmware can report the same version but use different settings.
-    function compatibleMotors(selected) {
-        var hfi = mMcConf.hasParam("foc_hfi_sat_current")
-        var incompatible = selected.filter(m => m.hfiSettings !== hfi)
-        if (!incompatible.length) {
-            return true
-        }
-
-        VescIf.emitMessageDialog(qsTr("Motor Setup"),
-                                 qsTr("ESC %1 uses a different motor configuration format. Run setup separately for controllers with and without HFI firmware.")
-                                 .arg(motorNames(incompatible)), false, false)
-        return false
-    }
-
     function updateUsageListParams() {
         mMcConf.updateParamDouble("l_duty_start", usageModel.get(usageList.currentIndex).duty_start, null)
         mMcConf.updateParamInt("m_fault_stop_time_ms", usageModel.get(usageList.currentIndex).fault_stop_ms, null)
@@ -1066,10 +1052,6 @@ Item {
             repeat: false
             running: false
             onTriggered: {
-                if (!compatibleMotors(motors)) {
-                    enableDialog()
-                    return
-                }
                 Utility.restoreConfAll(VescIf, true, true, true)
                 // The CAN IDs can be other ones now
                 scanMotors()
@@ -1212,7 +1194,7 @@ Item {
             running: false
 
             onTriggered: {
-                if (stopped || !compatibleMotors(detectDialog.detected)) {
+                if (stopped) {
                     enableDialog()
                     return
                 }

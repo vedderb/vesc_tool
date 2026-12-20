@@ -20,7 +20,9 @@
 #include "parameditenum.h"
 #include "ui_parameditenum.h"
 #include <QDebug>
+#include <QListView>
 #include <QSignalBlocker>
+#include <QStandardItemModel>
 #include <QStylePainter>
 #include <QStyleOptionComboBox>
 #include "helpdialog.h"
@@ -81,6 +83,20 @@ void ParamEditEnum::setConfig(ConfigParams *config)
         } else {
             ui->valueBox->addItems(param->enumNames);
             connect(mConfig, &ConfigParams::paramChangedEnum, this, &ParamEditEnum::paramChangedIndex);
+
+            // Not in the list, and skipped by the wheel and the arrow keys
+            auto view = qobject_cast<QListView*>(ui->valueBox->view());
+            auto model = qobject_cast<QStandardItemModel*>(ui->valueBox->model());
+            for (int i = 0;i < param->enumNames.size();i++) {
+                if (!mConfig->isParamEnumOffered(mName, i)) {
+                    if (view) {
+                        view->setRowHidden(i, true);
+                    }
+                    if (model) {
+                        model->item(i)->setEnabled(false);
+                    }
+                }
+            }
         }
         ui->valueBox->setCurrentIndex(param->valInt);
     }

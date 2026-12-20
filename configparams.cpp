@@ -34,10 +34,19 @@
 #include "lzokay/lzokay.hpp"
 
 // Values from older configurations or firmwares can be outside of the current options, which
-// would show an empty selection.
-static int clampEnum(const ConfigParam &p, int val)
+// would show an empty selection. The unused motor type of firmware 8.00, the number of the
+// removed BLDC mode, runs as FOC there, and so reads as FOC.
+static int clampEnum(const QString &name, const ConfigParam &p, int val)
 {
-    return p.enumNames.isEmpty() ? val : qBound(0, val, int(p.enumNames.size()) - 1);
+    if (p.enumNames.isEmpty()) {
+        return val;
+    }
+
+    val = qBound(0, val, int(p.enumNames.size()) - 1);
+    if (name == "motor_type" && p.enumNames.at(val) == "Unused" && p.enumNames.contains("FOC")) {
+        val = p.enumNames.indexOf("FOC");
+    }
+    return val;
 }
 
 ConfigParams::ConfigParams(QObject *parent) : QObject(parent)
@@ -484,6 +493,22 @@ int ConfigParams::getParamMaxLen(const QString &name)
     return retVal;
 }
 
+/**
+ * @brief ConfigParams::isParamEnumOffered
+ * Whether the editors offer an option of an enum. The motor type offers neither BLDC, which VESC Tool no
+ * longer configures, nor the unused entry that firmware 8.00 has in its place. A configuration of older
+ * firmware in BLDC mode still shows it.
+ */
+bool ConfigParams::isParamEnumOffered(const QString &name, int index)
+{
+    if (!mParams.contains(name)) {
+        return false;
+    }
+
+    QString option = mParams[name].enumNames.value(index);
+    return !(name == "motor_type" && (option == "BLDC" || option == "Unused"));
+}
+
 QStringList ConfigParams::getParamEnumNames(const QString &name)
 {
     QStringList retVal;
@@ -905,7 +930,7 @@ void ConfigParams::setParamSerial(VByteArray &vb, const QString &name, QObject *
         case CFG_T_BOOL: {
             int val = vb.vbPopFrontInt8();
             if (p.type == CFG_T_ENUM) {
-                val = clampEnum(p, val);
+                val = clampEnum(name, p, val);
             }
 
             if (mUpdatesEnabled && (mUpdateOnlyName.isEmpty() || mUpdateOnlyName == name)) {
@@ -976,7 +1001,7 @@ void ConfigParams::updateParamEnum(QString name, int param, QObject *src)
     if (mParams.contains(name)) {
         ConfigParam &p = mParams[name];
         if (p.type == CFG_T_ENUM) {
-            param = clampEnum(p, param);
+            param = clampEnum(name, p, param);
             if (p.valInt != param) {
                 p.valInt = param;
                 emit paramChangedEnum(src, name, param);
@@ -1234,7 +1259,7 @@ bool ConfigParams::setXML(QXmlStreamReader &stream, QString configName)
                     break;
 
                 case CFG_T_ENUM:
-                    valInt = clampEnum(p, valInt);
+                    valInt = clampEnum(name, p, valInt);
                     if (valInt != p.valInt) {
                         p.valInt = valInt;
                         emit paramChangedEnum(nullptr, name, valInt);

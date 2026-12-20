@@ -402,11 +402,8 @@ private:
     bool mCustomConfigsLoaded;
     bool mCustomConfigRxDone;
 
-    bool mQmlHwLoaded;
-    QString mQmlHw;
+    // Empty when the UI isn't loaded
     QString mQmlHwFile;
-    bool mQmlAppLoaded;
-    QString mQmlApp;
     QString mQmlAppFile;
 
     QTimer *mTimer;

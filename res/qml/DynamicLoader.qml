@@ -23,6 +23,8 @@ import QtQuick.Layouts 1.3
 import QtQuick.Controls.Material 2.2
 import Vedder.vesc.utility 1.0
 
+import "qrc:/mobile/DeviceUi.js" as DeviceUi
+
 Item {
     // Keep the inset names available to older package and hardware UIs.
     property int notchLeft: 0
@@ -78,6 +80,21 @@ Item {
 
         function onReloadQml(str) {
             Qt.createQmlObject(str, container, "myCode");
+        }
+    }
+
+    // Device UIs are loaded from their files, see VescInterface::qmlHwUrl().
+    // Only some of the objects set as QmlUi have this signal.
+    Connections {
+        target: QmlUi
+        ignoreUnknownSignals: true
+
+        function onReloadQmlUrl(url) {
+            try {
+                DeviceUi.create(url, container, "UI")
+            } catch (e) {
+                console.error(e.message)
+            }
         }
     }
 }

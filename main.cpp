@@ -1509,6 +1509,7 @@ int main(int argc, char *argv[])
     BoardSetupWindow *bw = nullptr;
     QmlUi *qmlUi = nullptr;
     QString qmlStr;
+    QString qmlUrl;
 
     bool serialAutoconnect = vescPort.isEmpty();
 
@@ -2164,11 +2165,11 @@ int main(int argc, char *argv[])
             if (loadQmlVesc) {
                 QObject::connect(vesc, &VescInterface::qmlLoadDone, [&]() {
                     if (vesc->qmlAppLoaded()) {
-                        qmlStr = vesc->qmlApp();
+                        qmlUrl = vesc->qmlAppUrl();
                     } else if (vesc->qmlHwLoaded()) {
-                        qmlStr = vesc->qmlHw();
+                        qmlUrl = vesc->qmlHwUrl();
                     } else {
-                        qmlStr = "";
+                        qmlUrl = "";
                     }
 
                     QTimer::singleShot(10, [&]() {
@@ -2176,7 +2177,9 @@ int main(int argc, char *argv[])
                     });
 
                     QTimer::singleShot(1000, [&]() {
-                        qmlUi->emitReloadQml(qmlStr);
+                        if (!qmlUrl.isEmpty()) {
+                            qmlUi->emitReloadQmlUrl(qmlUrl);
+                        }
                     });
                 });
 
@@ -2230,6 +2233,16 @@ int main(int argc, char *argv[])
                     qDebug() << msg;
                 } else  {
                     qWarning() << msg;
+                }
+            });
+
+            QObject::connect(vesc, &VescInterface::messageDialog, []
+                             (const QString &title, const QString &msg, bool isGood, bool richText) {
+                (void)richText;
+                if (isGood) {
+                    qDebug() << title << ":" << msg;
+                } else {
+                    qWarning() << title << ":" << msg;
                 }
             });
         } else if (useMobileUi) {

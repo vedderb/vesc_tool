@@ -207,6 +207,7 @@ SOURCES += main.cpp\
     ctolisp.cpp \
     datatypes.cpp \
     dbcfile.cpp \
+    deviceuicache.cpp \
     mainwindow.cpp \
     boardsetupwindow.cpp \
     packet.cpp \
@@ -250,6 +251,7 @@ HEADERS  += mainwindow.h \
     commands.h \
     datatypes.h \
     dbcfile.h \
+    deviceuicache.h \
     configparams.h \
     configparam.h \
     vescinterface.h \

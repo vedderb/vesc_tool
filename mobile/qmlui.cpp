@@ -153,6 +153,11 @@ void QmlUi::emitReloadQml(QString str)
     emit reloadQml(str);
 }
 
+void QmlUi::emitReloadQmlUrl(QString url)
+{
+    emit reloadQmlUrl(url);
+}
+
 void QmlUi::emitToggleFullscreen()
 {
     emit toggleFullscreen();

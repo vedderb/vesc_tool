@@ -40,6 +40,7 @@ ApplicationWindow {
 
     property string lastFile: ""
     property string pendingQml: ""
+    property string pendingQmlUrl: ""
     property bool wasFullscreen: false
 
     onClosing: {
@@ -62,6 +63,12 @@ ApplicationWindow {
                     pendingQml = ""
                     QmlUi.reloadQml(str)
                 }
+
+                if (pendingQmlUrl.length > 0) {
+                    var url = pendingQmlUrl
+                    pendingQmlUrl = ""
+                    QmlUi.reloadQmlUrl(url)
+                }
             }
         }
     }
@@ -71,6 +78,7 @@ ApplicationWindow {
 
         function onReloadFile(fileName) {
             pendingQml = ""
+            pendingQmlUrl = ""
             loader.source = ""
             loadTimer.start()
             lastFile = fileName
@@ -79,6 +87,12 @@ ApplicationWindow {
         function onReloadQml(str) {
             if (loader.status !== Loader.Ready) {
                 pendingQml = str
+            }
+        }
+
+        function onReloadQmlUrl(url) {
+            if (loader.status !== Loader.Ready) {
+                pendingQmlUrl = url
             }
         }
 

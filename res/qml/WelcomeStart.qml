@@ -73,10 +73,11 @@ ScrollView {
         // IMU_TYPE_EXTERNAL_BMI160 reads "External · BMI160", AHRS_MODE_MADGWICK_FUSION "Madgwick Fusion"
         var word = function(w) { return w.charAt(0) + w.slice(1).toLowerCase() }
         var imuType = app.getParamValueString("imu_conf.type").replace(/^IMU_TYPE_/, "").split("_")
-        focFacts = [[qsTr("Motor type"), mc.getParamValueString("motor_type")],
-                    [qsTr("Sensor mode"), mc.getParamValueString(mc.getParamEnum("motor_type") === 2 ? "foc_sensor_mode" : "sensor_mode")],
-                    [qsTr("Current limits"), qsTr("Motor %1 A · Battery %2 A").arg(Math.round(mc.getParamDouble("l_current_max")))
-                                                                             .arg(Math.round(mc.getParamDouble("l_in_current_max")))]]
+        // Only FOC has a sensor mode
+        focFacts = [[qsTr("Motor type"), mc.getParamValueString("motor_type")]].concat(
+                    mc.getParamEnum("motor_type") === 2 ? [[qsTr("Sensor mode"), mc.getParamValueString("foc_sensor_mode")]] : [],
+                    [[qsTr("Current limits"), qsTr("Motor %1 A · Battery %2 A").arg(Math.round(mc.getParamDouble("l_current_max")))
+                                                                              .arg(Math.round(mc.getParamDouble("l_in_current_max")))]])
         inputFacts = [[qsTr("App to use"), appName]].concat(
                     conf !== "" ? [[qsTr("Control mode"), app.getParamValueString(conf + "ctrl_type")],
                                    [qsTr("Throttle curve"), app.getParamValueString(conf + "throttle_exp_mode") + " · " +

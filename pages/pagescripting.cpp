@@ -301,8 +301,6 @@ void PageScripting::on_runWindowButton_clicked()
 
     if (!mQmlUi.isCustomGuiRunning()) {
         mQmlUi.startCustomGui(mVesc);
-    } else {
-        mQmlUi.clearQmlCache();
     }
 
     QTimer::singleShot(10, [this]() {

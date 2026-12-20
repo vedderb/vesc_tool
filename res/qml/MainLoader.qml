@@ -72,7 +72,6 @@ ApplicationWindow {
         function onReloadFile(fileName) {
             pendingQml = ""
             loader.source = ""
-            QmlUi.clearQmlCache()
             loadTimer.start()
             lastFile = fileName
         }
@@ -155,6 +154,12 @@ ApplicationWindow {
         repeat: false
         running: false
         interval: 200
-        onTriggered: loader.source = lastFile + "?t=" + Date.now()
+        onTriggered: {
+            // Only once the old item is deleted, which unloading schedules. The types it uses would
+            // stay cached, and a changed UI with new inline components under the same document name
+            // would fail with "is not a type".
+            QmlUi.clearQmlCache()
+            loader.source = lastFile + "?t=" + Date.now()
+        }
     }
 }

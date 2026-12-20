@@ -1517,8 +1517,6 @@ int main(int argc, char *argv[])
     QObject::connect(&connTimer, &QTimer::timeout, [&]() {
         if (!vesc->isPortConnected()) {
             if (qmlUi != nullptr) {
-                qmlUi->clearQmlCache();
-
                 QTimer::singleShot(10, [&]() {
                     qmlUi->emitReloadCustomGui("qrc:/res/qml/DynamicLoader.qml");
                 });
@@ -2172,8 +2170,6 @@ int main(int argc, char *argv[])
                     } else {
                         qmlStr = "";
                     }
-
-                    qmlUi->clearQmlCache();
 
                     QTimer::singleShot(10, [&]() {
                         qmlUi->emitReloadCustomGui("qrc:/res/qml/DynamicLoader.qml");

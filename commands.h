@@ -74,14 +74,6 @@ public:
     Q_INVOKABLE bool getMaxPowerLossBug() const;
     void setMaxPowerLossBug(bool maxPowerLossBug);
 
-    // The controller connected by USB has the detection. Only then are its operations sent. Sending
-    // is not for scripts: SatDetectRunner keeps the motor safe.
-    Q_INVOKABLE bool satDetect() const;
-    void setSatDetect(bool satDetect);
-    bool hfiSat(int op);
-    // Read the status, which firmware with the detection answers on any port
-    void satDetectProbe();
-
     Q_INVOKABLE QVariantList fileBlockList(QString path);
     Q_INVOKABLE QByteArray fileBlockRead(QString path);
     Q_INVOKABLE bool fileBlockWrite(QString path, QByteArray data);
@@ -178,8 +170,6 @@ signals:
 
     void canUpdateBaudRx(bool ok);
 
-    void satDetectChanged(bool satDetect);
-    void hfiSatReceived(QByteArray packet);
     void motorEstopSent();
 
 public slots:
@@ -314,7 +304,6 @@ private:
     bool mLimitedSupportsFwdAllCan;
     bool mLimitedSupportsEraseBootloader;
     bool mMaxPowerLossBug;
-    bool mSatDetect;
     QVector<int> mCompatibilityCommands; // int to be QML-compatible
     QMap<int, BMS_VALUES> mBmsValues;
 

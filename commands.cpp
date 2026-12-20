@@ -18,7 +18,6 @@
     */
 
 #include "commands.h"
-#include "satdetect.h"
 #include "qelapsedtimer.h"
 #include "utility.h"
 #include <QDebug>
@@ -33,7 +32,6 @@ Commands::Commands(QObject *parent) : QObject(parent)
     mLimitedSupportsFwdAllCan = false;
     mLimitedSupportsEraseBootloader = false;
     mMaxPowerLossBug = false;
-    mSatDetect = false;
     mCheckNextMcConfig = false;
 
     mTimer = new QTimer(this);
@@ -1140,10 +1138,6 @@ void Commands::processPacket(QByteArray data)
         auto ok = vb.vbPopFrontInt8();
         emit canUpdateBaudRx(ok);
     } break;
-
-    case COMM_HFI_SAT:
-        emit hfiSatReceived(data);
-        break;
 
     default:
         break;
@@ -2373,49 +2367,6 @@ bool Commands::getMaxPowerLossBug() const
 void Commands::setMaxPowerLossBug(bool maxPowerLossBug)
 {
     mMaxPowerLossBug = maxPowerLossBug;
-}
-
-bool Commands::satDetect() const
-{
-    return mSatDetect;
-}
-
-void Commands::setSatDetect(bool satDetect)
-{
-    if (mSatDetect != satDetect) {
-        mSatDetect = satDetect;
-        emit satDetectChanged(mSatDetect);
-    }
-}
-
-/**
- * @brief Commands::hfiSat
- * Send one request to HFI firmware with calibration. See satdetect.h for the operations.
- *
- * It is also sent with CAN forwarding, because the second motor of a dual controller is reached that
- * way. The firmware refuses requests that came from another controller over CAN.
- *
- * @return
- * true if it was sent, which it is not to other firmwares and not over other ports than USB.
- */
-bool Commands::hfiSat(int op)
-{
-    if (!mSatDetect || !SatDetect::opValid(op)) {
-        return false;
-    }
-
-    emitData(SatDetect::request(op));
-    return true;
-}
-
-/**
- * @brief Commands::satDetectProbe
- * Send a status read to find out whether the controller has the detection. It is sent with CAN
- * forwarding too. Other firmware does not answer.
- */
-void Commands::satDetectProbe()
-{
-    emitData(SatDetect::request(SatDetect::OpStatus));
 }
 
 QVariantList Commands::fileBlockList(QString path)

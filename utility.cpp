@@ -55,7 +55,6 @@
 #include "maddy/parser.h"
 #include "heatshrink/heatshrinkif.h"
 #include "hexfile.h"
-#include "satdetect.h"
 #include <QSaveFile>
 #include <QQmlEngine>
 #include <QQmlAbstractUrlInterceptor>
@@ -817,65 +816,6 @@ QString Utility::detectAllFoc(VescInterface *vesc,
     return res;
 }
 
-// Run one calibration and wait for its result, or for the reason that there is none
-static bool satDetectBlocking(SatDetectRunner *runner, int op, HFI_SAT_STATUS *status, QString *error)
-{
-    QEventLoop loop;
-    bool res = false;
-
-    QObject::connect(runner, &SatDetectRunner::finished, &loop, [&](HFI_SAT_STATUS st) {
-        *status = st;
-        res = true;
-        loop.quit();
-    });
-
-    QObject::connect(runner, &SatDetectRunner::failed, &loop, [&](int, QString reason) {
-        *error = reason;
-        loop.quit();
-    });
-
-    if (!runner->start(op)) {
-        *error = QObject::tr("Could not start detection.");
-        return false;
-    }
-
-    loop.exec();
-
-    // After a lost reply the controller can still be busy, when it ignores most other commands
-    for (int i = 0;i < 5 && runner->controllerBusy();i++) {
-        Utility::sleepWithEventLoop(SatDetect::statusReadDelay);
-        if (runner->readStatus()) {
-            Utility::waitSignal(runner, SIGNAL(phaseChanged()), 2 * SatDetect::timeoutStatus);
-        }
-    }
-
-    return res;
-}
-
-// Ask the selected controller whether it has the detection, if the motor configuration of its
-// firmware version has the settings. Other firmware does not answer.
-static bool satDetectProbeBlocking(VescInterface *vesc, const FW_RX_PARAMS &fw)
-{
-    if (!vesc->getSupportedFirmwarePairs().contains(qMakePair(fw.major, fw.minor)) ||
-            !SatDetect::hasSettings(vesc->mcConfig())) {
-        return false;
-    }
-
-    bool res = false;
-    QEventLoop loop;
-    QObject::connect(vesc->commands(), &Commands::hfiSatReceived, &loop, [&](QByteArray packet) {
-        HFI_SAT_STATUS st;
-        if (SatDetect::parseReply(packet, &st) && SatDetect::answersStatus(st)) {
-            res = true;
-            loop.quit();
-        }
-    });
-    QTimer::singleShot(SatDetect::timeoutProbe, &loop, &QEventLoop::quit);
-    vesc->commands()->satDetectProbe();
-    loop.exec();
-    return res;
-}
-
 /**
  * @brief Utility::findMotors
  * Ask the local VESC and the listed CAN devices who they are. Dual controllers answer at two CAN IDs,
@@ -888,9 +828,8 @@ static bool satDetectProbeBlocking(VescInterface *vesc, const FW_RX_PARAMS &fw)
  * A list with CAN-IDs to ask
  *
  * @return
- * For each motor the canId to select it, -1 for the local VESC, its own id and uuid, controller, which
- * is the canId of motor 1 of the controller, and satDetect if the controller has the detection. VESCs that
- * do not answer are left out.
+ * For each motor the canId to select it, -1 for the local VESC, its own id and uuid, and controller, which
+ * is the canId of motor 1 of the controller. VESCs that do not answer are left out.
  */
 QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
 {
@@ -898,7 +837,6 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
         int canId;
         int id;
         FW_RX_PARAMS fw;
-        bool satDetect;
     };
     QVector<Motor> motors;
     Commands *cmd = vesc->commands();
@@ -907,7 +845,7 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
     for (int canId: canIds) {
         vesc->canTmpOverride(canId >= 0, canId);
 
-        Motor m = {canId, canId, FW_RX_PARAMS(), false};
+        Motor m = {canId, canId, FW_RX_PARAMS()};
         if (!getFwVersionBlocking(vesc, &m.fw) || m.fw.hwType != HW_TYPE_VESC) {
             continue;
         }
@@ -927,7 +865,6 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
             disconnect(conn);
         }
 
-        m.satDetect = m.id >= 0 && satDetectProbeBlocking(vesc, m.fw);
         motors.append(m);
     }
     vesc->canTmpOverrideEnd();
@@ -947,234 +884,7 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
         }
 
         res.append(QVariantMap({{"canId", m.canId}, {"id", m.id}, {"uuid", uuid2Str(m.fw.uuid, false)},
-                                {"controller", controller}, {"satDetect", m.satDetect}}));
-    }
-
-    return res;
-}
-
-/**
- * @brief Utility::satDetectMotors
- * Calibrate the saturated flux observer, and LC-HFI on motors without sensors, and store the
- * results. The motors have to be detected first. They turn, so ask before calling this.
- *
- * @param vesc
- * VescInterface pointer
- *
- * @param motors
- * The motors to calibrate, from findMotors. Only the ones of the controller connected by USB turn, and
- * only if they still answer as they did then. After STOP, satDetectStop, or a failure that does not
- * depend on the motor, no other motor is started.
- *
- * @param stopped
- * Nothing is started, for a STOP that came before.
- *
- * @return
- * The id of the motor, name and text of each calibration, and failed if trying again can help. The
- * values are the ones in the result of detectAllFoc that changed, as the motor has stored them.
- */
-QVariantList Utility::satDetectMotors(VescInterface *vesc, QVariantList motors, bool stopped)
-{
-    QVariantList res;
-    Commands *cmd = vesc->commands();
-    ConfigParams *p = vesc->mcConfig();
-    SatDetectRunner *runner = vesc->satDetectRunner();
-    bool ended = stopped || !cmd->satDetect();
-
-    auto add = [&res](int id, int op, const QString &text, bool failed, const QVariantMap &values = QVariantMap()) {
-        res.append(QVariantMap({{"id", id}, {"text", text}, {"failed", failed}, {"values", values},
-                                {"name", op == SatDetect::OpFlux ? tr("Flux observer") : tr("HFI")}}));
-    };
-
-    auto readConf = [vesc, cmd, p]() {
-        if (!vesc->isPortConnected()) {
-            return false;
-        }
-
-        cmd->getMcconf();
-        return waitSignal(p, SIGNAL(updated()), 4000);
-    };
-
-    // Returns false if the controller refused, which it also does for the other calibration then
-    auto calibrate = [&](int id, int op) {
-        // The controller reports whole ERPM and requires strictly less than 10.
-        bool standstill = !ended && waitMotorStop(vesc, 9.0, 10000);
-
-        if (ended) {
-            add(id, op, tr("Detection not run."), true);
-            return true;
-        }
-
-        if (!standstill) {
-            ended = true;
-            add(id, op, tr("Could not confirm the motor stopped."), true);
-            return false;
-        }
-
-        HFI_SAT_STATUS st;
-        QString error;
-        if (!satDetectBlocking(runner, op, &st, &error)) {
-            ended = true;
-            add(id, op, error, true);
-            return true;
-        }
-
-        if (st.result == SatDetect::ResultUnsupported || st.result == SatDetect::ResultConfig) {
-            add(id, op, SatDetect::failureText(st, p), false);
-            return false;
-        }
-
-        if (st.state != SatDetect::StateSuccess) {
-            // Only these say nothing about the next calibration
-            bool next = st.result == SatDetect::ResultWeak || st.result == SatDetect::ResultMotion ||
-                    st.result == SatDetect::ResultAmbiguous || st.result == SatDetect::ResultFit;
-            ended = ended || !next || st.fault != FAULT_CODE_NONE;
-            error = faultToDescription(mc_fault_code(st.fault));
-            add(id, op, error.isEmpty() ? SatDetect::failureText(st, p) : error, true);
-            return true;
-        }
-
-        bool ready = !ended && readConf();
-        if (ended) {
-            add(id, op, tr("Detection not run."), true);
-            return true;
-        }
-
-        if (!ready || !(op == SatDetect::OpFlux ? SatDetect::FluxResult(st).apply(p) : SatDetect::applyProfile(p, st))) {
-            ended = true;
-            add(id, op, tr("Could not apply the detection result."), true);
-            return true;
-        }
-
-        // The write is confirmed when it is stored. Then compare what the controller uses.
-        ConfigParams written;
-        written = *p;
-        bool ok = writeConfigBlocking(vesc, true);
-        QVariantMap values;
-        if (readConf()) {
-            values["Motor R"] = QString("%1 mΩ").arg(p->getParamDouble("foc_motor_r") * 1e3, 0, 'f', 2);
-            values["Sensors"] = p->getParamEnumNames("foc_sensor_mode").value(p->getParamEnum("foc_sensor_mode"));
-        } else {
-            ok = false;
-        }
-        for (const QString &name: p->checkDifference(&written)) {
-            ok = ok && name.startsWith("foc_offsets_");
-        }
-
-        ended = ended || !ok;
-        QString status = tr("Could not write the detection result.");
-        if (ok) {
-            status = tr("Detected");
-        }
-        add(id, op, status, !ok, values);
-        return true;
-    };
-
-    // STOP also ends the sequence if it arrives between motors or during readback.
-    QObject context;
-    connect(runner, &SatDetectRunner::phaseChanged, &context, [&ended, runner]() {
-        ended = ended || runner->phase() == SatDetectRunner::Stopping;
-    });
-    connect(cmd, &Commands::motorEstopSent, &context, [&ended]() { ended = true; });
-    connect(vesc, &VescInterface::portConnectedChanged, &context, [&ended]() { ended = true; });
-
-    cmd->disableAppOutput(180000, true);
-    sleepWithEventLoop(100);
-
-    for (const QVariant &m: motors) {
-        const QVariantMap motor = m.toMap();
-        int canId = motor.value("canId").toInt();
-        int id = motor.value("id").toInt();
-
-        // Other firmwares do not know the request
-        if (!motor.value("satDetect").toBool()) {
-            continue;
-        }
-
-        if (motor.value("controller").toInt() >= 0) {
-            add(id, SatDetect::OpFlux, tr("Detection runs only on the controller connected by USB."), false);
-            continue;
-        }
-
-        // Ask again who answers here before anything can turn. The controller can be another one by now.
-        QVariantMap now;
-        if (!ended) {
-            for (const QVariant &n: findMotors(vesc, canId >= 0 ? QVector<int>({canId}) : QVector<int>())) {
-                now = n.toMap();
-            }
-            ended = ended || now.value("canId") != canId || now.value("controller") != -1;
-        }
-
-        if (!ended && now.value("uuid") != motor.value("uuid")) {
-            add(id, SatDetect::OpFlux, tr("Detection not run, another controller is connected."), true);
-            continue;
-        }
-
-        vesc->canTmpOverride(canId >= 0, canId);
-        bool confRead = !ended && readConf();
-        ended = ended || !confRead;
-        if (!calibrate(id, SatDetect::OpFlux) || !confRead) {
-            continue;
-        }
-
-        int mode = p->getParamEnum("foc_sensor_mode");
-        if (mode == 0 || mode == SatDetect::sensorMode) {
-            calibrate(id, SatDetect::OpCalibrate);
-        }
-    }
-
-    vesc->canTmpOverrideEnd();
-    cmd->disableAppOutput(0, true);
-    readConf();
-
-    return res;
-}
-
-/**
- * @brief Utility::satDetectStop
- * Stop the calibration that is running and do not start another one.
- */
-void Utility::satDetectStop(VescInterface *vesc)
-{
-    vesc->satDetectRunner()->stop();
-}
-
-/**
- * @brief Utility::satDetectRun
- * Run the flux observer or the LC-HFI detection on the controller connected by USB and put the
- * result in the motor configuration, like the panels of the FOC page. The motor turns, so ask before
- * calling this.
- *
- * @return
- * ok, text with the result or the reason that there is none, and values with what was measured
- */
-QVariantMap Utility::satDetectRun(VescInterface *vesc, bool flux)
-{
-    int op = flux ? SatDetect::OpFlux : SatDetect::OpCalibrate;
-    ConfigParams *p = vesc->mcConfig();
-    QVariantMap res({{"ok", false}, {"values", QStringList()}});
-
-    if (!vesc->hasSatDetect() || !vesc->commands()->satDetect()) {
-        res["text"] = tr("Detection runs only on the controller connected by USB.");
-        return res;
-    }
-
-    HFI_SAT_STATUS st;
-    QString error;
-    if (!satDetectBlocking(vesc->satDetectRunner(), op, &st, &error)) {
-        res["text"] = error;
-        return res;
-    }
-
-    res["values"] = SatDetect::resultFields(st);
-    if (st.state == SatDetect::StateSuccess) {
-        bool applied = flux ? SatDetect::FluxResult(st).apply(p) : SatDetect::applyProfile(p, st);
-        res["ok"] = applied;
-        res["text"] = applied ? tr("Detected. Press Write to save.") : tr("Could not apply the detection result.");
-    } else if (st.fault != FAULT_CODE_NONE) {
-        res["text"] = Commands::faultToStr(mc_fault_code(st.fault));
-    } else {
-        res["text"] = SatDetect::failureText(st, p);
+                                {"controller", controller}}));
     }
 
     return res;
@@ -1254,36 +964,17 @@ ENCODER_DETECT_RES Utility::measureEncoderBlocking(VescInterface *vesc, double c
 
 bool Utility::waitMotorStop(VescInterface *vesc, double erpmTres, int timeoutMs)
 {
-    // A missing reply, a selective update without RPM or a late reply from before the CAN ID was changed
-    // cannot confirm a stop.
-    bool stopped = false;
-    QEventLoop loop;
-    QTimer poll;
-    Commands *cmd = vesc->commands();
-    connect(cmd, &Commands::valuesReceived, &loop, [&](const MC_VALUES &values, unsigned int mask) {
-        if ((mask & (1u << 7)) && fabs(values.rpm) <= erpmTres &&
-                (!cmd->getSendCan() || values.vesc_id == cmd->getCanSendId())) {
-            stopped = true;
-            loop.quit();
-        }
-    });
-    connect(vesc, &VescInterface::portConnectedChanged, &loop, &QEventLoop::quit);
-    connect(cmd, &Commands::motorEstopSent, &loop, &QEventLoop::quit);
-    SatDetectRunner *runner = vesc->satDetectRunner();
-    connect(runner, &SatDetectRunner::phaseChanged, &loop, [&loop, runner]() {
-        if (runner->phase() == SatDetectRunner::Stopping) {
-            loop.quit();
-        }
-    });
-    connect(&poll, &QTimer::timeout, &loop, [cmd]() { cmd->getValues(); });
-    poll.start(100);
-    QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);
-    cmd->getValues();
-    if (!stopped && vesc->isPortConnected()) {
-        loop.exec();
+    QTimer t;
+    t.start(timeoutMs);
+    t.setSingleShot(true);
+
+    auto val = getMcValuesBlocking(vesc);
+    while (t.isActive() && fabs(val.rpm) > erpmTres) {
+        val = getMcValuesBlocking(vesc);
+        sleepWithEventLoop(100);
     }
 
-    return stopped;
+    return t.isActive();
 }
 
 bool Utility::resetInputCan(VescInterface *vesc, QVector<int> canIds)

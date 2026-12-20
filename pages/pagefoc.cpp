@@ -18,7 +18,6 @@
     */
 
 #include "pagefoc.h"
-#include "satdetect.h"
 #include "ui_pagefoc.h"
 #include <QMessageBox>
 
@@ -49,9 +48,7 @@ void PageFoc::setVesc(VescInterface *vesc)
         ui->detectFoc->setVesc(mVesc);
         ui->detectFocHall->setVesc(mVesc);
         ui->detectFocEncoder->setVesc(mVesc);
-        auto runner = mVesc->satDetectRunner();
-        ui->hfiDetect->setVesc(mVesc, runner);
-        ui->fluxDetect->setVesc(mVesc, runner, SatDetect::OpFlux);
+
         reloadParams();
     }
 }
@@ -80,35 +77,7 @@ void PageFoc::reloadParams()
         ui->offsetTab->addParamSubgroup(mVesc->mcConfig(), "foc", "offsets");
         ui->fwTab->addParamSubgroup(mVesc->mcConfig(), "foc", "field weakening");
         ui->advancedTab->addParamSubgroup(mVesc->mcConfig(), "foc", "advanced");
-
-        ui->hfiDetect->reloadParams();
-        ui->fluxDetect->reloadParams();
     }
-}
-
-// Keep the edits and show the HFI tab if a FOC motor is missing a valid fit.
-bool PageFoc::checkHfiWrite()
-{
-    ConfigParams *p = mVesc->mcConfig();
-    if (!SatDetect::hasSettings(p) || p->getParamEnum("motor_type") != SatDetect::motorTypeFoc ||
-            p->getParamEnum("foc_sensor_mode") != SatDetect::sensorMode) {
-        return true;
-    }
-    bool selected = SatDetect::hasProfile(p);
-    if (!selected || !SatDetect::referenceFits(p)) {
-        ui->tabWidget->setCurrentWidget(ui->tab_6);
-        QString message;
-        if (mVesc->hasSatDetect()) {
-            message = selected ? tr("Check the measured reference and absolute current limit or run detection again.") :
-                                 tr("Run LC-HFI detection or set Reference Current.");
-        } else {
-            message = selected ? tr("Check the measured reference and absolute current limit.") :
-                                 tr("Set Reference Current and the profile of this motor.");
-        }
-        mVesc->emitStatusMessage(message, false);
-        return false;
-    }
-    return true;
 }
 
 void PageFoc::on_openloopOldButton_clicked()

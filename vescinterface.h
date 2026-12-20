@@ -63,8 +63,6 @@
 #include <QJniEnvironment>
 #endif
 
-class SatDetectRunner;
-
 class VescInterface : public QObject
 {
     Q_OBJECT
@@ -237,8 +235,6 @@ public:
     Q_INVOKABLE void emitConfigurationChanged();
 
     Q_INVOKABLE bool getFwSupportsConfiguration() const;
-    Q_INVOKABLE bool hasSatDetect() const;
-    SatDetectRunner *satDetectRunner() const;
 
     // Configuration backups
     Q_INVOKABLE bool confStoreBackup(bool can, QString name = "");
@@ -427,10 +423,6 @@ private:
     bool mIsUploadingFw;
     bool mIsLastFwBootloader;
     bool mFwSupportsConfiguration;
-    bool mSatDetectFw; // The controller answered the status read of the detection
-    bool mSatDetectAvail; // and the motor configuration has the settings
-    SatDetectRunner *mSatDetectRunner;
-    QTimer *mSatDetectProbeTimer; // Runs while that answer is awaited
 
     // FW Upload
     bool mCancelFwUpload;
@@ -539,7 +531,6 @@ private:
     bool mIgnoreCustomConfigs;
 
     void updateFwRx(bool fwRx);
-    void satDetectUpdate(bool notify);
     void setLastConnectionType(conn_t type);
 
 };

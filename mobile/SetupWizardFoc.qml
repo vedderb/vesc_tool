@@ -42,15 +42,10 @@ Item {
     property int battCells: mMcConf.getParamInt("si_battery_cells")
     property string detectResult: ""
     property bool detecting: false
-    // Results of Utility.satDetectMotors for the detected motors
-    property var calibration: []
     // Values that the motors stored after detection by ID. They replace the ones in detectResult.
     property var stored: ({})
-    // The motors that calibration turns at the moment
-    property var calibrating: []
-    // Keep STOP latched through detection and all subsequent calibrations.
+    // Keep STOP latched through detection and the writes after it.
     property bool stopped: false
-    property bool connected: VescIf.isPortConnected()
     // Set by the desktop: a wide and low dialog in the look of the desktop pages
     property bool desktop: false
     // The layouts for landscape phones and for tablets, the desktop always has the tablet one
@@ -154,8 +149,7 @@ Item {
         target: VescIf
 
         function onPortConnectedChanged() {
-            connected = VescIf.isPortConnected()
-            if (!connected) {
+            if (!VescIf.isPortConnected()) {
                 stopped = true
             }
         }
@@ -873,7 +867,6 @@ Item {
                         DetectResultView {
                             width: resultPane.availableWidth
                             result: detectResult
-                            calibration: topItem.calibration
                             stored: topItem.stored
                         }
                     }
@@ -1133,23 +1126,15 @@ Item {
         acceptText: qsTr("Run detection")
         title: "Detect FOC Parameters"
         iconSource: "qrc" + Utility.getThemePath() + "icons/Detect FOC-96.png"
-        property bool canCalibrate: false
-        // The firmware of the connected controller has the detection
-        property bool hasCalibration: false
         // CAN ID of the selected motor, -1 is the local one
         property int selected: -1
         readonly property var selectedMotor: motors.find(m => m.canId === selected)
         // Detection always turns both motors of a dual controller
         readonly property var detected: motors.filter(m => detectCanBox.checked ||
                                                       (selectedMotor && m.controller === selectedMotor.controller))
-        // Only the controller connected by USB can calibrate
-        readonly property var calibrated: detected.filter(m => canCalibrate && m.satDetect && m.controller < 0)
-        readonly property bool calibrate: calibrateBox.checked
 
         onAboutToShow: {
             selected = mCommands.getSendCan() ? mCommands.getCanSendId() : -1
-            canCalibrate = mCommands.satDetect()
-            hasCalibration = VescIf.hasSatDetect()
         }
 
         ColumnLayout {
@@ -1160,26 +1145,13 @@ Item {
                 text: (detectCanBox.checked ? qsTr("All motors will spin. Make sure nothing is in the way.") :
                                              qsTr("All motors on the selected controller (ESC %1) will spin. Make sure nothing is in the way.").
                                              arg(motorNames(detectDialog.detected))) +
-                      " " + qsTr("The selected battery settings will be saved before the motors spin.") +
-                      (detectDialog.calibrate ? " " + calibrationWarning(detectDialog.calibrated) : "")
+                      " " + qsTr("The selected battery settings will be saved before the motors spin.")
             }
 
             CheckBox {
                 id: detectCanBox
                 checked: true
                 text: "Detect all motors over CAN Bus"
-            }
-
-            CheckBox {
-                id: calibrateBox
-                property bool wanted: true
-                enabled: detectDialog.calibrated.length > 0
-                checked: enabled && wanted
-                onToggled: wanted = checked
-                text: enabled ? qsTr("Detect flux observer and LC-HFI") :
-                                !detectDialog.hasCalibration ? qsTr("Detect flux observer and LC-HFI (not in this firmware)") :
-                                detectDialog.canCalibrate ? qsTr("Detect flux observer and LC-HFI (only on the controller connected by USB)") :
-                                                            qsTr("Detect flux observer and LC-HFI (needs a computer connected by USB)")
             }
         }
 
@@ -1222,7 +1194,6 @@ Item {
                     return
                 }
 
-                calibration = []
                 stored = {}
                 var res = ""
                 if (!stopped) {
@@ -1264,10 +1235,7 @@ Item {
                         enableDialog()
                         return
                     }
-                    if (detectDialog.calibrate) {
-                        calibrateMotors(detectDialog.detected)
-                    }
-                    setHfiStart(detectDialog.detected, true)
+                    setHfiStart(detectDialog.detected)
                 }
                 enableDialog()
 
@@ -1287,10 +1255,6 @@ Item {
         return motors.map(m => m.id).join(qsTr(" and "))
     }
 
-    function calibrationWarning(motors) {
-        return qsTr("Flux observer and LC-HFI detection turns ESC %1 again. Keep the shafts clear.").arg(motorNames(motors))
-    }
-
     // Apply settings of the selected motor to the motors to detect. The functions of Utility for this
     // take an empty list for only the selected motor, and always set the local one with other lists.
     function setDetected(set) {
@@ -1304,25 +1268,13 @@ Item {
         })
     }
 
-    function calibrateMotors(motors) {
-        if (!stopped) {
-            calibrating = motors.filter(m => m.satDetect && m.controller < 0)
-            commDialog.open()
-        }
-
-        var res = Utility.satDetectMotors(VescIf, motors, stopped)
-        calibrating = []
-        calibration = calibration.filter(c => !motors.some(m => m.id === c.id)).concat(res)
-        res.forEach(c => setStored(c.id, c.values))
-    }
-
     function setStored(id, values) {
         stored = Object.assign({}, stored, {[id]: Object.assign({}, stored[id], values)})
     }
 
     // Set sensor mode to HFI start where the motor is sensorless, if the firmware supports it
-    // and the motor and application suggest it. Or back to sensorless, which calibration needs.
-    function setHfiStart(motors, start) {
+    // and the motor and application suggest it.
+    function setHfiStart(motors) {
         var motorType = motorList.currentIndex >= 0 ? motorModel.get(motorList.currentIndex) : null
         if (!VescIf.isPortConnected() || mMcConf.getParamEnumNames("foc_sensor_mode").length < 5 ||
                 !usageModel.get(usageList.currentIndex).hfi_start || !motorType || !motorType.hfi_start) {
@@ -1330,16 +1282,17 @@ Item {
         }
 
         return changeMotors(motors, function() {
-            if (mMcConf.getParamEnum("foc_sensor_mode") !== (start ? 0 : 4)) {
+            if (mMcConf.getParamEnum("foc_sensor_mode") !== 0) {
                 return false
             }
 
-            mMcConf.updateParamEnum("foc_sensor_mode", start ? 4 : 0, null)
+            mMcConf.updateParamEnum("foc_sensor_mode", 4, null)
             return true
-        }, !start)
+        })
     }
 
-    // Detection may have measured another motor than the one that was calibrated before
+    // Detection may have measured another motor than the one that the Saturation Detection package
+    // measured before. Its flux observer and LC-HFI settings are set back.
     function forgetCalibration(motors) {
         if (!mMcConf.hasParam("foc_lc_hfi_current")) {
             return true
@@ -1361,12 +1314,10 @@ Item {
     }
 
     // Read the configuration of each motor and write it where change returns true
-    function changeMotors(motors, change, retry) {
-        var otherController = false
+    function changeMotors(motors, change) {
         var ok = motors.every(function(motor) {
             VescIf.canTmpOverride(motor.canId >= 0, motor.canId)
             var uuid = Utility.uuid2Str(Utility.getFwVersionBlocking(VescIf).uuid, false)
-            otherController = uuid.length > 0 && uuid !== motor.uuid
             if (uuid !== motor.uuid || !readMcConf()) {
                 return false
             }
@@ -1389,13 +1340,6 @@ Item {
         })
         VescIf.canTmpOverrideEnd()
         if (!readMcConf() || !ok) {
-            if (retry && otherController) {
-                calibration = calibration.filter(c => !motors.some(m => m.id === c.id)).concat(motors.map(m => ({
-                    id: m.id, name: qsTr("Flux observer"), failed: true,
-                    text: qsTr("Detection not run, another controller is connected.")
-                })))
-                return false
-            }
             VescIf.emitMessageDialog(qsTr("Motor Setup"), qsTr("Could not verify the motor settings. Check the connection and try again."), false, false)
             return false
         }
@@ -1448,7 +1392,6 @@ Item {
     component DetectResultView: ColumnLayout {
         id: resultView
         property string result
-        property var calibration: []
         property var stored: ({})
         readonly property bool success: result.startsWith("Success!")
         readonly property var devs: success ? devices() : []
@@ -1608,31 +1551,6 @@ Item {
                                 table: motorCard.hallTable
                             }
                         }
-
-                        Repeater {
-                            model: resultView.calibration.filter(c => c.id === modelData.id)
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 10
-                                spacing: 8
-
-                                Text {
-                                    Layout.preferredWidth: 110
-                                    Layout.alignment: Qt.AlignTop
-                                    text: modelData.name
-                                    color: Utility.getAppHexColor("normalText")
-                                    font.pointSize: desktop ? 12 : 11
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.text
-                                    wrapMode: Text.WordWrap
-                                    color: Utility.getAppHexColor(modelData.failed ? "dangerText" : "lightText")
-                                    font.pointSize: desktop ? 12 : 11
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -1647,9 +1565,6 @@ Item {
         // Wide enough on the desktop for two cards with the hall plot beside the values
         sheetWidth: desktop ? Math.max(0, Math.min(parentWidth - 10, 940)) : Math.min(parentWidth, 640)
         iconSource: "qrc" + Utility.getThemePath() + "icons/Detect FOC-96.png"
-        // Stays open under the busy card while calibration is tried again
-        enabled: stackLayout.enabled
-        readonly property var retry: motors.filter(m => calibration.some(c => c.failed && c.id === m.id))
 
         ScrollView {
             id: resultScroll
@@ -1664,32 +1579,7 @@ Item {
                 DetectResultView {
                     Layout.fillWidth: true
                     result: detectResult
-                    calibration: topItem.calibration
                     stored: topItem.stored
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: resultDialog.retry.length > 0
-                    spacing: 12
-
-                    Text {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: Utility.getAppHexColor("normalText")
-                        font.pointSize: desktop ? 12 : 11
-                        text: connected ? calibrationWarning(resultDialog.retry) :
-                                          qsTr("Not connected. Connect and start the wizard again to run detection.")
-                    }
-
-                    Button {
-                        visible: connected
-                        text: qsTr("Retry detection")
-                        onClicked: {
-                            disableDialog()
-                            workaroundTimerRetry.start()
-                        }
-                    }
                 }
 
                 Text {
@@ -1707,22 +1597,6 @@ Item {
             if (stackLayout.currentIndex == (stackLayout.count - 1)) {
                 workaroundNotFocusTimer.start()
             }
-        }
-    }
-
-    Timer {
-        id: workaroundTimerRetry
-        interval: 0
-        repeat: false
-        running: false
-
-        onTriggered: {
-            var retry = resultDialog.retry
-            if (setHfiStart(retry, false)) {
-                calibrateMotors(retry)
-                setHfiStart(retry, true)
-            }
-            enableDialog()
         }
     }
 
@@ -1784,27 +1658,18 @@ Item {
 
     BusyDialog {
         id: commDialog
-        title: detecting ? qsTr("Detecting motors...") : calibrating.length ? qsTr("Detecting flux observer and LC-HFI...") : "Processing..."
-        cancelText: calibrating.length ? qsTr("Stop") : ""
+        title: detecting ? qsTr("Detecting motors...") : "Processing..."
         // The wizard dims the window already
         dim: !desktop
 
         Text {
             Layout.fillWidth: true
-            visible: detecting || calibrating.length > 0
+            visible: detecting
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             color: Utility.getAppHexColor("normalText")
             font.pointSize: desktop ? 12 : 11
-            text: detecting ? qsTr("The motors make some noise and then spin. This can take a minute or two.") :
-                              calibrationWarning(calibrating)
-        }
-
-        // The button closes the card, show it again if stopping takes a while
-        onRejected: {
-            stopped = true
-            Utility.satDetectStop(VescIf)
-            busyTimer.start()
+            text: qsTr("The motors make some noise and then spin. This can take a minute or two.")
         }
     }
 }

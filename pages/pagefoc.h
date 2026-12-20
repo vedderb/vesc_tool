@@ -38,7 +38,6 @@ public:
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
     void reloadParams();
-    bool checkHfiWrite();
 
 private slots:
     void on_openloopOldButton_clicked();

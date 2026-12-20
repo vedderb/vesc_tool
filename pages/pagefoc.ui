@@ -67,9 +67,6 @@
         </spacer>
        </item>
        <item>
-        <widget class="SatDetectWidget" name="fluxDetect"/>
-       </item>
-       <item>
         <widget class="QGroupBox" name="groupBox">
          <property name="title">
           <string>Openloop Presets</string>
@@ -190,22 +187,6 @@
        <item>
         <widget class="ParamTable" name="hfiTab"/>
        </item>
-       <item>
-        <spacer name="hfiSpacer">
-         <property name="orientation">
-          <enum>Qt::Vertical</enum>
-         </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>0</width>
-           <height>0</height>
-          </size>
-         </property>
-        </spacer>
-       </item>
-       <item>
-        <widget class="SatDetectWidget" name="hfiDetect"/>
-       </item>
       </layout>
      </widget>
      <widget class="QWidget" name="tab_10">
@@ -304,11 +285,6 @@
    <class>ParamTable</class>
    <extends>QTableWidget</extends>
    <header>widgets/paramtable.h</header>
-  </customwidget>
-  <customwidget>
-   <class>SatDetectWidget</class>
-   <extends>QGroupBox</extends>
-   <header>widgets/satdetectwidget.h</header>
   </customwidget>
   <customwidget>
    <class>DetectFoc</class>

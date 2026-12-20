@@ -1595,11 +1595,52 @@ void MainWindow::on_actionReadMcconfDefault_triggered()
     mVesc->commands()->getMcconfDefault();
 }
 
+// The firmware accepts LC-HFI only with the profile of the motor, which the Saturation Detection
+// package measures.
+namespace LcHfi {
+
+const int sensorMode = 10; // LC-HFI in foc_sensor_mode
+const int motorTypeFoc = 2; // FOC in motor_type, the only motor type that uses the profile
+
+// The motor configuration has the LC-HFI parameters. Those of older firmware versions do not.
+static bool hasSettings(ConfigParams *mcConfig)
+{
+    return mcConfig->hasParam("foc_lc_hfi_current");
+}
+
+static bool hasProfile(ConfigParams *mcConfig)
+{
+    return hasSettings(mcConfig) && mcConfig->getParamDouble("foc_lc_hfi_current") > 0.0;
+}
+
+// The reference is part of the profile, in signed 16-bit tenths of an amp. The controller also
+// checks ADC resolution and limits the probe separately from the commanded torque.
+static bool referenceFits(ConfigParams *mcConfig)
+{
+    const double current = mcConfig->getParamDouble("foc_lc_hfi_current");
+    return current >= 0.1 && current <= 32767 / 10.0 &&
+            float(current) <= float(mcConfig->getParamDouble("l_abs_current_max"));
+}
+
+}
+
 void MainWindow::on_actionWriteMcconf_triggered()
 {
-    if (!mPageFoc->checkHfiWrite()) {
-        ui->pageList->setCurrentRow(mPageNameIdList.value("motor_foc"));
-        return;
+    // Keep the edits and show the FOC page if a FOC motor with LC-HFI is missing a valid profile
+    ConfigParams *p = mVesc->mcConfig();
+    if (LcHfi::hasSettings(p) && p->getParamEnum("motor_type") == LcHfi::motorTypeFoc &&
+            p->getParamEnum("foc_sensor_mode") == LcHfi::sensorMode) {
+        bool profile = LcHfi::hasProfile(p);
+        if (!profile || !LcHfi::referenceFits(p)) {
+            ui->pageList->setCurrentRow(mPageNameIdList.value("motor_foc"));
+            mVesc->emitMessageDialog(tr("Write Motor Configuration"),
+                                     profile ? tr("LC-HFI Reference Current is below 0.1 A or above the absolute maximum current. "
+                                                  "Check both currents, or measure the motor again with the Saturation Detection package.") :
+                                               tr("LC-HFI needs the profile of this motor. Measure it with the Saturation Detection "
+                                                  "package, or set Reference Current and the profile on the HFI tab."),
+                                     false);
+            return;
+        }
     }
     mVesc->commands()->setMcconfAck();
 }

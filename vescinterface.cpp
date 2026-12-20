@@ -36,7 +36,6 @@
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
 #include "utility.h"
-#include "satdetect.h"
 #include "heatshrink/heatshrinkif.h"
 
 #ifdef HAS_SERIALPORT
@@ -108,11 +107,6 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mIsUploadingFw = false;
     mIsLastFwBootloader = false;
     mFwSupportsConfiguration = false;
-    mSatDetectFw = false;
-    mSatDetectAvail = false;
-    mSatDetectRunner = new SatDetectRunner(mCommands, this);
-    mSatDetectProbeTimer = new QTimer(this);
-    mSatDetectProbeTimer->setSingleShot(true);
 
     mCancelFwUpload = false;
     mFwUploadStatus = "FW Upload Status";
@@ -441,21 +435,6 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     connect(mCommands, SIGNAL(fwVersionReceived(FW_RX_PARAMS)),
             this, SLOT(fwVersionReceived(FW_RX_PARAMS)));
     connect(mCommands, SIGNAL(ackReceived(QString)), this, SLOT(ackReceived(QString)));
-
-    // The configuration that is loaded can be one without the HFI settings. This is connected before
-    // anything else, so calibration is updated when the pages reload it.
-    connect(this, &VescInterface::configurationChanged, this, [this]() {
-        satDetectUpdate(false);
-    });
-    connect(mCommands, &Commands::hfiSatReceived, this, [this](QByteArray packet) {
-        HFI_SAT_STATUS st;
-        if (mSatDetectProbeTimer->isActive() && SatDetect::parseReply(packet, &st) &&
-                SatDetect::answersStatus(st)) {
-            mSatDetectProbeTimer->stop();
-            mSatDetectFw = true;
-            satDetectUpdate(true);
-        }
-    });
     // Remember the devices on the local CAN bus from every scan
     connect(mCommands, &Commands::pingCanRx, [this](QVector<int> devs, bool isTimeout) {
         if (!isTimeout && !mCommands->getPingCanForwarded()) {
@@ -2628,14 +2607,6 @@ bool VescInterface::connectSerial(QString port, int baudrate)
 #endif
 }
 
-#ifdef HAS_SERIALPORT
-// The USB port of a VESC itself and not a serial adapter. 0x5740 is the STM32 virtual COM port.
-static bool isVescUsbPort(const QSerialPortInfo &port)
-{
-    return port.manufacturer().startsWith("STMicroelectronics") || port.productIdentifier() == 0x5740;
-}
-#endif
-
 QVariantList VescInterface::listSerialPorts()
 {
     QVariantList res;
@@ -2650,7 +2621,7 @@ QVariantList VescInterface::listSerialPorts()
         int index = res.size();
 
         //qDebug() << port.portName()  << ":  " << port.manufacturer() << "  " << port.productIdentifier();
-        if (isVescUsbPort(port)) {
+        if (port.manufacturer().startsWith("STMicroelectronics") || port.productIdentifier() == 22336) {
             info.name.insert(0, "VESC - ");
             info.isVesc = true;
             index = 0;
@@ -3937,15 +3908,6 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 fwPairsLatest = getSupportedFirmwarePairs();
             }
         }
-    }
-
-    // Ask the controller whether it has the detection. Other firmware does not answer.
-    mSatDetectFw = false;
-    mSatDetectProbeTimer->stop();
-    satDetectUpdate(true);
-    if (params.hwType == HW_TYPE_VESC && SatDetect::hasSettings(mMcConfig)) {
-        mSatDetectProbeTimer->start(SatDetect::timeoutProbe);
-        mCommands->satDetectProbe();
     }
 
     // Hack for old unity devices with a firmware fork
@@ -5379,61 +5341,7 @@ void VescInterface::updateFwRx(bool fwRx)
         mCustomConfigRxDone = false;
         mQmlHwLoaded = false;
         mQmlAppLoaded = false;
-
-        mSatDetectProbeTimer->stop();
-        if (mSatDetectFw) {
-            mSatDetectFw = false;
-            satDetectUpdate(true);
-        }
     }
-}
-
-/**
- * @brief VescInterface::satDetectUpdate
- * Allow calibration when the firmware can calibrate and the motor configuration has the HFI settings.
- * Calibration is only allowed over the USB port of a controller. That includes CAN forwarding to the
- * second motor of a dual controller, and the firmware refuses it for other controllers on the CAN-bus.
- *
- * @param notify
- * Reload the user interface when the availability of calibration changed.
- */
-void VescInterface::satDetectUpdate(bool notify)
-{
-    bool hadCalibration = mSatDetectAvail;
-    mSatDetectAvail = mSatDetectFw && SatDetect::hasSettings(mMcConfig);
-
-    bool direct = false;
-#ifdef HAS_SERIALPORT
-    if (mSatDetectAvail && mSerialPort->isOpen()) {
-        direct = isVescUsbPort(QSerialPortInfo(*mSerialPort));
-    }
-#endif
-    mCommands->setSatDetect(direct);
-
-    if (notify && hadCalibration != mSatDetectAvail) {
-        emit configurationChanged();
-    }
-}
-
-/**
- * @brief VescInterface::hasSatDetect
- * @return
- * true if the connected firmware has the HFI settings and can calibrate them, whether it is
- * connected by USB or not.
- */
-bool VescInterface::hasSatDetect() const
-{
-    return mSatDetectAvail;
-}
-
-/**
- * @brief VescInterface::satDetectRunner
- * @return
- * Runs the calibrations. There is only one, as the controller runs one operation at a time.
- */
-SatDetectRunner *VescInterface::satDetectRunner() const
-{
-    return mSatDetectRunner;
 }
 
 void VescInterface::setLastConnectionType(conn_t type)

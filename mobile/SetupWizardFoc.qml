@@ -1195,6 +1195,15 @@ Item {
                 }
 
                 stored = {}
+                var before = {}
+                if (stopped || !changeMotors(detectDialog.detected, function(motor) {
+                    before[motor.id] = motorParams()
+                    return false
+                })) {
+                    enableDialog()
+                    return
+                }
+
                 var res = ""
                 if (!stopped) {
                     detecting = true
@@ -1231,7 +1240,7 @@ Item {
                         return
                     }
 
-                    if (!forgetCalibration(detectDialog.detected)) {
+                    if (!forgetCalibration(detectDialog.detected, before)) {
                         enableDialog()
                         return
                     }
@@ -1291,16 +1300,29 @@ Item {
         })
     }
 
+    function motorParams() {
+        return {"l": mMcConf.getParamDouble("foc_motor_l"),
+            "lambda": mMcConf.getParamDouble("foc_motor_flux_linkage")}
+    }
+
     // Detection may have measured another motor than the one that the Saturation Detection package
-    // measured before. Its flux observer and LC-HFI settings are set back.
-    function forgetCalibration(motors) {
+    // measured before. Its flux observer and LC-HFI settings are set back when the inductance or the
+    // flux linkage moved by more than repeated detections of one motor do. The resistance is left
+    // out, as the temperature alone moves it that much.
+    function forgetCalibration(motors, before) {
         if (!mMcConf.hasParam("foc_lc_hfi_current")) {
             return true
         }
 
-        return changeMotors(motors, function() {
+        return changeMotors(motors, function(motor) {
             var flux = mMcConf.getParamEnum("foc_observer_type") === 7
             if (!flux && mMcConf.getParamDouble("foc_lc_hfi_current") === 0) {
+                return false
+            }
+
+            var old = before[motor.id]
+            var now = motorParams()
+            if (old && ["l", "lambda"].every(k => Math.abs(now[k] - old[k]) <= 0.25 * Math.abs(old[k]))) {
                 return false
             }
 
@@ -1321,7 +1343,7 @@ Item {
             if (uuid !== motor.uuid || !readMcConf()) {
                 return false
             }
-            if (!change()) {
+            if (!change(motor)) {
                 return true
             }
 

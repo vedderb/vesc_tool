@@ -32,7 +32,6 @@ SetupWizardMotor::SetupWizardMotor(VescInterface *vesc, QWidget *parent)
     setPage(Page_Currents, new CurrentsPage(vesc));
     setPage(Page_Voltages, new VoltagesPage(vesc));
     setPage(Page_Sensors, new SensorsPage(vesc));
-    setPage(Page_Bldc, new BldcPage(vesc));
     setPage(Page_Foc, new FocPage(vesc));
     setPage(Page_FocEncoder, new FocEncoderPage(vesc));
     setPage(Page_FocHall, new FocHallPage(vesc));
@@ -369,10 +368,6 @@ int SensorsPage::nextId() const
     int retval = SetupWizardMotor::Page_Conclusion;
 
     switch (mVesc->mcConfig()->getParamEnum("motor_type")) {
-    case 0: // BLDC
-        retval = SetupWizardMotor::Page_Bldc;
-        break;
-
     case 1: // DC
         retval = SetupWizardMotor::Page_Conclusion;
         break;
@@ -393,49 +388,41 @@ bool SensorsPage::validatePage()
     switch (mSensorMode->currentData().toInt()) {
     case SetupWizardMotor::Sensor_Sensorless:
         mVesc->mcConfig()->updateParamEnum("m_sensor_port_mode", 0);
-        mVesc->mcConfig()->updateParamEnum("sensor_mode", 0);
         mVesc->mcConfig()->updateParamEnum("foc_sensor_mode", 0);
         break;
 
     case SetupWizardMotor::Sensor_Hall:
         mVesc->mcConfig()->updateParamEnum("m_sensor_port_mode", 0);
-        mVesc->mcConfig()->updateParamEnum("sensor_mode", 2);
         mVesc->mcConfig()->updateParamEnum("foc_sensor_mode", 2);
         break;
 
     case SetupWizardMotor::Sensor_EncoderAbi:
         mVesc->mcConfig()->updateParamEnum("m_sensor_port_mode", 1);
-        mVesc->mcConfig()->updateParamEnum("sensor_mode", 0);
         mVesc->mcConfig()->updateParamEnum("foc_sensor_mode", 1);
         break;
 
     case SetupWizardMotor::Sensor_EncoderAs:
         mVesc->mcConfig()->updateParamEnum("m_sensor_port_mode", 2);
-        mVesc->mcConfig()->updateParamEnum("sensor_mode", 0);
         mVesc->mcConfig()->updateParamEnum("foc_sensor_mode", 1);
         break;
 
     case SetupWizardMotor::Sensor_Resolver_AD2S1205:
         mVesc->mcConfig()->updateParamEnum("m_sensor_port_mode", 3);
-        mVesc->mcConfig()->updateParamEnum("sensor_mode", 0);
         mVesc->mcConfig()->updateParamEnum("foc_sensor_mode", 1);
         break;
 
     case SetupWizardMotor::Sensor_Encoder_SinCos:
         mVesc->mcConfig()->updateParamEnum("m_sensor_port_mode", 4);
-        mVesc->mcConfig()->updateParamEnum("sensor_mode", 0);
         mVesc->mcConfig()->updateParamEnum("foc_sensor_mode", 1);
         break;
 
     case SetupWizardMotor::Sensor_EncoderAs5x47u:
         mVesc->mcConfig()->updateParamEnum("m_sensor_port_mode", 8);
-        mVesc->mcConfig()->updateParamEnum("sensor_mode", 0);
         mVesc->mcConfig()->updateParamEnum("foc_sensor_mode", 1);
         break;
 
     case SetupWizardMotor::Sensor_EncoderBiSS:
         mVesc->mcConfig()->updateParamEnum("m_sensor_port_mode", 9);
-        mVesc->mcConfig()->updateParamEnum("sensor_mode", 0);
         mVesc->mcConfig()->updateParamEnum("foc_sensor_mode", 1);
         break;
 
@@ -457,10 +444,6 @@ void SensorsPage::initializePage()
         }
 
         switch (typeNow) {
-        case 0: // BLDC
-            mSensorMode->addItem("Hall Sensors", SetupWizardMotor::Sensor_Hall);
-            break;
-
         case 1: // DC
             mSensorMode->addItem("ABI Encoder", SetupWizardMotor::Sensor_EncoderAbi);
             mSensorMode->addItem("AS5047 Encoder", SetupWizardMotor::Sensor_EncoderAs);
@@ -497,51 +480,6 @@ void SensorsPage::indexChanged(int ind)
         mParamTab->setVisible(true);
     } else {
         mParamTab->setVisible(false);
-    }
-}
-
-BldcPage::BldcPage(VescInterface *vesc, QWidget *parent)
-    : QWizardPage(parent)
-{
-    mVesc = vesc;
-
-    setTitle(tr("BLDC Settings"));
-    setSubTitle(tr("Run detection and get the required parameters for BLDC commutation."));
-
-    mParamTab = new ParamTable;
-    mDetect = new DetectBldc(this);
-    mDetect->setVesc(vesc);
-
-    QVBoxLayout *layout = new QVBoxLayout;
-    layout->addWidget(mParamTab);
-    layout->addWidget(mDetect);
-    layout->setStretch(0, 1);
-    setLayout(layout);
-}
-
-int BldcPage::nextId() const
-{
-    return SetupWizardMotor::Page_Conclusion;
-}
-
-bool BldcPage::validatePage()
-{
-    mVesc->commands()->setMcconf();
-    return true;
-}
-
-void BldcPage::initializePage()
-{
-    mParamTab->clearParams();
-    mParamTab->addParamRow(mVesc->mcConfig(), "sl_cycle_int_limit");
-    mParamTab->addParamRow(mVesc->mcConfig(), "sl_bemf_coupling_k");
-
-    if (field("SensorMode").toInt() == SetupWizardMotor::Sensor_Hall) {
-        mParamTab->addRowSeparator(tr("Hall Sensor Settings"));
-        mParamTab->addParamRow(mVesc->mcConfig(), "hall_sl_erpm");
-        for (int i = 0;i < 8;i++) {
-            mParamTab->addParamRow(mVesc->mcConfig(), QString("hall_table__%1").arg(i));
-        }
     }
 }
 

@@ -27,7 +27,6 @@
 #include "vescinterface.h"
 #include "widgets/paramtable.h"
 #include "widgets/batterycalculator.h"
-#include "widgets/detectbldc.h"
 #include "widgets/detectfoc.h"
 #include "widgets/detectfocencoder.h"
 #include "widgets/detectfochall.h"
@@ -47,7 +46,6 @@ public:
         Page_Currents,
         Page_Voltages,
         Page_Sensors,
-        Page_Bldc,
         Page_Foc,
         Page_FocEncoder,
         Page_FocHall,
@@ -186,23 +184,6 @@ private:
     QComboBox *mSensorMode;
     ParamTable *mParamTab;
     int mTypeBefore;
-
-};
-
-class BldcPage : public QWizardPage
-{
-    Q_OBJECT
-
-public:
-    BldcPage(VescInterface *vesc, QWidget *parent = 0);
-    int nextId() const Q_DECL_OVERRIDE;
-    bool validatePage() Q_DECL_OVERRIDE;
-    void initializePage() Q_DECL_OVERRIDE;
-
-private:
-    VescInterface *mVesc;
-    ParamTable *mParamTab;
-    DetectBldc *mDetect;
 
 };
 

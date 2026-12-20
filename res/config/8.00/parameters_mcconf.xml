@@ -907,8 +907,8 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;AB Encoder (No Index Pulse)&lt;/span&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Encoder without index pulse. Use sensorless FOC from the start. Update the encoder offset when FOC enter the sensorless ERPM - after that it will behave as if the index pulse is found. See &lt;a href=&quot;https://github.com/vedderb/bldc/pull/894&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#9696ff;&quot;&gt;https://github.com/vedderb/bldc/pull/894&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;HFI Saturation&lt;/span&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Tracks rotor position at low speed using current pulses. Set the motor profile on the HFI tab. Sensorless ERPM HFI sets the transition speed to the observer. Firmware without HFI Saturation runs Sensorless instead.&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;LC-HFI (load calibrated high frequency injection)&lt;/span&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Tracks rotor position at low speed using current pulses. Set the motor profile on the HFI tab. Sensorless ERPM HFI sets the transition speed to the observer. Firmware without LC-HFI runs Sensorless instead.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;NOTE:&lt;/span&gt; HFI and VSS only work when the FOC switching frequency is at or below 30 KHz.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-weight:600;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
@@ -926,7 +926,7 @@ p, li { white-space: pre-wrap; }
             <enumNames>Coupled V0V7 HFI (Silent)</enumNames>
             <enumNames>Coupled V0 HFI</enumNames>
             <enumNames>AB Encoder (No Index Pulse)</enumNames>
-            <enumNames>HFI Saturation</enumNames>
+            <enumNames>LC-HFI</enumNames>
         </foc_sensor_mode>
         <foc_pll_kp>
             <longName>Speed Tracker Kp</longName>
@@ -2204,7 +2204,7 @@ p, li { white-space: pre-wrap; }
             <enumNames>16</enumNames>
             <enumNames>32</enumNames>
         </foc_hfi_samples>
-        <foc_hfi_sat_invert>
+        <foc_lc_hfi_invert>
             <longName>Invert Polarity</longName>
             <type>5</type>
             <transmittable>1</transmittable>
@@ -2212,13 +2212,13 @@ p, li { white-space: pre-wrap; }
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Reverse the magnetic pole decision of HFI Saturation by 180 electrical degrees.&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Reverse the magnetic pole decision of LC-HFI by 180 electrical degrees.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;HFI Saturation detection determines this from the direction of shaft movement. On firmware without the detection, use the value that it found for this motor and controller type.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
-            <cDefine>MCCONF_FOC_HFI_SAT_INVERT</cDefine>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;LC-HFI detection determines this from the direction of shaft movement. On firmware without the detection, use the value that it found for this motor and controller type.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+            <cDefine>MCCONF_FOC_LC_HFI_INVERT</cDefine>
             <valInt>0</valInt>
-        </foc_hfi_sat_invert>
-        <foc_hfi_sat_current>
+        </foc_lc_hfi_invert>
+        <foc_lc_hfi_current>
             <longName>Reference Current</longName>
             <type>1</type>
             <transmittable>1</transmittable>
@@ -2226,10 +2226,10 @@ p, li { white-space: pre-wrap; }
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Current that the pulse levels of HFI Saturation are set up for. HFI Saturation detection sets it. Keep it when changing drive or brake limits.&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Current that the pulse levels of LC-HFI are set up for. LC-HFI detection sets it. Keep it when changing drive or brake limits.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Zero means that HFI Saturation detection has not run on the motor, and the firmware does not accept HFI Saturation. On firmware without the detection, use the reference that it found on the same motor and controller type.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
-            <cDefine>MCCONF_FOC_HFI_SAT_CURRENT</cDefine>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Zero means that LC-HFI detection has not run on the motor, and the firmware does not accept LC-HFI. On firmware without the detection, use the reference that it found on the same motor and controller type.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+            <cDefine>MCCONF_FOC_LC_HFI_CURRENT</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>1</editorScale>
             <editAsPercentage>0</editAsPercentage>
@@ -2241,8 +2241,8 @@ p, li { white-space: pre-wrap; }
             <vTxDoubleScale>10</vTxDoubleScale>
             <suffix> A</suffix>
             <vTx>7</vTx>
-        </foc_hfi_sat_current>
-        <foc_hfi_sat_load>
+        </foc_lc_hfi_current>
+        <foc_lc_hfi_load>
             <longName>Load Current</longName>
             <type>1</type>
             <transmittable>1</transmittable>
@@ -2251,7 +2251,7 @@ p, li { white-space: pre-wrap; }
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The largest current of the detection under load. The cross responses are given at this current. A quarter above it they stay as they are there.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
-            <cDefine>MCCONF_FOC_HFI_SAT_LOAD</cDefine>
+            <cDefine>MCCONF_FOC_LC_HFI_LOAD</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>1</editorScale>
             <editAsPercentage>0</editAsPercentage>
@@ -2263,8 +2263,8 @@ p, li { white-space: pre-wrap; }
             <vTxDoubleScale>10</vTxDoubleScale>
             <suffix> A</suffix>
             <vTx>7</vTx>
-        </foc_hfi_sat_load>
-        <foc_hfi_sat_cross__0>
+        </foc_lc_hfi_load>
+        <foc_lc_hfi_cross__0>
             <longName>Cross Response, Linear</longName>
             <type>1</type>
             <transmittable>1</transmittable>
@@ -2273,7 +2273,7 @@ p, li { white-space: pre-wrap; }
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Torque current turns the axis of the magnetic response away from the magnet pole, so a carrier on the pole draws some current across itself. This is the part of that current that grows with the torque current, in percent of the carrier current at Load Current. It has the opposite sign when braking.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
-            <cDefine>MCCONF_FOC_HFI_SAT_CROSS_0</cDefine>
+            <cDefine>MCCONF_FOC_LC_HFI_CROSS_0</cDefine>
             <editorDecimalsDouble>2</editorDecimalsDouble>
             <editorScale>1</editorScale>
             <editAsPercentage>0</editAsPercentage>
@@ -2285,8 +2285,8 @@ p, li { white-space: pre-wrap; }
             <vTxDoubleScale>100</vTxDoubleScale>
             <suffix> %</suffix>
             <vTx>7</vTx>
-        </foc_hfi_sat_cross__0>
-        <foc_hfi_sat_cross__1>
+        </foc_lc_hfi_cross__0>
+        <foc_lc_hfi_cross__1>
             <longName>Cross Response, Quadratic</longName>
             <type>1</type>
             <transmittable>1</transmittable>
@@ -2295,7 +2295,7 @@ p, li { white-space: pre-wrap; }
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The part of the current across the carrier that grows with the square of the torque current, in percent of the carrier current at Load Current.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
-            <cDefine>MCCONF_FOC_HFI_SAT_CROSS_1</cDefine>
+            <cDefine>MCCONF_FOC_LC_HFI_CROSS_1</cDefine>
             <editorDecimalsDouble>2</editorDecimalsDouble>
             <editorScale>1</editorScale>
             <editAsPercentage>0</editAsPercentage>
@@ -2307,8 +2307,8 @@ p, li { white-space: pre-wrap; }
             <vTxDoubleScale>100</vTxDoubleScale>
             <suffix> %</suffix>
             <vTx>7</vTx>
-        </foc_hfi_sat_cross__1>
-        <foc_hfi_sat_slot>
+        </foc_lc_hfi_cross__1>
+        <foc_lc_hfi_slot>
             <longName>Cross Response, Slots</longName>
             <type>1</type>
             <transmittable>1</transmittable>
@@ -2317,7 +2317,7 @@ p, li { white-space: pre-wrap; }
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The slots of the stator add a part to the current across the carrier that goes around six times in an electrical turn of the rotor. This is its size without load, in percent of the carrier current. The detection leaves it at zero where it cannot tell the slots from a rotor that lags the current.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
-            <cDefine>MCCONF_FOC_HFI_SAT_SLOT</cDefine>
+            <cDefine>MCCONF_FOC_LC_HFI_SLOT</cDefine>
             <editorDecimalsDouble>2</editorDecimalsDouble>
             <editorScale>1</editorScale>
             <editAsPercentage>0</editAsPercentage>
@@ -2329,8 +2329,8 @@ p, li { white-space: pre-wrap; }
             <vTxDoubleScale>100</vTxDoubleScale>
             <suffix> %</suffix>
             <vTx>7</vTx>
-        </foc_hfi_sat_slot>
-        <foc_hfi_sat_bias>
+        </foc_lc_hfi_slot>
+        <foc_lc_hfi_bias>
             <longName>D-Axis Bias</longName>
             <type>1</type>
             <transmittable>1</transmittable>
@@ -2339,7 +2339,7 @@ p, li { white-space: pre-wrap; }
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;D-axis current in percent of the torque current while HFI tracks. Some motors lose their saliency under load without it. Detection uses it only where it helps.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
-            <cDefine>MCCONF_FOC_HFI_SAT_BIAS</cDefine>
+            <cDefine>MCCONF_FOC_LC_HFI_BIAS</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>1</editorScale>
             <editAsPercentage>0</editAsPercentage>
@@ -2351,8 +2351,8 @@ p, li { white-space: pre-wrap; }
             <vTxDoubleScale>100</vTxDoubleScale>
             <suffix> %</suffix>
             <vTx>7</vTx>
-        </foc_hfi_sat_bias>
-        <foc_hfi_sat_floor>
+        </foc_lc_hfi_bias>
+        <foc_lc_hfi_floor>
             <longName>D-Axis Floor</longName>
             <type>1</type>
             <transmittable>1</transmittable>
@@ -2361,7 +2361,7 @@ p, li { white-space: pre-wrap; }
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The least d-axis current while HFI tracks, in percent of Load Current. Some motors have no saliency without torque unless it flows. Detection uses it only where it helps.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
-            <cDefine>MCCONF_FOC_HFI_SAT_FLOOR</cDefine>
+            <cDefine>MCCONF_FOC_LC_HFI_FLOOR</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>1</editorScale>
             <editAsPercentage>0</editAsPercentage>
@@ -2373,7 +2373,7 @@ p, li { white-space: pre-wrap; }
             <vTxDoubleScale>100</vTxDoubleScale>
             <suffix> %</suffix>
             <vTx>7</vTx>
-        </foc_hfi_sat_floor>
+        </foc_lc_hfi_floor>
         <foc_offsets_cal_mode>
             <longName>Offset Calibration Mode</longName>
             <type>6</type>
@@ -4690,14 +4690,14 @@ p, li { white-space: pre-wrap; }
         <ser>foc_hfi_start_samples</ser>
         <ser>foc_hfi_obs_ovr_sec</ser>
         <ser>foc_hfi_samples</ser>
-        <ser>foc_hfi_sat_invert</ser>
-        <ser>foc_hfi_sat_current</ser>
-        <ser>foc_hfi_sat_load</ser>
-        <ser>foc_hfi_sat_cross__0</ser>
-        <ser>foc_hfi_sat_cross__1</ser>
-        <ser>foc_hfi_sat_slot</ser>
-        <ser>foc_hfi_sat_bias</ser>
-        <ser>foc_hfi_sat_floor</ser>
+        <ser>foc_lc_hfi_invert</ser>
+        <ser>foc_lc_hfi_current</ser>
+        <ser>foc_lc_hfi_load</ser>
+        <ser>foc_lc_hfi_cross__0</ser>
+        <ser>foc_lc_hfi_cross__1</ser>
+        <ser>foc_lc_hfi_slot</ser>
+        <ser>foc_lc_hfi_bias</ser>
+        <ser>foc_lc_hfi_floor</ser>
         <ser>foc_offsets_cal_mode</ser>
         <ser>foc_offsets_current__0</ser>
         <ser>foc_offsets_current__1</ser>
@@ -4998,16 +4998,16 @@ p, li { white-space: pre-wrap; }
             <subgroup>
                 <subgroupName>HFI</subgroupName>
                 <subgroupParams>
-                    <param>::sep::HFI Saturation</param>
+                    <param>::sep::LC-HFI</param>
                     <param>foc_sl_erpm_hfi</param>
-                    <param>foc_hfi_sat_current</param>
-                    <param>foc_hfi_sat_load</param>
-                    <param>foc_hfi_sat_invert</param>
-                    <param>foc_hfi_sat_bias</param>
-                    <param>foc_hfi_sat_floor</param>
-                    <param>foc_hfi_sat_cross__0</param>
-                    <param>foc_hfi_sat_cross__1</param>
-                    <param>foc_hfi_sat_slot</param>
+                    <param>foc_lc_hfi_current</param>
+                    <param>foc_lc_hfi_load</param>
+                    <param>foc_lc_hfi_invert</param>
+                    <param>foc_lc_hfi_bias</param>
+                    <param>foc_lc_hfi_floor</param>
+                    <param>foc_lc_hfi_cross__0</param>
+                    <param>foc_lc_hfi_cross__1</param>
+                    <param>foc_lc_hfi_slot</param>
                     <param>::sep::Other HFI modes</param>
                     <param>foc_hfi_amb_mode</param>
                     <param>foc_hfi_amb_current</param>

@@ -100,7 +100,7 @@ bool PageFoc::checkHfiWrite()
         QString message;
         if (mVesc->hasSatDetect()) {
             message = selected ? tr("Check the measured reference and absolute current limit or run detection again.") :
-                                 tr("Run HFI Saturation detection or set Reference Current.");
+                                 tr("Run LC-HFI detection or set Reference Current.");
         } else {
             message = selected ? tr("Check the measured reference and absolute current limit.") :
                                  tr("Set Reference Current and the profile of this motor.");

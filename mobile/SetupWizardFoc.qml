@@ -1176,10 +1176,10 @@ Item {
                 enabled: detectDialog.calibrated.length > 0
                 checked: enabled && wanted
                 onToggled: wanted = checked
-                text: enabled ? qsTr("Detect flux observer and HFI Saturation") :
-                                !detectDialog.hasCalibration ? qsTr("Detect flux observer and HFI Saturation (not in this firmware)") :
-                                detectDialog.canCalibrate ? qsTr("Detect flux observer and HFI Saturation (only on the controller connected by USB)") :
-                                                            qsTr("Detect flux observer and HFI Saturation (needs a computer connected by USB)")
+                text: enabled ? qsTr("Detect flux observer and LC-HFI") :
+                                !detectDialog.hasCalibration ? qsTr("Detect flux observer and LC-HFI (not in this firmware)") :
+                                detectDialog.canCalibrate ? qsTr("Detect flux observer and LC-HFI (only on the controller connected by USB)") :
+                                                            qsTr("Detect flux observer and LC-HFI (needs a computer connected by USB)")
             }
         }
 
@@ -1288,7 +1288,7 @@ Item {
     }
 
     function calibrationWarning(motors) {
-        return qsTr("Flux observer and HFI Saturation detection turns ESC %1 again. Keep the shafts clear.").arg(motorNames(motors))
+        return qsTr("Flux observer and LC-HFI detection turns ESC %1 again. Keep the shafts clear.").arg(motorNames(motors))
     }
 
     // Apply settings of the selected motor to the motors to detect. The functions of Utility for this
@@ -1341,13 +1341,13 @@ Item {
 
     // Detection may have measured another motor than the one that was calibrated before
     function forgetCalibration(motors) {
-        if (!mMcConf.hasParam("foc_hfi_sat_current")) {
+        if (!mMcConf.hasParam("foc_lc_hfi_current")) {
             return true
         }
 
         return changeMotors(motors, function() {
             var flux = mMcConf.getParamEnum("foc_observer_type") === 7
-            if (!flux && mMcConf.getParamDouble("foc_hfi_sat_current") === 0) {
+            if (!flux && mMcConf.getParamDouble("foc_lc_hfi_current") === 0) {
                 return false
             }
 
@@ -1355,7 +1355,7 @@ Item {
                 mMcConf.updateParamEnum("foc_observer_type", 3, null)
                 mMcConf.updateParamEnum("foc_sat_comp_mode", 0, null)
             }
-            mMcConf.updateParamDouble("foc_hfi_sat_current", 0, null)
+            mMcConf.updateParamDouble("foc_lc_hfi_current", 0, null)
             return true
         })
     }
@@ -1376,12 +1376,12 @@ Item {
 
             var mode = mMcConf.getParamEnum("foc_sensor_mode")
             var observer = mMcConf.getParamEnum("foc_observer_type")
-            var reference = mMcConf.hasParam("foc_hfi_sat_current") ? mMcConf.getParamDouble("foc_hfi_sat_current") : 0
+            var reference = mMcConf.hasParam("foc_lc_hfi_current") ? mMcConf.getParamDouble("foc_lc_hfi_current") : 0
             if (!Utility.writeConfigBlocking(VescIf, true) || !readMcConf() ||
                     mMcConf.getParamEnum("foc_sensor_mode") !== mode ||
                     mMcConf.getParamEnum("foc_observer_type") !== observer ||
-                    (mMcConf.hasParam("foc_hfi_sat_current") &&
-                     mMcConf.getParamDouble("foc_hfi_sat_current") !== reference)) {
+                    (mMcConf.hasParam("foc_lc_hfi_current") &&
+                     mMcConf.getParamDouble("foc_lc_hfi_current") !== reference)) {
                 return false
             }
             setStored(motor.id, {"Sensors": mMcConf.getParamEnumNames("foc_sensor_mode")[mode]})
@@ -1784,7 +1784,7 @@ Item {
 
     BusyDialog {
         id: commDialog
-        title: detecting ? qsTr("Detecting motors...") : calibrating.length ? qsTr("Detecting flux observer and HFI Saturation...") : "Processing..."
+        title: detecting ? qsTr("Detecting motors...") : calibrating.length ? qsTr("Detecting flux observer and LC-HFI...") : "Processing..."
         cancelText: calibrating.length ? qsTr("Stop") : ""
         // The wizard dims the window already
         dim: !desktop

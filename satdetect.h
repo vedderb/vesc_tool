@@ -53,13 +53,13 @@ struct HFI_SAT_STATUS {
 };
 
 /*
- * HFI Saturation and the saturated flux observer have their parameters in the motor configuration.
+ * LC-HFI and the saturated flux observer have their parameters in the motor configuration.
  * Firmware with the detection on the controller, which measures them, answers COMM_HFI_SAT. Other firmware
  * does not know the command.
  */
 namespace SatDetect {
 
-const int sensorMode = 10; // HFI Saturation in foc_sensor_mode
+const int sensorMode = 10; // LC-HFI in foc_sensor_mode
 const int fluxObserver = 7; // Saturated flux in foc_observer_type
 const int motorTypeFoc = 2; // FOC in motor_type, the only motor type that uses these settings
 

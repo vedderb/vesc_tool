@@ -955,7 +955,7 @@ QVariantList Utility::findMotors(VescInterface *vesc, QVector<int> canIds)
 
 /**
  * @brief Utility::satDetectMotors
- * Calibrate the saturated flux observer, and HFI Saturation on motors without sensors, and store the
+ * Calibrate the saturated flux observer, and LC-HFI on motors without sensors, and store the
  * results. The motors have to be detected first. They turn, so ask before calling this.
  *
  * @param vesc
@@ -1141,7 +1141,7 @@ void Utility::satDetectStop(VescInterface *vesc)
 
 /**
  * @brief Utility::satDetectRun
- * Run the flux observer or the HFI Saturation detection on the controller connected by USB and put the
+ * Run the flux observer or the LC-HFI detection on the controller connected by USB and put the
  * result in the motor configuration, like the panels of the FOC page. The motor turns, so ask before
  * calling this.
  *

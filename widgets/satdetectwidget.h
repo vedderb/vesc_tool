@@ -30,7 +30,7 @@ class QProgressBar;
 class QPushButton;
 class VescInterface;
 
-// HFI Saturation or flux observer detection on the FOC page. It stays in place without a connection
+// LC-HFI or flux observer detection on the FOC page. It stays in place without a connection
 // and with firmware that does not have the detection, and starting it then says why it cannot run.
 class SatDetectWidget : public QGroupBox
 {

@@ -32,7 +32,7 @@ SatDetectWidget::SatDetectWidget(QWidget *parent) : QGroupBox(parent)
     mVesc = nullptr;
     mRunner = nullptr;
     mOperation = SatDetect::OpCalibrate;
-    setTitle(tr("Detect HFI Saturation Parameters"));
+    setTitle(tr("Detect LC-HFI Parameters"));
 
     mCalibrateButton = new QPushButton(Utility::getIcon("icons/Circled Play-96.png"), tr("Detect..."), this);
     mCalibrateButton->setToolTip(tr("Measure the HFI profile of the motor, at rest and under load."));
@@ -116,7 +116,7 @@ void SatDetectWidget::setVesc(VescInterface *vesc, SatDetectRunner *runner, SatD
     connect(mVesc, &VescInterface::portConnectedChanged, this, &SatDetectWidget::updateUi);
     connect(mVesc->mcConfig(), &ConfigParams::paramChanged, this, [this](QObject *src, QString name) {
         (void)src;
-        if (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode" || name == "foc_observer_type" ||
+        if (name.startsWith("foc_lc_hfi_") || name == "foc_sensor_mode" || name == "foc_observer_type" ||
                 name.startsWith("l_current_") || name == "l_abs_current_max") {
             updateUi();
         }
@@ -150,14 +150,14 @@ void SatDetectWidget::calibrate()
     }
 
     bool flux = mOperation == SatDetect::OpFlux;
-    QString title = flux ? tr("Detect Flux Observer Parameters") : tr("Detect HFI Saturation Parameters");
+    QString title = flux ? tr("Detect Flux Observer Parameters") : tr("Detect LC-HFI Parameters");
     if (!mVesc->isPortConnected()) {
         QMessageBox::critical(this, tr("Connection Error"), tr("The device is not connected. Please connect it."));
         return;
     }
     if (!mVesc->hasSatDetect()) {
         QMessageBox::critical(this, title, flux ? tr("The firmware of the device has no flux observer detection.") :
-                                                  tr("The firmware of the device has no HFI Saturation detection."));
+                                                  tr("The firmware of the device has no LC-HFI detection."));
         return;
     }
     if (!mVesc->commands()->satDetect()) {
@@ -239,7 +239,7 @@ bool SatDetectWidget::owner() const
     return mRunner->started() < 0 ? mOperation == SatDetect::OpCalibrate : mRunner->owner() == this;
 }
 
-// Detection starts from sensorless or HFI Saturation, as written to the controller
+// Detection starts from sensorless or LC-HFI, as written to the controller
 bool SatDetectWidget::sensorOk() const
 {
     if (mOperation == SatDetect::OpFlux || !SatDetect::hasSettings(mVesc->mcConfig())) {
@@ -322,7 +322,7 @@ void SatDetectWidget::updateUi()
         note = tr("Controller busy.");
     } else if (!SatDetect::hasSettings(p)) {
         note = flux ? tr("The motor configuration of this firmware has no saturated flux observer.") :
-                      tr("The motor configuration of this firmware has no HFI Saturation.");
+                      tr("The motor configuration of this firmware has no LC-HFI.");
         color = "normalText";
     } else if (calibration && !sensorOk()) {
         note = tr("Select Sensorless in General and press Write first.");
@@ -335,7 +335,7 @@ void SatDetectWidget::updateUi()
             if (flux ? (name == "foc_observer_type" || name == "foc_flux_lq" || name.startsWith("foc_sat_comp") ||
                         name == "foc_motor_r" || name == "foc_current_ki" || name == "foc_dt_us" ||
                         name == "foc_cc_decoupling") :
-                       (name.startsWith("foc_hfi_sat_") || name == "foc_sensor_mode")) {
+                       (name.startsWith("foc_lc_hfi_") || name == "foc_sensor_mode")) {
                 pending = true;
                 break;
             }
@@ -354,7 +354,7 @@ void SatDetectWidget::updateUi()
             }
         } else if (!selected) {
             note = offer ? tr("Run detection with the shaft free to turn.") :
-                           tr("This firmware has no HFI Saturation detection. Enter the values by hand, "
+                           tr("This firmware has no LC-HFI detection. Enter the values by hand, "
                               "from a detection on the same motor and controller type with firmware that "
                               "has it.");
             color = "normalText";
@@ -362,16 +362,16 @@ void SatDetectWidget::updateUi()
             note = offer ? tr("Check the measured reference and absolute current limit or run detection again.") :
                            tr("Check the measured reference and absolute current limit.");
         } else if (sensorMode == SatDetect::sensorMode && !SatDetect::loadCovered(p)) {
-            QString load = QString::number(p->getParamDouble("foc_hfi_sat_load"), 'f', 1);
+            QString load = QString::number(p->getParamDouble("foc_lc_hfi_load"), 'f', 1);
             note = offer ? tr("The current limit is above the %1 A of the detection. Run detection again.").arg(load) :
                            tr("The current limit is above the %1 A of the detection.").arg(load);
         } else if (pending) {
             note = tr("Press Write to save.");
         } else if (sensorMode == SatDetect::sensorMode) {
-            note = tr("HFI Saturation active");
+            note = tr("LC-HFI active");
             color = "positiveText";
         } else {
-            note = tr("Profile saved. Select HFI Saturation in General.");
+            note = tr("Profile saved. Select LC-HFI in General.");
             color = "normalText";
         }
     }

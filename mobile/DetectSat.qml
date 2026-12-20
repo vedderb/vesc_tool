@@ -26,7 +26,7 @@ import Vedder.vesc.commands 1.0
 import Vedder.vesc.configparams 1.0
 import Vedder.vesc.utility 1.0
 
-// The flux observer or the HFI Saturation detection, like the panels of the FOC page of VESC Tool. It runs
+// The flux observer or the LC-HFI detection, like the panels of the FOC page of VESC Tool. It runs
 // on the controller connected by USB and puts the result in the motor configuration.
 Item {
     id: satDetect
@@ -39,7 +39,7 @@ Item {
     property ConfigParams mMcConf: VescIf.mcConfig()
 
     readonly property string title: flux ? qsTr("Detect Flux Observer Parameters") :
-                                           qsTr("Detect HFI Saturation Parameters")
+                                           qsTr("Detect LC-HFI Parameters")
     readonly property string iconFile: flux ? "Detect FOC-96.png" : "Pulse Width-96.png"
 
     function openDialog() {
@@ -56,7 +56,7 @@ Item {
 
         if (!VescIf.hasSatDetect()) {
             VescIf.emitMessageDialog(title, flux ? qsTr("The firmware of the device has no flux observer detection.") :
-                                                   qsTr("The firmware of the device has no HFI Saturation detection."),
+                                                   qsTr("The firmware of the device has no LC-HFI detection."),
                                      false, false)
             return false
         }
@@ -66,7 +66,7 @@ Item {
             return false
         }
 
-        // HFI Saturation starts from Sensorless or HFI Saturation (10), as written to the controller
+        // LC-HFI starts from Sensorless or LC-HFI (10), as written to the controller
         var saved = mMcConf.getReference()
         var mode = (saved ? saved : mMcConf).getParamEnum("foc_sensor_mode")
         if (!flux && mode !== 0 && mode !== 10) {

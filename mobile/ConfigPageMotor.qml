@@ -312,7 +312,7 @@ Item {
                         }
                     }
                     MenuEntry {
-                        text: "Detect HFI Saturation..."
+                        text: "Detect LC-HFI..."
                         iconFile: detectHfiSat.iconFile
                         onTriggered: {
                             detectHfiSat.openDialog()

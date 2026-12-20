@@ -50,19 +50,19 @@ namespace SatDetect {
 
 bool hasSettings(ConfigParams *mcConfig)
 {
-    return mcConfig->hasParam("foc_hfi_sat_current");
+    return mcConfig->hasParam("foc_lc_hfi_current");
 }
 
 bool hasProfile(ConfigParams *mcConfig)
 {
-    return hasSettings(mcConfig) && mcConfig->getParamDouble("foc_hfi_sat_current") > 0.0;
+    return hasSettings(mcConfig) && mcConfig->getParamDouble("foc_lc_hfi_current") > 0.0;
 }
 
 // The reference is part of the profile. The controller also checks ADC
 // resolution and limits the probe separately from the commanded torque.
 bool referenceFits(ConfigParams *mcConfig)
 {
-    const double current = mcConfig->getParamDouble("foc_hfi_sat_current");
+    const double current = mcConfig->getParamDouble("foc_lc_hfi_current");
     return current >= 0.1 && current <= currentMax &&
             float(current) <= float(mcConfig->getParamDouble("l_abs_current_max"));
 }
@@ -71,7 +71,7 @@ bool referenceFits(ConfigParams *mcConfig)
 // continues the profile for a quarter of the load current above it.
 bool loadCovered(ConfigParams *mcConfig)
 {
-    const double load = mcConfig->getParamDouble("foc_hfi_sat_load");
+    const double load = mcConfig->getParamDouble("foc_lc_hfi_load");
     if (load <= 0.0) {
         return true;
     }
@@ -264,29 +264,29 @@ bool applyProfile(ConfigParams *mcConfig, const HFI_SAT_STATUS &status)
     double load = std::round(status.a * 10.0) / 10.0;
     double bias = std::round(status.bias);
     double floor = std::round(status.b);
-    mcConfig->updateParamBool("foc_hfi_sat_invert", status.invert);
-    mcConfig->updateParamDouble("foc_hfi_sat_bias", bias);
-    mcConfig->updateParamDouble("foc_hfi_sat_floor", floor);
-    mcConfig->updateParamDouble("foc_hfi_sat_current", current);
-    mcConfig->updateParamDouble("foc_hfi_sat_load", load);
+    mcConfig->updateParamBool("foc_lc_hfi_invert", status.invert);
+    mcConfig->updateParamDouble("foc_lc_hfi_bias", bias);
+    mcConfig->updateParamDouble("foc_lc_hfi_floor", floor);
+    mcConfig->updateParamDouble("foc_lc_hfi_current", current);
+    mcConfig->updateParamDouble("foc_lc_hfi_load", load);
     mcConfig->updateParamEnum(sensorModeParam, sensorMode);
 
     // Updates can be switched off
-    bool ok = mcConfig->getParamBool("foc_hfi_sat_invert") == status.invert &&
-            mcConfig->getParamDouble("foc_hfi_sat_bias") == bias &&
-            mcConfig->getParamDouble("foc_hfi_sat_floor") == floor &&
-            mcConfig->getParamDouble("foc_hfi_sat_current") == current &&
-            mcConfig->getParamDouble("foc_hfi_sat_load") == load &&
+    bool ok = mcConfig->getParamBool("foc_lc_hfi_invert") == status.invert &&
+            mcConfig->getParamDouble("foc_lc_hfi_bias") == bias &&
+            mcConfig->getParamDouble("foc_lc_hfi_floor") == floor &&
+            mcConfig->getParamDouble("foc_lc_hfi_current") == current &&
+            mcConfig->getParamDouble("foc_lc_hfi_load") == load &&
             mcConfig->getParamEnum(sensorModeParam) == sensorMode;
     for (int i = 0; i < terms; i++) {
-        QString name = QString("foc_hfi_sat_cross__%1").arg(i);
+        QString name = QString("foc_lc_hfi_cross__%1").arg(i);
         double cross = returnedHundredth(status.cross[i]);
         mcConfig->updateParamDouble(name, cross);
         ok = ok && mcConfig->getParamDouble(name) == cross;
     }
     double slot = returnedHundredth(status.slot);
-    mcConfig->updateParamDouble("foc_hfi_sat_slot", slot);
-    return ok && mcConfig->getParamDouble("foc_hfi_sat_slot") == slot;
+    mcConfig->updateParamDouble("foc_lc_hfi_slot", slot);
+    return ok && mcConfig->getParamDouble("foc_lc_hfi_slot") == slot;
 }
 
 FluxResult::FluxResult(const HFI_SAT_STATUS &st) :
@@ -338,7 +338,7 @@ QString opName(int op)
 {
     switch (op) {
     case OpStatus: return QObject::tr("status read");
-    case OpCalibrate: return QObject::tr("HFI Saturation detection");
+    case OpCalibrate: return QObject::tr("LC-HFI detection");
     case OpStop: return QObject::tr("stop");
     case OpFlux: return QObject::tr("flux observer detection");
     default: return QObject::tr("operation %1").arg(op);

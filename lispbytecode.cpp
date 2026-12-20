@@ -198,7 +198,12 @@ struct Reader {
                 adv();
             }
             auto tok = text.mid(n.start, pos - n.start);
-            if (lbmc_parse_number(tok.constData(), tok.size(), &n.num)) {
+            static const QRegularExpression numberStartRe(R"(^(-?[0-9]|-\.))");
+            if (int len = int(lbmc_parse_number(tok.constData(), tok.size(), &n.num))) {
+                // The reader reads the rest of the token as a token of its own, so 5e-3 is 5 and then e-3
+                col -= tok.size() - len;
+                pos = n.start + len;
+                tok.truncate(len);
                 n.kind = LBMC_NODE_NUMBER;
 
                 // lbmc reads floats with strtod, which uses the decimal separator of the C locale. Qt sets that
@@ -215,6 +220,9 @@ struct Reader {
                         n.num.v.d = d;
                     }
                 }
+            } else if (numberStartRe.match(tok).hasMatch()) {
+                // A read error in LispBM, such as 5f32 or 1.5i
+                return fail("invalid number literal", n.line, n.col);
             } else {
                 n.kind = LBMC_NODE_SYMBOL;
                 n.name = tok;

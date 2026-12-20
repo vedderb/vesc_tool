@@ -5375,11 +5375,6 @@ p, li { white-space: pre-wrap; }
                     <param>foc_sl_openloop_max_q</param>
                     <param>foc_start_curr_dec</param>
                     <param>foc_start_curr_dec_rpm</param>
-                    <param>foc_sat_comp_mode</param>
-                    <param>foc_sat_iq</param>
-                    <param>foc_sat_id</param>
-                    <param>foc_sat_ix</param>
-                    <param>foc_sat_ik</param>
                     <param>foc_temp_comp</param>
                     <param>foc_temp_comp_base_temp</param>
                 </subgroupParams>
@@ -5495,6 +5490,12 @@ p, li { white-space: pre-wrap; }
                     <param>foc_short_ls_on_zero_duty</param>
                     <param>foc_overmod_factor</param>
                     <param>foc_mag_vd_max</param>
+                    <param>::sep::Saturation Compensation</param>
+                    <param>foc_sat_comp_mode</param>
+                    <param>foc_sat_iq</param>
+                    <param>foc_sat_id</param>
+                    <param>foc_sat_ix</param>
+                    <param>foc_sat_ik</param>
                     <param>::sep::1-DOF Voltage Angle Control</param>
                     <param>foc_1dof_mode</param>
                     <param>foc_1dof_angle_margin</param>

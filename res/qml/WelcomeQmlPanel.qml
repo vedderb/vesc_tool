@@ -26,6 +26,7 @@ import QtQuick.Window 2.2
 import Vedder.vesc.utility 1.0
 
 import "qrc:/mobile"
+import "qrc:/mobile/DeviceUi.js" as DeviceUi
 
 Item {
     id: container
@@ -498,9 +499,6 @@ Item {
 
     property var hwUiObj: 0
     property var appUiObj: 0
-    // A new document name for each load, as the engine keeps the inline component types of a document by its
-    // name, and a changed UI with new ones under the same name fails with "is not a type"
-    property int uiLoads: 0
     property bool showQmlUiPending: false
     // A CAN device switch removes the UI page until the UI of the new device loads
     property bool keepQmlUiPage: false
@@ -531,7 +529,7 @@ Item {
                 headerRule.visible = false
             }
 
-            hwUiObj = Qt.createQmlObject(VescIf.qmlHw(), uiHw, "HwUi" + (++uiLoads))
+            hwUiObj = DeviceUi.create(VescIf.qmlHwUrl(), uiHw, "HwUi")
             swipeThroughScrollViews(hwUiObj)
             wheelPager.attach(hwUiObj)
 
@@ -562,7 +560,7 @@ Item {
                 headerRule.visible = false
             }
 
-            appUiObj = Qt.createQmlObject(VescIf.qmlApp(), uiApp, "AppUi" + (++uiLoads))
+            appUiObj = DeviceUi.create(VescIf.qmlAppUrl(), uiApp, "AppUi")
             swipeThroughScrollViews(appUiObj)
             wheelPager.attach(appUiObj)
 

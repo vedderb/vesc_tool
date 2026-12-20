@@ -33,6 +33,7 @@
         <file>LevelExamples.qml</file>
         <file>YawLiftView.qml</file>
         <file>DetectFocEncoder.qml</file>
+        <file>DetectSat.qml</file>
         <file>PpmMap.qml</file>
         <file>AdcMap.qml</file>
         <file>NrfPair.qml</file>

@@ -90,6 +90,7 @@ public:
     Q_INVOKABLE static QVariantList findMotors(VescInterface *vesc, QVector<int> canIds);
     Q_INVOKABLE static QVariantList satDetectMotors(VescInterface *vesc, QVariantList motors, bool stopped = false);
     Q_INVOKABLE static void satDetectStop(VescInterface *vesc);
+    Q_INVOKABLE static QVariantMap satDetectRun(VescInterface *vesc, bool flux);
     Q_INVOKABLE static QVector<double> measureRLBlocking(VescInterface *vesc);
     Q_INVOKABLE static double measureLinkageOpenloopBlocking(VescInterface *vesc, double current, double erpm_per_sec, double low_duty,
                                                              double resistance, double inductance);

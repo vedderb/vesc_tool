@@ -1139,6 +1139,47 @@ void Utility::satDetectStop(VescInterface *vesc)
     vesc->satDetectRunner()->stop();
 }
 
+/**
+ * @brief Utility::satDetectRun
+ * Run the flux observer or the HFI Saturation detection on the controller connected by USB and put the
+ * result in the motor configuration, like the panels of the FOC page. The motor turns, so ask before
+ * calling this.
+ *
+ * @return
+ * ok, text with the result or the reason that there is none, and values with what was measured
+ */
+QVariantMap Utility::satDetectRun(VescInterface *vesc, bool flux)
+{
+    int op = flux ? SatDetect::OpFlux : SatDetect::OpCalibrate;
+    ConfigParams *p = vesc->mcConfig();
+    QVariantMap res({{"ok", false}, {"values", QStringList()}});
+
+    if (!vesc->hasSatDetect() || !vesc->commands()->satDetect()) {
+        res["text"] = tr("Detection runs only on the controller connected by USB.");
+        return res;
+    }
+
+    HFI_SAT_STATUS st;
+    QString error;
+    if (!satDetectBlocking(vesc->satDetectRunner(), op, &st, &error)) {
+        res["text"] = error;
+        return res;
+    }
+
+    res["values"] = SatDetect::resultFields(st);
+    if (st.state == SatDetect::StateSuccess) {
+        bool applied = flux ? SatDetect::FluxResult(st).apply(p) : SatDetect::applyProfile(p, st);
+        res["ok"] = applied;
+        res["text"] = applied ? tr("Detected. Press Write to save.") : tr("Could not apply the detection result.");
+    } else if (st.fault != FAULT_CODE_NONE) {
+        res["text"] = Commands::faultToStr(mc_fault_code(st.fault));
+    } else {
+        res["text"] = SatDetect::failureText(st, p);
+    }
+
+    return res;
+}
+
 QVector<double> Utility::measureRLBlocking(VescInterface *vesc)
 {
     QVector<double> res;

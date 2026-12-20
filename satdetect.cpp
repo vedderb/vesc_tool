@@ -415,6 +415,27 @@ QString failureText(const HFI_SAT_STATUS &status, ConfigParams *mcConfig)
     }
 }
 
+QStringList resultFields(const HFI_SAT_STATUS &status)
+{
+    QStringList fields;
+    bool flux = status.op == OpFlux;
+    FluxResult result(status);
+
+    if (status.peak > 0) {
+        fields << QObject::tr("Peak  %1 A").arg(status.peak, 0, 'f', 2);
+    }
+    if (flux && status.state == StateSuccess) {
+        fields << QObject::tr("R  %1 mΩ").arg(result.resistance * 1000.0, 0, 'f', 2);
+        fields << QObject::tr("Dead time  %1 µs").arg(result.deadUs, 0, 'f', 3);
+        fields << (result.measured ? QObject::tr("Lq measured") : QObject::tr("Lq estimated at this current limit"));
+    } else if (!flux && status.snr > 0) {
+        fields << QObject::tr("SNR  %1").arg(status.snr, 0, 'f', 1);
+        fields << QObject::tr("Saliency  %1%").arg(100.0 * status.saliency, 0, 'f', 1);
+    }
+
+    return fields;
+}
+
 int opTimeout(int op)
 {
     switch (op) {

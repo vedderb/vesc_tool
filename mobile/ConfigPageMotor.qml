@@ -60,6 +60,17 @@ Item {
         dialogParent: confPageMotorItem.dialogParent
     }
 
+    DetectSat {
+        id: detectFlux
+        flux: true
+        dialogParent: confPageMotorItem.dialogParent
+    }
+
+    DetectSat {
+        id: detectHfiSat
+        dialogParent: confPageMotorItem.dialogParent
+    }
+
     MotorCalculator {
         id: motorCalculator
     }
@@ -291,6 +302,20 @@ Item {
                         iconFile: "Encoder-96.png"
                         onTriggered: {
                             detectFocEncoder.openDialog()
+                        }
+                    }
+                    MenuEntry {
+                        text: "Detect Flux Observer..."
+                        iconFile: detectFlux.iconFile
+                        onTriggered: {
+                            detectFlux.openDialog()
+                        }
+                    }
+                    MenuEntry {
+                        text: "Detect HFI Saturation..."
+                        iconFile: detectHfiSat.iconFile
+                        onTriggered: {
+                            detectHfiSat.openDialog()
                         }
                     }
                     MenuEntry {

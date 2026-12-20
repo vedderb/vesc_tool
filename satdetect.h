@@ -149,6 +149,8 @@ QString stateName(int state);
 QString resultName(int result);
 // What to tell when a calibration failed
 QString failureText(const HFI_SAT_STATUS &status, ConfigParams *mcConfig);
+// The values that the detection measured
+QStringList resultFields(const HFI_SAT_STATUS &status);
 int opTimeout(int op);
 
 }

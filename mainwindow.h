@@ -46,7 +46,6 @@
 #include "pages/pagedebugprint.h"
 #include "pages/pagemotorsettings.h"
 #include "pages/pagemotor.h"
-#include "pages/pagebldc.h"
 #include "pages/pagedc.h"
 #include "pages/pagefoc.h"
 #include "pages/pagecontrollers.h"
@@ -232,7 +231,6 @@ private:
     PageDebugPrint *mPageDebugPrint;
     PageMotorSettings *mPageMotorSettings;
     PageMotor *mPageMotor;
-    PageBldc *mPageBldc;
     PageDc *mPageDc;
     PageFoc *mPageFoc;
     PageGPD *mPageGpd;

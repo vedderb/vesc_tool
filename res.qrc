@@ -101,7 +101,6 @@
         <file>res/icons/collapse_off.png</file>
         <file>res/icons/can_on.png</file>
         <file>res/icons/can_off.png</file>
-        <file>res/icons/bldc.png</file>
         <file>res/icons/arrow_up.png</file>
         <file>res/icons/arrow_r.png</file>
         <file>res/icons/arrow_l.png</file>
@@ -313,7 +312,6 @@
         <file>res/+theme_light/icons/Brake Warning-96.png</file>
         <file>res/+theme_light/icons/bms_on.png</file>
         <file>res/+theme_light/icons/bms_off.png</file>
-        <file>res/+theme_light/icons/bldc.png</file>
         <file>res/+theme_light/icons/arrow_up.png</file>
         <file>res/+theme_light/icons/arrow_r.png</file>
         <file>res/+theme_light/icons/arrow_l.png</file>

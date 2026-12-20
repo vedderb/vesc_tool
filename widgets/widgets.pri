@@ -7,7 +7,6 @@ FORMS += \
     $$PWD/parameditint.ui \
     $$PWD/mrichtextedit.ui \
     $$PWD/helpdialog.ui \
-    $$PWD/detectbldc.ui \
     $$PWD/batterycalculator.ui \
     $$PWD/dbceditor.ui \
     $$PWD/detectfoc.ui \
@@ -44,7 +43,6 @@ HEADERS += \
     $$PWD/pagelistitem.h \
     $$PWD/paramtable.h \
     $$PWD/qcustomplot.h \
-    $$PWD/detectbldc.h \
     $$PWD/batterycalculator.h \
     $$PWD/detectfoc.h \
     $$PWD/detectfocencoder.h \
@@ -88,7 +86,6 @@ SOURCES += \
     $$PWD/pagelistitem.cpp \
     $$PWD/paramtable.cpp \
     $$PWD/qcustomplot.cpp \
-    $$PWD/detectbldc.cpp \
     $$PWD/batterycalculator.cpp \
     $$PWD/detectfoc.cpp \
     $$PWD/detectfocencoder.cpp \

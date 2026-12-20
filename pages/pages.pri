@@ -8,7 +8,6 @@ FORMS += \
     $$PWD/pagelisp.ui \
     $$PWD/pagemotor.ui \
     $$PWD/pagedebugprint.ui \
-    $$PWD/pagebldc.ui \
     $$PWD/pageappgeneral.ui \
     $$PWD/pagedc.ui \
     $$PWD/pagefoc.ui \
@@ -48,7 +47,6 @@ HEADERS += \
     $$PWD/pagelisp.h \
     $$PWD/pagemotor.h \
     $$PWD/pagedebugprint.h \
-    $$PWD/pagebldc.h \
     $$PWD/pageappgeneral.h \
     $$PWD/pagedc.h \
     $$PWD/pagefoc.h \
@@ -88,7 +86,6 @@ SOURCES += \
     $$PWD/pagelisp.cpp \
     $$PWD/pagemotor.cpp \
     $$PWD/pagedebugprint.cpp \
-    $$PWD/pagebldc.cpp \
     $$PWD/pageappgeneral.cpp \
     $$PWD/pagedc.cpp \
     $$PWD/pagefoc.cpp \

@@ -1616,14 +1616,10 @@ MainWindow[compact="true"] QLabel[kv] {
     min-height: 18px;
 }
 
-/* The plot toggles of Experiments and the result of the BLDC detection are lower in a compact window */
+/* The plot toggles of Experiments are lower in a compact window */
 MainWindow[compact="true"] #showFrame QToolButton, MainWindow[compact="true"] #showFrame QLabel {
     min-height: 18px;
     max-height: 18px;
-}
-
-MainWindow[compact="true"] DetectBldc QTextBrowser {
-    max-height: 60px;
 }
 
 /* In a compact window the four Firmware tabs fit beside the version card */
@@ -1661,7 +1657,7 @@ MainWindow[compact="true"] PageFirmware QListView[rows="true"]::item {
     padding: 0px 6px;
 }
 /* The numbers of the detection blocks are a step under the parameter list, which is what they fill in */
-DetectFoc QAbstractSpinBox, DetectFocHall QAbstractSpinBox, DetectFocEncoder QAbstractSpinBox, DetectBldc QAbstractSpinBox {
+DetectFoc QAbstractSpinBox, DetectFocHall QAbstractSpinBox, DetectFocEncoder QAbstractSpinBox {
     font-size: 11pt;
 }
 

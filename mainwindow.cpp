@@ -495,7 +495,6 @@ MainWindow::MainWindow(QWidget *parent) :
     auto updateMotortype = [this]() {
         if (mVesc->getLastFwRxParams().hwType == HW_TYPE_VESC) {
             int type = mVesc->mcConfig()->getParamEnum("motor_type");
-            ui->pageList->item(mPageNameIdList.value("motor_bldc"))->setHidden(type != 0);
             ui->pageList->item(mPageNameIdList.value("motor_dc"))->setHidden(type != 1);
             ui->pageList->item(mPageNameIdList.value("motor_foc"))->setHidden(type != 2);
             ui->pageList->item(mPageNameIdList.value("motor_gpdrive"))->setHidden(type != 3);
@@ -541,7 +540,6 @@ MainWindow::MainWindow(QWidget *parent) :
         if (params.hwType == HW_TYPE_VESC) {
             ui->pageList->item(mPageNameIdList.value("motor"))->setHidden(false);
             ui->pageList->item(mPageNameIdList.value("motor_general"))->setHidden(false);
-            ui->pageList->item(mPageNameIdList.value("motor_bldc"))->setHidden(false);
             ui->pageList->item(mPageNameIdList.value("motor_dc"))->setHidden(false);
             ui->pageList->item(mPageNameIdList.value("motor_foc"))->setHidden(false);
             ui->pageList->item(mPageNameIdList.value("motor_gpdrive"))->setHidden(false);
@@ -567,7 +565,6 @@ MainWindow::MainWindow(QWidget *parent) :
         } else {
             ui->pageList->item(mPageNameIdList.value("motor"))->setHidden(true);
             ui->pageList->item(mPageNameIdList.value("motor_general"))->setHidden(true);
-            ui->pageList->item(mPageNameIdList.value("motor_bldc"))->setHidden(true);
             ui->pageList->item(mPageNameIdList.value("motor_dc"))->setHidden(true);
             ui->pageList->item(mPageNameIdList.value("motor_foc"))->setHidden(true);
             ui->pageList->item(mPageNameIdList.value("motor_gpdrive"))->setHidden(true);
@@ -596,7 +593,6 @@ MainWindow::MainWindow(QWidget *parent) :
         mConfReadFailed = false;
 
         mPageMotor->reloadParams();
-        mPageBldc->reloadParams();
         mPageDc->reloadParams();
         mPageFoc->reloadParams();
         mPageGpd->reloadParams();
@@ -2142,13 +2138,6 @@ void MainWindow::reloadPages()
                 theme + "icons/mcconf.png", false, true);
     mPageNameIdList.insert("motor_general", ui->pageList->count() - 1);
 
-    mPageBldc = new PageBldc(this);
-    mPageBldc->setVesc(mVesc);
-    ui->pageWidget->addWidget(mPageBldc);
-    addPageItem(tr("BLDC"),  theme + "icons/bldc.png",
-                theme + "icons/mcconf.png", false, true);
-    mPageNameIdList.insert("motor_bldc", ui->pageList->count() - 1);
-
     mPageDc = new PageDc(this);
     mPageDc->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageDc);
@@ -2369,7 +2358,6 @@ void MainWindow::reloadPages()
      *
      * motor
      * motor_general
-     * motor_bldc
      * motor_dc
      * motor_foc
      * motor_gpdrive

@@ -1859,7 +1859,7 @@ p, li { white-space: pre-wrap; }
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Fall of the q-axis inductance with load in the saturated flux observer, the drop of the secant Lq where the low-current Lq times iq equals the motor flux linkage. The observer limits it to 95 %. 0 turns the fall and the tracking of the magnet flux off. The Saturation Detection package measures it.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Fall of the q-axis inductance with load in the saturated flux observer, the drop of the secant Lq where the low-current Lq times iq equals the motor flux linkage. The observer limits it to 95 %. 0 turns the fall off. The observer tracks the magnet flux either way. The Saturation Detection package measures it.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_FLUX_DROP</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>100</editorScale>

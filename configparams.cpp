@@ -28,6 +28,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QBuffer>
+#include <QSet>
 #include <QUrl>
 #include <cmath>
 #include "utility.h"
@@ -1209,9 +1210,11 @@ bool ConfigParams::setXML(QXmlStreamReader &stream, QString configName)
 
     if (nameFound) {
         mConfigVersion = -1;
+        QSet<QString> namesRead;
 
         while (stream.readNextStartElement()) {
             QString name = stream.name().toString();
+            namesRead.insert(name);
 
             if (name == "ConfigVersion") {
                 mConfigVersion = stream.readElementText().toInt();
@@ -1271,6 +1274,19 @@ bool ConfigParams::setXML(QXmlStreamReader &stream, QString configName)
             if (stream.hasError()) {
                 qWarning() << "XML ERROR :" << stream.errorString();
                 qWarning() << stream.lineNumber() << stream.columnNumber();
+            }
+        }
+
+        // Firmware 8.00 made foc_sat_comp_mode a bitfield of what uses the saturation model, which came
+        // with foc_sat_iq. In a motor configuration from before that the mode is one of the removed ones,
+        // which would read as those bits, and without it the mode would stay from the configuration that
+        // was loaded before, so it is cleared.
+        const QString satMode = "foc_sat_comp_mode";
+        if (mParams.contains("foc_sat_iq") && !namesRead.contains("foc_sat_iq") && isParamBitfield(satMode)) {
+            ConfigParam &p = mParams[satMode];
+            if (p.valInt != 0) {
+                p.valInt = 0;
+                emit paramChangedInt(nullptr, satMode, 0);
             }
         }
 

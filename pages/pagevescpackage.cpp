@@ -302,6 +302,7 @@ void PageVescPackage::on_writeButton_clicked()
 
     QProgressDialog dialog(tr("Writing..."), tr("Cancel"), 0, 0, this);
     dialog.setWindowModality(Qt::WindowModal);
+    dialog.setAutoReset(false);
     dialog.show();
 
     QTimer closeStopTimer;
@@ -460,6 +461,7 @@ void PageVescPackage::on_installButton_clicked()
     if (mCurrentPkg.loadOk) {
         QProgressDialog dialog(tr("Writing..."), tr("Cancel"), 0, 0, this);
         dialog.setWindowModality(Qt::WindowModal);
+        dialog.setAutoReset(false);
         dialog.show();
 
         QTimer closeStopTimer;

@@ -1437,6 +1437,9 @@ ApplicationWindow {
 
     property var hwUiObj: 0
     property var appUiObj: 0
+    // A new document name for each load, as the engine keeps the inline component types of a document by its
+    // name, and a changed UI with new ones under the same name fails with "is not a type"
+    property int uiLoads: 0
 
     // Prefer loading the device UI from its file, the QML engine keeps the
     // compiled form of local files in its disk cache. Compiling a large UI from
@@ -1454,7 +1457,7 @@ ApplicationWindow {
             console.log(name + ": Loading " + url + " failed, compiling from source: " + comp.errorString())
         }
 
-        return Qt.createQmlObject(source, parent, name)
+        return Qt.createQmlObject(source, parent, name + (++uiLoads))
     }
 
     // The custom config page is loaded asynchronously at startup, queued

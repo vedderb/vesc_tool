@@ -3755,9 +3755,7 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         compCommands.append(int(COMM_EXPERIMENT_SAMPLE));
 
         // TODO: Maybe detect shouldn't be backwards compatible.
-        compCommands.append(int(COMM_DETECT_MOTOR_PARAM));
         compCommands.append(int(COMM_DETECT_MOTOR_R_L));
-        compCommands.append(int(COMM_DETECT_MOTOR_FLUX_LINKAGE));
         compCommands.append(int(COMM_DETECT_ENCODER));
         compCommands.append(int(COMM_DETECT_HALL_FOC));
 

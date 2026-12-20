@@ -380,17 +380,6 @@ void Commands::processPacket(QByteArray data)
         }
         break;
 
-    case COMM_DETECT_MOTOR_PARAM: {
-        bldc_detect param;
-        param.cycle_int_limit = vb.vbPopFrontDouble32(1e3);
-        param.bemf_coupling_k = vb.vbPopFrontDouble32(1e3);
-        for (int i = 0;i < 8;i++) {
-            param.hall_table.append(int(vb.vbPopFrontUint8()));
-        }
-        param.hall_res = int(vb.vbPopFrontUint8());
-        emit bldcDetectReceived(param);
-    } break;
-
     case COMM_DETECT_MOTOR_R_L: {
         double r = vb.vbPopFrontDouble32(1e6);
         double l = vb.vbPopFrontDouble32(1e3);
@@ -399,10 +388,6 @@ void Commands::processPacket(QByteArray data)
             ld_lq_diff = vb.vbPopFrontDouble32(1e3);
         }
         emit motorRLReceived(r, l, ld_lq_diff);
-    } break;
-
-    case COMM_DETECT_MOTOR_FLUX_LINKAGE: {
-        emit motorLinkageReceived(vb.vbPopFrontDouble32(1e7));
     } break;
 
     case COMM_DETECT_ENCODER: {
@@ -1532,16 +1517,6 @@ void Commands::setAppConfNoStore()
     }
 }
 
-void Commands::detectMotorParam(double current, double min_rpm, double low_duty)
-{
-    VByteArray vb;
-    vb.vbAppendInt8(COMM_DETECT_MOTOR_PARAM);
-    vb.vbAppendDouble32(current, 1e3);
-    vb.vbAppendDouble32(min_rpm, 1e3);
-    vb.vbAppendDouble32(low_duty, 1e3);
-    emitData(vb);
-}
-
 void Commands::reboot()
 {
     VByteArray vb;
@@ -1616,17 +1591,6 @@ void Commands::measureRL()
 {
     VByteArray vb;
     vb.vbAppendInt8(COMM_DETECT_MOTOR_R_L);
-    emitData(vb);
-}
-
-void Commands::measureLinkage(double current, double min_rpm, double low_duty, double resistance)
-{
-    VByteArray vb;
-    vb.vbAppendInt8(COMM_DETECT_MOTOR_FLUX_LINKAGE);
-    vb.vbAppendDouble32(current, 1e3);
-    vb.vbAppendDouble32(min_rpm, 1e3);
-    vb.vbAppendDouble32(low_duty, 1e3);
-    vb.vbAppendDouble32(resistance, 1e6);
     emitData(vb);
 }
 

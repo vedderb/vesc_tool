@@ -657,11 +657,6 @@ void VirtualVesc::processPacket(QByteArray &data)
         sendLater(2000, reply);
         break;
 
-    case COMM_DETECT_MOTOR_FLUX_LINKAGE:
-        reply.vbAppendDouble32(measured(p->motorLambda), 1e7);
-        sendLater(4000, reply);
-        break;
-
     case COMM_DETECT_MOTOR_FLUX_LINKAGE_OPENLOOP:
     case COMM_DETECT_ENCODER: {
         // The encoder is found when the sensor port is set to one. Without
@@ -686,18 +681,6 @@ void VirtualVesc::processPacket(QByteArray &data)
         }
         reply.vbAppendUint8(hall ? 0 : 1);
         sendLater(3000, reply);
-    } break;
-
-    case COMM_DETECT_MOTOR_PARAM: {
-        // BLDC: commutation step for each hall state
-        const int bldcTable[8] = {-1, 1, 3, 2, 5, 6, 4, -1};
-        reply.vbAppendDouble32(measured(62.4), 1e3); // Cycle integrator limit
-        reply.vbAppendDouble32(measured(615.0), 1e3); // BEMF coupling
-        for (int i = 0;i < 8;i++) {
-            reply.vbAppendInt8(bldcTable[i]);
-        }
-        reply.vbAppendUint8(0);
-        sendLater(4000, reply);
     } break;
 
     case COMM_DETECT_APPLY_ALL_FOC: {

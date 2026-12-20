@@ -1127,23 +1127,6 @@ typedef struct {
     bool bt_z;
 } chuck_data;
 
-struct bldc_detect {
-    Q_GADGET
-
-    Q_PROPERTY(double cycle_int_limit MEMBER cycle_int_limit)
-    Q_PROPERTY(double bemf_coupling_k MEMBER bemf_coupling_k)
-    Q_PROPERTY(QVector<int> hall_table MEMBER hall_table)
-    Q_PROPERTY(int hall_res MEMBER hall_res)
-
-public:
-    double cycle_int_limit;
-    double bemf_coupling_k;
-    QVector<int> hall_table;
-    int hall_res;
-};
-
-Q_DECLARE_METATYPE(bldc_detect)
-
 typedef enum {
     NRF_PAIR_STARTED = 0,
     NRF_PAIR_OK,

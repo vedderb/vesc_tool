@@ -113,7 +113,6 @@ signals:
     void samplesReceived(QByteArray bytes);
     void rotorPosReceived(double pos);
     void experimentSamplesReceived(QVector<double> samples);
-    void bldcDetectReceived(bldc_detect param);
     void decodedPpmReceived(double value, double last_len);
     void decodedAdcReceived(double value, double voltage, double value2, double voltage2);
     void decodedChukReceived(double value);
@@ -212,7 +211,6 @@ public slots:
     void setAppConf();
     void setAppConfAck();
     void setAppConfNoStore();
-    void detectMotorParam(double current, double min_rpm, double low_duty);
     void reboot();
     void shutdown();
     void sendAlive();
@@ -221,7 +219,6 @@ public slots:
     void getDecodedChuk();
     void setServoPos(double pos);
     void measureRL();
-    void measureLinkage(double current, double min_rpm, double low_duty, double resistance);
     void measureEncoder(double current);
     void measureHallFoc(double current);
     void sendCustomAppData(QByteArray data);

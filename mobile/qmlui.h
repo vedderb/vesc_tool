@@ -33,7 +33,6 @@ public:
     explicit QmlUi(QObject *parent = nullptr);
     bool startQmlUi();
     bool eventFilter(QObject *object, QEvent *e);
-    void setVisible(bool visible);
 
     void startCustomGui(VescInterface *vesc, QString qmlFile = "qrc:/res/qml/MainLoader.qml",
                         int width = -1, int height = -1);

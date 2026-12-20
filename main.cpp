@@ -1316,16 +1316,6 @@ int main(int argc, char *argv[])
 
     QmlUi *qml = new QmlUi;
     qml->startQmlUi();
-
-    // As background running is allowed, make sure to not update the GUI when
-    // running in the background.
-    QObject::connect(a, &QApplication::applicationStateChanged, [&qml](Qt::ApplicationState state) {
-        if(state == Qt::ApplicationHidden) {
-            qml->setVisible(false);
-        } else {
-            qml->setVisible(true);
-        }
-    });
 #else
     VescInterface *vesc = nullptr;
     TcpHub *tcpHub = nullptr;

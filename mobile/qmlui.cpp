@@ -25,7 +25,6 @@
 
 #include <QQuickStyle>
 #include <QApplication>
-#include <QQuickWindow>
 #include <QQmlContext>
 
 VescInterface *QmlUi::mVesc = nullptr;
@@ -81,17 +80,6 @@ bool QmlUi::eventFilter(QObject *object, QEvent *e)
     }
 
     return false;
-}
-
-void QmlUi::setVisible(bool visible)
-{
-    if (mEngine) {
-        QObject *rootObject = mEngine->rootObjects().first();
-        QQuickWindow *window = qobject_cast<QQuickWindow *>(rootObject);
-        if (window) {
-            window->setVisible(visible);
-        }
-    }
 }
 
 void QmlUi::startCustomGui(VescInterface *vesc, QString qmlFile, int width, int height)

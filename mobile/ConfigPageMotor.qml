@@ -45,11 +45,6 @@ Item {
         id: editors
     }
 
-    DetectBldc {
-        id: detectBldc
-        dialogParent: confPageMotorItem.dialogParent
-    }
-
     DetectFocParam {
         id: detectFocParam
         dialogParent: confPageMotorItem.dialogParent
@@ -277,13 +272,6 @@ Item {
                         }
                     }
                     MenuSeparator {}
-                    MenuEntry {
-                        text: "Detect BLDC Parameters..."
-                        iconFile: "Detect BLDC-96.png"
-                        onTriggered: {
-                            detectBldc.openDialog()
-                        }
-                    }
                     MenuEntry {
                         text: "Detect FOC Parameters..."
                         iconFile: "Detect FOC-96.png"

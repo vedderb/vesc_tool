@@ -126,7 +126,6 @@
         <file>res/icons/Balance On-96.png</file>
         <file>res/icons/Charge Off-96.png</file>
         <file>res/icons/Charge On-96.png</file>
-        <file>res/icons/Detect BLDC-96.png</file>
         <file>res/icons/Detect FOC-96.png</file>
         <file>res/icons/Encoder-96.png</file>
         <file>res/icons/Hall Sensors-96.png</file>
@@ -222,7 +221,6 @@
         <file>res/+theme_light/icons/Balance On-96.png</file>
         <file>res/+theme_light/icons/Charge Off-96.png</file>
         <file>res/+theme_light/icons/Charge On-96.png</file>
-        <file>res/+theme_light/icons/Detect BLDC-96.png</file>
         <file>res/+theme_light/icons/Detect FOC-96.png</file>
         <file>res/+theme_light/icons/Encoder-96.png</file>
         <file>res/+theme_light/icons/Hall Sensors-96.png</file>

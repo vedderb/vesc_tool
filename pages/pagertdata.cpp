@@ -498,13 +498,6 @@ void PageRtData::on_rescaleButton_clicked()
     ui->posPlot->replotWhenVisible();
 }
 
-void PageRtData::on_posInductanceButton_clicked()
-{
-    if (mVesc) {
-        mVesc->commands()->setDetect(DISP_POS_MODE_INDUCTANCE);
-    }
-}
-
 void PageRtData::on_posObserverButton_clicked()
 {
     if (mVesc) {

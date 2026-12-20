@@ -54,7 +54,6 @@ private slots:
     void on_zoomHButton_toggled(bool checked);
     void on_zoomVButton_toggled(bool checked);
     void on_rescaleButton_clicked();
-    void on_posInductanceButton_clicked();
     void on_posObserverButton_clicked();
     void on_posEncoderButton_clicked();
     void on_posPidButton_clicked();

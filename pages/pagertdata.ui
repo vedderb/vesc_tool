@@ -884,22 +884,6 @@
                 </widget>
                </item>
                <item row="0" column="1">
-                <widget class="QPushButton" name="posInductanceButton">
-                 <property name="toolTip">
-                  <string>Start inductance based signal injection detection (BLDC only)</string>
-                 </property>
-                 <property name="text">
-                  <string>Inductance</string>
-                 </property>
-                 <property name="checkable">
-                  <bool>true</bool>
-                 </property>
-                 <property name="autoExclusive">
-                  <bool>true</bool>
-                 </property>
-                </widget>
-               </item>
-               <item row="0" column="2">
                 <widget class="QPushButton" name="posEncoderButton">
                  <property name="toolTip">
                   <string>Plot the encoder position</string>
@@ -915,7 +899,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="0" column="3">
+               <item row="0" column="2">
                 <widget class="QPushButton" name="posObserverButton">
                  <property name="toolTip">
                   <string>Plot the rotor position seen by the observer (FOC only)</string>
@@ -931,7 +915,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="0" column="4">
+               <item row="0" column="3">
                 <widget class="QPushButton" name="posPidButton">
                  <property name="toolTip">
                   <string>Plot the PID controller position</string>
@@ -947,7 +931,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="0" column="5">
+               <item row="0" column="4">
                 <widget class="QPushButton" name="posEncoderObserverErrorButton">
                  <property name="toolTip">
                   <string>Plot the difference between the observer and encoder position (FOC only)</string>
@@ -963,7 +947,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="0" column="6">
+               <item row="0" column="5">
                 <widget class="QPushButton" name="posHallObserverErrorButton">
                  <property name="toolTip">
                   <string>Plot the difference between the observer and hall sensor position (FOC only)</string>
@@ -979,7 +963,7 @@
                  </property>
                 </widget>
                </item>
-               <item row="0" column="7">
+               <item row="0" column="6">
                 <widget class="QPushButton" name="posPidErrorButton">
                  <property name="toolTip">
                   <string>Plot the PID controller position error</string>

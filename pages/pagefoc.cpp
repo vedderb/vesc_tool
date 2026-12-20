@@ -86,11 +86,12 @@ void PageFoc::reloadParams()
     }
 }
 
-// Keep the edits and show the HFI tab if the motor is missing a valid fit.
+// Keep the edits and show the HFI tab if a FOC motor is missing a valid fit.
 bool PageFoc::checkHfiWrite()
 {
     ConfigParams *p = mVesc->mcConfig();
-    if (!SatDetect::hasSettings(p) || p->getParamEnum("foc_sensor_mode") != SatDetect::sensorMode) {
+    if (!SatDetect::hasSettings(p) || p->getParamEnum("motor_type") != SatDetect::motorTypeFoc ||
+            p->getParamEnum("foc_sensor_mode") != SatDetect::sensorMode) {
         return true;
     }
     bool selected = SatDetect::hasProfile(p);

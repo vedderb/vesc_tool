@@ -61,6 +61,7 @@ namespace SatDetect {
 
 const int sensorMode = 10; // HFI Saturation in foc_sensor_mode
 const int fluxObserver = 7; // Saturated flux in foc_observer_type
+const int motorTypeFoc = 2; // FOC in motor_type, the only motor type that uses these settings
 
 // The request is the command, the three characters HFI, the protocol version and the operation.
 // The reply starts with the same and has the same operation.

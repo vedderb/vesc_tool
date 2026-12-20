@@ -496,10 +496,26 @@ void PageMotorComparison::settingChanged()
 
 bool PageMotorComparison::reloadConfigs()
 {
+    // A motor file keeps the parameters that it does not have from the configuration of the connected
+    // motor. Those of the saturation model are cleared first, so that a file from before the model, or
+    // without it, does not get the saturation of the connected motor.
+    auto clearSaturation = [](ConfigParams &conf) {
+        for (auto name: {"foc_sat_iq", "foc_sat_id", "foc_sat_ix", "foc_sat_ik"}) {
+            if (conf.hasParam(name)) {
+                conf.updateParamDouble(name, 0.0);
+            }
+        }
+
+        if (conf.isParamBitfield("foc_sat_comp_mode")) {
+            conf.updateParamInt("foc_sat_comp_mode", 0);
+        }
+    };
+
     if (!mM1ConfigLoaded) {
         mM1Config = *mVesc->mcConfig();
 
         if (!ui->m1ConfLocalButton->isChecked()) {
+            clearSaturation(mM1Config);
             if (!mM1Config.loadXml(ui->m1ConfFileEdit->text(), "MCConfiguration")) {
                 mVesc->emitMessageDialog("Load M1 Config",
                                          "Could not load motor 1 configuration. Make sure "
@@ -515,6 +531,7 @@ bool PageMotorComparison::reloadConfigs()
         mM2Config = *mVesc->mcConfig();
 
         if (!ui->m2ConfLocalButton->isChecked()) {
+            clearSaturation(mM2Config);
             if (!mM2Config.loadXml(ui->m2ConfFileEdit->text(), "MCConfiguration")) {
                 mVesc->emitMessageDialog("Load M2 Config",
                                          "Could not load motor 2 configuration. Make sure "

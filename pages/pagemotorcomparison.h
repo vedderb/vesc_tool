@@ -264,8 +264,8 @@ public:
         double r = config->getParamDouble("foc_motor_r");
         double l = config->getParamDouble("foc_motor_l");
         double ld_lq_diff = config->getParamDouble("foc_motor_ld_lq_diff");
-        double lq = l + ld_lq_diff / 2.0;
-        double ld = l - ld_lq_diff / 2.0;
+        double lq0 = l + ld_lq_diff / 2.0;
+        double ld0 = l - ld_lq_diff / 2.0;
         double lambda = config->getParamDouble("foc_motor_flux_linkage");
         double i_nl = config->getParamDouble("si_motor_nl_current");
         double pole_pairs = double(config->getParamInt("si_motor_poles")) / 2.0;
@@ -284,10 +284,40 @@ public:
         double e_rps = rps_motor * pole_pairs;
         double t_nl = SIGN(rpm) * (3.0 / 2.0) * i_nl * lambda * pole_pairs; // No-load torque from core losses
 
+        // The saturation model of the configuration, as foc_sat_update in the firmware: Lq and Ld fall
+        // with the current from lq0 and ld0, and psi_d drops with iq from cross saturation. Each
+        // saturation current is 0 when off, and without them the inductances are lq0 and ld0 at all
+        // currents. The model describes the motor, so it is used whether or not the firmware uses it.
+        auto satInv = [this](const char *name) {
+            double i_sat = config->hasParam(name) ? config->getParamDouble(name) : 0.0;
+            return fabs(i_sat) > 0.01 ? 1.0 / i_sat : 0.0;
+        };
+        double sat_iq_inv = satInv("foc_sat_iq");
+        double sat_id_inv = satInv("foc_sat_id");
+        double sat_ix_inv = satInv("foc_sat_ix");
+        double sat_ik = config->hasParam("foc_sat_ik") ? config->getParamDouble("foc_sat_ik") : 0.0;
+        double sat_cross = lq0 > 1e-12 ? sat_ix_inv / (4.0 * lq0) : 0.0;
+
+        // With the MTPA bit of the saturation compensation the firmware MTPA uses Lq - Ld of the model at
+        // the present currents, and else ld_lq_diff
+        bool sat_mtpa = config->isParamBitfield("foc_sat_comp_mode") &&
+                (config->getParamInt("foc_sat_comp_mode") & (1 << 1));
+
+        double psi_d = lambda, psi_q = 0.0, lq = lq0, ld = ld0;
+        auto updateFlux = [&]() {
+            double iq_knee = sat_ik > 1e-3 ? sqrt(SQ(iq) + SQ(sat_ik)) - sat_ik : fabs(iq);
+            lq = lq0 / fmax(1.0 + iq_knee * sat_iq_inv + id * sat_ix_inv, 0.5);
+            ld = ld0 / fmax(1.0 + id * sat_id_inv, 0.5);
+            psi_q = lq * iq;
+            psi_d = lambda + ld * id - SQ(iq) * lq * (lq + lq0) * sat_cross;
+        };
+
         iq = ((torque_motor_shaft + t_nl) * (2.0 / 3.0) / (lambda * pole_pairs));
         id = -params.fwCurrent;
+        updateFlux();
 
-        // Iterate taking motor saliency into account to get the current that produces the desired torque
+        // Iterate taking motor saliency and saturation into account to get the current that produces the
+        // desired torque
         double torque_motor_shaft_updated = torque_motor_shaft;
         double iq_adj = 0.0;
         for (int i = 0;i < 30;i++) {
@@ -295,15 +325,21 @@ public:
                     (SIGN(torque_motor_shaft_updated) * fmax(fabs(torque_motor_shaft_updated), 1.0));
             iq += iq_adj;
 
-            // See https://github.com/vedderb/bldc/pull/179
-            if (params.mtpa && fabs(ld_lq_diff) > 1e-9) {
-                id = (lambda - sqrt(SQ(lambda) + 8.0 * SQ(ld_lq_diff) * SQ(iq))) / (4.0 * ld_lq_diff);
+            // See https://github.com/vedderb/bldc/pull/179. (lambda - sqrt(lambda^2 + 8 * l_diff^2 * iq^2)) /
+            // (4 * l_diff), rearranged without the division by l_diff as in the firmware. With the saturation
+            // model l_diff is from the currents of the previous iteration, which converges as the fixed point
+            // iteration of the firmware does.
+            double l_diff = sat_mtpa ? lq - ld : ld_lq_diff;
+            if (params.mtpa && fabs(l_diff) > 1e-9) {
+                double root_sum = lambda + sqrt(SQ(lambda) + 8.0 * SQ(l_diff * iq));
+                id = -2.0 * l_diff * SQ(iq) / root_sum;
                 iq_adj = iq - SIGN(iq) * sqrt(SQ(iq) - SQ(id));
                 iq = SIGN(iq) * sqrt(SQ(iq) - SQ(id));
                 id = Utility::absMax(id, -params.fwCurrent);
             }
 
-            torque_motor_shaft_updated = (3.0 / 2.0) * pole_pairs * (iq * lambda + iq * id * (ld - lq)) - t_nl;
+            updateFlux();
+            torque_motor_shaft_updated = (3.0 / 2.0) * pole_pairs * (psi_d * iq - psi_q * id) - t_nl;
         }
 
         torque_motor_shaft = torque_motor_shaft_updated;
@@ -320,8 +356,8 @@ public:
 
         efficiency = fmin(fabs(p_out), fabs(p_in)) / fmax(fabs(p_out), fabs(p_in));
 
-        vq = r * iq + e_rps * (lambda + id * ld);
-        vd = r * id - e_rps * lq * iq;
+        vq = r * iq + e_rps * psi_d;
+        vd = r * id - e_rps * psi_q;
         vbus_min = (3.0 / 2.0) * sqrt(vq * vq + vd * vd) / (sqrt(3.0) / 2.0) / 0.95;
 
         double p_real = (3.0 / 2.0) * (vq * iq + vd * id);

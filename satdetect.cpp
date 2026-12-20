@@ -207,7 +207,8 @@ bool parseReply(const QByteArray &packet, HFI_SAT_STATUS *status, QString *error
 }
 
 // The currents are stored in steps of 0.1 A and a reference of 0 means that there is no profile.
-// The angles are stored in whole degrees, and the d currents are set in whole percent.
+// The angles are stored in whole degrees, and the d currents are set in whole percent. A floor of
+// the whole load current would leave no q current, the firmware takes up to 95 %.
 bool profileValid(const HFI_SAT_STATUS &status)
 {
     auto amps = [](double current) {
@@ -217,7 +218,7 @@ bool profileValid(const HFI_SAT_STATUS &status)
 
     bool ok = status.profile && amps(status.current) && amps(status.a) &&
             std::isfinite(status.bias) && status.bias >= 0.0 && std::round(status.bias) <= 100.0 &&
-            status.b >= 0.0 && std::round(status.b) <= 100.0;
+            status.b >= 0.0 && std::round(status.b) <= 95.0;
     for (double cross: status.cross) {
         ok = ok && std::isfinite(cross) && std::fabs(cross) <= 300.0;
     }

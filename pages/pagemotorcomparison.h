@@ -285,9 +285,10 @@ public:
         double t_nl = SIGN(rpm) * (3.0 / 2.0) * i_nl * lambda * pole_pairs; // No-load torque from core losses
 
         // The saturation model of the configuration, as foc_sat_update in the firmware: Lq and Ld fall
-        // with the current from lq0 and ld0, and psi_d drops with iq from cross saturation. Each
-        // saturation current is 0 when off, and without them the inductances are lq0 and ld0 at all
-        // currents. The model describes the motor, so it is used whether or not the firmware uses it.
+        // with the current from lq0 and ld0, Lq also with id of either sign through foc_sat_ixx, and
+        // psi_d drops with iq from cross saturation. Each saturation current is 0 when off, and without
+        // them the inductances are lq0 and ld0 at all currents. The model describes the motor, so it is
+        // used whether or not the firmware uses it.
         auto satInv = [this](const char *name) {
             double i_sat = config->hasParam(name) ? config->getParamDouble(name) : 0.0;
             return fabs(i_sat) > 0.01 ? 1.0 / i_sat : 0.0;
@@ -295,47 +296,77 @@ public:
         double sat_iq_inv = satInv("foc_sat_iq");
         double sat_id_inv = satInv("foc_sat_id");
         double sat_ix_inv = satInv("foc_sat_ix");
+        double sat_ixx_inv2 = SQ(satInv("foc_sat_ixx"));
         double sat_ik = config->hasParam("foc_sat_ik") ? config->getParamDouble("foc_sat_ik") : 0.0;
-        double sat_cross = lq0 > 1e-12 ? sat_ix_inv / (4.0 * lq0) : 0.0;
+        double ik = sat_ik > 1e-3 ? sat_ik : 0.0;
+        double sat_cross = lq0 > 1e-12 ? 0.25 / lq0 : 0.0;
 
-        // With the MTPA bit of the saturation compensation the firmware MTPA uses Lq - Ld of the model at
-        // the present currents, and else ld_lq_diff
+        // With the MTPA bit of the saturation compensation the firmware MTPA uses the model, and else
+        // ld_lq_diff without saturation
         bool sat_mtpa = config->isParamBitfield("foc_sat_comp_mode") &&
                 (config->getParamInt("foc_sat_comp_mode") & (1 << 1));
 
-        double psi_d = lambda, psi_q = 0.0, lq = lq0, ld = ld0;
+        // The apparent inductances lq and ld, and the incremental ones lqq = d psi_q / d iq,
+        // ldd = d psi_d / d id and ldq = d psi_q / d id that MTPA uses
+        double psi_d = lambda, psi_q = 0.0, psi_x = 0.0, lq = lq0, ld = ld0, lqq = lq0, ldd = ld0, ldq = 0.0;
         auto updateFlux = [&]() {
-            double iq_knee = sat_ik > 1e-3 ? sqrt(SQ(iq) + SQ(sat_ik)) - sat_ik : fabs(iq);
-            lq = lq0 / fmax(1.0 + iq_knee * sat_iq_inv + id * sat_ix_inv, 0.5);
-            ld = ld0 / fmax(1.0 + id * sat_id_inv, 0.5);
+            double iq_knee = ik > 0.0 ? sqrt(SQ(iq) + SQ(ik)) : fabs(iq);
+            double x_id = sat_ix_inv + id * sat_ixx_inv2;
+            double cross = x_id + id * sat_ixx_inv2;
+            double den_q = 1.0 + (iq_knee - ik) * sat_iq_inv + id * x_id;
+            double den_d = 1.0 + id * sat_id_inv;
+            lq = lq0 / fmax(den_q, 0.5);
+            ld = ld0 / fmax(den_d, 0.5);
+            double psi_x_unit = SQ(iq) * lq * (lq + lq0) * sat_cross;
+            psi_x = psi_x_unit * cross;
             psi_q = lq * iq;
-            psi_d = lambda + ld * id - SQ(iq) * lq * (lq + lq0) * sat_cross;
+            psi_d = lambda + ld * id - psi_x;
+
+            bool q_lin = den_q > 0.5;
+            double knee = ik > 0.0 ? ik * (iq_knee - ik) * sat_iq_inv / iq_knee : 0.0;
+            double dlq_did = q_lin ? -lq * cross / den_q : 0.0;
+            lqq = q_lin ? lq * (1.0 + id * x_id - knee) / den_q : lq;
+            ldd = (den_d > 0.5 ? ld / den_d : ld) - SQ(iq) * (2.0 * lq + lq0) * sat_cross * cross * dlq_did -
+                    2.0 * sat_ixx_inv2 * psi_x_unit;
+            ldq = iq * dlq_did;
         };
 
-        iq = ((torque_motor_shaft + t_nl) * (2.0 / 3.0) / (lambda * pole_pairs));
+        // The commanded current, which is iq without MTPA
+        double i_set = ((torque_motor_shaft + t_nl) * (2.0 / 3.0) / (lambda * pole_pairs));
+        iq = i_set;
         id = -params.fwCurrent;
         updateFlux();
 
         // Iterate taking motor saliency and saturation into account to get the current that produces the
         // desired torque
         double torque_motor_shaft_updated = torque_motor_shaft;
-        double iq_adj = 0.0;
         for (int i = 0;i < 30;i++) {
-            iq -= 0.2 * iq * (torque_motor_shaft_updated - torque_motor_shaft) /
+            i_set -= 0.2 * i_set * (torque_motor_shaft_updated - torque_motor_shaft) /
                     (SIGN(torque_motor_shaft_updated) * fmax(fabs(torque_motor_shaft_updated), 1.0));
-            iq += iq_adj;
 
-            // See https://github.com/vedderb/bldc/pull/179. (lambda - sqrt(lambda^2 + 8 * l_diff^2 * iq^2)) /
-            // (4 * l_diff), rearranged without the division by l_diff as in the firmware. With the saturation
-            // model l_diff is from the currents of the previous iteration, which converges as the fixed point
-            // iteration of the firmware does.
-            double l_diff = sat_mtpa ? lq - ld : ld_lq_diff;
-            if (params.mtpa && fabs(l_diff) > 1e-9) {
-                double root_sum = lambda + sqrt(SQ(lambda) + 8.0 * SQ(l_diff * iq));
-                id = -2.0 * l_diff * SQ(iq) / root_sum;
-                iq_adj = iq - SIGN(iq) * sqrt(SQ(iq) - SQ(id));
-                iq = SIGN(iq) * sqrt(SQ(iq) - SQ(id));
+            // MTPA as in the firmware: the maximum torque along the current circle of the commanded current,
+            // with the inductances of the model at the currents of the previous iteration, which is where
+            // the firmware settles. See the MTPA in control_loop of mcpwm_foc.c.
+            if (params.mtpa && (ld_lq_diff != 0.0 || sat_mtpa)) {
+                double i_sq = SQ(i_set);
+                double a = ld_lq_diff;
+                double b = ld_lq_diff;
+                double lambda_mtpa = lambda;
+                if (sat_mtpa) {
+                    a = lq - ldd;
+                    b = lqq - ld;
+                    lambda_mtpa += 2.0 * ldq * iq - psi_x;
+                }
+
+                double root_sum = lambda_mtpa + sqrt(fmax(SQ(lambda_mtpa) + 4.0 * a * (a + b) * i_sq, 0.0));
+                id = root_sum > 1e-9 ? -2.0 * a * i_sq / root_sum : 0.0;
+                if (SQ(id) > 0.81 * i_sq) {
+                    id = SIGN(id) * 0.9 * sqrt(i_sq);
+                }
+                iq = SIGN(i_set) * sqrt(i_sq - SQ(id));
                 id = Utility::absMax(id, -params.fwCurrent);
+            } else {
+                iq = i_set;
             }
 
             updateFlux();

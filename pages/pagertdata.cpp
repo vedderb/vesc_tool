@@ -218,6 +218,11 @@ void PageRtData::setVesc(VescInterface *vesc)
                 this, SLOT(valuesReceived(MC_VALUES,uint)));
         connect(mVesc->commands(), SIGNAL(rotorPosReceived(double)),
                 this, SLOT(rotorPosReceived(double)));
+
+        // Firmware 8.00 has no BLDC, which the inductance mode is for
+        connect(mVesc, &VescInterface::configurationChanged, this, [this]() {
+            ui->posInductanceButton->setVisible(mVesc->mcConfig()->getParamEnumNames("motor_type").contains("BLDC"));
+        });
     }
 }
 

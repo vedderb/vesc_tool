@@ -49,6 +49,7 @@ ParamEditFrame {
 
         RadioDelegate {
             Layout.fillWidth: true
+            visible: params ? params.isParamEnumOffered(paramName, index) : true
             text: params ? params.enumLabel(modelData) : ""
             checked: index === editor.currentIndex
             onClicked: {

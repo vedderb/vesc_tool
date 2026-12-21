@@ -264,7 +264,11 @@ Item {
                 Layout.preferredWidth: 56
                 Layout.fillWidth: metrics.phoneLandscape
                 text: "..."
-                onClicked: menu.open()
+                onClicked: {
+                    // Firmware 8.00 has no BLDC
+                    detectBldcEntry.visible = VescIf.mcConfig().getParamEnumNames("motor_type").indexOf("BLDC") >= 0
+                    menu.open()
+                }
 
                 BottomMenu {
                     id: menu
@@ -278,6 +282,8 @@ Item {
                     }
                     MenuSeparator {}
                     MenuEntry {
+                        id: detectBldcEntry
+                        height: visible ? implicitHeight : 0
                         text: "Detect BLDC Parameters..."
                         iconFile: "Detect BLDC-96.png"
                         onTriggered: {

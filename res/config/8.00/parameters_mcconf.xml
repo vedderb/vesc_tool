@@ -15,10 +15,9 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;DC&lt;/span&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;DC motor. A DC motor is connected to phase 1 and phase 3.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_DEFAULT_MOTOR_TYPE</cDefine>
-            <valInt>2</valInt>
-            <enumNames>Unused</enumNames>
-            <enumNames>DC</enumNames>
+            <valInt>0</valInt>
             <enumNames>FOC</enumNames>
+            <enumNames>DC</enumNames>
         </motor_type>
         <l_current_max>
             <longName>Motor Current Max</longName>

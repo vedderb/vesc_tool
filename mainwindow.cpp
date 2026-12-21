@@ -494,11 +494,11 @@ MainWindow::MainWindow(QWidget *parent) :
 
     auto updateMotortype = [this]() {
         if (mVesc->getLastFwRxParams().hwType == HW_TYPE_VESC) {
-            int type = mVesc->mcConfig()->getParamEnum("motor_type");
-            ui->pageList->item(mPageNameIdList.value("motor_bldc"))->setHidden(type != 0);
-            ui->pageList->item(mPageNameIdList.value("motor_dc"))->setHidden(type != 1);
-            ui->pageList->item(mPageNameIdList.value("motor_foc"))->setHidden(type != 2);
-            ui->pageList->item(mPageNameIdList.value("motor_gpdrive"))->setHidden(type != 3);
+            QString type = mVesc->mcConfig()->getParamEnumName("motor_type");
+            ui->pageList->item(mPageNameIdList.value("motor_bldc"))->setHidden(type != "BLDC");
+            ui->pageList->item(mPageNameIdList.value("motor_dc"))->setHidden(type != "DC");
+            ui->pageList->item(mPageNameIdList.value("motor_foc"))->setHidden(type != "FOC");
+            ui->pageList->item(mPageNameIdList.value("motor_gpdrive"))->setHidden(type != "GPD");
         }
     };
 

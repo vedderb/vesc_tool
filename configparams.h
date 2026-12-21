@@ -71,7 +71,7 @@ public:
     Q_INVOKABLE int getParamStepInt(const QString &name);
     Q_INVOKABLE int getParamMaxLen(const QString &name);
     Q_INVOKABLE QStringList getParamEnumNames(const QString &name);
-    Q_INVOKABLE bool isParamEnumOffered(const QString &name, int index);
+    Q_INVOKABLE QString getParamEnumName(const QString &name);
     Q_INVOKABLE double getParamEditorScale(const QString &name);
     Q_INVOKABLE QString getParamSuffix(const QString &name);
     Q_INVOKABLE bool getParamEditAsPercentage(const QString &name);

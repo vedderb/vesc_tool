@@ -426,7 +426,7 @@ void BoardSetupWindow::loadMotorFile(QString path)
         note = tr("No motor file");
     } else if (!mMcTarget->loadXml(path, "MCConfiguration")) {
         note = tr("%1 is not a motor configuration").arg(QFileInfo(path).fileName());
-    } else if (mMcTarget->getParamEnum("motor_type") != 2) {
+    } else if (mMcTarget->getParamEnumName("motor_type") != "FOC") {
         note = tr("%1 is not for a FOC motor, which is the only type that is detected").arg(QFileInfo(path).fileName());
     } else {
         mMotorPath = path;

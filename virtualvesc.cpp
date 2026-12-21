@@ -715,7 +715,7 @@ void VirtualVesc::processPacket(QByteArray &data)
             double r = measured(p->motorR);
             double l = measured(p->motorL);
             double lambda = measured(p->motorLambda);
-            mc.updateParamEnum("motor_type", 2);
+            mc.updateParamEnum("motor_type", mc.getParamEnumNames("motor_type").indexOf("FOC"));
             mc.updateParamDouble("foc_motor_r", r);
             mc.updateParamDouble("foc_motor_l", l);
             mc.updateParamDouble("foc_motor_ld_lq_diff", measured(p->motorLdLqDiff));

@@ -35,19 +35,19 @@
 #include "lzokay/lzokay.hpp"
 
 // Values from older configurations or firmwares can be outside of the current options, which
-// would show an empty selection. The unused motor type of firmware 8.00, the number of the
-// removed BLDC mode, runs as FOC there, and so reads as FOC.
+// would show an empty selection. Firmware 8.00 runs any motor type but DC as FOC, which is 2 in the
+// configurations of older firmwares.
 static int clampEnum(const QString &name, const ConfigParam &p, int val)
 {
     if (p.enumNames.isEmpty()) {
         return val;
     }
 
-    val = qBound(0, val, int(p.enumNames.size()) - 1);
-    if (name == "motor_type" && p.enumNames.at(val) == "Unused" && p.enumNames.contains("FOC")) {
-        val = p.enumNames.indexOf("FOC");
+    if (name == "motor_type" && (val < 0 || val >= p.enumNames.size())) {
+        return qMax(0, int(p.enumNames.indexOf("FOC")));
     }
-    return val;
+
+    return qBound(0, val, int(p.enumNames.size()) - 1);
 }
 
 ConfigParams::ConfigParams(QObject *parent) : QObject(parent)
@@ -495,13 +495,13 @@ int ConfigParams::getParamMaxLen(const QString &name)
 }
 
 /**
- * @brief ConfigParams::isParamEnumOffered
- * Whether the editors offer an option of an enum. Firmware 8.00 has an unused motor type in the place of
- * BLDC, which it runs as FOC.
+ * @brief ConfigParams::getParamEnumName
+ * The name of the current option of an enum. The numbers of an option can differ between firmware
+ * versions, such as FOC, which is 0 in the motor type of firmware 8.00 and 2 before.
  */
-bool ConfigParams::isParamEnumOffered(const QString &name, int index)
+QString ConfigParams::getParamEnumName(const QString &name)
 {
-    return !(name == "motor_type" && mParams.value(name).enumNames.value(index) == "Unused");
+    return getParamEnumNames(name).value(getParamEnum(name));
 }
 
 QStringList ConfigParams::getParamEnumNames(const QString &name)

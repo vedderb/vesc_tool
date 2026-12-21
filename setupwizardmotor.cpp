@@ -348,7 +348,6 @@ SensorsPage::SensorsPage(VescInterface *vesc, QWidget *parent)
     mSensorMode = new QComboBox;
     mSensorMode->addItem("No Sensor (Sensorless)", SetupWizardMotor::Sensor_Sensorless);
     mParamTab = new ParamTable;
-    mTypeBefore = -1;
 
     mParamTab->addParamRow(mVesc->mcConfig(), "m_encoder_counts");
     registerField("SensorMode", mSensorMode, "currentData");
@@ -366,26 +365,15 @@ SensorsPage::SensorsPage(VescInterface *vesc, QWidget *parent)
 
 int SensorsPage::nextId() const
 {
-    int retval = SetupWizardMotor::Page_Conclusion;
+    QString type = mVesc->mcConfig()->getParamEnumName("motor_type");
 
-    switch (mVesc->mcConfig()->getParamEnum("motor_type")) {
-    case 0: // BLDC
-        retval = SetupWizardMotor::Page_Bldc;
-        break;
-
-    case 1: // DC
-        retval = SetupWizardMotor::Page_Conclusion;
-        break;
-
-    case 2: // FOC
-        retval = SetupWizardMotor::Page_Foc;
-        break;
-
-    default:
-        break;
+    if (type == "BLDC") {
+        return SetupWizardMotor::Page_Bldc;
+    } else if (type == "FOC") {
+        return SetupWizardMotor::Page_Foc;
     }
 
-    return retval;
+    return SetupWizardMotor::Page_Conclusion;
 }
 
 bool SensorsPage::validatePage()
@@ -449,25 +437,20 @@ bool SensorsPage::validatePage()
 
 void SensorsPage::initializePage()
 {
-    int typeNow = mVesc->mcConfig()->getParamEnum("motor_type");
+    QString typeNow = mVesc->mcConfig()->getParamEnumName("motor_type");
 
     if (mTypeBefore != typeNow) {
         while (mSensorMode->count() > 1) {
             mSensorMode->removeItem(1);
         }
 
-        switch (typeNow) {
-        case 0: // BLDC
+        if (typeNow == "BLDC") {
             mSensorMode->addItem("Hall Sensors", SetupWizardMotor::Sensor_Hall);
-            break;
-
-        case 1: // DC
+        } else if (typeNow == "DC") {
             mSensorMode->addItem("ABI Encoder", SetupWizardMotor::Sensor_EncoderAbi);
             mSensorMode->addItem("AS5047 Encoder", SetupWizardMotor::Sensor_EncoderAs);
             mSensorMode->addItem("AS5X47U Encoder", SetupWizardMotor::Sensor_EncoderAs5x47u);
-            break;
-
-        case 2: // FOC
+        } else if (typeNow == "FOC") {
             mSensorMode->addItem("Hall Sensors", SetupWizardMotor::Sensor_Hall);
             mSensorMode->addItem("ABI Encoder", SetupWizardMotor::Sensor_EncoderAbi);
             mSensorMode->addItem("AS5047 Encoder", SetupWizardMotor::Sensor_EncoderAs);
@@ -475,10 +458,6 @@ void SensorsPage::initializePage()
             mSensorMode->addItem("Resolver", SetupWizardMotor::Sensor_Resolver_AD2S1205);
             mSensorMode->addItem("Sin/Cos Encoder", SetupWizardMotor::Sensor_Encoder_SinCos);
             mSensorMode->addItem("BiSS Encoder", SetupWizardMotor::Sensor_EncoderBiSS);
-            break;
-
-        default:
-            break;
         }
     }
 

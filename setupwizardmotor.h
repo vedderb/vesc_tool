@@ -185,7 +185,7 @@ private:
     VescInterface *mVesc;
     QComboBox *mSensorMode;
     ParamTable *mParamTab;
-    int mTypeBefore;
+    QString mTypeBefore;
 
 };
 

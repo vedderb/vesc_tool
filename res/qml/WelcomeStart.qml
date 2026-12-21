@@ -74,7 +74,7 @@ ScrollView {
         var word = function(w) { return w.charAt(0) + w.slice(1).toLowerCase() }
         var imuType = app.getParamValueString("imu_conf.type").replace(/^IMU_TYPE_/, "").split("_")
         // Firmware 8.00 has no BLDC sensor mode
-        var sensorMode = mc.getParamEnum("motor_type") === 2 ? "foc_sensor_mode" : "sensor_mode"
+        var sensorMode = mc.getParamEnumName("motor_type") === "FOC" ? "foc_sensor_mode" : "sensor_mode"
         focFacts = [[qsTr("Motor type"), mc.getParamValueString("motor_type")]].concat(
                     mc.hasParam(sensorMode) ? [[qsTr("Sensor mode"), mc.getParamValueString(sensorMode)]] : [],
                     [[qsTr("Current limits"), qsTr("Motor %1 A · Battery %2 A").arg(Math.round(mc.getParamDouble("l_current_max")))

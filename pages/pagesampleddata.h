@@ -108,6 +108,7 @@ private:
     int mSamplesToWait;
 
     void clearBuffers();
+    bool samplePkgReady();
     void updateZoom();
 
 };

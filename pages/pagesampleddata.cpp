@@ -21,8 +21,10 @@
 #include "ui_pagesampleddata.h"
 #include "digitalfiltering.h"
 #include "utility.h"
+#include "codeloader.h"
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QProgressDialog>
 
 PageSampledData::PageSampledData(QWidget *parent) :
     QWidget(parent),
@@ -601,9 +603,87 @@ void PageSampledData::replotAll()
     mDoFilterReplot = true;
 }
 
+// From firmware 8 the Sampled Data package takes the samples, so it is offered when the code on the device
+// does not import its native lib
+bool PageSampledData::samplePkgReady()
+{
+    if (!mVesc) {
+        return false;
+    }
+
+    if (!mVesc->isPortConnected() || mVesc->getLastFwRxParams().major < 8) {
+        return true;
+    }
+
+    // The firmware only answers reads within the code, so the first read gives its length
+    int len = -1;
+    QByteArray code;
+    auto conn = connect(mVesc->commands(), &Commands::lispReadCodeRx, [&](int lenLisp, int, QByteArray data) {
+        len = lenLisp;
+        code = data;
+    });
+    mVesc->commands()->lispReadCode(0, 0);
+    Utility::waitSignal(mVesc->commands(), SIGNAL(lispReadCodeRx(int,int,QByteArray)), 1500);
+    if (len > 0) {
+        mVesc->commands()->lispReadCode(qMin(len, 400), 0);
+        Utility::waitSignal(mVesc->commands(), SIGNAL(lispReadCodeRx(int,int,QByteArray)), 1500);
+    }
+    disconnect(conn);
+
+    // The import table follows the short program of the package, with the names ending with a zero
+    if (len < 0 || code.contains(QByteArray("sample-lib", 11))) {
+        return true;
+    }
+
+    QString msg = tr("From firmware 8 the Sampled Data package takes the samples. Do you want to install it?");
+    if (len > 0 || mVesc->getLastFwRxParams().hasQmlApp) {
+        msg += "\n\n" + tr("This removes the package or the code that is installed now.");
+    }
+    if (QMessageBox::question(this, tr("Sampled Data"), msg) != QMessageBox::Yes) {
+        return false;
+    }
+
+    CodeLoader loader;
+    loader.setVesc(mVesc);
+    auto find = [&loader]() {
+        for (const auto &p: loader.reloadPackageArchive()) {
+            auto pkg = p.value<VescPackage>();
+            if (pkg.name == "Sampled Data") {
+                return pkg;
+            }
+        }
+        return VescPackage();
+    };
+
+    // The archive can be from before the package
+    auto pkg = find();
+    if (!pkg.loadOk && loader.downloadPackageArchive(false)) {
+        pkg = find();
+    }
+
+    if (!pkg.loadOk) {
+        mVesc->emitMessageDialog(tr("Sampled Data"), tr("The package archive has no Sampled Data package."), false);
+        return false;
+    }
+
+    QProgressDialog dialog(tr("Installing the Sampled Data package..."), QString(), 0, 0, this);
+    dialog.setWindowModality(Qt::WindowModal);
+    dialog.show();
+    connect(&loader, &CodeLoader::pkgInstallProgress, &dialog, [&dialog](qint64 bytes, qint64 total) {
+        dialog.setMaximum(total);
+        dialog.setValue(bytes);
+    });
+
+    bool ok = loader.installVescPackage(pkg);
+    if (!ok) {
+        mVesc->emitMessageDialog(tr("Sampled Data"), tr("Installing the Sampled Data package failed."), false);
+    }
+    return ok;
+}
+
 void PageSampledData::on_sampleNowButton_clicked()
 {
-    if (mVesc) {
+    if (samplePkgReady()) {
         clearBuffers();
         mVesc->commands()->samplePrint(DEBUG_SAMPLING_NOW, ui->samplesBox->value(),
                                        ui->decimationBox->value(), ui->rawBox->isChecked());
@@ -613,7 +693,7 @@ void PageSampledData::on_sampleNowButton_clicked()
 
 void PageSampledData::on_sampleStartButton_clicked()
 {
-    if (mVesc) {
+    if (samplePkgReady()) {
         clearBuffers();
         mVesc->commands()->samplePrint(DEBUG_SAMPLING_START, ui->samplesBox->value(),
                                        ui->decimationBox->value(), ui->rawBox->isChecked());
@@ -623,7 +703,7 @@ void PageSampledData::on_sampleStartButton_clicked()
 
 void PageSampledData::on_sampleTriggerStartButton_clicked()
 {
-    if (mVesc) {
+    if (samplePkgReady()) {
         clearBuffers();
         mVesc->commands()->samplePrint(DEBUG_SAMPLING_TRIGGER_START, ui->samplesBox->value(),
                                        ui->decimationBox->value(), ui->rawBox->isChecked());
@@ -633,7 +713,7 @@ void PageSampledData::on_sampleTriggerStartButton_clicked()
 
 void PageSampledData::on_sampleTriggerFaultButton_clicked()
 {
-    if (mVesc) {
+    if (samplePkgReady()) {
         clearBuffers();
         mVesc->commands()->samplePrint(DEBUG_SAMPLING_TRIGGER_FAULT, ui->samplesBox->value(),
                                        ui->decimationBox->value(), ui->rawBox->isChecked());
@@ -643,7 +723,7 @@ void PageSampledData::on_sampleTriggerFaultButton_clicked()
 
 void PageSampledData::on_sampleTriggerStartNosendButton_clicked()
 {
-    if (mVesc) {
+    if (samplePkgReady()) {
         clearBuffers();
         mVesc->commands()->samplePrint(DEBUG_SAMPLING_TRIGGER_START_NOSEND, ui->samplesBox->value(),
                                        ui->decimationBox->value(), ui->rawBox->isChecked());
@@ -653,7 +733,7 @@ void PageSampledData::on_sampleTriggerStartNosendButton_clicked()
 
 void PageSampledData::on_sampleTriggerFaultNosendButton_clicked()
 {
-    if (mVesc) {
+    if (samplePkgReady()) {
         clearBuffers();
         mVesc->commands()->samplePrint(DEBUG_SAMPLING_TRIGGER_FAULT_NOSEND, ui->samplesBox->value(),
                                        ui->decimationBox->value(), ui->rawBox->isChecked());
@@ -663,7 +743,7 @@ void PageSampledData::on_sampleTriggerFaultNosendButton_clicked()
 
 void PageSampledData::on_sampleLastButton_clicked()
 {
-    if (mVesc) {
+    if (samplePkgReady()) {
         clearBuffers();
         mVesc->commands()->samplePrint(DEBUG_SAMPLING_SEND_LAST_SAMPLES, ui->samplesBox->value(),
                                        ui->decimationBox->value(), ui->rawBox->isChecked());

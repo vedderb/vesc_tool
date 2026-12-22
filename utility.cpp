@@ -3391,6 +3391,11 @@ bool Utility::writeTextFile(QString path, QString content)
     return f.write(utf8) == utf8.size();
 }
 
+void Utility::copyImageToClipboard(const QImage &image)
+{
+    QApplication::clipboard()->setImage(image);
+}
+
 QVariantList Utility::listFilesInDir(QString dirPath)
 {
     if (dirPath.startsWith("file:")) {

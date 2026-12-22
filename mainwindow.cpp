@@ -1601,7 +1601,10 @@ void MainWindow::on_actionReadMcconfDefault_triggered()
 
 void MainWindow::on_actionWriteMcconf_triggered()
 {
+    // The ack is awaited in an event loop, where another click would start a write inside this one
+    ui->actionWriteMcconf->setEnabled(false);
     mVesc->commands()->setMcconfAck();
+    ui->actionWriteMcconf->setEnabled(true);
 }
 
 void MainWindow::on_actionReadAppconf_triggered()
@@ -1616,7 +1619,9 @@ void MainWindow::on_actionReadAppconfDefault_triggered()
 
 void MainWindow::on_actionWriteAppconf_triggered()
 {
+    ui->actionWriteAppconf->setEnabled(false);
     mVesc->commands()->setAppConfAck();
+    ui->actionWriteAppconf->setEnabled(true);
 }
 
 void MainWindow::on_actionSaveMotorConfXml_triggered()

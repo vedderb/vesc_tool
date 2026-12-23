@@ -500,7 +500,8 @@ bool PageMotorComparison::reloadConfigs()
     // motor. Those of the saturation model are cleared first, so that a file from before the model, or
     // without it, does not get the saturation of the connected motor.
     auto clearSaturation = [](ConfigParams &conf) {
-        for (auto name: {"foc_sat_iq", "foc_sat_id", "foc_sat_ix", "foc_sat_ixx", "foc_sat_ik"}) {
+        for (auto name: {"foc_sat_lq0", "foc_sat_ld0", "foc_sat_lq_floor", "foc_sat_iq", "foc_sat_iqx",
+                "foc_sat_ix", "foc_sat_ixx", "foc_sat_id", "foc_sat_idd"}) {
             if (conf.hasParam(name)) {
                 conf.updateParamDouble(name, 0.0);
             }

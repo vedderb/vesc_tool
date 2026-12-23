@@ -284,22 +284,33 @@ public:
         double e_rps = rps_motor * pole_pairs;
         double t_nl = SIGN(rpm) * (3.0 / 2.0) * i_nl * lambda * pole_pairs; // No-load torque from core losses
 
-        // The saturation model of the configuration, as foc_sat_update in the firmware: Lq and Ld fall
-        // with the current from lq0 and ld0, Lq also with id of either sign through foc_sat_ixx, and
-        // psi_d drops with iq from cross saturation. Each saturation current is 0 when off, and without
-        // them the inductances are lq0 and ld0 at all currents. The model describes the motor, so it is
-        // used whether or not the firmware uses it.
-        auto satInv = [this](const char *name) {
-            double i_sat = config->hasParam(name) ? config->getParamDouble(name) : 0.0;
+        // The saturation model of the configuration, as foc_sat_update in the firmware:
+        // Lq = lq0 * (f + (1 - f) / r), r = sqrt(a^2 + (c * iq)^2), a = 1 + id / Ix +- (id / Ixx)^2,
+        // c = sqrt(3) / Iq * (1 + id / Iqx), Ld = ld0 / (1 + id / Id +- (id / Idd)^2), and psi_d from the
+        // co-energy. Each saturation current is 0 when off, an inductance of 0 is that of the motor
+        // inductance, and without the currents the inductances are lq0 and ld0 at all currents. The model
+        // describes the motor, so it is used whether or not the firmware uses it.
+        auto satParam = [this](const char *name) {
+            return config->hasParam(name) ? config->getParamDouble(name) : 0.0;
+        };
+        auto satInv = [&](const char *name) {
+            double i_sat = satParam(name);
             return fabs(i_sat) > 0.01 ? 1.0 / i_sat : 0.0;
         };
-        double sat_iq_inv = satInv("foc_sat_iq");
-        double sat_id_inv = satInv("foc_sat_id");
-        double sat_ix_inv = satInv("foc_sat_ix");
-        double sat_ixx_inv2 = SQ(satInv("foc_sat_ixx"));
-        double sat_ik = config->hasParam("foc_sat_ik") ? config->getParamDouble("foc_sat_ik") : 0.0;
-        double ik = sat_ik > 1e-3 ? sat_ik : 0.0;
-        double sat_cross = lq0 > 1e-12 ? 0.25 / lq0 : 0.0;
+        auto satInv2 = [&](const char *name) {
+            double i_sat = satParam(name);
+            return fabs(i_sat) > 0.01 ? SIGN(i_sat) / SQ(i_sat) : 0.0;
+        };
+        double sat_lq0 = satParam("foc_sat_lq0") > 1e-9 ? satParam("foc_sat_lq0") : lq0;
+        double sat_ld0 = satParam("foc_sat_ld0") > 1e-9 ? satParam("foc_sat_ld0") : ld0;
+        double sat_ll = sat_lq0 * fmin(fmax(satParam("foc_sat_lq_floor"), 0.0), 1.0);
+        double sat_l1 = sat_lq0 - sat_ll;
+        double sat_q = sqrt(3.0) * fabs(satInv("foc_sat_iq"));
+        double sat_qx = sat_q * satInv("foc_sat_iqx");
+        double sat_x = satInv("foc_sat_ix");
+        double sat_xx = satInv2("foc_sat_ixx");
+        double sat_d = satInv("foc_sat_id");
+        double sat_dd = satInv2("foc_sat_idd");
 
         // With the MTPA bit of the saturation compensation the firmware MTPA uses the model, and else
         // ld_lq_diff without saturation
@@ -310,25 +321,39 @@ public:
         // ldd = d psi_d / d id and ldq = d psi_q / d id that MTPA uses
         double psi_d = lambda, psi_q = 0.0, psi_x = 0.0, lq = lq0, ld = ld0, lqq = lq0, ldd = ld0, ldq = 0.0;
         auto updateFlux = [&]() {
-            double iq_knee = ik > 0.0 ? sqrt(SQ(iq) + SQ(ik)) : fabs(iq);
-            double x_id = sat_ix_inv + id * sat_ixx_inv2;
-            double cross = x_id + id * sat_ixx_inv2;
-            double den_q = 1.0 + (iq_knee - ik) * sat_iq_inv + id * x_id;
-            double den_d = 1.0 + id * sat_id_inv;
-            lq = lq0 / fmax(den_q, 0.5);
-            ld = ld0 / fmax(den_d, 0.5);
-            double psi_x_unit = SQ(iq) * lq * (lq + lq0) * sat_cross;
-            psi_x = psi_x_unit * cross;
+            double u = SQ(iq);
+            double a = 1.0 + id * (sat_x + id * sat_xx);
+            double a_1 = sat_x + 2.0 * id * sat_xx;
+            double a_2 = 2.0 * sat_xx;
+            if (!(a > 0.3)) {
+                a = 0.3;
+                a_1 = 0.0;
+                a_2 = 0.0;
+            }
+            double c = sat_q + id * sat_qx;
+            double r = sqrt(SQ(a) + SQ(c) * u);
+            double den_d = 1.0 + id * (sat_d + id * sat_dd);
+            double den_d_1 = sat_d + 2.0 * id * sat_dd;
+            if (!(den_d > 0.3)) {
+                den_d = 0.3;
+                den_d_1 = 0.0;
+            }
+
+            // The change of r with id, and the q part of the co-energy that saturates, l1 * iq^2 / (r + a),
+            // with the change of the log of its denominator, of which psi_x is minus the change with id
+            double r_1 = (a * a_1 + c * sat_qx * u) / r;
+            double r_2 = (SQ(a_1) + a * a_2 + SQ(sat_qx) * u - SQ(r_1)) / r;
+            double w = sat_l1 * u / (r + a);
+            double s1 = (r_1 + a_1) / (r + a);
+
+            lq = sat_ll + sat_l1 / r;
+            ld = sat_ld0 / den_d;
+            psi_x = w * s1;
             psi_q = lq * iq;
             psi_d = lambda + ld * id - psi_x;
-
-            bool q_lin = den_q > 0.5;
-            double knee = ik > 0.0 ? ik * (iq_knee - ik) * sat_iq_inv / iq_knee : 0.0;
-            double dlq_did = q_lin ? -lq * cross / den_q : 0.0;
-            lqq = q_lin ? lq * (1.0 + id * x_id - knee) / den_q : lq;
-            ldd = (den_d > 0.5 ? ld / den_d : ld) - SQ(iq) * (2.0 * lq + lq0) * sat_cross * cross * dlq_did -
-                    2.0 * sat_ixx_inv2 * psi_x_unit;
-            ldq = iq * dlq_did;
+            lqq = sat_ll + sat_l1 * SQ(a) / (r * r * r);
+            ldq = -sat_l1 * iq * r_1 / SQ(r);
+            ldd = ld * (den_d - id * den_d_1) / den_d + w * (2.0 * SQ(s1) - (r_2 + a_2) / (r + a));
         };
 
         // The commanded current, which is iq without MTPA

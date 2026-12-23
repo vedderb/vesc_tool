@@ -1309,6 +1309,24 @@ bool ConfigParams::setXML(QXmlStreamReader &stream, QString configName)
             }
         }
 
+        // The saturation model of firmware 8.00 had a knee current, foc_sat_ik, until it got its own
+        // inductances at zero current, foc_sat_lq0, with which its saturation currents mean something else.
+        // A motor configuration with the knee current loads without its model, which is off then.
+        if (namesRead.contains("foc_sat_ik") && !mParams.contains("foc_sat_ik") && mParams.contains("foc_sat_lq0")) {
+            for (auto name: {"foc_sat_lq0", "foc_sat_ld0", "foc_sat_lq_floor", "foc_sat_iq", "foc_sat_iqx",
+                 "foc_sat_ix", "foc_sat_ixx", "foc_sat_id", "foc_sat_idd"}) {
+                if (mParams.contains(name) && mParams[name].valDouble != 0.0) {
+                    mParams[name].valDouble = 0.0;
+                    emit paramChangedDouble(nullptr, name, 0.0);
+                }
+            }
+
+            if (isParamBitfield(satMode) && mParams[satMode].valInt != 0) {
+                mParams[satMode].valInt = 0;
+                emit paramChangedInt(nullptr, satMode, 0);
+            }
+        }
+
         mXmlStatus = tr("OK");
         emit updated();
         return true;

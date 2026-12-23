@@ -487,12 +487,16 @@ void PageVescPackage::on_installButton_clicked()
         disconnect(conn1);
         disconnect(conn2);
 
+        // Not hide(), as the minimum duration timer would show the dialog again on top of the message
+        bool canceled = dialog.wasCanceled();
+        dialog.reset();
+
         if (res) {
             mVesc->emitMessageDialog(tr("Install Package"),
                                      tr("Installation Done!"),
                                      true);
         } else {
-            if (!dialog.wasCanceled()) {
+            if (!canceled) {
                 mVesc->emitMessageDialog(tr("Install Package"),
                                      tr("Installation Failed"),
                                      false);

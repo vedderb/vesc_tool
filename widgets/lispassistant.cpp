@@ -181,6 +181,12 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
             mRenderTimer.start();
         }
     });
+    connect(mConv, &LispAiConversation::discarded, this, [this]() {
+        mAnswer.clear();
+        if (!mRenderTimer.isActive()) {
+            mRenderTimer.start();
+        }
+    });
     connect(mConv, &LispAiConversation::answered, this, &LispAssistant::answered);
     connect(mConv, &LispAiConversation::failed, this, &LispAssistant::failed);
 

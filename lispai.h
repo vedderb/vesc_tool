@@ -142,6 +142,17 @@ public:
     static QString extractCode(const QString &answer, QString *raw = nullptr);
     // The answer with ``` around its code, which some models leave out
     static QString withCodeBlock(const QString &answer);
+    // The function that a request is for, with its parameters: as the request gives it for LispBM, such as
+    // (crc8 buf len), and else the function of the code that no other one of it calls
+    static QString requestedFunction(const QString &request, const QString &code, QStringList *params = nullptr);
+    // The LispBM that VESC Tool translates the C code of an answer to, or nothing with the reason in error. With a
+    // name it has to give that function with as many parameters. The functions convert their arguments, as LispBM
+    // code calls them with whole numbers where C has a float.
+    static QString translateC(const QString &answer, const QString &name, const QStringList &params,
+                              QString *error = nullptr);
+    // If the function of code that the request is for has nothing but what C has too: calculations with numbers and
+    // bytes. Not one that uses a function of the device, lists, text or symbols.
+    static bool onlyCalculates(const QString &code, const QString &request);
 };
 
 // The file in the editor and the place in it that a request is about, the cursor or the selection. The code of the
@@ -250,6 +261,14 @@ public:
                                    const QString &platform, const QString &firmware, int budgetChars,
                                    QStringList *usedDocs, const QString &context = QString(),
                                    const QString &facts = QString());
+    // If the request is for a new function that may only calculate with numbers and bytes. Small models write those
+    // better in C, which VESC Tool translates to LispBM.
+    static bool asksForFunction(const LispAiTask &task, const QString &request, const LispAiEdit &edit);
+    // If the function of code that the request is for is one of the helper functions word for word
+    static bool isHelper(const QString &code, const QString &request);
+    // The messages that ask for such a function in C
+    static QString cSystemPrompt();
+    static QString cMessage(const QString &request, const QString &name, const QStringList &params);
 };
 
 // A client for the chat completions of an OpenAI-compatible server, such as llama-server of llama.cpp,
@@ -334,6 +353,8 @@ public:
 
     static int budget();
     static int maxFixAttempts();
+    // If functions that only calculate are asked for in C too
+    static bool cFunctions();
 
     struct Answer {
         QString text;
@@ -349,11 +370,16 @@ public:
         // The file with the code in it, and where that is, when the request was about a file
         QString file;
         QString where;
+        // The model wrote the code in C and VESC Tool translated it, in place of this answer in LispBM
+        bool fromC = false;
+        QString replaced;
     };
 
 signals:
     void status(QString text);
     void token(QString text);
+    // What the tokens gave so far is not the answer, which starts again
+    void discarded();
     void answered(LispAiConversation::Answer answer);
     void failed(QString partialText, QString error);
 
@@ -391,6 +417,16 @@ private:
     std::function<void()> mSend;
     // The attempt in which the model was asked about commands of the file that its code leaves out, or -1
     int mLostAttempt = -1;
+    // The request is for a function that the model also writes in C when its answer in LispBM only calculates.
+    // That is asked with messages of their own, and the translation becomes the answer to the request in mMessages.
+    bool mAsksC = false;
+    bool mInC = false;
+    bool mFromC = false;
+    int mCAttempt = 0;
+    QJsonArray mCMessages;
+    QString mLispReply;
+    QString mCName;
+    QStringList mCParams;
     // For explanations, what the check says about the code that the answer is about
     void review(const LispAiEdit &edit, const QString &context);
     bool mReviewed = false;
@@ -410,7 +446,7 @@ private:
     void startTrial();
     void trialFinished(const LispAiTrial::Result &r);
     static QString problemKey(const QString &text);
-    void clientFinished(const QString &text, const QString &error);
+    void clientFinished(const QString &reply, const QString &error);
     void finishAnswer();
 };
 

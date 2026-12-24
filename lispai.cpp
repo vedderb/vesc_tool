@@ -2644,6 +2644,324 @@ QString LispAiCheck::withCodeBlock(const QString &answer)
     return lines.join('\n');
 }
 
+// The definition of a function in code that none of its other functions call: the one the code is there for
+static int mainFunction(const QString &code, const QVector<Node> &forms)
+{
+    int res = -1;
+    for (int i = 0; i < forms.size(); i++) {
+        const QString head = symbolAt(forms.at(i), 0);
+        if ((head != "defun" && head != "defunret") || forms.at(i).kids.size() < 4) {
+            continue;
+        }
+        const QRegularExpression callRx("\\(" + QRegularExpression::escape(symbolAt(forms.at(i), 1)) + "[\\s)]");
+        bool called = false;
+        for (int j = 0; j < forms.size() && !called; j++) {
+            called = j != i && symbolAt(forms.at(j), 0).startsWith("defun") &&
+                     callRx.match(textOf(code, forms.at(j))).hasMatch();
+        }
+        if (!called) {
+            return i;
+        }
+        if (res < 0) {
+            res = i;
+        }
+    }
+    return res;
+}
+
+QString LispAiCheck::requestedFunction(const QString &request, const QString &code, QStringList *params)
+{
+    static const QString name = "[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*";
+    static const QRegularExpression formRx("\\bfunctions?\\s+(?:called\\s+|named\\s+)?\\((" + name + ")((?:\\s+" + name +
+                                           ")*)\\s*\\)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression space("\\s+");
+    const auto m = formRx.match(request);
+    QString res = m.captured(1).toLower().replace('_', '-');
+    QStringList args = m.captured(2).toLower().replace('_', '-').split(space, Qt::SkipEmptyParts);
+    if (res.isEmpty()) {
+        const QVector<Node> forms = Reader(code).readAll();
+        const int ind = mainFunction(code, forms);
+        if (ind >= 0 && forms.at(ind).kids.at(2).type == Node::List) {
+            res = symbolAt(forms.at(ind), 1);
+            for (const Node &k: forms.at(ind).kids.at(2).kids) {
+                args.append(k.text);
+            }
+        }
+    }
+    if (params) {
+        *params = args;
+    }
+    return res;
+}
+
+// The function of code that a request is for: the one with the name that the request gives, and else the one that
+// the code is there for. -1 without one.
+static int requestedForm(const QString &request, const QString &code, const QVector<Node> &forms)
+{
+    const QString name = LispAiCheck::requestedFunction(request, QString());
+    for (int i = 0; i < forms.size() && !name.isEmpty(); i++) {
+        if (symbolAt(forms.at(i), 0).startsWith("defun") && symbolAt(forms.at(i), 1) == name) {
+            return i;
+        }
+    }
+    return mainFunction(code, forms);
+}
+
+// The code of a function after its name, without comments and spaces
+static QString bodyOf(const QString &code, const Node &f)
+{
+    static const QRegularExpression commentRx(";[^\\n]*");
+    static const QRegularExpression spaceRx("\\s+");
+    QString res;
+    for (int i = 2; i < f.kids.size(); i++) {
+        res += textOf(code, f.kids.at(i)) + "\n";
+    }
+    return res.remove(commentRx).remove(spaceRx);
+}
+
+// The conversions that the parameters of the functions in C code need for values from LispBM, by the name of the
+// function in LispBM. A function in C takes its arguments as they are, so a whole number for a float would be divided
+// as one, and a plain number for a uint32_t would overflow in another way.
+static QHash<QString, QStringList> cConversions(const QString &c)
+{
+    static const QRegularExpression funRx("^[ \\t]*((?:[A-Za-z_]\\w*[\\s*]+)+)([A-Za-z_]\\w*)\\s*\\(([^(){};]*)\\)\\s*\\{",
+                                          QRegularExpression::MultilineOption);
+    static const QRegularExpression wordRx("[A-Za-z_]\\w*");
+    static const QSet<QString> notTypes = {"else", "return", "do", "case", "goto"};
+    static const QSet<QString> notNames = {"if", "while", "for", "switch"};
+    QHash<QString, QStringList> res;
+    auto it = funRx.globalMatch(c);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        if (notNames.contains(m.captured(2)) || notTypes.contains(wordRx.match(m.captured(1)).captured())) {
+            continue;
+        }
+        QStringList conversions;
+        for (const QString &param: m.captured(3).split(',')) {
+            QStringList type;
+            auto words = wordRx.globalMatch(param);
+            while (words.hasNext()) {
+                type.append(words.next().captured());
+            }
+            if (type.size() < 2) {
+                // void, or nothing
+                continue;
+            }
+            type.removeLast();
+            QString conversion;
+            if (param.contains('*') || param.contains('[')) {
+                // A buffer
+            } else if (type.contains("float") || type.contains("double")) {
+                conversion = "to-float";
+            } else if (type.contains("uint64_t") || (type.contains("unsigned") && type.count("long") == 2)) {
+                conversion = "to-u64";
+            } else if (type.contains("int64_t") || type.count("long") == 2) {
+                conversion = "to-i64";
+            } else if (type.contains("uint32_t") || type.contains("size_t") ||
+                       (type.contains("unsigned") && !type.contains("char") && !type.contains("short"))) {
+                conversion = "to-u32";
+            } else if (type.contains("int32_t") || type.contains("long")) {
+                conversion = "to-i32";
+            }
+            conversions.append(conversion);
+        }
+        QString name = m.captured(2).toLower();
+        res.insert(name.left(1) + name.mid(1).replace('_', '-'), conversions);
+    }
+    return res;
+}
+
+// The translation with the conversions at the start of the functions that LispBM code calls, which are those that no
+// other function of the translation calls
+static QString withConversions(const QString &lisp, const QHash<QString, QStringList> &conversions)
+{
+    static const QRegularExpression suffixRx("_\\d+$");
+    QString res = lisp;
+    const auto forms = Reader(lisp).readAll();
+    for (int i = forms.size() - 1; i >= 0; i--) {
+        const Node &f = forms.at(i);
+        const QString head = symbolAt(f, 0);
+        const QString name = symbolAt(f, 1);
+        if ((head != "defun" && head != "defunret") || f.kids.size() < 4 || f.kids.at(2).type != Node::List) {
+            continue;
+        }
+        // A name that LispBM has itself got a number at its end
+        const QStringList conv = conversions.value(QString(name).remove(suffixRx));
+        const auto &params = f.kids.at(2).kids;
+        bool called = false;
+        const QRegularExpression callRx("\\(" + QRegularExpression::escape(name) + "[\\s)]");
+        for (int j = 0; j < forms.size() && !called; j++) {
+            called = j != i && callRx.match(textOf(lisp, forms.at(j))).hasMatch();
+        }
+        QStringList lines;
+        for (int k = 0; k < params.size() && conv.size() == params.size() && !called; k++) {
+            if (!conv.at(k).isEmpty()) {
+                lines.append(QString("    (setq %1 (%2 %1))").arg(params.at(k).text, conv.at(k)));
+            }
+        }
+        if (lines.isEmpty()) {
+            continue;
+        }
+
+        const Node &body = f.kids.at(3);
+        if (f.kids.size() == 4 && body.type == Node::Block) {
+            res.insert(body.start + 1, "\n" + lines.join("\n"));
+        } else {
+            // One expression, which gets a block
+            const int len = f.kids.last().end - body.start;
+            res.replace(body.start, len, "{\n" + lines.join("\n") + "\n    " +
+                        lisp.mid(body.start, len).replace("\n", "\n    ") + "\n}");
+        }
+    }
+    return res;
+}
+
+QString LispAiCheck::translateC(const QString &answer, const QString &name, const QStringList &params, QString *error)
+{
+    static const QRegularExpression blockRx("```[ \\t]*[A-Za-z0-9_+-]*[ \\t]*\\n(.*?)(```|$)",
+                                            QRegularExpression::DotMatchesEverythingOption);
+    QString c;
+    auto it = blockRx.globalMatch(answer);
+    while (it.hasNext()) {
+        const QString block = it.next().captured(1).trimmed();
+        if (block.size() > c.size()) {
+            c = block;
+        }
+    }
+    if (c.isEmpty()) {
+        c = answer.trimmed();
+    }
+
+    // The name of the function as LispBM has it, with - between its words, is a subtraction in C
+    const QString cName = QString(name).replace('-', '_');
+    if (name.contains('-')) {
+        c.replace(QRegularExpression("(?<![\\w-])" + QRegularExpression::escape(name) + "(?=\\s*\\()",
+                                     QRegularExpression::CaseInsensitiveOption), cName);
+    }
+
+    const CToLisp res = CToLisp::translate(c);
+    QString reason = res.error.isEmpty() ? QString() : QString("Line %1: %2").arg(res.errorLine).arg(res.error);
+    if (reason.isEmpty() && !res.lisp.contains("(defun")) {
+        reason = "There is no function in the code.";
+    }
+
+    // With other parameters it is another function, such as one that gets a value as a parameter that it was to
+    // read itself. A name that LispBM has got a number at its end.
+    if (reason.isEmpty() && !name.isEmpty()) {
+        const QRegularExpression defRx("\\((?:defun|defunret) " + QRegularExpression::escape(name) +
+                                       "(?:_\\d+)? \\(([^()]*)\\)");
+        const auto def = defRx.match(res.lisp);
+        if (!def.hasMatch() || def.captured(1).split(' ', Qt::SkipEmptyParts).size() != params.size()) {
+            reason = "The function has to be " + cName + "(" + params.join(", ").replace('-', '_') +
+                     "), with these parameters and no others.";
+        }
+    }
+    if (error) {
+        *error = reason;
+    }
+    return reason.isEmpty() ? withConversions(res.lisp.trimmed() + "\n", cConversions(c)) : QString();
+}
+
+bool LispAiCheck::onlyCalculates(const QString &code, const QString &request)
+{
+    // What the translation of C has too. Other names that the documentation has are of the device or work with
+    // lists and text.
+    static const QSet<QString> same = {
+        "+", "-", "*", "/", "//", "mod", "abs", "min", "max", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan",
+        "atan2", "pow", "exp", "log", "log10", "floor", "ceil", "round", "deg2rad", "rad2deg", "throttle-curve", "=",
+        "!=", "<", ">", "<=", ">=", "eq", "not-eq", "and", "or", "not", "number?", "t", "nil", "true", "false", "if",
+        "cond", "progn", "let", "var", "setq", "define", "def", "defun", "defunret", "return", "loopwhile",
+        "looprange", "loopfor", "break", "bitwise-and", "bitwise-or", "bitwise-xor", "bitwise-not", "shl", "shr",
+        "bits-enc-int", "bits-dec-int", "to-i", "to-i32", "to-u", "to-u32", "to-i64", "to-u64", "to-float",
+        "to-double", "to-byte", "bufget-u8", "bufget-i8", "bufget-u16", "bufget-i16", "bufget-u24", "bufget-i24",
+        "bufget-u32", "bufget-i32", "bufget-f32", "bufset-u8", "bufset-i8", "bufset-u16", "bufset-i16", "bufset-u24",
+        "bufset-i24", "bufset-u32", "bufset-i32", "bufset-f32", "buflen", "bufcreate", "bufclear"};
+    // The same in other Lisps, which the model writes by mistake. Any other name that nothing has is taken as one
+    // that reads the device, as (adc-voltage ch) is meant to.
+    static const QSet<QString> elsewhere = {
+        "logand", "logior", "logxor", "lognot", "ash", "lsh", "rsh", "xor", "bit-and", "bit-or", "bit-xor", "bit-not",
+        "bitand", "bitor", "bitxor", "bitnot", "band", "bor", "bxor", "bnot", "<<", ">>", "%", "expt", "rem",
+        "remainder", "modulo", "quotient", "truncate", "1+", "1-", "incf", "decf", "setf", "set!", "when", "unless",
+        "while", "do", "dotimes", "for", "begin", "let*", "oddp", "evenp", "odd?", "even?", "odd", "even", "zerop",
+        "zero?", "square", "clamp", "float", "int", "to-int", "to-u8", "to-u16", "to-i8", "to-i16", "to-f32", "to-f",
+        "aref"};
+    // What reads a list. Where the request is about a buffer, the model took the buffer for one.
+    static const QSet<QString> ofLists = {"ix", "length"};
+    static const QRegularExpression bufferRx("\\b(buffers?|bytes|byte arrays?)\\b",
+                                             QRegularExpression::CaseInsensitiveOption);
+    const bool buffers = bufferRx.match(request).hasMatch();
+
+    const QVector<Node> forms = Reader(code).readAll();
+    QHash<QString, int> own;
+    for (int i = 0; i < forms.size(); i++) {
+        if (symbolAt(forms.at(i), 0).startsWith("def") && !own.contains(symbolAt(forms.at(i), 1))) {
+            own.insert(symbolAt(forms.at(i), 1), i);
+        }
+    }
+
+    // The function of the request and what it uses of the code. What the answer has around that is there to show
+    // it, and can print what it gives or call it with a value of the device.
+    QVector<int> todo = {requestedForm(request, code, forms)};
+    QSet<int> seen;
+    // Without its body, which a bracket too many can leave outside of it, nothing is known about the function
+    bool more = todo.first() < 0 || forms.at(todo.first()).kids.size() < 4;
+
+    // A name that is a value somewhere is a variable, also at the start of a list where another Lisp defines it
+    QSet<QString> values;
+    std::function<void(const Node &)> findValues = [&](const Node &n) {
+        for (int i = n.type == Node::List ? 1 : 0; i < n.kids.size(); i++) {
+            if (n.kids.at(i).type == Node::Symbol) {
+                values.insert(n.kids.at(i).text);
+            }
+        }
+        for (const Node &k: n.kids) {
+            findValues(k);
+        }
+    };
+    for (const Node &f: forms) {
+        findValues(f);
+    }
+
+    std::function<void(const Node &)> walk = [&](const Node &n) {
+        if (n.type == Node::Quote || (n.type == Node::Atom && n.start < code.size() && code.at(n.start) == '"')) {
+            // A symbol, a list or text
+            more = true;
+        }
+        if (n.type == Node::Symbol && own.contains(n.text)) {
+            todo.append(own.value(n.text));
+        }
+        const QString head = n.type == Node::List ? symbolAt(n, 0) : QString();
+        if (!head.isEmpty() && !same.contains(head) && !own.contains(head) && !elsewhere.contains(head) &&
+                !(buffers && ofLists.contains(head)) &&
+                (LispAiIndex::instance().function(head) || !values.contains(head))) {
+            more = true;
+        }
+        for (int i = 0; i < n.kids.size(); i++) {
+            const Node &k = n.kids.at(i);
+            if (i == 2 && (head == "defun" || head == "defunret")) {
+                // The parameters are names only
+            } else if ((i == 1 && head == "let") || (i > 0 && head == "cond")) {
+                // Neither a binding nor a clause is a call
+                for (const Node &b: k.kids) {
+                    for (int j = head == "let" ? 1 : 0; j < b.kids.size(); j++) {
+                        walk(b.kids.at(j));
+                    }
+                }
+            } else {
+                walk(k);
+            }
+        }
+    };
+    while (!todo.isEmpty() && !more) {
+        const int ind = todo.takeLast();
+        if (!seen.contains(ind)) {
+            seen.insert(ind);
+            walk(forms.at(ind));
+        }
+    }
+    return !more;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Edits
 // ---------------------------------------------------------------------------------------------------------------
@@ -4263,6 +4581,83 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     return msg.trimmed();
 }
 
+bool LispAiPrompt::asksForFunction(const LispAiTask &task, const QString &request, const LispAiEdit &edit)
+{
+    // Only new code that stands by itself. A change follows the code that is there.
+    if (task.id != "ask" || edit.hasSelection() || edit.isInside()) {
+        return false;
+    }
+
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression functionRx("\\bfunctions?\\b", opt);
+    // What the translation does not have, and what is more than a calculation: something that takes time or that
+    // the function does to the device
+    static const QRegularExpression otherRx("\\b(lists?|strings?|texts?|symbols?|print\\w*|threads?|events?|forever|"
+                                            "continuous\\w*|periodic\\w*|background|every [\\d.]+ ?\\w+|each time|"
+                                            "whenever|waits?|blinks?|beeps?|(turn|switch)(s|es)? (\\w+ )*(on|off)|"
+                                            "(sends?|sets?|logs?|stores?|saves?|starts?|stops?|drives?|plays?|shows?|"
+                                            "displays?|draws?|toggles?|enables?|disables?) (the|an?|it|them|all))\\b", opt);
+    if (!functionRx.match(request).hasMatch() || otherRx.match(request).hasMatch()) {
+        return false;
+    }
+
+    // A function of LispBM or of the firmware in the request means code that works with it
+    static const QRegularExpression nameRx("[a-z][a-z0-9]*(?:-[a-z0-9]+)+");
+    auto names = nameRx.globalMatch(request);
+    while (names.hasNext()) {
+        if (LispAiIndex::instance().function(names.next().captured())) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool LispAiPrompt::isHelper(const QString &code, const QString &request)
+{
+    const QVector<Node> forms = Reader(code).readAll();
+    const int ind = requestedForm(request, code, forms);
+    if (ind < 0) {
+        return false;
+    }
+
+    const QString body = bodyOf(code, forms.at(ind));
+    for (const auto &r: recipes()) {
+        if (!r.helper) {
+            continue;
+        }
+        for (const Node &f: Reader(r.code).readAll()) {
+            if (symbolAt(f, 0).startsWith("defun") && bodyOf(r.code, f) == body) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+QString LispAiPrompt::cSystemPrompt()
+{
+    return "You write C functions for a VESC motor controller. VESC Tool translates the C code to LispBM, so use only "
+           "this subset of C:\n"
+           "- Functions, local variables, if, else, for, while, return and the usual operators.\n"
+           "- The types float, int, int32_t, uint32_t, uint8_t and bool. Byte arrays are uint8_t pointers as "
+           "parameters.\n"
+           "- The functions of math.h for float, such as sinf, cosf, sqrtf, fabsf, powf, logf, expf, floorf and fmodf.\n"
+           "- No includes, no main, no structs, no globals, no static and no malloc.\n"
+           "Give the function the name of the request, with _ where the request has -. Its parameters are in the order "
+           "of the request.\n"
+           "Answer with the code in one ```c block and nothing else.";
+}
+
+QString LispAiPrompt::cMessage(const QString &request, const QString &name, const QStringList &params)
+{
+    // The function as LispBM has it, in the form of C
+    QString msg = request.trimmed();
+    if (!name.isEmpty()) {
+        msg += "\n\nIn C that is " + QString(name).replace('-', '_') + "(" + params.join(", ").replace('-', '_') + ").";
+    }
+    return msg;
+}
+
 QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &request, const LispAiEdit &edit,
                                       bool withFile, const QString &platform, const QString &firmware, int budgetChars,
                                       QStringList *usedDocs, const QString &context, const QString &facts)
@@ -4708,8 +5103,17 @@ void LispAiClient::fail(const QString &error)
 LispAiConversation::LispAiConversation(QObject *parent) : QObject(parent)
 {
     mClient = new LispAiClient(this);
-    connect(mClient, &LispAiClient::status, this, &LispAiConversation::status);
-    connect(mClient, &LispAiClient::token, this, &LispAiConversation::token);
+    // While the model writes a function in C, its answer in LispBM stays the one that shows
+    connect(mClient, &LispAiClient::status, this, [this](QString text) {
+        if (!mInC) {
+            emit status(text);
+        }
+    });
+    connect(mClient, &LispAiClient::token, this, [this](QString text) {
+        if (!mInC) {
+            emit token(text);
+        }
+    });
     connect(mClient, &LispAiClient::finished, this, &LispAiConversation::clientFinished);
 
     mTrial = new LispAiTrial(this);
@@ -4728,6 +5132,12 @@ int LispAiConversation::maxFixAttempts()
                                                               QSettings().value("lispAi/fixAttempts", 2).toInt();
 }
 
+bool LispAiConversation::cFunctions()
+{
+    return qEnvironmentVariableIsSet("LISPAI_C") ? qEnvironmentVariableIntValue("LISPAI_C") > 0 :
+                                                   QSettings().value("lispAi/cFunctions", false).toBool();
+}
+
 void LispAiConversation::start(const LispAiTask &task, const QString &request, const QString &code,
                                const LispAiEdit &edit, const QString &context, const QString &target,
                                const QString &platform, const QString &firmware)
@@ -4743,6 +5153,11 @@ void LispAiConversation::start(const LispAiTask &task, const QString &request, c
     mRequest = request.trimmed();
     mFileShown = !task.writesCode || (!edit.isEmpty() && edit.isAbout(request));
     setEdit(edit, context);
+    mAsksC = cFunctions() && LispAiPrompt::asksForFunction(mTask, request, edit);
+    mInC = false;
+    mFromC = false;
+    mCAttempt = 0;
+    mLispReply.clear();
     if (!task.writesCode && edit.isEmpty()) {
         // A follow-up only gets the file again when it changed
         mEdit = LispAiEdit(code, 0, 0);
@@ -5165,6 +5580,8 @@ void LispAiConversation::stop()
     mTrialOf = NoTrial;
     mTrialWaits = false;
     mSend = nullptr;
+    mInC = false;
+    mAsksC = false;
 }
 
 void LispAiConversation::clear()
@@ -5176,9 +5593,52 @@ void LispAiConversation::clear()
     mEdit = LispAiEdit();
 }
 
-void LispAiConversation::clientFinished(const QString &text, const QString &error)
+void LispAiConversation::clientFinished(const QString &reply, const QString &error)
 {
-    if (!error.isEmpty()) {
+    QString text = reply;
+    bool bad = !error.isEmpty();
+    if (mAsksC && !bad) {
+        // The answer in LispBM shows what the function needs. One that reads a value of the device or works with
+        // lists or text stays as it is, as the model would write C that only looks like it. So does a helper
+        // function that the model took from its examples, which is right as it is.
+        mAsksC = false;
+        const QString code = LispAiCheck::fixBrackets(LispAiCheck::extractCode(LispAiCheck::withCodeBlock(reply)));
+        if (LispAiCheck::onlyCalculates(code, mRequest) && !LispAiPrompt::isHelper(code, mRequest)) {
+            mInC = true;
+            mLispReply = reply;
+            // In C it is the same function, with the parameters of the request or else of this answer
+            mCName = LispAiCheck::requestedFunction(mRequest, code, &mCParams);
+            mCMessages = QJsonArray({QJsonObject({{"role", "system"}, {"content", LispAiPrompt::cSystemPrompt()}}),
+                                     QJsonObject({{"role", "user"}, {"content", LispAiPrompt::cMessage(mRequest, mCName, mCParams)}})});
+            emit status(tr("Writing the function in C too..."));
+            mClient->chat(mCMessages, -1.0, 0.0);
+            return;
+        }
+    } else if (mInC) {
+        QString reason;
+        const QString lisp = bad ? QString() : LispAiCheck::translateC(reply, mCName, mCParams, &reason);
+        if (lisp.isEmpty() && mCAttempt < 1 && !bad) {
+            mCAttempt++;
+            mCMessages.append(QJsonObject({{"role", "assistant"}, {"content", reply}}));
+            mCMessages.append(QJsonObject({{"role", "user"}, {"content", "VESC Tool cannot translate this C code to "
+                                           "LispBM. " + reason + "\n\nGive the complete code again without that."}}));
+            mClient->chat(mCMessages, -1.0, 0.0);
+            return;
+        }
+        // Without a translation the answer in LispBM is the answer, as without this step
+        mInC = false;
+        bad = false;
+        mFromC = !lisp.isEmpty();
+        text = mFromC ? "```lisp\n" + lisp + "```" : mLispReply;
+        if (mFromC) {
+            // In place of the answer that shows
+            emit discarded();
+            emit token(text);
+        }
+    }
+    mAsksC = false;
+
+    if (bad) {
         if (text.isEmpty() && !mMessages.isEmpty()) {
             // The request can be sent again
             mMessages.removeLast();
@@ -5198,6 +5658,9 @@ void LispAiConversation::clientFinished(const QString &text, const QString &erro
     mAnswer.code = LispAiCheck::extractCode(mAnswer.text, &raw);
     mAnswer.attempt = mFixAttempt;
     mAnswer.reviewed = mReviewed;
+    mAnswer.fromC = mFromC;
+    mAnswer.replaced = mFromC ? mLispReply : QString();
+    mFromC = false;
     mTried = false;
     mAnswer.issues = mReview;
 
@@ -5214,6 +5677,9 @@ void LispAiConversation::clientFinished(const QString &text, const QString &erro
 
         setCode(a.code);
         QList<LispAiCheck::Issue> notes;
+        if (a.fromC) {
+            notes.append({0, tr("The model wrote this function in C, and VESC Tool translated it to LispBM."), false});
+        }
         if (syntaxError()) {
             QString fixed = LispAiCheck::fixBrackets(a.code);
             if (!fixed.isEmpty() && fixed != a.code) {

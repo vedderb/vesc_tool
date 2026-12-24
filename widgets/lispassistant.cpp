@@ -18,6 +18,8 @@
     */
 
 #include "lispassistant.h"
+#include "lispaimodels.h"
+#include "lispailocal.h"
 #include "scripteditor.h"
 #include "vescinterface.h"
 #include "dbcfile.h"
@@ -34,6 +36,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QLineEdit>
+#include <QDesktopServices>
 #include <QCheckBox>
 #include <QSpinBox>
 #include <QDoubleSpinBox>
@@ -90,7 +93,15 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
     top->addWidget(closeButton);
 
     mView = new QTextBrowser;
-    mView->setOpenExternalLinks(true);
+    mView->setOpenLinks(false);
+    connect(mView, &QTextBrowser::anchorClicked, this, [this](const QUrl &link) {
+        if (link.scheme() == "local") {
+            showModels();
+        } else {
+            QDesktopServices::openUrl(link);
+        }
+    });
+    connect(LispAiLocal::instance(), &LispAiLocal::changed, this, &LispAssistant::render);
 
     mInsertButton = new QPushButton(tr("Insert"));
     mInsertButton->setToolTip(tr("Put the code of the last answer in the file: at the cursor, or in place of the code "
@@ -510,18 +521,26 @@ void LispAssistant::render()
 {
     QString md = mTranscript + mAnswer;
     if (md.isEmpty()) {
-        QUrl url(LispAiClient::settingUrl());
+        const QString local = LispAiLocal::used().name;
+        QString model;
+        if (!local.isEmpty()) {
+            model = tr("The assistant uses the language model **%1** on this computer. [Change that](local:models).")
+                    .arg(local);
+        } else {
+            model = tr("The assistant uses a language model, now the one at **%1**. That can be any OpenAI-compatible "
+                       "server, such as llama-server of llama.cpp, Ollama or LM Studio; change it under settings (the "
+                       "gear).").arg(LispAiClient::settingUrl().toHtmlEscaped());
+            if (LispAiLocal::isSupported()) {
+                model += " " + tr("[Download a model](local:models) to run it on this computer instead, which works "
+                                  "without internet.");
+            }
+        }
         md = tr("Choose above if the assistant writes or explains code, write what you need and press Enter. For throttle "
                 "curves, filters, plots in Experiment Plot and hill hold it has extra help. The assistant reads the documentation of "
                 "VESC Tool, the examples and the packages to answer, and checks the code that it writes with the "
                 "LispBM compiler and the documentation. Put the cursor where new code should go, or select the "
-                "code to change or to ask about.\n\n"
-                "The assistant needs a language model that runs in an OpenAI-compatible server, such as "
-                "llama-server of llama.cpp, Ollama or LM Studio, on this computer or another one. "
-                "It uses **%1** now; change that under settings (the gear). With a model file VESC Tool can "
-                "also start llama-server by itself.\n\n"
-                "The code of a model can be wrong. Read it and test it with the motor off the ground first.")
-                .arg(url.toString().toHtmlEscaped());
+                "code to change or to ask about.") + "\n\n" + model + "\n\n" +
+             tr("The code of a model can be wrong. Read it and test it with the motor off the ground first.");
     }
 
     auto bar = mView->verticalScrollBar();
@@ -602,6 +621,13 @@ bool LispAssistant::codeFromDbc(QString *code)
     mTranscript += "---\n\n**" + tr("CAN messages from %1").arg(QFileInfo(path).fileName().toHtmlEscaped()) +
                    "** (" + tr("%1 messages").arg(inds.size()) + ")\n\n";
     return true;
+}
+
+void LispAssistant::showModels()
+{
+    auto d = new LispAiModels(this);
+    d->setAttribute(Qt::WA_DeleteOnClose);
+    d->show();
 }
 
 void LispAssistant::showSettings()
@@ -699,7 +725,22 @@ void LispAssistant::showSettings()
         });
     });
 
+    auto localLabel = new QLabel;
+    localLabel->setWordWrap(true);
+    auto localButton = new QPushButton(tr("Local Language Model..."));
+    auto updateLocal = [localLabel]() {
+        const QString name = LispAiLocal::used().name;
+        localLabel->setText(name.isEmpty() ? tr("Not used") :
+                                             tr("%1 is used, and not the server below").arg(name));
+    };
+    updateLocal();
+    connect(LispAiLocal::instance(), &LispAiLocal::changed, localLabel, updateLocal);
+    connect(localButton, &QPushButton::clicked, &d, [&d]() { LispAiModels(&d).exec(); });
+
     auto form = new QFormLayout;
+    if (LispAiLocal::isSupported()) {
+        form->addRow(localButton, localLabel);
+    }
     form->addRow(tr("Server address"), url);
     form->addRow(tr("Model name"), model);
     form->addRow(tr("API key"), key);

@@ -37,6 +37,8 @@
 #include "widgets/experimentplot.h"
 #include "widgets/helpdialog.h"
 #include "widgets/motorcalculator.h"
+#include "widgets/lispaimodels.h"
+#include "lispailocal.h"
 #include "widgets/helppanel.h"
 #include "widgets/cachemanager.h"
 #include "widgets/scripteditor.h"
@@ -438,6 +440,8 @@ MainWindow::MainWindow(QWidget *parent) :
         fwMenu->addAction(action);
     }
     ui->menuTools->addMenu(fwMenu);
+
+    ui->actionLocalLanguageModel->setVisible(LispAiLocal::isSupported());
 
     QMenu *backupMenu = new QMenu(this);
 
@@ -2594,6 +2598,13 @@ void MainWindow::on_actionPreferences_triggered()
 void MainWindow::on_actionMotorCalculator_triggered()
 {
     (new MotorCalculator(mVesc->mcConfig(), this))->show();
+}
+
+void MainWindow::on_actionLocalLanguageModel_triggered()
+{
+    auto d = new LispAiModels(this);
+    d->setAttribute(Qt::WA_DeleteOnClose);
+    d->show();
 }
 
 void MainWindow::on_actionParameterEditorInfo_triggered()

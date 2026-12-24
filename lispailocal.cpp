@@ -1,0 +1,612 @@
+/*
+    Copyright 2026 Benjamin Vedder	benjamin@vedder.se
+
+    This file is part of VESC Tool.
+
+    VESC Tool is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    VESC Tool is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+    */
+
+#include "lispailocal.h"
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QDirIterator>
+#include <QFileInfo>
+#include <QLocale>
+#include <QNetworkRequest>
+#include <QRandomGenerator>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QStorageInfo>
+#include <QThread>
+#include <QTimer>
+#include <QUrl>
+
+#ifndef Q_OS_IOS
+#include <QProcess>
+#endif
+
+LispAiLocal::LispAiLocal(QObject *parent) : QObject(parent)
+{
+}
+
+LispAiLocal::~LispAiLocal()
+{
+    disconnect();
+    cancel();
+}
+
+LispAiLocal *LispAiLocal::instance()
+{
+    static QPointer<LispAiLocal> local;
+    if (!local) {
+        local = new LispAiLocal(QCoreApplication::instance());
+    }
+    return local;
+}
+
+QList<LispAiLocal::Model> &LispAiLocal::models()
+{
+    // The files are those of one revision, as the checksums are
+    static QList<Model> list = {
+        {"qwen3.5-4b", "Qwen3.5 4B", tr("Recommended. Needs about 4 GB of free memory."), 18431,
+         {"Qwen3.5-4B-Q4_K_M.gguf",
+          "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/"
+          "Qwen3.5-4B-Q4_K_M.gguf", 2740937888,
+          "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"}},
+        {"qwen3.5-9b", "Qwen3.5 9B", tr("For computers with a good graphics card. Slower, and not clearly better. Needs "
+                                        "about 8 GB of free memory."), 18432,
+         {"Qwen3.5-9B-Q4_K_M.gguf",
+          "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/"
+          "Qwen3.5-9B-Q4_K_M.gguf", 5680522464,
+          "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"}}};
+    return list;
+}
+
+LispAiLocal::Model LispAiLocal::model(const QString &id)
+{
+    for (const auto &m: models()) {
+        if (m.id == id) {
+            return m;
+        }
+    }
+    return Model();
+}
+
+LispAiLocal::File &LispAiLocal::server()
+{
+    // Those with Vulkan and Metal also run on the processor when there is no graphics card
+    static File file = []() {
+        const QString version = "b13683";
+        File f;
+#if defined(Q_OS_WIN) && defined(Q_PROCESSOR_X86_64)
+        f = {"bin-win-vulkan-x64.zip", "", 31161518, "1ead5466700663b7229ec90b5634e68352a88eb206726462352778610ce95f3a"};
+#elif defined(Q_OS_MACOS) && defined(Q_PROCESSOR_ARM_64)
+        f = {"bin-macos-arm64.tar.gz", "", 17906451, "6883f442716abeedd0aedb4cf896a27d2ac20d01a5c0b2acd3bfa02104e240c7"};
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID) && defined(Q_PROCESSOR_X86_64)
+        f = {"bin-ubuntu-vulkan-x64.tar.gz", "", 29504928,
+             "73d78f3a5e5808b915a7e66f33e19a928196e54f0a74067049f5a9d4e27aaacc"};
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID) && defined(Q_PROCESSOR_ARM_64)
+        f = {"bin-ubuntu-vulkan-arm64.tar.gz", "", 24937346,
+             "461c6df93e337052a27404f8f9a366075e4003db1f0175004668cca055edb7f2"};
+#endif
+        if (!f.name.isEmpty()) {
+            f.name = "llama-" + version + "-" + f.name;
+            f.url = "https://github.com/ggml-org/llama.cpp/releases/download/" + version + "/" + f.name;
+        }
+        return f;
+    }();
+    return file;
+}
+
+QString LispAiLocal::dir()
+{
+    // The same as for the other downloads, except on Windows, where that one can be copied to other computers at login
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/llm";
+}
+
+QString LispAiLocal::programIn(const QString &path)
+{
+#ifdef Q_OS_WIN
+    const QString name = "llama-server.exe";
+#else
+    const QString name = "llama-server";
+#endif
+    QDirIterator it(path, {name}, QDir::Files, QDirIterator::Subdirectories);
+    return it.hasNext() ? it.next() : QString();
+}
+
+QString LispAiLocal::program()
+{
+    // Another version works until the right one is downloaded, which needs internet
+    QString res = programIn(dir() + "/" + server().name.section(".", 0, 0));
+    if (res.isEmpty()) {
+        for (const auto &d: QDir(dir()).entryInfoList({"llama-*"}, QDir::Dirs, QDir::Time)) {
+            res = programIn(d.absoluteFilePath());
+            if (!res.isEmpty()) {
+                break;
+            }
+        }
+    }
+    return res;
+}
+
+bool LispAiLocal::isInstalled(const QString &id)
+{
+    const File f = model(id).file;
+    return !f.name.isEmpty() && QFileInfo(dir() + "/" + f.name).size() == f.size && !program().isEmpty();
+}
+
+qint64 LispAiLocal::missingBytes(const QString &id)
+{
+    qint64 res = 0;
+    const File f = model(id).file;
+    if (QFileInfo(dir() + "/" + f.name).size() != f.size) {
+        res += f.size - QFileInfo(dir() + "/" + f.name + ".part").size();
+    }
+    if (programIn(dir() + "/" + server().name.section(".", 0, 0)).isEmpty()) {
+        res += server().size - QFileInfo(dir() + "/" + server().name + ".part").size();
+    }
+    return qMax(res, qint64(0));
+}
+
+LispAiLocal::Model LispAiLocal::used()
+{
+    // The environment can override the settings, for running evaluations from the command line
+    QSettings s;
+    QString id = qEnvironmentVariable("LISPAI_LOCAL", s.value("lispAi/localModel").toString());
+    if (id.isEmpty() && !s.contains("lispAi/localModel") && !s.contains("lispAi/url")) {
+        // Nothing is chosen, but there can be a model from before the settings were lost or one that was copied here
+        for (const auto &m: models()) {
+            if (isInstalled(m.id)) {
+                id = m.id;
+                break;
+            }
+        }
+    }
+    return !id.isEmpty() && !qEnvironmentVariableIsSet("LISPAI_URL") && isInstalled(id) ? model(id) : Model();
+}
+
+void LispAiLocal::setUsed(const QString &id)
+{
+    const QString before = used().id;
+    QSettings().setValue("lispAi/localModel", id);
+    if (used().id != before) {
+        emit changed();
+    }
+}
+
+bool LispAiLocal::useGpu()
+{
+    return QSettings().value("lispAi/localGpu", true).toBool();
+}
+
+void LispAiLocal::setUseGpu(bool use)
+{
+    if (useGpu() != use) {
+        QSettings().setValue("lispAi/localGpu", use);
+        emit changed();
+    }
+}
+
+QString LispAiLocal::url()
+{
+    return "http://127.0.0.1:" + QString::number(used().port);
+}
+
+QString LispAiLocal::key()
+{
+    // Keeps web pages and other programs from using the server. All windows of VESC Tool share it.
+    QSettings s;
+    QString key = s.value("lispAi/localKey").toString();
+    if (key.isEmpty()) {
+        for (int i = 0; i < 4; i++) {
+            key += QString("%1").arg(QRandomGenerator::system()->generate(), 8, 16, QChar('0'));
+        }
+        s.setValue("lispAi/localKey", key);
+    }
+    return key;
+}
+
+QStringList LispAiLocal::arguments(bool gpu)
+{
+    const Model m = used();
+    // One request at a time with room for the longest prompts, and without the cache for more of them, which can take
+    // 8 GB. The memory is free again after ten minutes without requests, also when VESC Tool did not close as it should.
+    QStringList res = {"-m", dir() + "/" + m.file.name, "--host", "127.0.0.1", "--port", QString::number(m.port),
+                       "-c", "16384", "-np", "1", "--cache-ram", "0", "--sleep-idle-seconds", "600", "--no-ui"};
+    if (!gpu) {
+        res += QStringList({"--device", "none"});
+    }
+    return res;
+}
+
+QProcessEnvironment LispAiLocal::environment()
+{
+    auto env = QProcessEnvironment::systemEnvironment();
+    // Not as an argument, as all users can see those
+    env.insert("LLAMA_API_KEY", key());
+#if defined(Q_OS_WIN)
+    // The runtime of Visual C++ that comes with VESC Tool
+    env.insert("PATH", QDir::toNativeSeparators(QCoreApplication::applicationDirPath()) + ";" + env.value("PATH"));
+#elif defined(Q_OS_LINUX)
+    // The libraries of llama-server and not those of an AppImage
+    env.insert("LD_LIBRARY_PATH", QFileInfo(program()).absolutePath());
+#endif
+    return env;
+}
+
+QString LispAiLocal::sizeText(qint64 bytes)
+{
+    return bytes >= 1000000000 ? QLocale().toString(bytes / 1.0e9, 'f', 1) + " GB" :
+                                 QString::number((bytes + 500000) / 1000000) + " MB";
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Download
+// ---------------------------------------------------------------------------------------------------------------
+
+void LispAiLocal::download(const QString &id)
+{
+    if (isBusy() || !isSupported() || model(id).id.isEmpty()) {
+        return;
+    }
+
+    mId = id;
+    mQueue.clear();
+    if (programIn(dir() + "/" + server().name.section(".", 0, 0)).isEmpty()) {
+        mQueue.enqueue(server());
+    }
+    const File f = model(id).file;
+    if (QFileInfo(dir() + "/" + f.name).size() != f.size) {
+        mQueue.enqueue(f);
+    }
+
+    mTotal = 0;
+    for (const auto &q: mQueue) {
+        mTotal += q.size;
+    }
+    mDone = 0;
+    mReceived = 0;
+    mRetries = 0;
+    mTime.start();
+    mShown.invalidate();
+
+    if (!QDir().mkpath(dir())) {
+        end(tr("Could not make the folder %1.").arg(QDir::toNativeSeparators(dir())));
+        return;
+    }
+    // llama-server takes more room when it is unpacked
+    const qint64 needed = missingBytes(id) + 300000000;
+    const qint64 available = QStorageInfo(dir()).bytesAvailable();
+    if (!mQueue.isEmpty() && available >= 0 && available < needed) {
+        end(tr("There is not enough room on the disk: %1 are needed and %2 are free.")
+            .arg(sizeText(needed), sizeText(available)));
+        return;
+    }
+    next();
+}
+
+void LispAiLocal::cancel()
+{
+    if (!isBusy()) {
+        return;
+    }
+
+    if (mReply) {
+        mReply->disconnect(this);
+        mReply->abort();
+        mReply->deleteLater();
+        mReply = nullptr;
+    }
+    if (mHash) {
+        mStopHash = true;
+        mHash->wait();
+        delete mHash;
+        mHash = nullptr;
+    }
+#ifndef Q_OS_IOS
+    if (mUnpack) {
+        mUnpack->disconnect(this);
+        mUnpack->kill();
+        mUnpack->waitForFinished(2000);
+        delete mUnpack;
+        mUnpack = nullptr;
+    }
+#endif
+    end(QString());
+}
+
+void LispAiLocal::end(const QString &error)
+{
+    mPart.close();
+    mQueue.clear();
+    const QString id = mId;
+    mId.clear();
+    emit finished(id, error);
+}
+
+void LispAiLocal::next()
+{
+    if (mQueue.isEmpty()) {
+        setUsed(mId);
+        end(QString());
+        return;
+    }
+
+    mPart.close();
+    mPart.setFileName(dir() + "/" + mQueue.head().name + ".part");
+    get();
+}
+
+void LispAiLocal::get()
+{
+    const File &f = mQueue.head();
+    if (mPart.size() > f.size) {
+        mPart.remove();
+    }
+    if (mPart.size() == f.size) {
+        verify();
+        return;
+    }
+
+    showProgress(tr("Connecting..."));
+    QNetworkRequest req{QUrl(f.url)};
+    req.setRawHeader("Accept-Encoding", "identity");
+    req.setTransferTimeout(30000);
+    if (mPart.size() > 0) {
+        req.setRawHeader("Range", "bytes=" + QByteArray::number(mPart.size()) + "-");
+    }
+    mReply = mNet.get(req);
+    mReply->setReadBufferSize(8000000);
+    connect(mReply, &QNetworkReply::readyRead, this, &LispAiLocal::receive);
+    connect(mReply, &QNetworkReply::finished, this, &LispAiLocal::replyFinished);
+}
+
+void LispAiLocal::receive()
+{
+    const int code = mReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (code != 200 && code != 206) {
+        return;
+    }
+
+    if (!mPart.isOpen()) {
+        // Not all servers send only the rest of a file
+        if (!mPart.open(QIODevice::WriteOnly | (code == 206 ? QIODevice::Append : QIODevice::Truncate))) {
+            mReply->disconnect(this);
+            mReply->abort();
+            end(tr("Could not write %1: %2").arg(QDir::toNativeSeparators(mPart.fileName()), mPart.errorString()));
+            return;
+        }
+    }
+
+    const QByteArray data = mReply->readAll();
+    QString error;
+    if (mPart.write(data) != data.size() || !mPart.flush()) {
+        error = tr("Could not write %1: %2").arg(QDir::toNativeSeparators(mPart.fileName()), mPart.errorString());
+    } else if (mPart.size() > mQueue.head().size) {
+        error = tr("%1 is larger than expected.").arg(mQueue.head().name);
+    }
+    if (!error.isEmpty()) {
+        mReply->disconnect(this);
+        mReply->abort();
+        end(error);
+        return;
+    }
+
+    mRetries = data.isEmpty() ? mRetries : 0;
+    mReceived += data.size();
+    showProgress(tr("Downloading"));
+}
+
+void LispAiLocal::replyFinished()
+{
+    receive();
+    if (!mReply || !isBusy()) {
+        return;
+    }
+
+    auto reply = mReply;
+    mReply = nullptr;
+    reply->deleteLater();
+    const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    mPart.close();
+
+    if (mPart.size() == mQueue.head().size) {
+        verify();
+        return;
+    }
+
+    // Connections break in the time that this can take. Without internet there is no use in waiting.
+    if (code < 400 && mRetries < (mReceived > 0 ? 5 : 1)) {
+        mRetries++;
+        showProgress(tr("The connection broke. Trying again..."));
+        const QString id = mId;
+        QTimer::singleShot(mRetries * 1000, this, [this, id]() {
+            if (mId == id && !mReply && !mHash && !mUnpack && !mQueue.isEmpty()) {
+                get();
+            }
+        });
+        return;
+    }
+    end(tr("Could not download %1: %2").arg(mQueue.head().name, reply->errorString()));
+}
+
+void LispAiLocal::verify()
+{
+    showProgress(tr("Checking the file..."));
+    mStopHash = false;
+    const int num = ++mHashNum;
+    const QString path = mPart.fileName();
+    const QString want = mQueue.head().sha256;
+    mHash = QThread::create([this, path, want, num]() {
+        QFile f(path);
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        bool ok = f.open(QIODevice::ReadOnly);
+        while (ok && !f.atEnd() && !mStopHash) {
+            const QByteArray data = f.read(4000000);
+            ok = !data.isEmpty();
+            hash.addData(data);
+        }
+        ok = ok && !mStopHash && hash.result().toHex() == want.toLatin1();
+        f.close();
+        QMetaObject::invokeMethod(this, [this, ok, num]() {
+            // It can come after a cancel
+            if (!mHash || mStopHash || num != mHashNum) {
+                return;
+            }
+            mHash->wait();
+            delete mHash;
+            mHash = nullptr;
+            if (!ok) {
+                mPart.remove();
+                end(tr("%1 is not the file that was expected, so it was removed. Try again later.")
+                    .arg(mQueue.head().name));
+                return;
+            }
+            fileDone();
+        }, Qt::QueuedConnection);
+    });
+    mHash->start();
+}
+
+void LispAiLocal::fileDone()
+{
+    const File &f = mQueue.head();
+    if (f.name == server().name) {
+        unpack();
+        return;
+    }
+
+    const QString path = dir() + "/" + f.name;
+    QFile::remove(path);
+    if (!mPart.rename(path)) {
+        end(tr("Could not write %1: %2").arg(QDir::toNativeSeparators(path), mPart.errorString()));
+        return;
+    }
+    mDone += f.size;
+    mQueue.dequeue();
+    next();
+}
+
+void LispAiLocal::unpack()
+{
+#ifndef Q_OS_IOS
+    showProgress(tr("Unpacking llama-server..."));
+    const QString tmp = dir() + "/unpack.tmp";
+    QDir(tmp).removeRecursively();
+    QDir().mkpath(tmp);
+
+    // Comes with Windows 10 and later too, where it also unpacks zip files
+    QString tar = "tar";
+#ifdef Q_OS_WIN
+    tar = qEnvironmentVariable("SystemRoot", "C:/Windows") + "/System32/tar.exe";
+#endif
+    mUnpack = new QProcess(this);
+    mUnpack->setProcessChannelMode(QProcess::MergedChannels);
+    connect(mUnpack, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {
+            unpacked(false, mUnpack->errorString());
+        }
+    });
+    connect(mUnpack, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [this](int code, QProcess::ExitStatus status) {
+        unpacked(status == QProcess::NormalExit && code == 0, QString::fromLocal8Bit(mUnpack->readAll()));
+    });
+    mUnpack->start(tar, {"-xf", QDir::toNativeSeparators(mPart.fileName()), "-C", QDir::toNativeSeparators(tmp)});
+#endif
+}
+
+void LispAiLocal::unpacked(bool ok, const QString &log)
+{
+#ifndef Q_OS_IOS
+    mUnpack->deleteLater();
+    mUnpack = nullptr;
+    const QString tmp = dir() + "/unpack.tmp";
+    if (!ok || programIn(tmp).isEmpty()) {
+        QDir(tmp).removeRecursively();
+        end(tr("Could not unpack llama-server. %1").arg(log.left(500)));
+        return;
+    }
+
+    // Servers that run use the files of the version before
+    emit changed();
+    for (const auto &d: QDir(dir()).entryInfoList({"llama-*"}, QDir::Dirs)) {
+        QDir(d.absoluteFilePath()).removeRecursively();
+    }
+    const File f = mQueue.dequeue();
+    if (!QDir().rename(tmp, dir() + "/" + f.name.section(".", 0, 0))) {
+        end(tr("Could not write %1.").arg(QDir::toNativeSeparators(dir())));
+        return;
+    }
+    mPart.remove();
+    mDone += f.size;
+    next();
+#else
+    Q_UNUSED(ok)
+    Q_UNUSED(log)
+#endif
+}
+
+void LispAiLocal::showProgress(const QString &what)
+{
+    const bool downloading = mPart.isOpen();
+    if (downloading && mShown.isValid() && mShown.elapsed() < 250) {
+        return;
+    }
+    mShown.start();
+
+    const qint64 now = mDone + mPart.size();
+    QString text = what;
+    if (downloading) {
+        text += tr(": %1 of %2").arg(sizeText(now), sizeText(mTotal));
+        const double secs = mTime.elapsed() / 1000.0;
+        if (secs > 3.0 && mReceived > 0) {
+            const double speed = mReceived / secs;
+            const int left = (mTotal - now) / speed;
+            text += tr(", %1 MB/s, %2 left").arg(QLocale().toString(speed / 1.0e6, 'f', 1),
+                                                 left >= 90 ? tr("%1 minutes").arg((left + 30) / 60) :
+                                                              tr("%1 seconds").arg(left));
+        }
+    }
+    emit progress(text, mTotal > 0 ? double(now) / mTotal : 0.0);
+}
+
+bool LispAiLocal::remove(const QString &id)
+{
+    if (busyId() == id) {
+        cancel();
+    }
+    // The server has the file open
+    if (used().id == id) {
+        setUsed(QString());
+    }
+
+    const QString path = dir() + "/" + model(id).file.name;
+    QFile::remove(path + ".part");
+    bool res = !QFile::exists(path) || QFile::remove(path);
+
+    bool others = isBusy();
+    for (const auto &m: models()) {
+        others = others || QFile::exists(dir() + "/" + m.file.name) || QFile::exists(dir() + "/" + m.file.name + ".part");
+    }
+    return (others || removeAll()) && res;
+}
+
+bool LispAiLocal::removeAll()
+{
+    cancel();
+    setUsed(QString());
+    return QDir(dir()).removeRecursively();
+}

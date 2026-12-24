@@ -15,7 +15,7 @@
 (rgbled-init 20)
 
 ; Thread that fades all LEDs towards 0
-(loopwhile-thd 100 t {
+(loopwhile-thd 150 t {
         (atomic (setq colors1 (color-scale colors1 0.8)))
         (rgbled-color strip1 0 colors1 brightness)
         (rgbled-update strip1)
@@ -23,7 +23,7 @@
 })
 
 ; Thread that fades the brightness when switching on and off the LEDs
-(loopwhile-thd 100 t {
+(loopwhile-thd 150 t {
         (if leds-on
             (if (< brightness 1.0)
                 (setq brightness (+ brightness 0.02))
@@ -46,7 +46,7 @@
 ))))
 
 ; Animation 1
-(loopwhile-thd 100 t {
+(loopwhile-thd 150 t {
         (looprange i 0 leds-s1 {
                 (add-color i '(255 0 0 50))
                 (add-color (- leds-s1 i) '(0 0 255))
@@ -56,13 +56,13 @@
 
 ; Animation 2
 ; Random green blinks
-(loopwhile-thd 100 t {
+(loopwhile-thd 150 t {
         (add-color (mod (rand) leds-s1) '(0 255 0))
         (sleep 0.2)
 })
 
 ; Switch LEDs on and of every few seconds
-(loopwhile-thd 100 t {
+(loopwhile-thd 150 t {
         (setq leds-on t)
         (sleep 5)
         (setq leds-on nil)

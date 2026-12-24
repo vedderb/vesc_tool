@@ -75,10 +75,10 @@
             (_ nil) ; Ignore other events
 )))
 
-(event-register-handler (spawn 100 event-handler))
+(event-register-handler (spawn 150 event-handler))
 (event-enable 'event-shutdown)
 
-(loopwhile-thd 100 t {
+(loopwhile-thd 150 t {
         (if (< (get-vin) vin-min)
             (log-stop esp-can-id)
         )

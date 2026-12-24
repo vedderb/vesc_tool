@@ -307,7 +307,7 @@ static void showHelp()
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
     qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
     qDebug() << "--helpAsk [question] : Ask the language model as the help panel does, and print the texts that it got and the answer as JSON.";
-    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS, LISPAI_FIX_ATTEMPTS and LISPAI_C override the settings, LISPAI_HARDWARE names the controller that is connected, such as Minim, and LISPAI_THINK lets the model think.";
+    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS, LISPAI_FIX_ATTEMPTS and LISPAI_C override the settings, where LISPAI_C=0 turns off that a function that only calculates is asked for in C too, LISPAI_HARDWARE names the controller that is connected, such as Minim, and LISPAI_THINK lets the model think.";
 }
 
 #ifdef Q_OS_LINUX

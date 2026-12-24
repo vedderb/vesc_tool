@@ -5378,7 +5378,7 @@ int LispAiConversation::maxFixAttempts()
 bool LispAiConversation::cFunctions()
 {
     return qEnvironmentVariableIsSet("LISPAI_C") ? qEnvironmentVariableIntValue("LISPAI_C") > 0 :
-                                                   QSettings().value("lispAi/cFunctions", false).toBool();
+                                                   QSettings().value("lispAi/cFunctions", true).toBool();
 }
 
 void LispAiConversation::start(const LispAiTask &task, const QString &request, const QString &code,

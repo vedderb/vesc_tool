@@ -372,7 +372,8 @@ public:
 
     static int budget();
     static int maxFixAttempts();
-    // If functions that only calculate are asked for in C too
+    // If functions that only calculate are asked for in C too, which they are unless the setting lispAi/cFunctions
+    // or LISPAI_C=0 turns it off
     static bool cFunctions();
 
     struct Answer {

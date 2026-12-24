@@ -301,7 +301,7 @@ static void showHelp()
     qDebug() << "--lispAiCheck [file:optPlatform:optFirmware] : Check a LispBM file as the Lisp assistant checks the code of the model, one line per problem. The platform is ESC or Express.";
     qDebug() << "--lispAiPrompt [task:requestFile:optCodeFile] : Print the chat messages of the Lisp assistant for a task and request as JSON.";
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
-    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM and LISPAI_FIRMWARE override the settings.";
+    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS and LISPAI_FIX_ATTEMPTS override the settings, and LISPAI_THINK lets the model think.";
 }
 
 #ifdef Q_OS_LINUX
@@ -1149,7 +1149,8 @@ int main(int argc, char *argv[])
 
             // file.lisp::fix prints the code with its brackets and function bodies fixed instead
             if (p.value(2) == "fix") {
-                QString fixed = LispAiCheck::fixBodies(LispAiCheck::fixBrackets(code));
+                QString fixed = LispAiCheck::fixBrackets(code);
+                fixed = LispAiCheck::fixCalls(LispAiCheck::fixNames(LispAiCheck::fixBodies(fixed), platform, firmware), QString());
                 out << fixed;
                 return fixed.isEmpty() ? 1 : 0;
             }
@@ -1167,6 +1168,24 @@ int main(int argc, char *argv[])
             QFile f(path);
             return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
         };
+
+        if (!lispAiRunArgs.isEmpty() && p.value(0) == "raw") {
+            // raw:requestFile:systemFile sends only those two to the model, for trying another way to ask it
+            LispAiClient client;
+            QString text;
+            QObject::connect(&client, &LispAiClient::finished, [&](QString answer, QString error) {
+                text = answer;
+                if (!error.isEmpty()) {
+                    qCritical().noquote() << error;
+                }
+                appTmp.quit();
+            });
+            client.chat(QJsonArray({QJsonObject({{"role", "system"}, {"content", readFile(p.value(2))}}),
+                                    QJsonObject({{"role", "user"}, {"content", readFile(p.value(1))}})}));
+            appTmp.exec();
+            out << QJsonDocument(QJsonObject({{"text", text}})).toJson();
+            return text.isEmpty() ? 1 : 0;
+        }
 
         if (!lispAiRunArgs.isEmpty()) {
             // A whole conversation with the server of the settings or of LISPAI_URL, for evaluating models
@@ -1268,6 +1287,7 @@ int main(int argc, char *argv[])
             QObject::connect(&conv, &LispAiConversation::failed, [&](QString text, QString error) {
                 turns.append(QJsonObject({{"text", text}}));
                 result["error"] = error;
+                exitCode = 1;
                 appTmp.quit();
             });
 

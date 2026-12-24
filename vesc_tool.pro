@@ -195,6 +195,8 @@ SOURCES += main.cpp\
     bleuartdummy.cpp \
     codeloader.cpp \
     lispbytecode.cpp \
+    lispai.cpp \
+    lispaitrial.cpp \
     ctolisp.cpp \
     datatypes.cpp \
     dbcfile.cpp \
@@ -227,6 +229,8 @@ HEADERS  += mainwindow.h \
     bleuartdummy.h \
     codeloader.h \
     lispbytecode.h \
+    lispai.h \
+    lispaitrial.h \
     ctolisp.h \
     boardsetupwindow.h \
     packet.h \

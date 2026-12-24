@@ -25,6 +25,7 @@
 #include "vescinterface.h"
 #include "widgets/scripteditor.h"
 #include "codeloader.h"
+#include "widgets/lispassistant.h"
 
 namespace Ui {
 class PageLisp;
@@ -77,6 +78,7 @@ private:
     QTimer mPollTimer;
     QMap<QString, QVector<QPair<qint64, double> > > mBindingData;
     CodeLoader mLoader;
+    LispAssistant *mAssistant;
 
     typedef QList<QPair<QPointer<ScriptEditor>, int> > NavHistory;
     NavHistory mNavBack;

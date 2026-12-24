@@ -1,0 +1,4093 @@
+/*
+    Copyright 2026 Benjamin Vedder	benjamin@vedder.se
+
+    This file is part of VESC Tool.
+
+    VESC Tool is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    VESC Tool is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+    */
+
+#include "lispai.h"
+#include "codeloader.h"
+#include "lispbytecode.h"
+#include "ctolisp.h"
+#include <QLispCompleter>
+#include <QLanguage>
+#include <QFile>
+#include <QFileInfo>
+#include <QDir>
+#include <QStandardPaths>
+#include <QSettings>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
+#include <QTextDocumentFragment>
+#include <QUrl>
+#include <QNetworkRequest>
+#include <algorithm>
+#include <functional>
+#include <cmath>
+
+// Major and minor only, as a device reports no patch version
+static int compareVersions(const QString &a, const QString &b)
+{
+    auto pa = QString(a).remove('+').split('.');
+    auto pb = QString(b).remove('+').split('.');
+    for (int i = 0; i < 2; i++) {
+        int va = pa.value(i, "0").toInt();
+        int vb = pb.value(i, "0").toInt();
+        if (va != vb) {
+            return va < vb ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
+static void initQCodeEditorResources()
+{
+    Q_INIT_RESOURCE(qcodeeditor_resources);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Index
+// ---------------------------------------------------------------------------------------------------------------
+
+LispAiIndex &LispAiIndex::instance()
+{
+    static LispAiIndex index;
+    index.update();
+    return index;
+}
+
+// Lowercase words without the common ones, with a light stemming so that plotting finds plot and filters filter
+QStringList LispAiIndex::words(const QString &text)
+{
+    static const QSet<QString> stop = {
+        "of", "to", "in", "is", "on", "or", "an", "be", "by", "it", "as", "at", "if", "no", "so", "do", "we", "up",
+        "my", "me", "the", "and", "for", "with", "that", "this", "are", "from", "you", "your", "not", "but", "have",
+        "has", "will", "when", "what", "how", "which", "use", "used", "using", "into", "does", "its", "than", "then",
+        "also", "more", "only", "all", "any", "one", "should", "would", "could", "there", "these", "those",
+        "some", "such", "other", "make", "like", "want", "need", "write", "code", "lisp", "lispbm", "example",
+        "every", "there", "here", "about", "after", "before", "while", "just", "them", "they", "it's",
+        "function", "functions", "value", "values", "get", "set"
+    };
+    static const QRegularExpression rx("[a-z0-9]+");
+
+    QStringList res;
+    auto it = rx.globalMatch(text.toLower());
+    while (it.hasNext()) {
+        QString w = it.next().captured();
+        if (w.size() < 2 || stop.contains(w)) {
+            continue;
+        }
+
+        if (w.size() > 5 && w.endsWith("ing")) {
+            w.chop(3);
+            if (w.size() > 3 && w.at(w.size() - 1) == w.at(w.size() - 2)) {
+                w.chop(1);
+            }
+        } else if (w.size() > 4 && w.endsWith("ed")) {
+            w.chop(2);
+        } else if (w.size() > 3 && w.endsWith('s') && !w.endsWith("ss")) {
+            w.chop(1);
+        }
+
+        res.append(w);
+    }
+    return res;
+}
+
+// The symbols of code without its comments and strings, each once and in order
+QStringList LispAiIndex::symbols(const QString &code)
+{
+    static const QRegularExpression comments("\"(\\\\.|[^\"\\\\])*\"|;[^\n]*");
+    static const QRegularExpression symbol("[^\\s()\\[\\]{}\"'`,;]+");
+    static const QRegularExpression number("^[-+]?\\.?[0-9]");
+
+    QString stripped = QString(code).replace(comments, " ");
+    QStringList res;
+    QSet<QString> seen;
+    auto it = symbol.globalMatch(stripped);
+    while (it.hasNext()) {
+        QString s = it.next().captured().toLower();
+        if (!seen.contains(s) && !number.match(s).hasMatch()) {
+            seen.insert(s);
+            res.append(s);
+        }
+    }
+    return res;
+}
+
+// Markdown of the docs with less to read: the platform table as a line, no HTML, links, images or rulers
+static QString condense(QString md)
+{
+    static const QRegularExpression tags("<[^>]+>");
+    static const QRegularExpression images("!\\[[^\\]]*\\]\\([^)]*\\)");
+    static const QRegularExpression links("\\[([^\\]]+)\\]\\([^)]*\\)");
+    static const QRegularExpression exampleWords("(?m)^\\s*(Example|Result)\\s*(Result)?\\s*$");
+    static const QRegularExpression rulers("(?m)^\\s*-{3,}\\s*$");
+    static const QRegularExpression spaceLines("(?m)^[ \\t]+$");
+    static const QRegularExpression blank("\\n{3,}");
+
+    md.replace(tags, "");
+    md.replace(images, "");
+    md.replace(links, "\\1");
+    md.replace(exampleWords, "");
+    md.replace(rulers, "");
+    md.replace(spaceLines, "");
+    md.replace(blank, "\n\n");
+    md.replace("&gt;", ">").replace("&lt;", "<").replace("&amp;", "&");
+    return md.trimmed();
+}
+
+void LispAiIndex::update()
+{
+    QStringList docPaths = CodeLoader::lispDocPaths();
+    QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QString key;
+    for (const auto &path: docPaths + QStringList({appData + "/vesc_pkg_all.rcc",
+                                                   appData + "/knowledge_base/data.json"})) {
+        key += path + QFileInfo(path).lastModified().toString(Qt::ISODateWithMs) + "\n";
+    }
+
+    if (key == mKey) {
+        return;
+    }
+
+    mKey = key;
+    mChunks.clear();
+    mFunctions.clear();
+    mKeywords.clear();
+    mDocFreq.clear();
+
+    initQCodeEditorResources();
+    QFile fl(":/languages/lisp.xml");
+    if (fl.open(QIODevice::ReadOnly)) {
+        QLanguage language(&fl);
+        if (language.isLoaded()) {
+            for (const auto &key: language.keys()) {
+                for (const auto &name: language.names(key)) {
+                    mKeywords.insert(name.toLower());
+                }
+            }
+        }
+    }
+
+    readDocs(docPaths);
+    readKnowledgeBase();
+    readExamples();
+
+    qint64 total = 0;
+    for (int i = 0; i < mChunks.size(); i++) {
+        total += mChunks.at(i).length;
+        for (auto it = mChunks.at(i).terms.constBegin(); it != mChunks.at(i).terms.constEnd(); ++it) {
+            mDocFreq[it.key()]++;
+        }
+        if (mChunks.at(i).kind == Function) {
+            mFunctions.insert(mChunks.at(i).name.toLower(), i);
+        }
+    }
+    mAvgLength = mChunks.isEmpty() ? 1.0 : double(total) / mChunks.size();
+
+    // Examples run where all the functions that they use are
+    for (auto &c: mChunks) {
+        if (c.kind != Example) {
+            continue;
+        }
+        bool esc = true;
+        bool express = true;
+        for (const auto &name: symbols(c.text)) {
+            auto f = function(name);
+            if (!f) {
+                continue;
+            }
+            if (!f->platforms.isEmpty()) {
+                esc = esc && f->platforms.contains("ESC");
+                express = express && f->platforms.contains("Express");
+            }
+            if (!f->firmware.isEmpty() && (c.firmware.isEmpty() || compareVersions(f->firmware, c.firmware) > 0)) {
+                c.firmware = f->firmware;
+            }
+        }
+        if (esc != express) {
+            c.platforms = esc ? "ESC" : "Express";
+        }
+    }
+}
+
+const LispAiIndex::Chunk *LispAiIndex::section(const QString &name, const QString &platform) const
+{
+    for (const auto &c: mChunks) {
+        if (c.kind == Section && c.name == name && isAvailable(c, platform, QString())) {
+            return &c;
+        }
+    }
+    return nullptr;
+}
+
+bool LispAiIndex::isAvailable(const Chunk &chunk, const QString &platform, const QString &firmware)
+{
+    // The documentation does not have the BMS as a platform
+    if (!platform.isEmpty() && platform != "BMS" && !chunk.platforms.isEmpty() &&
+            !chunk.platforms.contains(platform)) {
+        return false;
+    }
+    return firmware.isEmpty() || chunk.firmware.isEmpty() || compareVersions(firmware, chunk.firmware) >= 0;
+}
+
+void LispAiIndex::add(Chunk c)
+{
+    auto addWords = [&c](const QString &text, int weight) {
+        for (const auto &w: words(text)) {
+            c.terms[w] += weight;
+            c.length += weight;
+        }
+    };
+
+    if (c.kind == Function) {
+        // Function names are also searched as a whole, as in set-handbrake
+        c.terms[c.name.toLower()] += 3;
+        addWords(QString(c.name).replace('-', ' '), 3);
+    } else if (c.kind != Example) {
+        addWords(c.name, 2);
+    }
+    if (c.kind == Function || c.kind == Section) {
+        for (const auto &w: words(QString(c.name).replace('-', ' '))) {
+            c.nameTerms.insert(w);
+        }
+    }
+    addWords(c.text, 1);
+
+    if (c.length > 0) {
+        mChunks.append(c);
+    }
+}
+
+void LispAiIndex::readDocs(const QStringList &paths)
+{
+    static const QRegularExpression platformRx("\\|\\s*Platforms\\s*\\|\\s*Firmware\\s*\\|\\s*\\n\\|[-|\\s]*\\|\\s*\\n"
+                                               "\\|([^|\\n]*)\\|([^|\\n]*)\\|");
+    static const QRegularExpression codeRx("```[A-Za-z]*\\n(.*?)```", QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression headingRx("^(#{1,4})\\s+(.+?)\\s*$", QRegularExpression::MultilineOption);
+
+    for (const auto &e: QLispCompleter::readDoc(paths)) {
+        Chunk c;
+        c.kind = Function;
+        c.name = e.name;
+        c.source = QFileInfo(e.path).fileName();
+
+        QString doc = e.doc;
+        doc.replace(QRegularExpression("^#{1,4}\\s+[^\\n]*"), "### " + e.name);
+        auto m = platformRx.match(doc);
+        if (m.hasMatch()) {
+            c.platforms = m.captured(1).trimmed();
+            c.firmware = m.captured(2).trimmed();
+            doc.replace(m.capturedStart(), m.capturedLength(),
+                        "Platforms: " + c.platforms + ". Firmware: " + c.firmware + ".\n");
+
+            // The signature of a function of VESC is the code block after the table, where it has one line
+            auto code = codeRx.match(doc, m.capturedStart());
+            if (code.hasMatch()) {
+                QStringList forms;
+                for (const auto &line: code.captured(1).split('\n')) {
+                    if (line.trimmed().startsWith("(" + e.name + " ") || line.trimmed() == "(" + e.name + ")") {
+                        forms.append(line.trimmed());
+                    }
+                }
+                if (forms.size() == 1) {
+                    c.signature = forms.first();
+                }
+            }
+        }
+
+        // The documents of VESC Express have no platform tables, as all of them are for it
+        if (c.platforms.isEmpty() && c.source.startsWith("express_")) {
+            c.platforms = "Express";
+        }
+
+        c.text = condense(doc);
+        add(c);
+    }
+
+    // The text of chapters before their first heading, such as the introduction to plotting with an example.
+    // Headings that are a single lowercase symbol are the functions above.
+    for (const auto &path: paths) {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) {
+            continue;
+        }
+
+        QString text = QString::fromUtf8(f.readAll());
+        QList<QRegularExpressionMatch> heads;
+        auto it = headingRx.globalMatch(text);
+        while (it.hasNext()) {
+            heads.append(it.next());
+        }
+
+        for (int i = 0; i < heads.size(); i++) {
+            static const QRegularExpression tags("<[^>]+>");
+            QString name = heads[i].captured(2).remove('`').remove(tags).trimmed();
+            if (!name.contains(' ') && name.toLower() == name) {
+                // Entries that the completer leaves out, such as the operators, are still known names
+                if (!name.isEmpty() && !name.contains('\\')) {
+                    mKeywords.insert(name);
+                }
+                continue;
+            }
+
+            int start = heads[i].capturedEnd();
+            int end = i + 1 < heads.size() ? heads[i + 1].capturedStart() : text.size();
+            QString body = text.mid(start, end - start);
+
+            Chunk c;
+            auto m = platformRx.match(body);
+            if (m.hasMatch()) {
+                c.platforms = m.captured(1).trimmed();
+                c.firmware = m.captured(2).trimmed();
+                body.replace(m.capturedStart(), m.capturedLength(), "");
+            } else if (QFileInfo(path).fileName().startsWith("express_")) {
+                c.platforms = "Express";
+            }
+
+            body = condense(body);
+            if (body.size() < 200) {
+                continue;
+            }
+
+            c.kind = Section;
+            c.name = name;
+            c.source = QFileInfo(path).fileName();
+            c.text = body;
+            add(c);
+        }
+    }
+}
+
+void LispAiIndex::readKnowledgeBase()
+{
+    QFile f(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/knowledge_base/data.json");
+    if (!f.open(QIODevice::ReadOnly)) {
+        return;
+    }
+
+    auto rendered = [](const QJsonValue &v) {
+        QString html = v.isObject() ? v.toObject().value("rendered").toString() : v.toString();
+        return QTextDocumentFragment::fromHtml(html).toPlainText().trimmed();
+    };
+
+    auto doc = QJsonDocument::fromJson(f.readAll()).object();
+    for (auto it = doc.constBegin(); it != doc.constEnd(); ++it) {
+        for (const auto &v: it.value().toArray()) {
+            Chunk c;
+            c.kind = Glossary;
+            c.name = rendered(v.toObject().value("title"));
+            c.source = it.key() == "vesc_faq" ? "VESC Labs FAQ" : "Glossary";
+            c.text = rendered(v.toObject().value("content"));
+            if (!c.name.isEmpty() && !c.text.isEmpty()) {
+                add(c);
+            }
+        }
+    }
+}
+
+void LispAiIndex::readExamples()
+{
+    for (const auto &fi: QDir("://res/LispBM/Examples/").entryInfoList(QDir::Files, QDir::Name)) {
+        QFile f(fi.absoluteFilePath());
+        if (f.open(QIODevice::ReadOnly)) {
+            addCode(QString::fromUtf8(f.readAll()), "example " + fi.fileName());
+        }
+    }
+
+    CodeLoader loader;
+    for (const auto &v: loader.reloadPackageArchive()) {
+        auto pkg = v.value<VescPackage>();
+        if (pkg.lispData.isEmpty()) {
+            continue;
+        }
+
+        auto unpacked = loader.lispUnpackImports(pkg.lispData);
+        addCode(unpacked.first, "package " + pkg.name);
+        for (const auto &i: unpacked.second) {
+            // Only the imports that are code, not images, fonts or native libraries
+            QByteArray data = i.second;
+            while (data.endsWith('\0')) {
+                data.chop(1);
+            }
+            if (data.contains('\0') || !data.contains('(') || i.first.startsWith("lbmc")) {
+                continue;
+            }
+            QString code = QString::fromUtf8(data);
+            if (code.contains(QChar::ReplacementCharacter)) {
+                continue;
+            }
+            addCode(code, "package " + pkg.name + " (" + i.first + ")");
+        }
+    }
+}
+
+// Code in pieces of whole top-level forms with the comments right before them
+void LispAiIndex::addCode(const QString &code, const QString &source)
+{
+    QStringList forms;
+    QString cur;
+    bool hasCode = false;
+    bool inString = false;
+    int depth = 0;
+
+    for (const auto &line: code.split('\n')) {
+        if (depth == 0 && !hasCode && !inString && line.trimmed().isEmpty()) {
+            cur.clear();
+            continue;
+        }
+
+        cur += line + "\n";
+        for (int i = 0; i < line.size(); i++) {
+            QChar ch = line.at(i);
+            if (inString) {
+                if (ch == '\\') {
+                    i++;
+                } else if (ch == '"') {
+                    inString = false;
+                }
+                continue;
+            }
+
+            if (ch == ';') {
+                break;
+            } else if (ch == '"') {
+                inString = true;
+            } else if (ch == '\\' && i + 1 < line.size() && line.at(i + 1) == '#') {
+                i += 2;
+            } else if (ch == '(' || ch == '[' || ch == '{') {
+                depth++;
+            } else if (ch == ')' || ch == ']' || ch == '}') {
+                depth = qMax(0, depth - 1);
+            }
+
+            if (!ch.isSpace()) {
+                hasCode = true;
+            }
+        }
+
+        if (depth == 0 && hasCode && !inString) {
+            forms.append(cur);
+            cur.clear();
+            hasCode = false;
+        }
+    }
+
+    static const QRegularExpression defRx("\\((?:defun|defunret|def|define|defmacro)\\s+([^\\s()]+)");
+    auto flush = [&](const QString &text) {
+        if (text.trimmed().size() < 40) {
+            return;
+        }
+        Chunk c;
+        c.kind = Example;
+        auto m = defRx.match(text);
+        c.name = m.hasMatch() ? m.captured(1) : QString("code");
+        c.source = source;
+        c.text = text.trimmed();
+        add(c);
+    };
+
+    QString chunk;
+    for (auto f: forms) {
+        if (f.size() > 2400) {
+            f = f.left(2000);
+            f = f.left(f.lastIndexOf('\n')) + "\n    ; ... (rest left out)\n";
+        }
+        if (!chunk.isEmpty() && chunk.size() + f.size() > 1500) {
+            flush(chunk);
+            chunk.clear();
+        }
+        chunk += f;
+    }
+    flush(chunk);
+}
+
+const LispAiIndex::Chunk *LispAiIndex::function(const QString &name) const
+{
+    auto it = mFunctions.constFind(name.toLower());
+    return it == mFunctions.constEnd() ? nullptr : &mChunks.at(it.value());
+}
+
+bool LispAiIndex::isKnown(const QString &name) const
+{
+    static const QRegularExpression bufRx("^buf(get|set)-(bits-)?[iuf](8|16|24|32|64)?$");
+    QString n = name.toLower();
+    return mFunctions.contains(n) || mKeywords.contains(n) || bufRx.match(n).hasMatch();
+}
+
+static int editDistance(const QString &a, const QString &b)
+{
+    QVector<int> prev(b.size() + 1), cur(b.size() + 1);
+    for (int j = 0; j <= b.size(); j++) {
+        prev[j] = j;
+    }
+    for (int i = 1; i <= a.size(); i++) {
+        cur[0] = i;
+        for (int j = 1; j <= b.size(); j++) {
+            cur[j] = qMin(qMin(prev[j] + 1, cur[j - 1] + 1), prev[j - 1] + (a.at(i - 1) == b.at(j - 1) ? 0 : 1));
+        }
+        std::swap(prev, cur);
+    }
+    return prev[b.size()];
+}
+
+// Documented names that are close to a name that is not, by spelling or by the parts between the dashes
+QStringList LispAiIndex::similar(const QString &name, int num, const QString &platform, const QString &firmware) const
+{
+    QString n = name.toLower();
+    QSet<QString> parts;
+    for (const auto &p: n.split('-')) {
+        if (!p.isEmpty()) {
+            parts.insert(p);
+        }
+    }
+
+    QVector<QPair<double, QString>> scores;
+    for (auto it = mFunctions.constBegin(); it != mFunctions.constEnd(); ++it) {
+        const QString &cand = it.key();
+        if (!isAvailable(mChunks.at(it.value()), platform, firmware)) {
+            continue;
+        }
+        int shared = 0;
+        for (const auto &p: cand.split('-')) {
+            if (parts.contains(p) && p != "get" && p != "set") {
+                shared++;
+            }
+        }
+        int dist = editDistance(n, cand);
+        // Short names are only a few letters from many others
+        if (shared == 0 && dist > (n.size() < 6 ? 1 : qMax(2, n.size() / 3))) {
+            continue;
+        }
+        scores.append({dist - 3.0 * shared, cand});
+    }
+
+    std::sort(scores.begin(), scores.end(), [](const auto &a, const auto &b) {
+        return a.first < b.first || (a.first == b.first && a.second < b.second);
+    });
+
+    QStringList res;
+    for (const auto &s: scores) {
+        if (res.size() >= num) {
+            break;
+        }
+        res.append(s.second);
+    }
+    return res;
+}
+
+// BM25 over the terms of the chunks
+QVector<LispAiIndex::Hit> LispAiIndex::search(const QString &query, const QSet<Kind> &kinds, int num,
+                                              const QString &platform, const QString &firmware) const
+{
+    // Only symbols with a dash are taken as names of functions, as or, and and list are also words
+    QStringList terms = words(query);
+    for (const auto &s: symbols(query)) {
+        if (s.contains('-') && mFunctions.contains(s)) {
+            terms.append(s);
+        }
+    }
+    terms.removeDuplicates();
+
+    const double k1 = 1.2;
+    const double b = 0.75;
+    const double n = mChunks.size();
+
+    QVector<Hit> hits;
+    for (const auto &c: mChunks) {
+        if (!kinds.contains(c.kind) || !isAvailable(c, platform, firmware)) {
+            continue;
+        }
+
+        double score = 0.0;
+        for (const auto &t: terms) {
+            int tf = c.terms.value(t);
+            if (tf == 0) {
+                continue;
+            }
+            double df = mDocFreq.value(t);
+            double idf = std::log(1.0 + (n - df + 0.5) / (df + 0.5));
+            score += idf * (tf * (k1 + 1.0)) / (tf + k1 * (1.0 - b + b * c.length / mAvgLength));
+            if (c.nameTerms.contains(t)) {
+                score += idf;
+            }
+        }
+
+        if (score > 0.0) {
+            hits.append({&c, score});
+        }
+    }
+
+    std::sort(hits.begin(), hits.end(), [](const Hit &a, const Hit &b) { return a.score > b.score; });
+    if (hits.size() > num) {
+        hits.resize(num);
+    }
+    return hits;
+}
+
+QString LispAiIndex::render(const Chunk *chunk, int maxChars) const
+{
+    QString text;
+    switch (chunk->kind) {
+    case Function: text = chunk->text; break;
+    case Section: text = "### " + chunk->name + "\n" + chunk->text; break;
+    case Example: text = "### Code from " + chunk->source + "\n```lisp\n" + chunk->text + "\n```"; break;
+    case Glossary: text = "### " + chunk->name + " (" + chunk->source + ")\n" + chunk->text; break;
+    }
+
+    if (text.size() > maxChars) {
+        text = text.left(maxChars);
+        int nl = text.lastIndexOf('\n');
+        if (nl > maxChars / 2) {
+            text = text.left(nl);
+        }
+        if (text.count("```") % 2 == 1) {
+            text += "\n```";
+        }
+        text += "\n(...)";
+    }
+
+    return text;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Check
+// ---------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+struct Node {
+    enum Type { List, Array, Block, Symbol, Atom, Quote };
+    Type type = Atom;
+    QString text;
+    int line = 1;
+    int start = 0;
+    int end = 0;
+    QVector<Node> kids;
+};
+
+// The index of the first expression of the body in forms that only run one expression there, or 0
+int bodyIndex(const Node &n)
+{
+    static const QHash<QString, int> forms = {
+        {"defun", 3}, {"fn", 2}, {"lambda", 2}, {"let", 2}, {"loopwhile", 2}, {"loopwhile-thd", 3},
+        {"looprange", 4}, {"loopforeach", 3}, {"loopfor", 5}};
+    return n.type == Node::List && !n.kids.isEmpty() && n.kids.first().type == Node::Symbol ?
+                forms.value(n.kids.first().text) : 0;
+}
+
+// A reader that only needs to find the forms and symbols, as the syntax errors come from the compiler
+class Reader {
+public:
+    explicit Reader(const QString &s) : s(s) {}
+
+    QVector<Node> readAll() {
+        QVector<Node> res;
+        Node n;
+        while (next(n)) {
+            res.append(n);
+        }
+        return res;
+    }
+
+private:
+    const QString &s;
+    int i = 0;
+    int line = 1;
+
+    void skip() {
+        while (i < s.size()) {
+            QChar c = s.at(i);
+            if (c == '\n') {
+                line++;
+                i++;
+            } else if (c.isSpace()) {
+                i++;
+            } else if (c == ';') {
+                while (i < s.size() && s.at(i) != '\n') {
+                    i++;
+                }
+            } else {
+                break;
+            }
+        }
+    }
+
+    bool next(Node &n) {
+        bool res = read(n);
+        n.end = qMin(i, int(s.size()));
+        return res;
+    }
+
+    bool read(Node &n) {
+        forever {
+            skip();
+            if (i >= s.size()) {
+                return false;
+            }
+
+            QChar c = s.at(i);
+            n = Node();
+            n.line = line;
+            n.start = i;
+
+            if (c == '(' || c == '[' || c == '{') {
+                n.type = c == '(' ? Node::List : (c == '[' ? Node::Array : Node::Block);
+                i++;
+                if (c == '[' && i < s.size() && s.at(i) == '|') {
+                    i++;
+                }
+                forever {
+                    skip();
+                    if (i >= s.size()) {
+                        return true;
+                    }
+                    QChar d = s.at(i);
+                    if (d == '|' && i + 1 < s.size() && s.at(i + 1) == ']') {
+                        i += 2;
+                        return true;
+                    }
+                    if (d == ')' || d == ']' || d == '}') {
+                        i++;
+                        return true;
+                    }
+                    Node k;
+                    if (!next(k)) {
+                        return true;
+                    }
+                    n.kids.append(k);
+                }
+            }
+
+            if (c == ')' || c == ']' || c == '}') {
+                i++;
+                continue;
+            }
+
+            if (c == '\'' || c == '`' || c == ',') {
+                n.type = Node::Quote;
+                n.text = c;
+                i++;
+                if (c == ',' && i < s.size() && s.at(i) == '@') {
+                    n.text = ",@";
+                    i++;
+                }
+                Node k;
+                if (next(k)) {
+                    n.kids.append(k);
+                }
+                return true;
+            }
+
+            if (c == '"') {
+                i++;
+                while (i < s.size() && s.at(i) != '"') {
+                    if (s.at(i) == '\\') {
+                        i++;
+                    } else if (s.at(i) == '\n') {
+                        line++;
+                    }
+                    i++;
+                }
+                i++;
+                return true;
+            }
+
+            if (c == '\\' && i + 1 < s.size() && s.at(i + 1) == '#') {
+                i += 3;
+                while (i < s.size() && s.at(i).isLetterOrNumber()) {
+                    i++;
+                }
+                return true;
+            }
+
+            static const QString delims = "()[]{}\";'`,";
+            int start = i;
+            while (i < s.size() && !s.at(i).isSpace() && !delims.contains(s.at(i))) {
+                i++;
+            }
+            n.text = s.mid(start, i - start).toLower();
+            if (n.text.isEmpty()) {
+                i++;
+                continue;
+            }
+            QChar f = n.text.at(0);
+            bool number = f.isDigit() || ((f == '-' || f == '+' || f == '.') && n.text.size() > 1 &&
+                                          (n.text.at(1).isDigit() || n.text.at(1) == '.'));
+            n.type = number ? Node::Atom : Node::Symbol;
+            return true;
+        }
+    }
+};
+
+int lineStart(const QString &s, int pos)
+{
+    return pos > 0 ? s.lastIndexOf('\n', pos - 1) + 1 : 0;
+}
+
+int lineEnd(const QString &s, int pos)
+{
+    int res = s.indexOf('\n', pos);
+    return res < 0 ? s.size() : res;
+}
+
+// The spaces at the start of the line of pos
+int indentOf(const QString &s, int pos)
+{
+    int start = lineStart(s, pos);
+    int res = 0;
+    while (start + res < s.size() && (s.at(start + res) == ' ' || s.at(start + res) == '\t')) {
+        res++;
+    }
+    return res;
+}
+
+// Code from the middle of a file can have spaces before all of its lines
+QString withoutIndent(const QString &code)
+{
+    QStringList lines = code.split('\n');
+    int spaces = -1;
+    for (const auto &l: lines) {
+        if (!l.trimmed().isEmpty()) {
+            int num = indentOf(l, 0);
+            spaces = spaces < 0 ? num : qMin(spaces, num);
+        }
+    }
+    for (auto &l: lines) {
+        l.remove(0, qBound(0, spaces, indentOf(l, 0)));
+    }
+    return lines.join('\n').trimmed();
+}
+
+QString symbolAt(const Node &n, int ind)
+{
+    if (ind >= n.kids.size()) {
+        return QString();
+    }
+    const Node &k = n.kids.at(ind);
+    if (k.type == Node::Symbol) {
+        return k.text;
+    }
+    if (k.type == Node::Quote && !k.kids.isEmpty() && k.kids.first().type == Node::Symbol) {
+        return k.kids.first().text;
+    }
+    return QString();
+}
+
+// All names that the code binds anywhere: globals, functions, parameters, locals and pattern variables. A
+// local name that is used outside of its scope is not found, which is left to the compiler and the tests.
+void collect(const Node &n, QSet<QString> &names, bool &nativeLib)
+{
+    if (n.type == Node::List && !n.kids.isEmpty() && n.kids.first().type == Node::Symbol) {
+        static const QSet<QString> first = {"define", "def", "defun", "defunret", "defmacro", "setq", "set",
+                                            "setvar", "var", "looprange", "loopforeach", "loopfor"};
+        const QString h = n.kids.first().text;
+        auto addParams = [&](int ind) {
+            if (ind < n.kids.size()) {
+                const Node &p = n.kids.at(ind);
+                if (p.type == Node::Symbol) {
+                    names.insert(p.text);
+                }
+                for (const auto &k: p.kids) {
+                    if (k.type == Node::Symbol) {
+                        names.insert(k.text);
+                    }
+                }
+            }
+        };
+
+        // Destructuring binds every symbol of the pattern, as in (var (a b) (list 1 2))
+        std::function<void(const Node&)> addPattern = [&](const Node &p) {
+            if (p.type == Node::Symbol) {
+                names.insert(p.text);
+            }
+            for (const auto &k: p.kids) {
+                addPattern(k);
+            }
+        };
+
+        if (first.contains(h)) {
+            names.insert(symbolAt(n, 1));
+            if (n.kids.size() > 1 && n.kids.at(1).type == Node::List) {
+                addPattern(n.kids.at(1));
+            }
+        }
+        if (h == "import") {
+            names.insert(symbolAt(n, 2));
+        }
+        if (h == "defun" || h == "defunret" || h == "defmacro") {
+            addParams(2);
+        }
+        if (h == "lambda" || h == "closure" || h == "macro" || h == "fn") {
+            addParams(1);
+        }
+        if ((h == "let" || h == "loop") && n.kids.size() > 1) {
+            for (const auto &b: n.kids.at(1).kids) {
+                if (b.type == Node::List && !b.kids.isEmpty()) {
+                    addPattern(b.kids.first());
+                }
+            }
+        }
+        if (h == "load-native-lib") {
+            nativeLib = true;
+        }
+    }
+
+    // Pattern variables of match and recv, as (? x), (?i28 x) or ? x in a list
+    for (int i = 0; i + 1 < n.kids.size(); i++) {
+        if (n.kids.at(i).type == Node::Symbol && n.kids.at(i).text.startsWith('?') &&
+                n.kids.at(i + 1).type == Node::Symbol) {
+            names.insert(n.kids.at(i + 1).text);
+        }
+    }
+
+    for (const auto &k: n.kids) {
+        collect(k, names, nativeLib);
+    }
+}
+
+class Checker {
+public:
+    int inUnknown = 0; // Inside the arguments of something that can be a macro
+    QList<LispAiCheck::Issue> issues;
+    QSet<QString> defined;
+    bool nativeLib = false;
+    QString platform;
+    QString firmware;
+    const LispAiIndex &index = LispAiIndex::instance();
+    QSet<QString> reported;
+
+    void issue(int line, const QString &key, const QString &text, bool error) {
+        if (reported.contains(key)) {
+            return;
+        }
+        reported.insert(key);
+        issues.append({line, text, error});
+    }
+
+    bool isBound(const QString &s) const {
+        static const QSet<QString> constants = {"t", "nil", "true", "false", "_", "."};
+        return defined.contains(s) || index.isKnown(s) || constants.contains(s) || s.startsWith('?') ||
+               s.startsWith('@') || (nativeLib && s.startsWith("ext-"));
+    }
+
+    QString suggestions(const QString &name) {
+        QStringList res;
+        for (const auto &s: index.similar(name, 3, platform, firmware)) {
+            auto f = index.function(s);
+            res.append(f && !f->signature.isEmpty() ? f->signature : s);
+        }
+        return res.isEmpty() ? QString() : " Similar functions that exist: " + res.join(", ") + ".";
+    }
+
+    void expr(const Node &n) {
+        switch (n.type) {
+        case Node::Symbol:
+            if (!isBound(n.text)) {
+                issue(n.line, "var " + n.text,
+                      QString("Line %1: `%2` is used but is not defined in the code or the documentation.")
+                      .arg(n.line).arg(n.text), false);
+            }
+            break;
+        case Node::Quote:
+            if (n.text == "`") {
+                unquoted(n);
+            } else if (n.text != "'") {
+                for (const auto &k: n.kids) {
+                    expr(k);
+                }
+            }
+            break;
+        case Node::Block:
+            for (const auto &k: n.kids) {
+                expr(k);
+            }
+            break;
+        case Node::List:
+            list(n);
+            break;
+        default:
+            break;
+        }
+    }
+
+    // The parts of a backquoted form that are evaluated
+    void unquoted(const Node &n) {
+        for (const auto &k: n.kids) {
+            if (k.type == Node::Quote && (k.text == "," || k.text == ",@")) {
+                for (const auto &kk: k.kids) {
+                    expr(kk);
+                }
+            } else {
+                unquoted(k);
+            }
+        }
+    }
+
+    void from(const Node &n, int ind) {
+        for (int i = ind; i < n.kids.size(); i++) {
+            expr(n.kids.at(i));
+        }
+    }
+
+    // Clauses of cond, match and recv: the pattern of match and recv is not evaluated
+    void clauses(const Node &n, int ind, bool pattern) {
+        for (int i = ind; i < n.kids.size(); i++) {
+            const Node &c = n.kids.at(i);
+            if (c.type == Node::List) {
+                from(c, pattern ? 1 : 0);
+            }
+        }
+    }
+
+    bool breaks(const Node &n) const {
+        if (n.type == Node::List && !n.kids.isEmpty() && n.kids.first().type == Node::Symbol &&
+                n.kids.first().text == "break") {
+            return true;
+        }
+        for (const auto &k: n.kids) {
+            if (breaks(k)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // If a form can wait. A call to a function of the code itself can, as it is not followed.
+    bool sleeps(const Node &n) const {
+        static const QSet<QString> waits = {"sleep", "yield", "recv", "recv-to", "wait", "mutex-lock",
+                                            "uart-read", "uart-read-bytes", "uart-read-until", "can-recv-sid",
+                                            "can-recv-eid", "canmsg-recv", "esp-now-recv"};
+        if (n.type == Node::List && !n.kids.isEmpty() && n.kids.first().type == Node::Symbol) {
+            const QString &h = n.kids.first().text;
+            if (waits.contains(h) || (defined.contains(h) && !index.isKnown(h))) {
+                return true;
+            }
+        }
+        for (const auto &k: n.kids) {
+            if (sleeps(k)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void list(const Node &n) {
+        if (n.kids.isEmpty()) {
+            return;
+        }
+
+        const Node &head = n.kids.first();
+        if (head.type != Node::Symbol) {
+            if (head.type == Node::Atom) {
+                // 1+ is read as the number 1 and +
+                QString other = head.text.endsWith('+') || head.text.endsWith('-') ? otherName(head.text) : QString();
+                if (other.isEmpty() && inUnknown > 0) {
+                    return;
+                }
+                issue(head.line, "number " + QString::number(n.start),
+                      other.isEmpty() ?
+                          QString("Line %1: a value is called as a function here. There is an extra pair of brackets "
+                                  "around it, or the function is missing.").arg(head.line) :
+                          QString("Line %1: `%2` is not a LispBM function. Use %3 instead.")
+                          .arg(head.line).arg(head.text, other), true);
+            }
+            from(n, 0);
+            return;
+        }
+
+        const QString h = head.text;
+        const int args = n.kids.size() - 1;
+
+        // The stack size can come with a name for the thread
+        if (h == "loopwhile-thd" && args >= 1 && n.kids.at(1).type == Node::List &&
+                !n.kids.at(1).kids.isEmpty() && n.kids.at(1).kids.first().type == Node::Atom) {
+            from(n.kids.at(1), 1);
+            Node rest = n;
+            rest.kids.replace(1, n.kids.at(1).kids.last());
+            list(rest);
+            return;
+        }
+
+        if (h == "quote" || h == "import" || h.startsWith('?')) {
+            return;
+        }
+        if (h == "define" || h == "def") {
+            if (args >= 1 && n.kids.at(1).type == Node::List) {
+                issue(n.line, "scheme-define " + QString::number(n.line),
+                      QString("Line %1: `(%2 (name args) ...)` is Scheme. In LispBM a function is "
+                              "`(defun name (args) body)`.").arg(n.line).arg(h), true);
+            }
+            from(n, 2);
+            return;
+        }
+        if (h == "setq" || h == "set" || h == "setvar" || h == "var") {
+            from(n, 2);
+            return;
+        }
+        int body = bodyIndex(n);
+        if (body > 0 && n.kids.size() > body + 1) {
+            issue(n.kids.at(body + 1).line, "body " + QString::number(n.start),
+                  QString("Line %1: `%2` only runs the first expression of its body, so this one is never run. Put "
+                          "all of them in `{ }`.").arg(n.kids.at(body + 1).line).arg(h), true);
+        }
+
+        if (h == "defun" || h == "defunret" || h == "defmacro") {
+            from(n, 3);
+            return;
+        }
+        if (h == "lambda" || h == "closure" || h == "macro" || h == "fn") {
+            from(n, 2);
+            return;
+        }
+        if (h == "let" && args >= 1 && std::any_of(n.kids.at(1).kids.begin(), n.kids.at(1).kids.end(),
+                                                   [](const Node &b) { return b.type != Node::List; })) {
+            issue(n.line, "let " + QString::number(n.start),
+                  QString("Line %1: each binding of `let` needs its own brackets, as in "
+                          "`(let ((a 1) (b 2)) body)`.").arg(n.line), true);
+        }
+
+        if (h == "let" || h == "loop") {
+            if (args >= 1) {
+                for (const auto &b: n.kids.at(1).kids) {
+                    if (b.type == Node::List) {
+                        from(b, 1);
+                    }
+                }
+            }
+            from(n, 2);
+            return;
+        }
+        if (h == "loopfor" || h == "looprange" || h == "loopforeach") {
+            from(n, 2);
+            return;
+        }
+        if (h == "cond") {
+            for (const auto &k: n.kids.mid(1)) {
+                if (k.type == Node::List && k.kids.size() > 2) {
+                    issue(k.line, "cond " + QString::number(k.start),
+                          QString("Line %1: a clause of `cond` has a condition and one expression. Put several "
+                                  "expressions in `{ }`.").arg(k.line), true);
+                }
+            }
+            clauses(n, 1, false);
+            return;
+        }
+        if (h == "match") {
+            if (args >= 1) {
+                expr(n.kids.at(1));
+            }
+            clauses(n, 2, true);
+            return;
+        }
+        if (h == "recv") {
+            clauses(n, 1, true);
+            return;
+        }
+        if (h == "recv-to") {
+            if (args >= 1) {
+                expr(n.kids.at(1));
+            }
+            clauses(n, 2, true);
+            return;
+        }
+        if (h == "if" && args > 3) {
+            issue(n.line, "if " + QString::number(n.line),
+                  QString("Line %1: `if` takes a condition, one then-expression and one else-expression. "
+                          "Put several expressions in `{ }`.").arg(n.line), true);
+        }
+
+        bool endless = (h == "loopwhile" && args >= 1 && symbolAt(n, 1) == "t") ||
+                       (h == "loopwhile-thd" && args >= 2 && symbolAt(n, 2) == "t");
+        if (endless && !sleeps(n) && !breaks(n)) {
+            issue(n.line, "sleep " + QString::number(n.line),
+                  QString("Line %1: this endless loop never sleeps, so it uses all the time of the CPU. "
+                          "Add for example `(sleep 0.01)`.").arg(n.line), true);
+        }
+
+        call(head, args);
+        // The arguments of macros can be anything, and what is defined in another file can be a macro
+        bool unknown = defined.contains(h) || !isBound(h);
+        inUnknown += unknown ? 1 : 0;
+        from(n, 1);
+        inUnknown -= unknown ? 1 : 0;
+    }
+
+    // What names from other Lisps and languages are here
+    static QString otherName(const QString &name) {
+        static const QHash<QString, QString> names = {
+            {"elt", "(ix lst n)"}, {"nth", "(ix lst n)"}, {"list-ref", "(ix lst n)"}, {"vector-ref", "(ix lst n)"},
+            {"last", "(ix lst -1)"}, {"subseq", "(take (drop lst start) num)"},
+            {"when", "(if cond { ... })"}, {"unless", "(if (not cond) { ... })"}, {"begin", "{ ... }"},
+            {"do", "{ ... } or (loopwhile cond { ... })"}, {"while", "(loopwhile cond { ... })"},
+            {"for", "(looprange i 0 10 { ... })"}, {"dotimes", "(looprange i 0 10 { ... })"},
+            {"dolist", "(loopforeach x lst { ... })"}, {"let*", "let, or (var x value) in { }"},
+            {"set!", "setq"}, {"incf", "(setq x (+ x 1))"}, {"decf", "(setq x (- x 1))"},
+            {"1+", "(+ x 1)"}, {"1-", "(- x 1)"}, {"lambda", "(fn (x) ...)"}, {"define", "def or defun"},
+            {"min", "(if (< a b) a b)"}, {"max", "(if (> a b) a b)"},
+            {"clamp", "(cond ((< x lo) lo) ((> x hi) hi) (t x))"},
+            {"square", "(* x x)"}, {"oddp", "(= (mod x 2) 1)"}, {"evenp", "(= (mod x 2) 0)"},
+            {"odd", "(= (mod x 2) 1)"}, {"even", "(= (mod x 2) 0)"}, {"zerop", "(= x 0)"}, {"null", "(not x)"},
+            {"null?", "(not x)"}, {"sum", "(foldl + 0 lst)"}, {"reduce", "(foldl f init lst)"}, {"mapcar", "map"},
+            {"float", "to-float"}, {"to-f32", "to-float"}, {"to-f", "to-float"}, {"int", "to-i"}, {"to-int", "to-i"}, {"to-u8", "to-i"}, {"to-u16", "to-i"},
+            {"to-i8", "to-i"}, {"to-i16", "to-i"}, {"format", "(str-from-n x \"%.2f\")"},
+            {"printf", "(print (str-from-n x \"%.2f\"))"}, {"println", "print"}, {"display", "print"},
+            {"displayln", "print"}, {"concat", "(str-merge a b)"}, {"string-append", "(str-merge a b)"},
+            {"to-string", "(to-str x)"}, {"number-to-string", "(str-from-n x \"%.2f\")"},
+            {"delay", "(sleep seconds)"}, {"wait", "(sleep seconds)"}, {"thread-sleep", "(sleep seconds)"},
+            {"millis", "(systime), and (secs-since start)"}, {"current-time", "(systime), and (secs-since start)"},
+            {"system-time", "(systime), and (secs-since start)"}, {"random", "rand"},
+            {"gpio-set", "(gpio-write pin state)"}, {"digital-write", "(gpio-write pin state)"},
+            {"digital-read", "(gpio-read pin)"}, {"analog-read", "(get-adc 0)"}};
+        return names.value(name);
+    }
+
+    void call(const Node &head, int args) {
+        const QString &name = head.text;
+        if (defined.contains(name)) {
+            return;
+        }
+
+        if (!isBound(name)) {
+            // The extensions of the BMS are not in the documentation
+            issue(head.line, "call " + name,
+                  QString("Line %1: `%2` is not a LispBM or VESC function and it is not defined in the code.%3")
+                  .arg(head.line).arg(name, otherName(name).isEmpty() ? suggestions(name) :
+                                            QString(" Use %1 instead.").arg(otherName(name))), platform != "BMS");
+            return;
+        }
+
+        auto f = index.function(name);
+        if (!f) {
+            return;
+        }
+
+        if (!platform.isEmpty() && platform != "BMS" && !f->platforms.isEmpty() && !f->platforms.contains(platform)) {
+            issue(head.line, "platform " + name,
+                  QString("Line %1: `%2` is only available on %3, but the code is for %4.%5")
+                  .arg(head.line).arg(name, f->platforms, platform, suggestions(name)), true);
+        }
+
+        if (!firmware.isEmpty() && !f->firmware.isEmpty() && compareVersions(firmware, f->firmware) < 0) {
+            issue(head.line, "firmware " + name,
+                  QString("Line %1: `%2` needs firmware %3, but the device has firmware %4.")
+                  .arg(head.line).arg(name, f->firmware, firmware), true);
+        }
+
+        // Only simple signatures: optional arguments start with opt
+        if (!f->signature.isEmpty()) {
+            static const QRegularExpression special("[\\[\\]|.&]|rest");
+            QStringList params = f->signature.mid(1, f->signature.size() - 2).split(' ', Qt::SkipEmptyParts).mid(1);
+            // Arguments after ... or a rest marker are not counted
+            bool variadic = false;
+            int required = 0;
+            for (const auto &p: params) {
+                if (special.match(p).hasMatch()) {
+                    variadic = true;
+                } else if (!variadic && !p.startsWith("opt")) {
+                    required++;
+                }
+            }
+            if (args < required || (!variadic && args > params.size())) {
+                issue(head.line, "args " + name,
+                      QString("Line %1: `%2` is called with %3 argument(s), but its signature is `%4`.")
+                      .arg(head.line).arg(name).arg(args).arg(f->signature), false);
+            }
+        }
+    }
+};
+
+} // namespace
+
+QString LispAiCheck::importedCode(const QString &code, const QString &dir, int depth)
+{
+    static const QRegularExpression importRx("\\(\\s*import\\s+\"([^\"]+)\"");
+    QString res;
+    if (depth <= 0) {
+        return res;
+    }
+
+    CodeLoader loader;
+    auto it = importRx.globalMatch(code);
+    while (it.hasNext()) {
+        QString path = it.next().captured(1);
+        QString text;
+        QString subDir = dir;
+
+        if (path.startsWith("pkg")) {
+            // pkg@path is the code of a package and pkg::tag@path one of its imports
+            int at = path.indexOf('@');
+            if (at < 0) {
+                continue;
+            }
+            QString tag = path.startsWith("pkg::") ? path.mid(5, at - 5) : QString();
+            QFile f(path.mid(at + 1));
+            if (!f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+            auto pkg = loader.unpackVescPackage(f.readAll());
+            auto unpacked = loader.lispUnpackImports(pkg.lispData);
+            if (tag.isEmpty()) {
+                text = unpacked.first;
+            } else {
+                for (const auto &i: unpacked.second) {
+                    if (i.first == tag && !i.second.left(i.second.size() - 1).contains('\0')) {
+                        text = QString::fromUtf8(i.second);
+                    }
+                }
+            }
+        } else {
+            QFileInfo fi(QDir(dir), path);
+            // Only regular LispBM files, as a device such as /dev/zero would never end
+            if (!fi.isFile() || !QStringList({"lbm", "lisp"}).contains(fi.suffix(), Qt::CaseInsensitive)) {
+                continue;
+            }
+            QFile f(fi.absoluteFilePath());
+            if (!f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+            text = QString::fromUtf8(f.readAll());
+            subDir = fi.absolutePath();
+        }
+
+        if (!text.isEmpty()) {
+            res += "\n" + fileMark() + QFileInfo(path.section('@', -1)).fileName() + "\n" + text + "\n" +
+                    importedCode(text, subDir, depth - 1);
+        }
+    }
+
+    return res;
+}
+
+QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QString &contextIn,
+                                             const QString &platform, const QString &firmware)
+{
+    QList<Issue> res;
+
+    // C blocks are checked as the LispBM that they become, as the editor and the upload do
+    auto expand = [](const QString &c) {
+        auto e = CToLisp::expandBlocks(c);
+        return e.error.isEmpty() ? e.lisp : c;
+    };
+    QString code = expand(codeIn);
+    QString context = expand(contextIn);
+
+    auto compiled = LispBytecode::compile(code, "assistant");
+    if (!compiled.error.isEmpty()) {
+        static const QRegularExpression lineRx("Line (\\d+)");
+        auto m = lineRx.match(compiled.error);
+        res.append({m.hasMatch() ? m.captured(1).toInt() : 0, "Syntax error: " + compiled.error, true});
+        return res;
+    }
+
+    Checker c;
+    c.platform = platform;
+    c.firmware = firmware;
+
+    auto forms = Reader(code).readAll();
+    if (forms.isEmpty()) {
+        res.append({0, "There is no code, only comments.", true});
+        return res;
+    }
+
+    auto contextForms = Reader(context).readAll();
+    for (const auto &f: forms + contextForms) {
+        collect(f, c.defined, c.nativeLib);
+    }
+    c.defined.remove(QString());
+
+    for (const auto &f: forms) {
+        c.expr(f);
+    }
+
+    // var only works in a block, with more expressions after it. ok is if n is in such a place.
+    std::function<void(const Node&, bool)> vars = [&](const Node &n, bool ok) {
+        if (n.type == Node::Quote || n.type == Node::Symbol || n.type == Node::Atom || n.kids.isEmpty()) {
+            return;
+        }
+
+        const QString h = n.type == Node::List ? n.kids.first().text : QString();
+        const int num = n.kids.size();
+        if (h == "var" && !ok) {
+            c.issue(n.line, "var place " + QString::number(n.start),
+                    QString("Line %1: `var` only works inside `{ }` with more expressions after it. Use `def` for a "
+                            "global variable.").arg(n.line), true);
+        }
+
+        if (n.type == Node::Block || h == "progn" || h == "atomic") {
+            for (int i = 0; i < num; i++) {
+                vars(n.kids.at(i), i < num - 1 || (ok && h != "atomic"));
+            }
+        } else if (h == "if") {
+            for (int i = 1; i < num; i++) {
+                vars(n.kids.at(i), ok && i > 1);
+            }
+        } else if (h == "cond" || h == "match" || h == "recv" || h == "recv-to" || h == "let") {
+            for (int i = 1; i < num; i++) {
+                const Node &k = n.kids.at(i);
+                if (h == "let" ? i == 1 : (k.type == Node::List && (h == "cond" || i > 1 || h == "recv"))) {
+                    for (const auto &kk: k.kids) {
+                        // The bindings of let, or the parts of a clause
+                        vars(kk, ok && h != "let" && &kk != &k.kids.first());
+                    }
+                } else {
+                    vars(k, ok);
+                }
+            }
+        } else if (h != "defmacro" && h != "macro") {
+            for (const auto &k: n.kids) {
+                vars(k, false);
+            }
+        }
+    };
+    for (const auto &f: forms) {
+        vars(f, false);
+    }
+
+    // Mistakes that run, but never do what was meant
+    QSet<QString> zeros;
+    QSet<QString> others;
+    std::function<void(const Node&)> findZeros = [&](const Node &n) {
+        if (n.type == Node::List && n.kids.size() == 3 &&
+                (n.kids.first().text == "def" || n.kids.first().text == "var")) {
+            // Another variable can have the same name in another function
+            (n.kids.at(2).text == "0" ? zeros : others).insert(n.kids.at(1).text);
+        }
+        for (const auto &k: n.kids) {
+            findZeros(k);
+        }
+    };
+    for (const auto &f: forms) {
+        findZeros(f);
+    }
+    zeros.subtract(others);
+
+    // An endless loop in an endless loop, which then never goes on, or that starts threads all the time
+    std::function<bool(const Node&, const QString&)> has = [&](const Node &n, const QString &name) {
+        return symbolAt(n, 0) == name || std::any_of(n.kids.begin(), n.kids.end(), [&](const Node &k) {
+            return has(k, name); });
+    };
+    std::function<void(const Node&, bool)> loops = [&](const Node &n, bool in) {
+        const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
+        if (n.type == Node::Quote || h == "fn" || h == "lambda" || h == "defun" || h == "spawn" || h == "spawn-trap" ||
+                h == "trap") {
+            in = false;
+        }
+        bool thread = h == "loopwhile-thd";
+        const Node *cond = (h == "loopwhile" || thread) && n.kids.size() > 2 ? &n.kids.at(thread ? 2 : 1) : nullptr;
+        bool endless = cond && (cond->text == "t" || cond->text == "true" || cond->text == "1");
+        if (in && endless && !has(n, "break") && !has(n, "return") && !has(n, "exit-ok")) {
+            c.issue(n.line, "loop in loop " + QString::number(n.start),
+                    QString(thread ? "Line %1: this starts a new thread in every iteration of the endless loop around it. "
+                                     "Put it outside of that loop." :
+                                     "Line %1: this endless loop is inside another endless loop, which then never "
+                                     "continues. Write only what one iteration of the outer loop does, without a loop.")
+                    .arg(n.line), true);
+        }
+        for (const auto &k: n.kids) {
+            // Something decides if and when it is started when it is in an if
+            loops(k, (in || endless) && h != "if" && h != "cond" && h != "match" && h != "recv");
+        }
+    };
+    for (const auto &f: forms) {
+        loops(f, false);
+    }
+
+    std::function<void(const Node&)> meant = [&](const Node &n) {
+        if (n.type == Node::Quote) {
+            return;
+        }
+        if (n.type == Node::List && n.kids.size() > 1) {
+            const QString &h = n.kids.first().text;
+            const Node &a = n.kids.at(1);
+            for (int i = 2; h == "if" && i < n.kids.size(); i++) {
+                const Node &k = n.kids.at(i);
+                if (k.type == Node::List && !k.kids.isEmpty() && k.kids.first().text == "t") {
+                    c.issue(k.line, "call t " + QString::number(k.start),
+                            QString("Line %1: `(t ...)` calls t as a function. Only `cond` has clauses like this, `if` "
+                                    "takes the else-expression directly.").arg(k.line), true);
+                }
+            }
+            if (h == "setq" && a.type == Node::List) {
+                c.issue(n.line, "setq list " + QString::number(n.start),
+                        QString("Line %1: the first argument of `setq` is the name of a variable. To only call a "
+                                "function, leave out `setq`.").arg(n.line), true);
+            }
+            if (h == "setq" && n.kids.size() == 3 && a.type == Node::Symbol && n.kids.at(2).type == Node::Symbol &&
+                    a.text == n.kids.at(2).text) {
+                c.issue(n.line, "setq self " + a.text,
+                        QString("Line %1: `%2` is set to itself. Two different values need two names, such as `%2` and "
+                                "`%2-last`.").arg(n.line).arg(a.text), true);
+            }
+            if (h == "loopwhile-thd" && a.type == Node::Atom && !a.text.isEmpty() && a.text.toDouble() < 20.0) {
+                c.issue(n.line, "thd stack " + QString::number(n.start),
+                        QString("Line %1: the first argument of `loopwhile-thd` is the size of the stack, such as 100, "
+                                "not a time. The time goes to `sleep` in the loop.").arg(n.line), true);
+            }
+
+            QSet<QString> used;
+            QSet<QString> negated;
+            for (int i = 1; i < n.kids.size(); i++) {
+                const Node &k = n.kids.at(i);
+                if (k.type == Node::Symbol) {
+                    used.insert(k.text);
+                } else if (k.type == Node::List && k.kids.size() == 2 && k.kids.first().text == "not") {
+                    negated.insert(k.kids.at(1).text);
+                }
+            }
+            used.remove(QString());
+            if (h == "and" && used.intersects(negated)) {
+                QString v = *(used & negated).constBegin();
+                c.issue(n.line, "and not " + v,
+                        QString("Line %1: `%2` and `(not %2)` are never true at the same time. Two different values "
+                                "need two names, such as `%2` and `%2-last`.").arg(n.line).arg(v), true);
+            }
+
+            bool condition = h == "not" || h == "and" || h == "or" || h == "if";
+            for (int i = 1; condition && i < (h == "if" ? 2 : n.kids.size()); i++) {
+                const Node &k = n.kids.at(i);
+                if (k.type == Node::Symbol && zeros.contains(k.text)) {
+                    c.issue(n.line, "zero " + k.text,
+                            QString("Line %1: `%2` starts as 0, which counts as true here. Only nil is false, so use nil "
+                                    "and t for flags.").arg(n.line).arg(k.text), true);
+                }
+            }
+        }
+        for (const auto &k: n.kids) {
+            meant(k);
+        }
+    };
+    for (const auto &f: forms) {
+        meant(f);
+    }
+
+    // Flags that start as nil and are cleared, but never set to anything else. Those that are only nil can be
+    // settings that are changed by hand.
+    QSet<QString> cleared;
+    QHash<QString, int> flags; // Name and line
+    QSet<QString> set;
+    std::function<void(const Node&)> findFlags = [&](const Node &n) {
+        if ((n.type == Node::List || n.type == Node::Quote) && n.kids.size() > 0) {
+            const QString h = n.type == Node::List ? n.kids.first().text : QString();
+            if ((h == "def" || h == "var" || h == "setq" || h == "define") && n.kids.size() > 2) {
+                const QString &name = n.kids.at(1).text;
+                if (n.kids.at(2).text != "nil") {
+                    set.insert(name);
+                } else if (h == "setq") {
+                    cleared.insert(name);
+                } else if (!flags.contains(name)) {
+                    flags.insert(name, n.line);
+                }
+            } else if (n.type == Node::Quote || h == "let" || h == "defun" || h == "fn" || h == "lambda" ||
+                       h == "loopforeach" || h == "looprange" || h == "loopfor" || h == "match" || h == "recv" ||
+                       h == "recv-to" || h == "defmacro" || h == "macro") {
+                // Names that get a value in another way
+                std::function<void(const Node&)> names = [&](const Node &m) {
+                    if (m.type == Node::Symbol && (n.type == Node::Quote || m.start < n.kids.last().start)) {
+                        set.insert(m.text);
+                    }
+                    for (const auto &k: m.kids) {
+                        names(k);
+                    }
+                };
+                if (n.type == Node::Quote) {
+                    names(n);
+                } else {
+                    // Only the parts before the body
+                    for (int i = 1; i < qMin(3, int(n.kids.size())); i++) {
+                        if (n.kids.at(i).type == Node::List || n.kids.at(i).type == Node::Symbol) {
+                            if (i + 1 < n.kids.size()) {
+                                names(n.kids.at(i));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (const auto &k: n.kids) {
+            findFlags(k);
+        }
+    };
+    for (const auto &f: forms) {
+        findFlags(f);
+    }
+    std::function<void(const Node&)> useFlags = [&](const Node &n) {
+        if (n.type == Node::Quote) {
+            return;
+        }
+        if (n.type == Node::List && n.kids.size() > 1) {
+            const QString &h = n.kids.first().text;
+            bool condition = h == "not" || h == "and" || h == "or" || h == "if";
+            for (int i = 1; condition && i < (h == "if" ? 2 : n.kids.size()); i++) {
+                const Node &k = n.kids.at(i);
+                if (k.type == Node::Symbol && flags.contains(k.text) && cleared.contains(k.text) &&
+                        !set.contains(k.text)) {
+                    c.issue(n.line, "never set " + k.text,
+                            QString("Line %1: `%2` is always nil here, as nothing sets it to t. Set it with "
+                                    "`(setq %2 t)` where that happens.").arg(n.line).arg(k.text), true);
+                }
+            }
+        }
+        for (const auto &k: n.kids) {
+            useFlags(k);
+        }
+    };
+    for (const auto &f: forms) {
+        useFlags(f);
+    }
+
+    // Functions are variables too, so assigning to one with the same name removes the function
+    QSet<QString> functions;
+    for (const auto &f: forms) {
+        if (f.type == Node::List && f.kids.size() > 1 && f.kids.first().text == "defun") {
+            functions.insert(f.kids.at(1).text);
+        }
+    }
+    // Not those that also are the name of a local variable
+    std::function<void(const Node&)> locals = [&](const Node &n) {
+        if (n.type == Node::List && n.kids.size() > 1 && n.kids.first().text == "var") {
+            functions.remove(n.kids.at(1).text);
+        }
+        for (const auto &k: n.kids) {
+            locals(k);
+        }
+    };
+    for (const auto &f: forms) {
+        locals(f);
+    }
+    std::function<void(const Node&)> assigned = [&](const Node &n) {
+        if (n.type == Node::List && n.kids.size() > 1 && functions.contains(n.kids.at(1).text)) {
+            const QString &h = n.kids.first().text;
+            if (h == "def" || h == "define" || h == "setq" || h == "set") {
+                c.issue(n.line, "overwrite " + n.kids.at(1).text,
+                        QString("Line %1: `%2` is also the name of a function, which this overwrites. Give the "
+                                "variable another name.").arg(n.line).arg(n.kids.at(1).text), true);
+            }
+        }
+        for (const auto &k: n.kids) {
+            assigned(k);
+        }
+    };
+    for (const auto &f: forms) {
+        assigned(f);
+    }
+
+    std::stable_sort(c.issues.begin(), c.issues.end(), [](const Issue &a, const Issue &b) {
+        return a.error > b.error || (a.error == b.error && a.line < b.line);
+    });
+    return c.issues;
+}
+
+namespace {
+
+void findBodies(const Node &n, QMap<int, QString> &inserts)
+{
+    if (n.type == Node::Quote) {
+        return;
+    }
+
+    auto wrap = [&inserts](const Node &form, int body) {
+        if (body > 0 && form.kids.size() > body + 1) {
+            inserts.insert(form.kids.at(body).start, "{");
+            inserts.insert(form.kids.last().end, "}");
+        }
+    };
+
+    wrap(n, bodyIndex(n));
+    if (n.type == Node::List && !n.kids.isEmpty() && n.kids.first().text == "cond") {
+        for (const auto &k: n.kids.mid(1)) {
+            wrap(k, k.type == Node::List ? 1 : 0);
+        }
+    }
+    for (const auto &k: n.kids) {
+        findBodies(k, inserts);
+    }
+}
+
+// How badly the brackets of code match, 100 for each that has no partner, and how badly the nesting that they give
+// fits the indentation. ends gets the closing brackets at the end of each line, as start and length.
+double bracketCost(const QString &code, QVector<QPair<int, int>> *ends)
+{
+    struct Opener {
+        QChar close;
+        int column;
+        int indent; // Of the line that it is on
+        bool hanging; // Ends its line
+        int childIndent; // Of the first line inside
+    };
+
+    QVector<Opener> stack;
+    double cost = 0.0;
+    bool inString = false;
+    int pos = 0;
+
+    while (pos <= code.size()) {
+        int end = code.indexOf('\n', pos);
+        end = end < 0 ? code.size() : end;
+        int indent = 0;
+        while (!inString && pos < end && code.at(pos).isSpace()) {
+            indent += code.at(pos++) == '\t' ? 4 : 1;
+        }
+
+        bool lineStart = !inString;
+        int column = indent;
+        int runStart = -1;
+        int codeEnd = -1;
+        for (; pos < end; pos++, column++) {
+            QChar c = code.at(pos);
+            if (inString) {
+                if (c == '\\') {
+                    pos++;
+                } else if (c == '"') {
+                    inString = false;
+                }
+                runStart = -1;
+                codeEnd = pos + 1;
+                continue;
+            }
+            if (c == ';') {
+                break;
+            }
+            if (c.isSpace()) {
+                continue;
+            }
+
+            if (c == ')' || c == ']' || c == '}') {
+                int match = stack.size() - 1;
+                while (match >= 0 && stack.at(match).close != c) {
+                    match--;
+                }
+                if (match < 0) {
+                    cost += 100.0;
+                } else {
+                    cost += 100.0 * (stack.size() - 1 - match);
+                    if (lineStart && stack.at(match).indent != indent) {
+                        cost += 1.0;
+                    } else if (!lineStart && c == '}' && stack.at(match).hanging && stack.at(match).indent != indent) {
+                        cost += 0.5;
+                    }
+                    stack.resize(match);
+                }
+                runStart = runStart < 0 ? pos : runStart;
+                codeEnd = pos + 1;
+                continue;
+            }
+
+            if (lineStart) {
+                if (stack.isEmpty()) {
+                    // Blocks belong to a function or a condition, rarely to nothing
+                    cost += indent != 0 ? 1.0 : (c == '{' ? 0.5 : 0.0);
+                } else {
+                    auto &top = stack.last();
+                    // A block can start below its function or condition with the same indentation
+                    if (indent < top.indent || (indent == top.indent && c != '{')) {
+                        cost += 1.0;
+                    } else if (!top.hanging && top.childIndent < 0 && indent <= top.column && c != '{') {
+                        cost += 0.5;
+                    }
+                    if (top.childIndent < 0) {
+                        top.childIndent = indent;
+                    } else if (top.childIndent != indent && c != '{') {
+                        cost += 1.0;
+                    }
+                }
+                lineStart = false;
+            }
+
+            if (c == '\\' && pos + 2 < end && code.at(pos + 1) == '#') {
+                pos += code.at(pos + 2) == '\\' ? 3 : 2;
+            } else if (c == '"') {
+                inString = true;
+            } else if (c == '(' || c == '[' || c == '{') {
+                // Also with one symbol after it, such as progn, cond or list
+                static const QRegularExpression inside("[\\s()\\[\\]{}]");
+                QString rest = code.mid(pos + 1, end - pos - 1).section(';', 0, 0).trimmed();
+                stack.append({c == '(' ? QChar(')') : (c == '[' ? QChar(']') : QChar('}')), column, indent,
+                              !rest.contains(inside), -1});
+            }
+            runStart = -1;
+            codeEnd = pos + 1;
+        }
+
+        if (ends && codeEnd >= 0 && !inString) {
+            ends->append({runStart < 0 ? codeEnd : runStart, runStart < 0 ? 0 : codeEnd - runStart});
+        }
+        pos = end + 1;
+    }
+
+    return cost + 100.0 * stack.size() + (inString ? 1000.0 : 0.0);
+}
+
+}
+
+QString LispAiCheck::fixBrackets(const QString &code)
+{
+    if (code.size() > 20000) {
+        return QString();
+    }
+
+    QString best = code;
+    double bestCost = bracketCost(code, nullptr);
+
+    // One bracket more or less at the end of a line at a time, as that is where they go wrong
+    for (int i = 0; i < 20 && bestCost >= 100.0; i++) {
+        QVector<QPair<int, int>> ends;
+        bracketCost(best, &ends);
+        QString next;
+        double nextCost = bestCost;
+        for (const auto &e: ends) {
+            for (int k = 0; k <= e.second; k++) {
+                int at = e.first + k;
+                // An empty list stays one, and a block that starts at the end of a line is not closed there
+                if (at > 0 && QString("([{").contains(best.at(at - 1))) {
+                    continue;
+                }
+                QStringList tries;
+                for (QChar c: {QChar(')'), QChar('}')}) {
+                    tries.append(QString(best).insert(at, c));
+                }
+                if (k < e.second) {
+                    tries.append(QString(best).remove(at, 1));
+                }
+                for (const auto &t: tries) {
+                    double c = bracketCost(t, nullptr);
+                    // The last one of those that fit as well, as brackets are lost at the end of forms
+                    if (c < bestCost && c <= nextCost) {
+                        nextCost = c;
+                        next = t;
+                    }
+                }
+            }
+        }
+        if (next.isEmpty()) {
+            break;
+        }
+        best = next;
+        bestCost = nextCost;
+    }
+
+    return bestCost < 100.0 && LispBytecode::compile(best, "assistant").error.isEmpty() ? best : QString();
+}
+
+QString LispAiCheck::fixBodies(const QString &code)
+{
+    QMap<int, QString> inserts;
+    for (const auto &f: Reader(code).readAll()) {
+        findBodies(f, inserts);
+    }
+
+    QString res = code;
+    const auto keys = inserts.keys();
+    for (int i = keys.size() - 1; i >= 0; i--) {
+        res.insert(keys.at(i), inserts.value(keys.at(i)));
+    }
+    return res;
+}
+
+bool LispAiCheck::needsContext(const QString &code, const QString &context)
+{
+    QSet<QString> own, other;
+    bool nativeLib = false;
+    for (const auto &f: Reader(code).readAll()) {
+        collect(f, own, nativeLib);
+    }
+    for (const auto &f: Reader(context).readAll()) {
+        collect(f, other, nativeLib);
+    }
+    for (const auto &s: LispAiIndex::symbols(code)) {
+        if (other.contains(s) && !own.contains(s) && !LispAiIndex::instance().isKnown(s)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+QString LispAiCheck::repairRequest(const QList<Issue> &issues)
+{
+    QString res = "I checked your code with the LispBM compiler and the VESC documentation and found these "
+                  "problems:\n\n";
+    for (const auto &i: issues) {
+        res += "- " + i.text + "\n";
+    }
+    res += "\nChange only what these problems need and give the complete corrected code in one ```lisp block. Do "
+           "not use functions that are not in the reference or defined in the code. Do not explain.";
+    return res;
+}
+
+QString LispAiCheck::extractCode(const QString &answer, QString *raw)
+{
+    static const QRegularExpression blockRx("```[ \\t]*([A-Za-z0-9_+-]*)[ \\t]*\\n(.*?)(```|$)",
+                                            QRegularExpression::DotMatchesEverythingOption);
+    static const QSet<QString> langs = {"", "lisp", "lbm", "lispbm", "clj", "clojure", "scheme", "elisp",
+                                        "commonlisp", "cl", "racket"};
+    QString best;
+    auto it = blockRx.globalMatch(answer);
+    while (it.hasNext()) {
+        auto m = it.next();
+        if (langs.contains(m.captured(1).toLower()) && m.captured(2).trimmed().size() > best.trimmed().size()) {
+            best = m.captured(2);
+        }
+    }
+    if (raw) {
+        *raw = best.trimmed();
+    }
+
+    return withoutIndent(best);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Edits
+// ---------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// The name that an expression at the top level defines, or nothing
+QString definedName(const Node &n)
+{
+    static const QSet<QString> defs = {"def", "define", "defun", "defunret", "defmacro"};
+    return n.type == Node::List && defs.contains(symbolAt(n, 0)) ? symbolAt(n, 1) : QString();
+}
+
+// Code after such a loop at the top level never runs
+bool isEndless(const Node &n)
+{
+    return n.type == Node::List && symbolAt(n, 0) == "loopwhile" && n.kids.size() > 1 &&
+            (n.kids.at(1).text == "t" || n.kids.at(1).text == "true" || n.kids.at(1).text == "1");
+}
+
+// The expressions at the top level, or nothing when the brackets do not match or there is C in the file, as then the
+// places are not known
+QVector<Node> formsOf(const QString &file)
+{
+    if (!LispBytecode::compile(file, "assistant").error.isEmpty()) {
+        return QVector<Node>();
+    }
+    auto e = CToLisp::expandBlocks(file);
+    return e.error.isEmpty() && e.lisp == file ? Reader(file).readAll() : QVector<Node>();
+}
+
+QString flat(const QString &code)
+{
+    static const QRegularExpression comments(";[^\n]*");
+    return QString(code).remove(comments).remove(' ').remove('\n').remove('\t').remove('\r');
+}
+
+// How much code looks like a changed version of old code, as the part of the symbols and numbers that are in both,
+// or 0.0 when it is something else. Short loops easily look the same.
+double similarity(const QString &code, const QString &old)
+{
+    static const QRegularExpression rx("[^\\s()\\[\\]{}'`,]+");
+    static const QRegularExpression comments(";[^\n]*");
+    QHash<QString, int> count;
+    int numCode = 0;
+    int numOld = 0;
+    int same = 0;
+    auto it = rx.globalMatch(QString(code).remove(comments));
+    while (it.hasNext()) {
+        count[it.next().captured()]++;
+        numCode++;
+    }
+    it = rx.globalMatch(QString(old).remove(comments));
+    while (it.hasNext()) {
+        same += count[it.next().captured()]-- > 0 ? 1 : 0;
+        numOld++;
+    }
+    double both = 2.0 * same / qMax(1, numCode + numOld);
+    return both > 0.75 || (numOld >= 10 && same > 0.85 * numOld) ? both : 0.0;
+}
+
+// Code with more spaces at the start of its lines, except of the first when that is in a line already
+QString indented(const QString &code, int spaces, bool first = true)
+{
+    QStringList lines = code.split('\n');
+    for (int i = first ? 0 : 1; i < lines.size(); i++) {
+        if (!lines.at(i).trimmed().isEmpty()) {
+            lines[i].prepend(QString(spaces, ' '));
+        }
+    }
+    return lines.join('\n');
+}
+
+}
+
+LispAiEdit::LispAiEdit(const QString &file, int from, int to) : file(file), from(from), to(to)
+{
+    // Spaces and empty lines around the selection stay
+    if (to > from) {
+        while (this->from < this->to && file.at(this->from).isSpace()) {
+            this->from++;
+        }
+        while (this->to > this->from && file.at(this->to - 1).isSpace()) {
+            this->to--;
+        }
+    }
+}
+
+LispAiEdit LispAiEdit::fromMarked(const QString &text)
+{
+    QString t = text;
+    int cursor = t.indexOf("<<|>>");
+    if (cursor >= 0) {
+        t.remove(cursor, 5);
+        return LispAiEdit(t, cursor, cursor);
+    }
+
+    int from = t.indexOf("<<[");
+    int to = t.indexOf("]>>");
+    if (from >= 0 && to > from) {
+        t.remove(to, 3);
+        t.remove(from, 3);
+        return LispAiEdit(t, from, to - 3);
+    }
+    return LispAiEdit(t, 0, 0);
+}
+
+LispAiEdit::Place LispAiEdit::place() const
+{
+    Place res;
+    int pos = qBound(0, from, int(file.size()));
+    auto forms = formsOf(file);
+
+    // The cursor is at the start when a file was opened, which says nothing about the place
+    if (!forms.isEmpty() && pos <= forms.first().start) {
+        pos = file.size();
+        while (pos > 0 && file.at(pos - 1).isSpace()) {
+            pos--;
+        }
+        res.note = QObject::tr("at the end, as the cursor is at the start of the file");
+    }
+
+    for (const auto &f: forms) {
+        if (isEndless(f) && pos >= f.end) {
+            res.pos = lineStart(file, f.start);
+            // The comment above the loop belongs to it
+            while (res.pos > 0) {
+                int start = lineStart(file, res.pos - 1);
+                if (!file.mid(start, res.pos - start).trimmed().startsWith(';')) {
+                    break;
+                }
+                res.pos = start;
+            }
+            res.to = res.pos;
+            res.where = Place::Above;
+            res.note = QObject::tr("above the main loop at line %1, as code below it never runs").arg(f.line);
+            return res;
+        }
+    }
+
+    // A line is not split, so the code goes below the one with the cursor when there is something before that
+    const int start = lineStart(file, pos);
+    const int end = lineEnd(file, pos);
+    const bool before = !file.mid(start, pos - start).trimmed().isEmpty();
+    const bool after = !file.mid(pos, end - pos).trimmed().isEmpty();
+    res.where = before ? Place::Below : (after ? Place::Above : Place::EmptyLine);
+    res.pos = before ? end : start;
+    res.to = before || after ? res.pos : end;
+    if (res.note.isEmpty()) {
+        res.note = QObject::tr("at the cursor in line %1").arg(file.left(pos).count('\n') + 1);
+    }
+    pos = before ? end : pos;
+
+    // The innermost expression around the place, and the spaces of the lines in it
+    const Node *in = nullptr;
+    const QVector<Node> *level = &forms;
+    for (int i = 0; i < level->size(); i++) {
+        const Node &n = level->at(i);
+        if (n.start < pos && pos < n.end) {
+            if (n.type == Node::Atom || n.type == Node::Symbol) {
+                break;
+            }
+            in = &n;
+            level = &n.kids;
+            i = -1;
+        }
+    }
+    if (in) {
+        res.indent = indentOf(file, in->start) + 4;
+        bool found = false;
+        for (const auto &k: in->kids) {
+            int ind = indentOf(file, k.start);
+            if (lineStart(file, k.start) + ind == k.start && (k.start < pos || !found)) {
+                res.indent = ind;
+                found = true;
+            }
+        }
+    }
+
+    return res;
+}
+
+QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where) const
+{
+    const QString code = withoutIndent(codeIn);
+
+    QList<Part> res;
+    QStringList notes;
+    auto forms = formsOf(file);
+    auto codeForms = formsOf(code);
+
+    // The expression at the top level around the place, when it is only a part of that
+    int around = -1;
+    for (int i = 0; i < forms.size(); i++) {
+        const Node &f = forms.at(i);
+        if (hasSelection() ? ((f.start < from && from < f.end) || (f.start < to && to < f.end)) :
+                (f.start < from && from < f.end)) {
+            around = i;
+        }
+    }
+
+    // The code in pieces of one expression each, with the comments above it and after it in its line
+    struct Piece {
+        QString text;
+        int line;
+        int replaces = -1;
+        bool drop = false;
+        bool above = false;
+    };
+    QVector<Piece> pieces;
+    int start = 0;
+    for (int i = 0; i < codeForms.size(); i++) {
+        int end = codeForms.at(i).end;
+        int next = i + 1 < codeForms.size() ? codeForms.at(i + 1).start : code.size();
+        end = i + 1 < codeForms.size() ? qMin(lineEnd(code, end), next) : code.size();
+        while (start < end && code.at(start).isSpace()) {
+            start++;
+        }
+        pieces.append({code.mid(start, end - start), int(code.left(start).count('\n')) + 1});
+        start = end;
+    }
+
+    QSet<int> replaced;
+    for (int i = 0; i < pieces.size(); i++) {
+        const Node &c = codeForms.at(i);
+        const QString name = definedName(c);
+        const QString text = flat(code.mid(c.start, c.end - c.start));
+        int best = -1;
+        double bestSim = 0.0;
+        if (hasSelection() && name.isEmpty()) {
+            bestSim = similarity(code.mid(c.start, c.end - c.start), selection());
+        }
+        for (int k = 0; k < forms.size(); k++) {
+            const Node &f = forms.at(k);
+            // What is all in the selection is replaced with it
+            if (replaced.contains(k) || (hasSelection() && from <= f.start && f.end <= to)) {
+                continue;
+            }
+            if (name.isEmpty() ? (definedName(f).isEmpty() && c.type == Node::List && symbolAt(f, 0) == symbolAt(c, 0) &&
+                                  symbolAt(f, 0) != "print") : name == definedName(f)) {
+                double sim = name.isEmpty() ? similarity(code.mid(c.start, c.end - c.start),
+                                                         file.mid(f.start, f.end - f.start)) : 1.0;
+                if (sim > bestSim) {
+                    best = k;
+                    bestSim = sim;
+                }
+            }
+        }
+        if (best >= 0) {
+            const Node &f = forms.at(best);
+            replaced.insert(best);
+            pieces[i].replaces = best;
+            pieces[i].drop = flat(file.mid(f.start, f.end - f.start)) == text;
+        } else {
+            pieces[i].above = around >= 0 && !name.isEmpty();
+        }
+    }
+
+    // What goes to the place, all of the code when nothing goes to another place
+    QString rest;
+    int restLine = 1;
+    QString above;
+    int aboveLine = 1;
+    bool split = false;
+    for (const auto &p: pieces) {
+        split = split || p.replaces >= 0 || p.above;
+    }
+    if (!split) {
+        rest = code;
+    }
+    for (const auto &p: pieces) {
+        if (p.replaces >= 0 && !p.drop) {
+            const Node &f = forms.at(p.replaces);
+            Part part{f.start, f.end, p.text, p.line};
+            // The comments above it and in its line are in the new one again
+            if (p.text.startsWith(';')) {
+                int s = lineStart(file, f.start);
+                while (s > 0 && s == lineStart(file, part.from)) {
+                    int prev = lineStart(file, s - 1);
+                    if (!file.mid(prev, s - prev).trimmed().startsWith(';')) {
+                        break;
+                    }
+                    part.from = s = prev;
+                }
+            }
+            if (!p.text.endsWith(')') && file.mid(f.end, lineEnd(file, f.end) - f.end).trimmed().startsWith(';')) {
+                part.to = lineEnd(file, f.end);
+            }
+            res.append(part);
+            QString name = definedName(f);
+            notes.append(name.isEmpty() ? QObject::tr("replaces the %1 at line %2").arg(symbolAt(f, 0)).arg(f.line) :
+                                          QObject::tr("replaces %1 at line %2").arg(name).arg(f.line));
+        } else if (split && p.replaces < 0) {
+            QString &to = p.above ? above : rest;
+            if (to.isEmpty()) {
+                (p.above ? aboveLine : restLine) = p.line;
+            } else {
+                // Empty lines keep the line numbers when the pieces were together
+                int lines = p.line - ((p.above ? aboveLine : restLine) + int(to.count('\n')));
+                to += QString(qBound(1, lines, 2), '\n');
+            }
+            to += p.text;
+        }
+    }
+
+    // The expression around the place is new, so the rest of the code can only go above it
+    bool aroundNew = around >= 0 && std::any_of(pieces.begin(), pieces.end(), [&](const Piece &p) {
+        return p.replaces == around && !p.drop;
+    });
+    if (aroundNew && !rest.isEmpty()) {
+        above += (above.isEmpty() ? "" : "\n") + rest;
+        aboveLine = qMin(aboveLine, restLine);
+        rest.clear();
+    }
+
+    if (!above.isEmpty()) {
+        int pos = lineStart(file, forms.at(around).start);
+        while (pos > 0) {
+            int prev = lineStart(file, pos - 1);
+            if (!file.mid(prev, pos - prev).trimmed().startsWith(';')) {
+                break;
+            }
+            pos = prev;
+        }
+        // Parts are not in each other
+        for (const auto &p: res) {
+            if (p.from < pos && pos < p.to) {
+                pos = p.from;
+            }
+        }
+        res.append({pos, pos, above + "\n\n", aboveLine});
+        notes.append(QObject::tr("new globals and functions above line %1").arg(file.left(pos).count('\n') + 1));
+    }
+
+    if (!rest.isEmpty()) {
+        if (hasSelection()) {
+            // The indentation of the line stays before the first line
+            res.append({from, to, indented(rest, indentOf(file, from), false), restLine});
+            notes.append(QObject::tr("replaces the selected code"));
+        } else {
+            auto p = place();
+            QString text = indented(rest, p.indent);
+            if (p.where == Place::Below) {
+                text.prepend('\n');
+                restLine--;
+            } else if (p.where == Place::Above) {
+                text.append('\n');
+            }
+            res.append({p.pos, p.to, text, restLine});
+            notes.append(p.note);
+        }
+    }
+
+    // What goes above an expression comes before its new version
+    std::stable_sort(res.begin(), res.end(), [](const Part &a, const Part &b) {
+        return a.from != b.from ? a.from < b.from : a.to < b.to;
+    });
+    if (where) {
+        *where = notes.isEmpty() ? QObject::tr("the file has all of this already") : notes.join(", ");
+    }
+    return res;
+}
+
+QStringList LispAiEdit::changedGlobals(const QList<Part> &parts) const
+{
+    QStringList res;
+    for (const auto &p: parts) {
+        for (const auto &f: formsOf(file)) {
+            QString name = definedName(f);
+            if (hasSelection() && p.from <= f.start && f.end <= p.to && !(from <= f.start && f.end <= to) &&
+                    symbolAt(f, 0) != "defun" && !LispAiIndex::symbols(selection()).contains(name)) {
+                res.append(name);
+            }
+        }
+    }
+    return res;
+}
+
+QString LispAiEdit::applied(const QList<Part> &parts) const
+{
+    QString res = file;
+    for (int i = parts.size() - 1; i >= 0; i--) {
+        res.replace(parts.at(i).from, parts.at(i).to - parts.at(i).from, parts.at(i).text);
+    }
+    return res;
+}
+
+QList<LispAiCheck::Issue> LispAiEdit::problems(const QString &context, const QString &platform, const QString &firmware,
+                                               QStringList *outside) const
+{
+    static const QRegularExpression unknown("`([^`]+)` is (?:used but is not defined in the code or the documentation|not a "
+                                            "LispBM or VESC function and it is not defined in the code)");
+    static const QRegularExpression similar("Similar functions that exist: \\(?([^ ,.()]+)");
+    const int first = hasSelection() ? line() : 0;
+    const int last = hasSelection() ? first + selection().count('\n') : INT_MAX;
+
+    QList<LispAiCheck::Issue> res;
+    for (const auto &i: LispAiCheck::check(file, context, platform, firmware)) {
+        // Nothing else is checked when there is a syntax error, so that one counts for a selection too
+        if (i.line > 0 && (i.line < first || i.line > last) && !i.text.startsWith("Syntax error")) {
+            continue;
+        }
+
+        auto m = unknown.match(i.text);
+        if (!m.hasMatch()) {
+            res.append(i);
+            continue;
+        }
+
+        // A name that starts as that of a function is probably a mistake. The others are often defined in the file that
+        // loads this one, which is not known here.
+        const QString name = m.captured(1);
+        const QString like = similar.match(i.text).captured(1);
+        int same = 0;
+        while (same < qMin(name.size(), like.size()) && name.at(same) == like.at(same)) {
+            same++;
+        }
+        if (same * 10 >= qMax(name.size(), like.size()) * 6) {
+            res.append(i);
+        } else if (!outside->contains("`" + name + "`")) {
+            outside->append("`" + name + "`");
+        }
+    }
+    return res;
+}
+
+bool LispAiEdit::isInside() const
+{
+    return hasSelection() || !enclosing().isEmpty();
+}
+
+bool LispAiEdit::isAbout(const QString &request) const
+{
+    if (isEmpty() || isInside()) {
+        return !isEmpty();
+    }
+
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression words("\\b(here|this|instead|also|existing|already|no longer|any ?more|change|modify|replace|"
+                                          "remove|rename|fix|make (it|the)|add .* to the|(the|my) (file|code|script|program|"
+                                          "loop|function))\\b", opt);
+    if (words.match(request).hasMatch()) {
+        return true;
+    }
+
+    // The names that the file defines and the words in its comments, except those that are in most requests
+    static const QSet<QString> common = {"speed", "motor", "current", "voltage", "battery", "temperature", "value", "values",
+        "second", "seconds", "print", "every", "which", "after", "above", "below", "while", "there", "percent", "times",
+        "first", "their", "these", "where", "about", "using"};
+    static const QRegularExpression word("[a-z][a-z0-9]{4,}");
+    static const QRegularExpression comment(";([^\n]*)");
+    const QString req = " " + request.toLower().replace(QRegularExpression("[^a-z0-9]+"), " ") + " ";
+    for (const auto &f: formsOf(file)) {
+        QString name = definedName(f);
+        if (name.size() > 3 && !common.contains(name) && (req.contains(" " + QString(name).replace('-', ' ') + " ") ||
+                                                          request.contains(name))) {
+            return true;
+        }
+    }
+    auto it = comment.globalMatch(file.toLower());
+    while (it.hasNext()) {
+        auto w = word.globalMatch(it.next().captured(1));
+        while (w.hasNext()) {
+            QString c = w.next().captured();
+            if (!common.contains(c) && req.contains(" " + c + " ")) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool LispAiEdit::isInLoop() const
+{
+    auto p = place();
+    int pos = hasSelection() ? from : p.pos;
+    bool res = false;
+    std::function<void(const Node&)> find = [&](const Node &n) {
+        if (n.start < pos && pos < n.end) {
+            const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
+            const QString cond = h == "loopwhile" ? symbolAt(n, 1) : (h == "loopwhile-thd" ? symbolAt(n, 2) : QString());
+            res = (res && h != "defun" && h != "fn") || cond == "t" || cond == "true";
+            for (const auto &k: n.kids) {
+                find(k);
+            }
+        }
+    };
+    for (const auto &f: formsOf(file)) {
+        find(f);
+    }
+    return res;
+}
+
+QString LispAiEdit::withThreads(const QString &code) const
+{
+    const int end = hasSelection() ? to : place().pos;
+    bool more = false;
+    for (const auto &f: formsOf(file)) {
+        if (f.start < from && from < f.end) {
+            return code;
+        }
+        more = more || f.start >= end;
+        if (hasSelection() && from <= f.start && f.end <= to && isEndless(f)) {
+            return code;
+        }
+    }
+
+    QString res = code;
+    auto forms = formsOf(code);
+    for (int i = forms.size() - 1; more && i >= 0; i--) {
+        // A new version of the main loop of the file stays as it is
+        auto p = parts(code.mid(forms.at(i).start, forms.at(i).end - forms.at(i).start));
+        if (isEndless(forms.at(i)) && p.size() == 1 && p.first().text.contains("loopwhile") &&
+                !(p.first().from < p.first().to && !hasSelection() && file.mid(p.first().from, 10) == "(loopwhile")) {
+            const Node &cond = forms.at(i).kids.at(1);
+            res.replace(cond.start, cond.end - cond.start, "100 t");
+            res.insert(forms.at(i).kids.first().end, "-thd");
+        }
+    }
+    return res;
+}
+
+QString LispAiEdit::enclosing() const
+{
+    for (const auto &f: formsOf(file)) {
+        if (f.start < from && from < f.end) {
+            return file.mid(f.start, f.end - f.start);
+        }
+    }
+    return QString();
+}
+
+QString LispAiEdit::view(int maxChars, const QString &request) const
+{
+    int pos = from;
+    int end = to;
+    QString mark = "<selected code>";
+    if (!hasSelection()) {
+        auto p = place();
+        pos = p.pos;
+        end = p.to;
+        mark = QString(p.indent, ' ') + "; <new code goes here>";
+        if (p.where == Place::Below) {
+            mark.prepend('\n');
+        } else if (p.where == Place::Above) {
+            mark.append('\n');
+        }
+    }
+
+    // Pieces of the file that are left whole, shortened or left out: the expressions with what is before them
+    struct Piece {
+        int from;
+        int to;
+        int formStart;
+        double score;
+    };
+    QVector<Piece> pieces;
+    auto forms = formsOf(file);
+    QStringList wanted = LispAiIndex::symbols(selection() + " " + enclosing() + " " + QString(request).remove('.'));
+    int last = 0;
+    for (const auto &f: forms) {
+        int e = lineEnd(file, f.end);
+        if (e < last) {
+            continue;
+        }
+        double score = 1.0 / (2.0 + qAbs(f.start - pos) / 1000.0);
+        QString name = definedName(f);
+        if (!name.isEmpty() && wanted.contains(name)) {
+            score += 1.0;
+        }
+        pieces.append({last, e, f.start, score});
+        last = e;
+    }
+    if (pieces.isEmpty() || last < file.size()) {
+        pieces.append({last, int(file.size()), last, 0.4});
+    }
+
+    // The piece with the place is always there. A selection can go over several of them.
+    int here = 0;
+    while (here < pieces.size() - 1 && pieces.at(here).to < pos) {
+        here++;
+    }
+    while (here < pieces.size() - 1 && pieces.at(here).to < end) {
+        pieces[here].to = pieces.at(here + 1).to;
+        pieces.remove(here + 1);
+    }
+    pieces[here].score += 5.0;
+
+    QVector<int> order;
+    for (int i = 0; i < pieces.size(); i++) {
+        order.append(i);
+    }
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return pieces[a].score > pieces[b].score; });
+
+    // The start of an expression takes at most 60 characters, which each of them gets first
+    auto shortOf = [&](const Piece &p) {
+        QString line = file.mid(p.formStart, qMin(p.to, lineEnd(file, p.formStart)) - p.formStart).trimmed();
+        bool whole = p.formStart + line.size() >= p.to;
+        return whole && line.size() <= 60 ? "\n" + line : (line.isEmpty() ? QString() : "\n" + line.left(56) + " ...");
+    };
+    QVector<QString> text(pieces.size());
+    int size = 0;
+    for (int i = 0; i < pieces.size(); i++) {
+        text[i] = shortOf(pieces.at(i));
+        size += text.at(i).size();
+    }
+    for (int i = order.size() - 1; i >= 0 && size > maxChars; i--) {
+        size -= text.at(order.at(i)).size();
+        text[order.at(i)].clear();
+    }
+    for (int i: order) {
+        const Piece &p = pieces.at(i);
+        QString whole = file.mid(p.from, p.to - p.from);
+        if (i == here) {
+            int a = pos - p.from;
+            int b = end - p.from;
+            if (whole.size() > maxChars) {
+                // Only the lines around the place
+                int cutA = qMax(0, a - maxChars / 2);
+                int cutB = qMin(int(whole.size()), b + maxChars / 2);
+                cutA = cutA > 0 ? lineStart(whole, cutA) : 0;
+                cutB = lineEnd(whole, cutB);
+                whole = (cutA > 0 ? "; ...\n" : "") + whole.mid(cutA, a - cutA) + mark + whole.mid(b, cutB - b) +
+                        (cutB < whole.size() ? "\n; ..." : "");
+            } else {
+                whole = whole.left(a) + mark + whole.mid(b);
+            }
+            size += whole.size() - text.at(i).size();
+            text[i] = whole;
+        } else if (size + whole.size() - text.at(i).size() <= maxChars) {
+            size += whole.size() - text.at(i).size();
+            text[i] = whole;
+        }
+    }
+
+    QString res;
+    for (const auto &t: text) {
+        res += t;
+    }
+    while (res.startsWith('\n')) {
+        res.remove(0, 1);
+    }
+    return res;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Prompts
+// ---------------------------------------------------------------------------------------------------------------
+
+QList<LispAiTask> LispAiPrompt::tasks()
+{
+    QList<LispAiTask> res;
+
+    {
+        LispAiTask t;
+        t.id = "ask";
+        t.name = QObject::tr("Ask or write code");
+        t.placeholder = QObject::tr("What should the code do? For example: print the motor temperature every second");
+        res.append(t);
+    }
+
+    {
+        LispAiTask t;
+        t.id = "explain";
+        t.name = QObject::tr("Explain code");
+        t.placeholder = QObject::tr("Optional: what do you want to know about the selected code or the file?");
+        // Asked for bugs and risks, small models make them up. The check finds the ones that are certain.
+        t.instruction = "Explain the code to someone who knows VESC but did not write it. Start with one or two "
+                        "sentences about what it is for. Then give a list of at most ten short lines, one for each "
+                        "function or loop, or for each step when there are none, with the numbers and units that "
+                        "matter. Put similar ones in one line and name nothing twice. Use at most 150 words. Do not repeat the code, and leave out line "
+                        "numbers, advice, risks and possible improvements.";
+        t.usesCode = true;
+        t.writesCode = false;
+        res.append(t);
+    }
+
+    {
+        LispAiTask t;
+        t.id = "throttle";
+        t.name = QObject::tr("Throttle curve");
+        t.placeholder = QObject::tr("For example: gentle start, full current from 80 % throttle, throttle on ADC1");
+        t.instruction = "Write a script that reads the throttle and drives the motor through a custom throttle "
+                        "curve. (get-adc 0) gives the voltage of ADC1 and (get-adc-decoded 0) the throttle from 0.0 "
+                        "to 1.0 as the ADC app maps it. Use the voltage when the request has a voltage range. In a loop "
+                        "at 100 Hz, take the output from the app with (app-disable-output 100) in every iteration "
+                        "and command the motor with (set-current-rel x). Command (set-current-rel 0.0) when the "
+                        "throttle is released.";
+        t.symbols = QStringList({"get-adc-decoded", "throttle-curve", "app-disable-output", "set-current-rel",
+                                 "loopwhile-thd"});
+        res.append(t);
+    }
+
+    {
+        LispAiTask t;
+        t.id = "filter";
+        t.name = QObject::tr("Filter a signal");
+        t.placeholder = QObject::tr("For example: low-pass filter the motor current at 5 Hz and print it");
+        t.instruction = "Write a digital filter. Run it at a fixed rate in a loop with (sleep dt), keep the "
+                        "filter state in global variables made with def, and use floats everywhere. For a "
+                        "first-order low-pass filter with cut-off fc: alpha = dt / (dt + 1 / (2 pi fc)) and "
+                        "y = y + alpha (x - y). Say how the rate and the cut-off frequency relate.";
+        t.symbols = QStringList({"sleep", "loopwhile-thd"});
+        res.append(t);
+    }
+
+    {
+        LispAiTask t;
+        t.id = "plot";
+        t.name = QObject::tr("Plot in Experiment Plot");
+        t.placeholder = QObject::tr("For example: plot the motor current and the duty cycle over time");
+        t.instruction = "Write code that plots data in the Experiment Plot tab below the editor. Start with "
+                        "(plot-init \"x-name\" \"y-name\"), add one graph per signal with (plot-add-graph "
+                        "\"name\"), and in a loop select each graph with (plot-set-graph index) and send a point "
+                        "with (plot-send-points x y). To plot a against b, x is the signal b and y the signal a, without "
+                        "the time. To plot over time, x is (secs-since start) with start from (systime). Sleep "
+                        "between the points, for example (sleep 0.05).";
+        t.symbols = QStringList({"plot-init", "plot-add-graph", "plot-set-graph", "plot-send-points",
+                                 "secs-since", "systime"});
+        t.sections = QStringList({"Plotting"});
+        res.append(t);
+    }
+
+    {
+        LispAiTask t;
+        t.id = "hillhold";
+        t.name = QObject::tr("Hill hold");
+        t.placeholder = QObject::tr("For example: hold the vehicle on slopes when the throttle is released, at most 20 A");
+        t.instruction = "Write a hill hold for an electric vehicle: when it is almost stopped (small (get-rpm)) "
+                        "and the throttle is released, hold it still, and give the control back to the app as "
+                        "soon as the throttle is used. Hold with (set-handbrake current), an open loop current "
+                        "that holds even at zero speed. While holding, call (app-disable-output 100) in every "
+                        "iteration so that the app does not fight the script, and stop holding with "
+                        "(app-disable-output 0). Limit the holding time and the current so that the motor does "
+                        "not overheat. Run the loop at about 100 Hz.";
+        t.symbols = QStringList({"get-rpm", "get-adc-decoded", "set-handbrake", "app-disable-output",
+                                 "secs-since", "systime"});
+        res.append(t);
+    }
+
+    {
+        LispAiTask t;
+        t.id = "dbc";
+        t.name = QObject::tr("CAN messages from a DBC file");
+        t.placeholder = QObject::tr("Optional: what to do with the messages, for example send the speed every 100 ms");
+        t.instruction = "The code below was made from a DBC file and is correct: use its functions as they are "
+                        "and do not change them. Write the code that the request asks for, which calls them. "
+                        "Give only the new code.";
+        t.symbols = QStringList({"can-send-sid", "can-send-eid", "event-enable"});
+        t.usesCode = true;
+        res.append(t);
+    }
+
+    return res;
+}
+
+QString LispAiPrompt::systemPrompt(bool edit, bool explain)
+{
+    QString res = "You are an assistant in VESC Tool, the configuration tool for VESC motor controllers. You write and "
+           "explain LispBM code that runs on VESC motor controllers (ESC) and on VESC Express.\n\n"
+           "LispBM is a small Lisp with its own rules:\n"
+           "- Globals are made with (def name value) and changed with (setq name value).\n"
+           "- Functions are made with (defun name (args) body).\n"
+           "- Several expressions are grouped in { }, which is the same as progn. Inside { } locals are made "
+           "with (var name value). There is also (let ((a 1) (b 2)) body).\n"
+           "- if takes one condition, one then-expression and one else-expression. Use { } for more.\n"
+           "- Loops: (loopwhile cond body), (looprange i 0 10 body), (loopforeach x lst body). A loop in its "
+           "own thread: (loopwhile-thd 100 t body). Every endless loop must sleep. sleep takes seconds: "
+           "(sleep 1.0) runs the loop once per second and (sleep 0.01) at 100 Hz. sleep only pauses the "
+           "script, the motor control continues.\n"
+
+           "- The bodies of functions, let and loops are one expression, so put several in { }.\n"
+           "- Only nil is false, 0 is true. Use t and nil for flags.\n"
+           "- 1 is an integer and 1.0 is a float. Division of integers truncates, so use floats for math.\n"
+           "- Text: (str-merge \"a\" (to-str x)). Print with (print ...).\n"
+           "- Comments start with ; and are one short line. They say what the code does, never what you consider "
+           "or doubt.\n"
+           "- There is no setf, incf, defvar, dotimes, format or other function from Common Lisp, Scheme or "
+           "Clojure unless the reference lists it.\n\n"
+           "Common signals and commands of a motor controller:\n"
+           "- (get-speed) is the vehicle speed in m/s, times 3.6 is km/h. (get-rpm) is the ERPM.\n"
+           "- (get-current) is the motor current and (get-current-in) the battery current in A. (get-vin) is the "
+           "battery voltage. Battery power in W is (* (get-vin) (get-current-in)).\n"
+           "- (get-duty) is -1.0 to 1.0, times 100 is percent. (get-batt) is the battery level from 0.0 to 1.0.\n"
+           "- (get-temp-mot) and (get-temp-fet) are in degrees C.\n"
+           "- (get-adc 0) is the voltage on ADC1 and (get-adc 1) that on ADC2. (get-adc-decoded 0) is not a voltage "
+           "but the throttle from 0.0 to 1.0. (get-ppm) is -1.0 to 1.0.\n"
+           "- (set-current-rel x) drives with -1.0 to 1.0 of the maximum current, so divide percent by 100.0. "
+           "(set-current x) drives in A, "
+           "(set-brake x) brakes in A and (set-handbrake x) holds in A at standstill.\n"
+           "- (conf-set 'l-current-max-scale x) scales the maximum motor current with 0.0 to 1.0.\n"
+           "- Functions that start with canget- and canset- are only for other devices on the CAN-bus.\n\n";
+    if (explain) {
+        // The reference is never complete, and small models call everything that is not in it undefined
+        return res + "The reference that you get is a small part of the documentation. LispBM and VESC have many more "
+                     "functions, so a function that is not in it is not an error. VESC Tool has checked the code against "
+                     "the complete list and gives you the result. Call a function undefined only when that result says "
+                     "so.\n"
+                     "Answer in few words, without an introduction, headings or a summary at the end. The user sees the "
+                     "result of the check, so do not repeat it. When you do not know what something does, say that "
+                     "instead of guessing.";
+    }
+    res += "Only use functions that are in this text, in the reference that you get or that the code defines. If something "
+           "cannot be done with them, say so instead of making up a function.\n"
+           "When you write code, first say in ";
+    if (edit) {
+        return res + "one or two short lines what changes, with the numbers and units. Then give only the code that "
+                     "goes in the file in one ```lisp block, and nothing after it. Do exactly what is asked and "
+                     "nothing else: keep all other behavior, names and values of the file, and add no motor "
+                     "commands, limits or functions that nobody asked for.";
+    }
+    return res + "two to four short lines which signals in which units, which "
+                 "numbers and which timing the request needs. Then give the complete code in one ```lisp block, and "
+                 "nothing after it. Write the shortest code that does what is asked, without extra features.";
+}
+
+namespace {
+
+// Reference for a prompt, from the most important to the least, until the budget is used
+class Reference
+{
+public:
+    Reference(int budget, QStringList *used, const QString &platform, const QString &firmware) :
+        mBudget(budget), mUsed(used), mPlatform(platform), mFirmware(firmware) {}
+
+    QString text;
+
+    void add(const LispAiIndex::Chunk *c, int maxChars) {
+        if (!c || mHave.contains(c) || !LispAiIndex::isAvailable(*c, mPlatform, mFirmware)) {
+            return;
+        }
+        QString key = c->kind == LispAiIndex::Example ? c->source + ": " + c->name : c->name;
+        if (mUsed && mUsed->contains(key)) {
+            return;
+        }
+        QString r = mIndex.render(c, maxChars);
+        if (text.size() + r.size() > mBudget) {
+            return;
+        }
+        mHave.insert(c);
+        text += r + "\n\n";
+        if (mUsed) {
+            mUsed->append(key);
+        }
+    }
+
+    // What the topics of the request need. Names that start with # are sections.
+    void addTopics(const QStringList &names) {
+        for (const auto &n: names) {
+            if (n.startsWith('#')) {
+                add(mIndex.section(n.mid(1), mPlatform), 1700);
+            } else {
+                add(mIndex.function(n), 500);
+            }
+        }
+    }
+
+    // Interleaved, so that a small budget still gets some of each kind
+    void search(const QString &query, int functions, int examples, bool texts = true) {
+        // Functions for other devices and for GPS have names like those for the motor controller itself
+        static const QRegularExpression otherRx("\\b(other|another|slave|second|both|all|dual|remote|devices?)\\b",
+                                                QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression gpsRx("\\b(gps|gnss|position|location)\\b",
+                                              QRegularExpression::CaseInsensitiveOption);
+        bool other = otherRx.match(query).hasMatch();
+        bool gps = gpsRx.match(query).hasMatch();
+        QVector<LispAiIndex::Hit> f;
+        for (const auto &h: mIndex.search(query, {LispAiIndex::Function}, functions * 3, mPlatform, mFirmware)) {
+            const QString &n = h.chunk->name;
+            if (f.size() < functions && (other || !(n.startsWith("canget-") || n.startsWith("canset-"))) &&
+                    (gps || !n.startsWith("gnss-"))) {
+                f.append(h);
+            }
+        }
+        auto s = mIndex.search(query, {LispAiIndex::Section}, 1, mPlatform, mFirmware);
+        auto e = mIndex.search(query, {LispAiIndex::Example}, examples, mPlatform, mFirmware);
+        auto g = mIndex.search(query, {LispAiIndex::Glossary}, 1, mPlatform, mFirmware);
+        if (!texts) {
+            s.clear();
+            g.clear();
+        }
+
+        for (int i = 0; i < functions; i++) {
+            if (i < f.size()) {
+                add(f.at(i).chunk, 500);
+            }
+            if (i == 1 && !s.isEmpty()) {
+                add(s.first().chunk, 1200);
+            }
+            if (i < e.size()) {
+                add(e.at(i).chunk, 1400);
+            }
+            if (i == 2 && !g.isEmpty() && g.first().score > 8.0) {
+                add(g.first().chunk, 600);
+            }
+        }
+    }
+
+private:
+    LispAiIndex &mIndex = LispAiIndex::instance();
+    int mBudget;
+    QStringList *mUsed;
+    QString mPlatform;
+    QString mFirmware;
+    QSet<const LispAiIndex::Chunk*> mHave;
+};
+
+// What common requests need. The words of a request often do not appear in the names or the documentation of the
+// functions, such as LED and gpio-write.
+QStringList topicFunctions(const QString &request)
+{
+    static const QVector<QPair<QString, QStringList>> topics = {
+        {"\\b(receiv\\w*|react\\w*|listen\\w*|decode\\w*)\\b.*\\bcan\\b", {"#Events", "bufget-u8", "bufget-i16"}},
+        {"\\b(led|blink|relay|gpio|pin|output pin|switch|button)\\w*", {"gpio-configure", "gpio-write", "gpio-read"}},
+        {"\\b(battery|input|supply)( pack)? voltage|\\bvin\\b", {"get-vin"}},
+        {"\\b(battery level|state of charge|soc)\\b", {"get-batt"}},
+        {"\\bmotor temp", {"get-temp-mot"}},
+        {"\\b(mosfet|fet|controller|esc) temp", {"get-temp-fet"}},
+        {"\\b(speed|km/?h|mph)\\b", {"get-speed"}},
+        {"\\be?rpm\\b", {"get-rpm"}},
+        {"\\bduty\\b", {"get-duty"}},
+        {"\\bmotor current\\b", {"get-current"}},
+        {"\\b(battery|input) current\\b", {"get-current-in"}},
+        {"\\b(distance|odometer|trip)\\b", {"get-dist", "get-dist-abs"}},
+        {"\\b(amp|watt)[- ]?hours?\\b|\\b[aw]h\\b", {"get-ah", "get-wh"}},
+        {"\\b(send|transmit|broadcast)\\w*\\b.*\\b(can\\b|(standard|extended) id\\b)|\\bcan\\b.*\\bsend",
+         {"can-send-sid", "can-send-eid", "bufcreate", "bufset-i16"}},
+        {"\\b(eeprom|store|save|remember|persist\\w*|power ?cycle)\\b", {"eeprom-store-f", "eeprom-read-f"}},
+        {"\\badc", {"get-adc", "get-adc-decoded"}},
+        {"\\b(drive|relative|percent of the|control) .*current|\\bmotor current from\\b", {"set-current-rel"}},
+        {"\\bbrak(e|ing)\\b", {"set-brake", "set-brake-rel"}},
+        {"\\bppm\\b(?!-)", {"get-ppm"}},
+        {"\\b(uart|serial)\\b", {"uart-start", "uart-write", "uart-read"}},
+        {"\\bi2c\\b", {"i2c-start", "i2c-tx-rx"}},
+        {"\\b(imu|pitch|roll|lean|tilt)\\b", {"get-imu-rpy"}},
+        {"\\b(servo)\\b", {"set-servo"}},
+        {"\\b(beep|sound|tone|horn)\\b", {"foc-beep"}},
+        {"\\b(seconds?|time|elapsed|timer|once every|at most)\\b", {"systime", "secs-since"}},
+    };
+
+    QStringList res;
+    for (const auto &t: topics) {
+        if (QRegularExpression(t.first, QRegularExpression::CaseInsensitiveOption).match(request).hasMatch()) {
+            res += t.second;
+        }
+    }
+    res.removeDuplicates();
+    return res;
+}
+
+// Short examples that run, for what is often asked. Small models follow them closely, while pieces of packages that
+// only share words with the request lead them astray. Each file starts with its title and when to use it, as a
+// regular expression for the request and the ID of the task.
+struct Recipe {
+    QString title;
+    QRegularExpression when;
+    QString code;
+};
+
+const QVector<Recipe> &recipes()
+{
+    static const QVector<Recipe> list = []() {
+        QVector<Recipe> res;
+        QDir dir(":/res/LispBM/Assistant");
+        for (const auto &name: dir.entryList({"*.lisp"}, QDir::Files, QDir::Name)) {
+            QFile f(dir.filePath(name));
+            if (!f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+            QString text = QString::fromUtf8(f.readAll());
+            Recipe r;
+            r.title = text.section('\n', 0, 0).mid(2);
+            r.when = QRegularExpression(text.section('\n', 1, 1).section("when: ", 1),
+                                        QRegularExpression::CaseInsensitiveOption);
+            r.code = text.section('\n', 2).trimmed();
+            res.append(r);
+        }
+        return res;
+    }();
+    return list;
+}
+
+QString recipesFor(const QString &request, const QString &taskId, int num)
+{
+    // Those that match the most of the request
+    QVector<QPair<int, const Recipe*>> found;
+    for (const auto &r: recipes()) {
+        int score = r.when.match(taskId).hasMatch() ? 5 : 0;
+        QSet<QString> words;
+        auto it = r.when.globalMatch(request);
+        while (it.hasNext()) {
+            QString w = it.next().captured().toLower();
+            // Several words in order say more than one
+            score += words.contains(w) ? 0 : (w.contains(' ') ? 8 : 2);
+            words.insert(w);
+        }
+        if (score > 0) {
+            found.append({score, &r});
+        }
+    }
+    std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+
+    QString res;
+    for (const auto &f: found.mid(0, num)) {
+        res += "### " + f.second->title + "\n```lisp\n" + f.second->code + "\n```\n\n";
+    }
+    return res;
+}
+
+// Speeds in a request in the unit of get-speed, percent, what a curve is and the sizes of values in buffers, for the
+// same reason as the times below. code is what the request is about.
+QString unitsOf(const QString &request, const QString &code)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression speed("(\\d+(?:\\.\\d+)?)\\s*(km/?h|kph|mph)\\b", opt);
+    static const QRegularExpression cubic("\\b(cubic|quadratic|squared?)\\b", opt);
+    QStringList res;
+    auto it = speed.globalMatch(request);
+    while (it.hasNext()) {
+        auto m = it.next();
+        double v = m.captured(1).toDouble() / (m.captured(2).startsWith('m', Qt::CaseInsensitive) ? 2.23694 : 3.6);
+        res.append("(get-speed) is in m/s, so " + m.captured(0) + " is " + QString::number(v, 'f', 3) + " there");
+    }
+    auto m = cubic.match(request);
+    if (m.hasMatch()) {
+        bool c = m.captured(1).toLower() == "cubic";
+        res.append(QString("a %1 curve is %2 with x from 0.0 to 1.0, after the deadband if there is one")
+                   .arg(c ? "cubic" : "square", c ? "(* x x x)" : "(* x x)"));
+    }
+    static const QRegularExpression percent("(\\bpercent\\b|%)", opt);
+    static const QRegularExpression steps("\\bsteps of (\\d+(?:\\.\\d+)?) ?(percent|%)", opt);
+    m = steps.match(request);
+    if (m.hasMatch()) {
+        res.append(m.captured(0) + " means that the number times " + QString::number(m.captured(1).toDouble() / 100.0) +
+                   " is the value from 0.0 to 1.0");
+    }
+    // Only what the request names, as small models use all that they read
+    static const QRegularExpression number("(\\d+(?:\\.\\d+)?) ?(percent|%)", opt);
+    static const QRegularExpression duty("\\bduty\\b", opt);
+    static const QRegularExpression throttle("\\bthrottle\\b", opt);
+    if (!m.hasMatch() && percent.match(request).hasMatch()) {
+        auto num = number.match(request);
+        if (num.hasMatch()) {
+            res.append(num.captured(0) + " is " + QString::number(num.captured(1).toDouble() / 100.0) +
+                       " for values that go to 1.0");
+        } else if (duty.match(request).hasMatch()) {
+            res.append("(* 100.0 (get-duty)) is the duty cycle in percent");
+        } else if (throttle.match(request).hasMatch()) {
+            res.append("a throttle from 0.0 to 1.0 times 100.0 is percent");
+        }
+    }
+    if (code.contains("bufget-") || code.contains("bufset-")) {
+        res.append("bufget- and bufset- end with the type: u8 and i8 are one byte, u16 and i16 two, u32, i32 and f32 "
+                   "four. i is signed. Big endian is the default, and 'little-endian at the end changes that, as in "
+                   "(bufget-i16 data 0 'little-endian)");
+    }
+    return res.isEmpty() ? QString() : "Note: " + res.join("; ") + ".";
+}
+
+// The times in a request in seconds, as small models get them wrong
+QString timingOf(const QString &request)
+{
+    static const QHash<QString, double> words = {{"once", 1.0}, {"twice", 2.0}, {"two", 2.0}, {"three", 3.0},
+        {"four", 4.0}, {"five", 5.0}, {"ten", 10.0}, {"half", 0.5}, {"one", 1.0}, {"a", 1.0}, {"every", 1.0}};
+    static const QString number = "(\\d+(?:\\.\\d+)?|once|twice|two|three|four|five|ten)";
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression perSecond("\\b" + number + "(?:\\s+times)?\\s+(?:per|a|every|each)\\s+second\\b", opt);
+    static const QRegularExpression hz("\\b(\\d+(?:\\.\\d+)?)\\s*hz\\b", opt);
+    static const QRegularExpression every("\\b(?:every|each)\\s+(?:" + number + "\\s*)?(ms|milliseconds?|s|seconds?|minutes?)\\b", opt);
+    static const QRegularExpression blink("\\b(blink|flash|toggl)", opt);
+    static const QRegularExpression filter("\\b(low|high|band)?-?pass|cut-?off", opt);
+
+    auto value = [](const QString &s) {
+        return s.isEmpty() ? 1.0 : words.value(s.toLower(), s.toDouble());
+    };
+    QStringList res;
+    static const QRegularExpression limit("\\b(at most|(no|not) more (often )?than|max(imum)?)\\s+(\\w+\\s+)?$", opt);
+    auto add = [&](const QRegularExpressionMatch &match, double period) {
+        QString what = match.captured(0);
+        QString t = QString::number(period, 'g', 4);
+        t += t.contains('.') ? "" : ".0";
+        // A limit on how often something happens says nothing about how often the loop runs
+        if (limit.match(request.left(match.capturedStart())).hasMatch()) {
+            res.append("\"" + what + "\" is a limit, so at least " + t + " seconds from one to the next, while the "
+                       "loop checks more often");
+            return;
+        }
+        QString half = QString::number(period / 2.0, 'g', 4);
+        half += half.contains('.') ? "" : ".0";
+        res.append("\"" + what + "\" is a period of " + t + " seconds" +
+                   (blink.match(request).hasMatch() ? ", so on for " + half + " and off for " + half + " seconds" :
+                                                      ", which is (sleep " + t + ")"));
+    };
+
+    QString rest = request;
+    auto m = every.match(rest);
+    // Every second is the same as once per second, which is found below when there is a number of times
+    while (m.hasMatch()) {
+        if (!perSecond.match(request).hasMatch() || !m.captured(1).isEmpty()) {
+            QString unit = m.captured(2).toLower();
+            double f = unit.startsWith("ms") || unit.startsWith("milli") ? 0.001 : (unit.startsWith("min") ? 60.0 : 1.0);
+            add(m, value(m.captured(1)) * f);
+        }
+        m = every.match(rest, m.capturedEnd());
+    }
+    m = perSecond.match(rest);
+    while (m.hasMatch()) {
+        if (value(m.captured(1)) > 0.0) {
+            add(m, 1.0 / value(m.captured(1)));
+        }
+        m = perSecond.match(rest, m.capturedEnd());
+    }
+    m = hz.match(rest);
+    // The frequency of a filter is not how often it runs
+    while (m.hasMatch() && !filter.match(request).hasMatch()) {
+        if (m.captured(1).toDouble() > 0.0) {
+            add(m, 1.0 / m.captured(1).toDouble());
+        }
+        m = hz.match(rest, m.capturedEnd());
+    }
+    return res.isEmpty() ? QString() : "Timing: " + res.join("; ") + ".";
+}
+
+// Without a device the code is for an ESC, unless the request is about what only Express has
+QString docPlatform(const QString &platform, const QString &request, const QString &code)
+{
+    static const QRegularExpression rx("\\b(express|esp32|esp-?now|wi-?fi|ble|bluetooth|display|nvs|rgb\\w*)\\b",
+                                       QRegularExpression::CaseInsensitiveOption);
+    if (!platform.isEmpty()) {
+        return platform;
+    }
+    return rx.match(request + " " + code).hasMatch() ? QString() : QString("ESC");
+}
+
+QString codeBlock(QString code)
+{
+    if (code.size() > 8000) {
+        code = code.left(8000) + "\n; ... (the rest is left out)";
+    }
+    return "```lisp\n" + code + "\n```\n\n";
+}
+
+// The most of the file that goes in a prompt
+int fileChars()
+{
+    return qEnvironmentVariableIsSet("LISPAI_FILE_CHARS") ? qEnvironmentVariableIntValue("LISPAI_FILE_CHARS") : 4000;
+}
+
+QString fileMessage(const LispAiEdit &edit, const QString &view)
+{
+    if (!edit.hasSelection()) {
+        return "The file in the editor:\n" + codeBlock(view);
+    }
+    return (view == "<selected code>" ? QString() : "The file in the editor, with <selected code> in place of the "
+                                                   "selected code:\n" + codeBlock(view)) +
+            "The selected code in the editor:\n" + codeBlock(edit.selection());
+}
+
+// The definitions in imported files of what the code uses, with the comments above them, as F1 shows in the editor, and
+// of what those use. Short functions are whole, as the model does not see those files otherwise.
+QString importedDefinitions(QStringList names, const QString &context, int maxChars)
+{
+    const int begin = context.indexOf(LispAiCheck::fileMark());
+    if (begin < 0) {
+        return QString();
+    }
+
+    const QString code = context.mid(begin);
+    const auto forms = formsOf(code);
+    QHash<QString, int> defs;
+    for (int i = forms.size() - 1; i >= 0; i--) {
+        defs.insert(definedName(forms.at(i)), i);
+    }
+    defs.remove(QString());
+
+    QString res;
+    QStringList others;
+    QSet<QString> have;
+    const int direct = names.size();
+    for (int i = 0; i < names.size(); i++) {
+        const QString name = names.at(i);
+        if (have.contains(name) || !defs.contains(name)) {
+            continue;
+        }
+        have.insert(name);
+
+        const Node &f = forms.at(defs.value(name));
+        int start = lineStart(code, f.start);
+        QString text = code.mid(start, f.end - start);
+        if (text.size() > 600) {
+            text = text.section('\n', 0, 2) + "\n    ; ... (the rest is left out)";
+        }
+        const QString uses = text;
+        while (start > 0) {
+            int prev = lineStart(code, start - 1);
+            QString line = code.mid(prev, start - prev - 1);
+            if (!line.trimmed().startsWith(';') || line.startsWith(LispAiCheck::fileMark())) {
+                break;
+            }
+            text.prepend(line + "\n");
+            start = prev;
+        }
+
+        const int mark = code.lastIndexOf(LispAiCheck::fileMark(), f.start) + LispAiCheck::fileMark().size();
+        const QString file = code.mid(mark, code.indexOf('\n', mark) - mark);
+        text = "; In " + file + "\n" + text + "\n\n";
+        if (res.size() + text.size() <= maxChars) {
+            res += text;
+            if (i < direct) {
+                names += LispAiIndex::symbols(uses);
+            }
+        } else if (others.size() < 30) {
+            others.append(name + " (" + file + ")");
+        }
+    }
+
+    if (!res.isEmpty()) {
+        res = "Definitions from the files that are imported:\n```lisp\n" + res.trimmed() + "\n```\n\n";
+    }
+    if (!others.isEmpty()) {
+        res += (res.isEmpty() ? "Defined in the files that are imported: " : "Also defined in them: ") +
+                others.join(", ") + ".\n\n";
+    }
+    return res;
+}
+
+// What the check says about the code to explain, as the model cannot know from the reference which functions exist
+QString checkResult(const LispAiEdit &edit, const QString &context, const QString &platform, const QString &firmware)
+{
+    QString found;
+    QStringList outside;
+    for (const auto &i: edit.problems(context, platform, firmware, &outside)) {
+        found += "- " + i.text + "\n";
+    }
+    QString res = "Result of the check by VESC Tool, which the user sees below your answer: ";
+    if (found.isEmpty()) {
+        res += "no problems. All functions exist, the brackets match and every endless loop sleeps.";
+    } else {
+        res += "\n" + found.trimmed();
+    }
+    if (!outside.isEmpty()) {
+        const int num = outside.size();
+        res += "\nNot in this file, so probably defined in another file of the project, which is normal and not a problem: " +
+                outside.mid(0, 12).join(", ") + (num > 12 ? QString(" and %1 more").arg(num - 12) : QString()) + ".";
+    }
+    return res + "\n\n";
+}
+
+QString editInstruction(const LispAiEdit &edit)
+{
+    bool loop = edit.isInLoop();
+    if (edit.hasSelection()) {
+        return QString("\n\nGive the complete new version of the selected code, with this change in it. It replaces the "
+                       "selected code, so leave out the rest of the file.") +
+                (loop ? " The selected code is inside a loop that runs all the time, so it needs no loop." : "");
+    }
+    return QString("\n\nGive only the new code for the place marked with <new code goes here>.") +
+            (loop ? " That place is inside a loop that runs all the time, so write what one iteration of it does, "
+                    "without a loop. New globals can come first, with def." :
+                    " Code that runs all the time needs its own (loopwhile-thd 100 t { ... (sleep x) }), as the file has "
+                    "its own loops.") +
+            " To change something that is in the file already, give the complete new version of that function, global or "
+            "loop instead, which replaces the old one.";
+}
+
+}
+
+QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request, const QString &code,
+                                  const LispAiEdit &edit, const QString &target, const QString &platform,
+                                  const QString &firmware, int budgetChars, QStringList *usedDocs,
+                                  const QString &context)
+{
+    auto &index = LispAiIndex::instance();
+    QString file = edit.isAbout(request) ? edit.view(fileChars(), request) : QString();
+    // The file takes a part of the room for the reference, so that the prompt does not grow with all of it
+    Reference ref(budgetChars - (edit.isInside() ? qMin(int(file.size()), budgetChars / 3) : 0), usedDocs,
+                  docPlatform(platform, request, code + edit.file), firmware);
+
+    for (const auto &s: task.sections) {
+        for (const auto &h: index.search(s, {LispAiIndex::Section}, 1)) {
+            ref.add(h.chunk, 1500);
+        }
+    }
+    for (const auto &s: task.symbols) {
+        ref.add(index.function(s), 700);
+    }
+
+    ref.addTopics(topicFunctions(request));
+    const bool inFile = !file.isEmpty() && task.writesCode;
+    const bool editing = inFile && edit.isInside();
+
+    // The functions that the code uses, shortly. The model knows the basic ones from the system prompt. An explanation
+    // needs all that there is room for, and the result of the check says that the others exist too.
+    static const QSet<QString> basic = {"def", "define", "defun", "setq", "var", "let", "if", "cond", "progn", "t", "nil",
+                                        "loopwhile", "loopwhile-thd", "sleep", "print", "and", "or", "not", "+", "-",
+                                        "*", "/", "<", ">", "<=", ">=", "="};
+    int fromCode = 0;
+    for (const auto &s: LispAiIndex::symbols(code + " " + edit.selection() + " " + edit.enclosing())) {
+        auto f = (editing || !task.writesCode) && basic.contains(s) ? nullptr : index.function(s);
+        if (f && (fromCode < 15 || !task.writesCode)) {
+            ref.add(f, task.writesCode ? 350 : 250);
+            fromCode++;
+        }
+    }
+
+    // What the search finds is only partly useful, so there is less of it when there is something better
+    // Selected code is the example for its new version.
+    QString examples = task.writesCode && !edit.hasSelection() ? recipesFor(request, task.id, editing ? 1 : 2) : QString();
+    if (!task.writesCode) {
+        // Only for what the request asks about, as examples from other files end up in the explanation
+        if (!request.trimmed().isEmpty()) {
+            ref.search(request, 2, 0, false);
+        }
+    } else if (examples.isEmpty() && !editing) {
+        ref.search(request, 8, 2);
+    } else {
+        // What the selected code uses and what the topics have is nearly always enough
+        ref.search(request, edit.hasSelection() ? 1 : (editing ? 2 : 3), 0, false);
+    }
+
+    QString msg;
+    if (!ref.text.isEmpty()) {
+        msg += "Reference from the VESC Tool documentation:\n\n" + ref.text.trimmed() + "\n\n";
+    }
+    if (!examples.isEmpty()) {
+        msg += (editing ? "An example of the way to do things, from another file. Use only the parts that the request needs:"
+                          "\n\n" :
+                          "Examples that work. Follow their way of doing things, with the values, pins, IDs and signals "
+                          "of the request:\n\n") + examples;
+    }
+
+    msg += "Target: " + (target.isEmpty() ? QString("not connected, so write code for a VESC motor controller "
+                                                    "unless the request says otherwise") : target) + ".\n\n";
+
+    if (!file.isEmpty()) {
+        msg += fileMessage(edit, file);
+    }
+    if (!code.trimmed().isEmpty()) {
+        msg += QString(task.id == "dbc" ? "Code made from the DBC file" : "The file in the editor") + ":\n" +
+                codeBlock(code);
+    }
+
+    msg += importedDefinitions(LispAiIndex::symbols(request + " " + code + " " + edit.selection() + " " +
+                                                    edit.enclosing()), context, budgetChars / 3);
+    if (!task.writesCode) {
+        msg += checkResult(edit.hasSelection() ? edit : LispAiEdit(code, 0, 0), context, platform, firmware);
+    }
+
+    if (!task.instruction.isEmpty()) {
+        msg += "Task: " + task.instruction + "\n\n";
+        if (!task.writesCode && !request.trimmed().isEmpty()) {
+            msg += "When the request is a question about a part of the code, answer only that.\n\n";
+        }
+    }
+
+    if (!request.trimmed().isEmpty()) {
+        msg += "Request: " + request.trimmed();
+        QString timing = task.writesCode ? timingOf(request) : QString();
+        if (!timing.isEmpty()) {
+            msg += "\n" + timing;
+        }
+        QString units = task.writesCode ? unitsOf(request, edit.selection()) : QString();
+        if (!units.isEmpty()) {
+            msg += "\n" + units;
+        }
+    }
+
+    // Only when the request is to drive the motor, as small models otherwise add it to code that only reads
+    // values. The recipes of the throttle and hill hold tasks have it already.
+    static const QRegularExpression drivesRe("\\b(throttle|brak\\w*|driv\\w*|spin|set-(current|duty|rpm|brake|handbrake)"
+                                             "\\S*|(use|take|as) .*\\b(current|duty|speed|rpm))\\b",
+                                             QRegularExpression::CaseInsensitiveOption);
+    if (task.id == "ask" && !editing && drivesRe.match(request).hasMatch()) {
+        msg += "\n\nThe code drives the motor, so command zero current when the input is gone or older than "
+               "0.5 seconds.";
+    }
+
+    if (inFile) {
+        msg += editInstruction(edit);
+    }
+
+    return msg.trimmed();
+}
+
+QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &request, const LispAiEdit &edit,
+                                      bool withFile, const QString &platform, const QString &firmware, int budgetChars,
+                                      QStringList *usedDocs, const QString &context)
+{
+    Reference ref(budgetChars, usedDocs, docPlatform(platform, request, edit.file), firmware);
+    if (!task.writesCode) {
+        for (const auto &s: LispAiIndex::symbols(request + " " + (withFile ? edit.selection() : QString()))) {
+            ref.add(LispAiIndex::instance().function(s), 250);
+        }
+    }
+    ref.addTopics(topicFunctions(request));
+    ref.search(request + " " + edit.selection(), 4, 1);
+
+    QString msg;
+    if (!ref.text.isEmpty()) {
+        msg += "More reference:\n\n" + ref.text.trimmed() + "\n\n";
+    }
+    msg += importedDefinitions(LispAiIndex::symbols(request + " " + (withFile ? edit.selection() : QString())), context,
+                               budgetChars / 3);
+    if (withFile && !edit.isEmpty()) {
+        msg += fileMessage(edit, edit.view(fileChars() / 2, request));
+        if (!task.writesCode) {
+            return msg + checkResult(edit, context, platform, firmware) + "Request: " + request.trimmed();
+        }
+        return msg + "Request: " + request.trimmed() + editInstruction(edit);
+    }
+    return msg + request.trimmed();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Client
+// ---------------------------------------------------------------------------------------------------------------
+
+LispAiClient::LispAiClient(QObject *parent) : QObject(parent)
+{
+    mHealthTimer.setInterval(500);
+    connect(&mHealthTimer, &QTimer::timeout, this, &LispAiClient::checkHealth);
+}
+
+void LispAiClient::checkHealth()
+{
+    if (!mWaitingForServer) {
+        mHealthTimer.stop();
+        return;
+    }
+
+    if (mServerStarted.elapsed() > 300000) {
+        fail(tr("llama-server did not get ready in 5 minutes.\n\n%1").arg(mServerLog.right(2000)));
+        return;
+    }
+
+    QNetworkRequest req(QUrl(settingUrl() + "/health"));
+    auto reply = mNet.get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        if (!mWaitingForServer) {
+            return;
+        }
+        if (reply->error() == QNetworkReply::NoError) {
+            mWaitingForServer = false;
+            mHealthTimer.stop();
+            send();
+        } else if (!mServer || mServer->state() == QProcess::NotRunning) {
+            startServerAndSend();
+        }
+    });
+}
+
+LispAiClient::~LispAiClient()
+{
+    stopServer();
+}
+
+QString LispAiClient::settingUrl()
+{
+    // The environment can override the settings, for running evaluations from the command line
+    QString url = qEnvironmentVariable("LISPAI_URL", QSettings().value("lispAi/url", "http://127.0.0.1:8080")
+                                       .toString()).trimmed();
+    while (url.endsWith('/')) {
+        url.chop(1);
+    }
+    if (url.endsWith("/v1")) {
+        url.chop(3);
+    }
+    return url;
+}
+
+bool LispAiClient::settingStartServer()
+{
+    return !qEnvironmentVariableIsSet("LISPAI_URL") && QSettings().value("lispAi/startServer", false).toBool();
+}
+
+void LispAiClient::chat(const QJsonArray &messages, double temperature, double frequencyPenalty)
+{
+    abort();
+    mPending = messages;
+    mTemperature = temperature;
+    mFrequencyPenalty = frequencyPenalty;
+    mText.clear();
+    mInThink = false;
+    mThought = false;
+    mBuffer.clear();
+    mStats.clear();
+    mCutOff = false;
+    mStreamError.clear();
+    mTokens = 0;
+
+    QUrl url(settingUrl());
+    bool local = url.host() == "127.0.0.1" || url.host() == "localhost";
+    if (settingStartServer() && local) {
+        // Something may already answer on the address, such as a server that was started before
+        mWaitingForServer = true;
+        mServerStarted.start();
+        emit status(tr("Connecting to the server..."));
+        mHealthTimer.start();
+        checkHealth();
+    } else {
+        send();
+    }
+}
+
+void LispAiClient::startServerAndSend()
+{
+    QSettings s;
+    QString program = s.value("lispAi/serverPath", "llama-server").toString().trimmed();
+    QString model = s.value("lispAi/modelPath").toString().trimmed();
+
+    if (model.isEmpty()) {
+        fail(tr("No model file is set for starting llama-server. Choose a GGUF file in the settings."));
+        return;
+    }
+
+    if (!mServer) {
+        mServer = new QProcess(this);
+        mServer->setProcessChannelMode(QProcess::MergedChannels);
+        connect(mServer, &QProcess::readyRead, this, [this]() {
+            mServerLog += QString::fromUtf8(mServer->readAll());
+            if (mServerLog.size() > 50000) {
+                mServerLog = mServerLog.right(30000);
+            }
+        });
+        connect(mServer, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+            if (e == QProcess::FailedToStart && mWaitingForServer) {
+                fail(tr("Could not start llama-server: %1").arg(mServer->errorString()));
+            }
+        });
+        connect(mServer, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+                [this](int code, QProcess::ExitStatus) {
+            if (mWaitingForServer) {
+                fail(tr("llama-server stopped with code %1.\n\n%2").arg(code).arg(mServerLog.right(2000)));
+            }
+        });
+    }
+
+    if (mServer->state() != QProcess::NotRunning) {
+        return;
+    }
+
+    QUrl url(settingUrl());
+    QStringList args = {"-m", model, "--host", "127.0.0.1", "--port", QString::number(url.port(8080))};
+    args += QProcess::splitCommand(s.value("lispAi/serverArgs", "-c 8192").toString());
+
+    mServerLog.clear();
+    emit status(tr("Starting llama-server and loading the model..."));
+    mServer->start(program, args);
+}
+
+void LispAiClient::stopServer()
+{
+    if (mServer && mServer->state() != QProcess::NotRunning) {
+        mServer->terminate();
+        if (!mServer->waitForFinished(3000)) {
+            mServer->kill();
+            mServer->waitForFinished(1000);
+        }
+    }
+}
+
+void LispAiClient::send()
+{
+    QSettings s;
+    QJsonObject body;
+    body["messages"] = mPending;
+    body["stream"] = true;
+    body["temperature"] = mTemperature >= 0.0 ? mTemperature : s.value("lispAi/temperature", 0.2).toDouble();
+    if (mFrequencyPenalty != 0.0) {
+        body["frequency_penalty"] = mFrequencyPenalty;
+    }
+    body["max_tokens"] = qEnvironmentVariableIsSet("LISPAI_MAX_TOKENS") ?
+                qEnvironmentVariableIntValue("LISPAI_MAX_TOKENS") : s.value("lispAi/maxTokens", 1500).toInt();
+
+    QString model = qEnvironmentVariable("LISPAI_MODEL", s.value("lispAi/model").toString()).trimmed();
+    if (!model.isEmpty()) {
+        body["model"] = model;
+    }
+
+    // Answers come faster without thinking first, which models such as Qwen 3 do by default
+    bool think = !s.value("lispAi/noThinking", true).toBool() || qEnvironmentVariableIsSet("LISPAI_THINK");
+    body["chat_template_kwargs"] = QJsonObject({{"enable_thinking", think}});
+
+    QNetworkRequest req(QUrl(settingUrl() + "/v1/chat/completions"));
+    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    QString key = qEnvironmentVariable("LISPAI_KEY", s.value("lispAi/apiKey").toString()).trimmed();
+    if (!key.isEmpty()) {
+        req.setRawHeader("Authorization", "Bearer " + key.toUtf8());
+    }
+
+    emit status(tr("Waiting for the model..."));
+    mRequestTime.start();
+    mReply = mNet.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
+
+    connect(mReply, &QNetworkReply::readyRead, this, [this]() {
+        mBuffer += mReply->readAll();
+        int nl;
+        while ((nl = mBuffer.indexOf('\n')) >= 0) {
+            QByteArray line = mBuffer.left(nl).trimmed();
+            mBuffer.remove(0, nl + 1);
+            processLine(line);
+        }
+    });
+
+    connect(mReply, &QNetworkReply::finished, this, [this]() {
+        auto reply = mReply;
+        mReply = nullptr;
+        reply->deleteLater();
+
+        QByteArray rest = mBuffer + reply->readAll();
+        mBuffer.clear();
+
+        // A server that does not stream answers with one JSON object
+        auto json = QJsonDocument::fromJson(rest.trimmed()).object();
+        if (mText.isEmpty() && json.contains("choices")) {
+            auto choice = json["choices"].toArray().first().toObject();
+            mText = choice["message"].toObject()["content"].toString();
+            mCutOff = choice["finish_reason"].toString() == "length";
+            emit token(mText);
+        } else {
+            for (const auto &line: rest.split('\n')) {
+                processLine(line.trimmed());
+            }
+        }
+
+        if (reply->error() != QNetworkReply::NoError && reply->error() != QNetworkReply::OperationCanceledError) {
+            QString msg = json["error"].toObject()["message"].toString();
+            if (msg.isEmpty()) {
+                msg = json["error"].toString();
+            }
+            fail(tr("%1%2").arg(reply->errorString(), msg.isEmpty() ? QString() : "\n\n" + msg));
+            return;
+        }
+
+        if (!mStreamError.isEmpty()) {
+            fail(mStreamError);
+            return;
+        }
+
+        if (mCutOff && mThought && mText.trimmed().isEmpty()) {
+            fail(tr("The model used the whole answer for thinking and did not get to the code. Ask it not to think in "
+                    "the settings, or allow longer answers."));
+            return;
+        }
+
+        if (mCutOff) {
+            fail(tr("The answer was cut off at the longest answer in the settings, or the context of the model is "
+                    "full. Ask for less at a time or allow longer answers."));
+            return;
+        }
+
+        if (!mStats.isEmpty()) {
+            emit status(mStats);
+        } else {
+            double secs = mRequestTime.elapsed() / 1000.0;
+            emit status(tr("Done in %1 s").arg(secs, 0, 'f', 1));
+        }
+        emit finished(mText, QString());
+    });
+}
+
+void LispAiClient::processLine(const QByteArray &line)
+{
+    if (!line.startsWith("data:")) {
+        return;
+    }
+
+    QByteArray payload = line.mid(5).trimmed();
+    if (payload == "[DONE]" || payload.isEmpty()) {
+        return;
+    }
+
+    auto obj = QJsonDocument::fromJson(payload).object();
+    if (obj.contains("error")) {
+        auto e = obj["error"];
+        mStreamError = e.isObject() ? e.toObject()["message"].toString() : e.toString();
+        if (mStreamError.isEmpty()) {
+            mStreamError = tr("The server reported an error while it was answering.");
+        }
+        return;
+    }
+
+    auto choice = obj["choices"].toArray().first().toObject();
+    auto delta = choice["delta"].toObject();
+    mCutOff = mCutOff || choice["finish_reason"].toString() == "length";
+    QString text = delta["content"].toString();
+
+    if (!delta["reasoning_content"].toString().isEmpty()) {
+        mThought = true;
+        emit status(tr("The model is thinking..."));
+    }
+
+    // Thinking in the text of the answer is left out
+    QString out;
+    while (!text.isEmpty()) {
+        if (mInThink) {
+            int end = text.indexOf("</think>");
+            if (end < 0) {
+                text.clear();
+            } else {
+                text = text.mid(end + 8);
+                mInThink = false;
+            }
+        } else {
+            int start = text.indexOf("<think>");
+            if (start < 0) {
+                out += text;
+                text.clear();
+            } else {
+                out += text.left(start);
+                text = text.mid(start + 7);
+                mInThink = true;
+                mThought = true;
+                emit status(tr("The model is thinking..."));
+            }
+        }
+    }
+
+    if (!out.isEmpty()) {
+        if (mText.isEmpty()) {
+            emit status(tr("Writing..."));
+        }
+        mText += out;
+        mTokens++;
+        emit token(out);
+    }
+
+    auto timings = obj["timings"].toObject();
+    if (!timings.isEmpty()) {
+        mStats = tr("Prompt %1 tokens at %2 t/s, answer %3 tokens at %4 t/s")
+                .arg(timings["prompt_n"].toInt())
+                .arg(timings["prompt_per_second"].toDouble(), 0, 'f', 0)
+                .arg(timings["predicted_n"].toInt())
+                .arg(timings["predicted_per_second"].toDouble(), 0, 'f', 1);
+    }
+}
+
+void LispAiClient::abort()
+{
+    mWaitingForServer = false;
+    mHealthTimer.stop();
+    if (mReply) {
+        auto reply = mReply;
+        mReply = nullptr;
+        disconnect(reply, nullptr, this, nullptr);
+        reply->abort();
+        reply->deleteLater();
+    }
+}
+
+void LispAiClient::fail(const QString &error)
+{
+    abort();
+    emit status(tr("Error"));
+    emit finished(mText, error);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Conversation
+// ---------------------------------------------------------------------------------------------------------------
+
+LispAiConversation::LispAiConversation(QObject *parent) : QObject(parent)
+{
+    mClient = new LispAiClient(this);
+    connect(mClient, &LispAiClient::status, this, &LispAiConversation::status);
+    connect(mClient, &LispAiClient::token, this, &LispAiConversation::token);
+    connect(mClient, &LispAiClient::finished, this, &LispAiConversation::clientFinished);
+
+    mTrial = new LispAiTrial(this);
+    connect(mTrial, &LispAiTrial::finished, this, &LispAiConversation::trialFinished);
+}
+
+int LispAiConversation::budget()
+{
+    return qEnvironmentVariableIsSet("LISPAI_CONTEXT_CHARS") ? qEnvironmentVariableIntValue("LISPAI_CONTEXT_CHARS") :
+                                                               QSettings().value("lispAi/contextChars", 6000).toInt();
+}
+
+int LispAiConversation::maxFixAttempts()
+{
+    return qEnvironmentVariableIsSet("LISPAI_FIX_ATTEMPTS") ? qEnvironmentVariableIntValue("LISPAI_FIX_ATTEMPTS") :
+                                                              QSettings().value("lispAi/fixAttempts", 2).toInt();
+}
+
+void LispAiConversation::start(const LispAiTask &task, const QString &request, const QString &code,
+                               const LispAiEdit &edit, const QString &context, const QString &target,
+                               const QString &platform, const QString &firmware)
+{
+    mTask = task;
+    mPlatform = platform;
+    mFirmware = firmware;
+    mDbcCode = task.id == "dbc" ? code + "\n" : QString();
+    mUsedDocs.clear();
+    mRequest = request.trimmed();
+    setEdit(edit, context);
+
+    QString user = LispAiPrompt::userMessage(task, request, code, edit, target, platform, firmware, budget(),
+                                             &mUsedDocs, context);
+    if (!task.writesCode && edit.isEmpty()) {
+        // A follow-up only gets the file again when it changed
+        mEdit = LispAiEdit(code, 0, 0);
+    }
+    review(mEdit, context);
+    QString system = LispAiPrompt::systemPrompt(mInFile && edit.isInside(), !task.writesCode);
+    mMessages = QJsonArray({QJsonObject({{"role", "system"}, {"content", system}}),
+                            QJsonObject({{"role", "user"}, {"content", user}})});
+    mClient->chat(mMessages, -1.0, mTask.writesCode ? 0.0 : 0.5);
+}
+
+void LispAiConversation::followUp(const QString &request, const LispAiEdit &edit, const QString &context)
+{
+    // The model has seen the file, but not what changed in it since
+    bool withFile = edit.hasSelection() || edit.file != mEdit.file;
+    mRequest = request.trimmed();
+    setEdit(edit, context);
+
+    QString user = LispAiPrompt::followUpMessage(mTask, request, edit, withFile, mPlatform, mFirmware, budget() / 2,
+                                                 &mUsedDocs, context);
+    review(withFile ? edit : LispAiEdit(), context);
+    mMessages.append(QJsonObject({{"role", "user"}, {"content", user}}));
+    mClient->chat(mMessages, -1.0, mTask.writesCode ? 0.0 : 0.5);
+}
+
+void LispAiConversation::review(const LispAiEdit &edit, const QString &context)
+{
+    mReview.clear();
+    mReviewed = !mTask.writesCode && !edit.isEmpty();
+    if (!mReviewed) {
+        return;
+    }
+
+    QStringList outside;
+    mReview = edit.problems(context, mPlatform, mFirmware, &outside);
+    if (!outside.isEmpty()) {
+        const int num = outside.size();
+        mReview.append({0, tr("Not found in this file, its imports or the documentation, so another file has to define: %1.")
+                           .arg(outside.mid(0, 12).join(", ") + (num > 12 ? tr(" and %1 more").arg(num - 12) : QString())),
+                        false});
+    }
+}
+
+// Prepares to check code in the file, for which the problems that the file has without it are needed
+void LispAiConversation::setEdit(const LispAiEdit &edit, const QString &context)
+{
+    mFixAttempt = 0;
+    mContext = context;
+    mInFile = !edit.isEmpty() && mTask.writesCode && mTask.id != "dbc";
+    bool same = mEdit.file == edit.file && !mEdit.isEmpty();
+    mEdit = edit;
+
+    if (!mInFile) {
+        mContext += "\n" + edit.file;
+        return;
+    }
+
+    if (!same) {
+        mOldProblems.clear();
+    }
+    auto issues = LispAiCheck::check(edit.file, context, mPlatform, mFirmware);
+    if (!issues.isEmpty() && issues.first().text.startsWith("Syntax error")) {
+        // Not finished, so the code is checked without the rest of the file
+        mInFile = false;
+        mContext += "\n" + edit.file;
+        return;
+    }
+
+    if (!same) {
+        for (const auto &i: issues) {
+            mOldProblems.insert(problemKey(i.text));
+        }
+        if (canTry(edit.file) && mTrial->start(edit.file, LispAiTrial::defaultScenario(edit.file, mTask.id))) {
+            mTrialOf = FileTrial;
+        }
+    }
+}
+
+// A problem without the numbers, which are different when lines were added
+QString LispAiConversation::problemKey(const QString &text)
+{
+    static const QRegularExpression numbers("-?\\d+(\\.\\d+)?");
+    return QString(text).remove(numbers);
+}
+
+bool LispAiConversation::canTry(const QString &code) const
+{
+    return LispAiTrial::isAvailable() && !code.contains("(import ") && !LispAiCheck::needsContext(code, mContext);
+}
+
+void LispAiConversation::startTrial()
+{
+    if (mTrialOf == FileTrial) {
+        // Starts when that one is done
+        mTrialWaits = true;
+        return;
+    }
+
+    QString all = mInFile ? mAnswer.file : mDbcCode + mAnswer.code;
+    if (mTrial->start(all, LispAiTrial::defaultScenario(all, mTask.id))) {
+        mTrialOf = AnswerTrial;
+    } else {
+        finishAnswer();
+    }
+}
+
+void LispAiConversation::trialFinished(const LispAiTrial::Result &r)
+{
+    auto trialOf = mTrialOf;
+    mTrialOf = NoTrial;
+    auto problems = LispAiTrial::problems(r, mTask.id);
+    // Not when the request is to drive without the throttle, or says itself which voltage means that it is released
+    static const QRegularExpression restRx("\\b(cruise|constant|hold|keep|without (the )?throttle|invert\\w*|revers\\w*|swap"
+                                           "\\w*|opposite|\\d+(\\.\\d+)? ?v(olts?)?)\\b",
+                                           QRegularExpression::CaseInsensitiveOption);
+    if (r.drivesAtRest && (mInFile || mTask.id == "throttle") && !restRx.match(mRequest).hasMatch()) {
+        problems.append(tr("The motor is driven while the throttle is released. The command has to depend on the "
+                           "throttle."));
+    }
+
+    if (trialOf == FileTrial) {
+        for (const auto &e: r.errors + problems) {
+            mOldProblems.insert(problemKey(e));
+        }
+        if (mTrialWaits) {
+            mTrialWaits = false;
+            startTrial();
+        }
+        return;
+    }
+
+    // Errors can come from the simulation when it does not have all that the code uses
+    mAnswer.tried = r.errors.isEmpty() && !r.incomplete;
+    for (const auto &e: r.errors.mid(0, 3)) {
+        if (r.incomplete || (mInFile && mOldProblems.contains(problemKey(e)))) {
+            continue;
+        }
+        // What the errors of LispBM usually come from
+        QString hint;
+        if (e.contains("not applicable")) {
+            hint = tr("Something that is not a function is called, often from an extra pair of brackets around a "
+                      "value.");
+        } else if (e.startsWith("type_error")) {
+            hint = tr("A function got the wrong type, such as nil or text instead of a number.");
+        } else if (e.startsWith("variable_not_bound")) {
+            hint = tr("Something is used before it is defined. Definitions go to the top.");
+        } else if (e.contains("number of arguments")) {
+            hint = tr("A function was called with too few or too many arguments.");
+        }
+        mAnswer.issues.append({0, (tr("The code stopped with an error in a trial run: %1.").arg(e) + " " +
+                                   hint).trimmed(), true});
+    }
+    for (const auto &p: problems) {
+        if (!mInFile || !mOldProblems.contains(problemKey(p))) {
+            mAnswer.issues.append({0, tr("In a trial run: %1").arg(p), true});
+            mAnswer.tried = false;
+        }
+    }
+    finishAnswer();
+}
+
+// The problems of the code of an answer, with the lines as they are in that code
+QList<LispAiCheck::Issue> LispAiConversation::checkCode(const QString &code)
+{
+    if (!mInFile) {
+        return LispAiCheck::check(code, mContext, mPlatform, mFirmware);
+    }
+
+    auto parts = mEdit.parts(code, &mAnswer.where);
+    mAnswer.file = mEdit.applied(parts);
+    if (mAnswer.file == mEdit.file) {
+        mAnswer.where = tr("nothing to do, the file has this code already");
+    }
+    auto issues = LispAiCheck::check(mAnswer.file, mContext, mPlatform, mFirmware);
+    if (!issues.isEmpty() && issues.first().text.startsWith("Syntax error")) {
+        auto own = LispAiCheck::check(code, mContext, mPlatform, mFirmware);
+        if (!own.isEmpty() && own.first().text.startsWith("Syntax error")) {
+            return own;
+        }
+    }
+
+    const QStringList lines = mAnswer.file.split('\n');
+    QList<LispAiCheck::Issue> res;
+    for (const auto &name: mEdit.changedGlobals(parts)) {
+        res.append({0, tr("`%1` is a global that the rest of the file uses with another value. Leave it as it is and use a "
+                          "new name or the number itself in the selected code.").arg(name), true});
+    }
+    // A question can be answered with the code as it is
+    static const QRegularExpression question("^\\s*(why|what|how|does|do|is|are|can|when|where|which|explain)\\b|\\?\\s*$",
+                                             QRegularExpression::CaseInsensitiveOption);
+    if (mAnswer.file == mEdit.file && !question.match(mRequest).hasMatch()) {
+        res.append({0, tr("This is the code that the file has already, without a change. Write the code that does this: "
+                          "%1").arg(mRequest), true});
+    }
+    for (auto i: issues) {
+        if (mOldProblems.contains(problemKey(i.text))) {
+            continue;
+        }
+        if (mEdit.isInLoop() && (i.text.contains("this endless loop is inside") || i.text.contains("starts a new thread"))) {
+            i.text = QString("Line %1: %2 is already inside a loop that runs all the time. Leave out the loop and the "
+                             "sleep, and write only the expression that goes there, such as (if condition a b).")
+                    .arg(i.line).arg(mEdit.hasSelection() ? "the selected code" : "the marked place");
+        }
+
+        bool found = i.line <= 0;
+        int moved = 0;
+        for (const auto &p: parts) {
+            int first = mEdit.file.left(p.from).count('\n') + 1 + moved;
+            int num = p.text.count('\n');
+            if (!found && i.line >= first && i.line <= first + num) {
+                int line = qMax(1, i.line - first + p.codeLine);
+                i.text.replace(QString("Line %1").arg(i.line), QString("Line %1").arg(line));
+                i.line = line;
+                found = true;
+            }
+            moved += num - int(mEdit.file.mid(p.from, p.to - p.from).count('\n'));
+        }
+        if (!found) {
+            i.text.replace(QString("Line %1:").arg(i.line), tr("In the rest of the file, at `%1`:")
+                           .arg(lines.value(i.line - 1).trimmed().left(60)));
+            i.line = 0;
+        }
+        res.append(i);
+    }
+    return res;
+}
+
+void LispAiConversation::stop()
+{
+    mClient->abort();
+    mTrial->stop();
+    if (mTrialOf == FileTrial) {
+        // What is wrong with the file is not known then
+        mEdit = LispAiEdit();
+    }
+    mTrialOf = NoTrial;
+    mTrialWaits = false;
+}
+
+void LispAiConversation::clear()
+{
+    stop();
+    mMessages = QJsonArray();
+    mTask = LispAiTask();
+    mEdit = LispAiEdit();
+}
+
+void LispAiConversation::clientFinished(const QString &text, const QString &error)
+{
+    if (!error.isEmpty()) {
+        if (text.isEmpty() && !mMessages.isEmpty()) {
+            // The request can be sent again
+            mMessages.removeLast();
+            if (mMessages.size() <= 1) {
+                clear();
+            }
+        } else {
+            mMessages.append(QJsonObject({{"role", "assistant"}, {"content", text}}));
+        }
+        emit failed(text, error);
+        return;
+    }
+
+    mAnswer = Answer();
+    mAnswer.text = text;
+    QString raw;
+    mAnswer.code = LispAiCheck::extractCode(text, &raw);
+    mAnswer.attempt = mFixAttempt;
+    mAnswer.reviewed = mReviewed;
+    mAnswer.issues = mReview;
+
+    if (!mAnswer.code.isEmpty() && mTask.writesCode) {
+        auto &a = mAnswer;
+        auto setCode = [&](const QString &code) {
+            a.text.replace(raw, code);
+            a.code = raw = code;
+            a.issues = checkCode(code);
+        };
+        auto syntaxError = [&]() {
+            return !a.issues.isEmpty() && a.issues.first().text.startsWith("Syntax error");
+        };
+
+        setCode(a.code);
+        QList<LispAiCheck::Issue> notes;
+        if (syntaxError()) {
+            QString fixed = LispAiCheck::fixBrackets(a.code);
+            if (!fixed.isEmpty() && fixed != a.code) {
+                setCode(fixed);
+                notes.append({0, tr("Some brackets did not match and were corrected from the indentation, so check "
+                                    "that the parts of the code are where they should be."), false});
+            }
+        }
+
+        QString fixed = LispAiCheck::fixBodies(a.code);
+        if (fixed != a.code && !syntaxError()) {
+            setCode(fixed);
+        }
+
+        // An endless loop at the top level would stop the rest of the file from running
+        fixed = mInFile && !syntaxError() ? mEdit.withThreads(a.code) : a.code;
+        if (fixed != a.code) {
+            setCode(fixed);
+            notes.append({0, tr("The loop runs in a thread of its own, so that the rest of the file runs too."), false});
+        }
+        a.issues += notes;
+
+        bool errors = std::any_of(a.issues.begin(), a.issues.end(), [](const auto &i) { return i.error; });
+        if (!errors && canTry(mInFile ? a.file : mDbcCode + a.code)) {
+            emit status(tr("Trial run in the simulation..."));
+            startTrial();
+            return;
+        }
+    }
+
+    finishAnswer();
+}
+
+void LispAiConversation::finishAnswer()
+{
+    mMessages.append(QJsonObject({{"role", "assistant"}, {"content", mAnswer.text}}));
+
+    // Another object, as the receiver can start the next answer
+    Answer a = mAnswer;
+    bool errors = std::any_of(a.issues.begin(), a.issues.end(), [](const auto &i) { return i.error; });
+    if (errors && mTask.writesCode && mFixAttempt < maxFixAttempts()) {
+        mFixAttempt++;
+        a.fixing = true;
+        a.attempt = mFixAttempt;
+        emit answered(a);
+        QString request = LispAiCheck::repairRequest(a.issues);
+        // The same code again means that the model is stuck, so let it vary more
+        bool stuck = mFixAttempt > 1 && a.code.simplified() == mFailedCode.simplified();
+        if (stuck) {
+            request += " This is the same code as before the last fix, so solve it in a different and simpler way.";
+        }
+        mFailedCode = a.code;
+        mMessages.append(QJsonObject({{"role", "user"}, {"content", request}}));
+        mClient->chat(mMessages, stuck ? 0.7 : -1.0);
+        return;
+    }
+
+    emit answered(a);
+}

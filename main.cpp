@@ -32,11 +32,17 @@
 #include "heatshrink/heatshrinkif.h"
 #include "minimp3/qminimp3.h"
 #include "virtualvesc.h"
+#include "lispai.h"
+#include "lispaitrial.h"
 
 #include <QApplication>
 #include <QStyleFactory>
 #include <QStyleHints>
 #include <QSettings>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTextStream>
+#include <QElapsedTimer>
 #include <QFontDatabase>
 #include <QPixmapCache>
 #include <QQuickWindow>
@@ -292,6 +298,10 @@ static void showHelp()
     qDebug() << "--bridgeAppData : Send app data (such as data from send-data in LispBM) to stdout.";
     qDebug() << "--offscreen : Use offscreen QPA so that X is not required for the CLI-mode.";
     qDebug() << "--downloadPackageArchive : Download package archive to application data directory.";
+    qDebug() << "--lispAiCheck [file:optPlatform:optFirmware] : Check a LispBM file as the Lisp assistant checks the code of the model, one line per problem. The platform is ESC or Express.";
+    qDebug() << "--lispAiPrompt [task:requestFile:optCodeFile] : Print the chat messages of the Lisp assistant for a task and request as JSON.";
+    qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
+    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM and LISPAI_FIRMWARE override the settings.";
 }
 
 #ifdef Q_OS_LINUX
@@ -618,6 +628,10 @@ int main(int argc, char *argv[])
     bool bridgeAppData = false;
     bool offscreen = false;
     bool downloadPackageArchive = false;
+    QString lispAiCheckPath = "";
+    QString lispAiPromptArgs = "";
+    QString lispAiSearchQuery = "";
+    QString lispAiRunArgs = "";
 
     // Arguments can be hard-coded in a build like this:
 //    qmlWindowSize = QSize(400, 800);
@@ -1028,6 +1042,22 @@ int main(int argc, char *argv[])
             found = true;
         }
 
+        if (str == "--lispAiCheck" || str == "--lispAiPrompt" || str == "--lispAiSearch" || str == "--lispAiRun") {
+            if ((i + 1) < args.size()) {
+                i++;
+                QMap<QString, QString*> targets = {{"--lispAiCheck", &lispAiCheckPath},
+                                                   {"--lispAiPrompt", &lispAiPromptArgs},
+                                                   {"--lispAiSearch", &lispAiSearchQuery},
+                                                   {"--lispAiRun", &lispAiRunArgs}};
+                *targets.value(str) = args.at(i);
+                found = true;
+            } else {
+                i++;
+                qCritical() << "No argument specified";
+                return 1;
+            }
+        }
+
         if (!found) {
             if (dash) {
                 qCritical() << "At least one of the flags is invalid:" << str;
@@ -1046,6 +1076,201 @@ int main(int argc, char *argv[])
         qDebug() << "Downloading package archive...";
         loader.downloadPackageArchive();
         qDebug() << "Package archive downloaded!";
+    }
+
+    if (!lispAiCheckPath.isEmpty() || !lispAiPromptArgs.isEmpty() || !lispAiSearchQuery.isEmpty() ||
+            !lispAiRunArgs.isEmpty()) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+        QApplication appTmp(argc, argv);
+        QTextStream out(stdout);
+        QString platform = qEnvironmentVariable("LISPAI_PLATFORM");
+        QString firmware = qEnvironmentVariable("LISPAI_FIRMWARE");
+
+        if (!lispAiSearchQuery.isEmpty()) {
+            auto &index = LispAiIndex::instance();
+            out << index.size() << " pieces\n";
+            const QStringList kinds = {"function", "section", "example", "glossary"};
+            for (int k = 0; k < kinds.size(); k++) {
+                for (const auto &h: index.search(lispAiSearchQuery, {LispAiIndex::Kind(k)}, 6, platform, firmware)) {
+                    out << kinds.at(k) << "\t" << QString::number(h.score, 'f', 2) << "\t" << h.chunk->source
+                        << "\t" << h.chunk->name << "\n";
+                }
+            }
+            return 0;
+        }
+
+        if (!lispAiCheckPath.isEmpty()) {
+            // The platform and firmware of the target can follow the path, as in file.lisp:ESC:6.05
+            auto p = lispAiCheckPath.split(":");
+            QFile f(p.value(0));
+            if (!f.open(QIODevice::ReadOnly)) {
+                qCritical() << "Could not open" << p.value(0);
+                return 1;
+            }
+
+            bool error = false;
+            QString code = QString::fromUtf8(f.readAll());
+
+            // file.lisp::trial or file.lisp:scenario.json:trial prints what the code does when it runs. The task can
+            // follow, as in file.lisp::trial:hillhold.
+            if (p.value(2) == "trial") {
+                QFile fs(p.value(1));
+                QJsonObject scenario = fs.open(QIODevice::ReadOnly) ?
+                            QJsonDocument::fromJson(fs.readAll()).object() : LispAiTrial::defaultScenario(code, p.value(3));
+                LispAiTrial trial;
+                LispAiTrial::Result r;
+                QObject::connect(&trial, &LispAiTrial::finished, [&](LispAiTrial::Result res) {
+                    r = res;
+                    appTmp.quit();
+                });
+                if (!trial.start(code, scenario)) {
+                    return 1;
+                }
+                appTmp.exec();
+                out << QJsonDocument(QJsonObject({{"events", r.events}, {"errors", QJsonArray::fromStringList(r.errors)},
+                                                  {"problems", QJsonArray::fromStringList(LispAiTrial::problems(r, p.value(3)))},
+                                                  {"incomplete", r.incomplete}, {"at_rest", r.drivesAtRest}, {"ran", r.ran}})).toJson(QJsonDocument::Compact);
+                return 0;
+            }
+
+            // file.lisp::apply:code.lisp prints the file with the code at the place that is marked in it
+            if (p.value(2) == "apply") {
+                QFile c(p.value(3));
+                if (!c.open(QIODevice::ReadOnly)) {
+                    qCritical() << "Could not open" << p.value(3);
+                    return 1;
+                }
+                QString where;
+                auto edit = LispAiEdit::fromMarked(code);
+                out << edit.applied(edit.parts(QString::fromUtf8(c.readAll()), &where));
+                qDebug().noquote() << where;
+                return 0;
+            }
+
+            // file.lisp::fix prints the code with its brackets and function bodies fixed instead
+            if (p.value(2) == "fix") {
+                QString fixed = LispAiCheck::fixBodies(LispAiCheck::fixBrackets(code));
+                out << fixed;
+                return fixed.isEmpty() ? 1 : 0;
+            }
+
+            QString imported = LispAiCheck::importedCode(code, QFileInfo(f).absolutePath());
+            for (const auto &i: LispAiCheck::check(code, imported, p.value(1), p.value(2))) {
+                out << i.line << "\t" << (i.error ? "error" : "warning") << "\t" << i.text << "\n";
+                error = error || i.error;
+            }
+            return error ? 1 : 0;
+        }
+
+        auto p = (lispAiRunArgs.isEmpty() ? lispAiPromptArgs : lispAiRunArgs).split(":");
+        auto readFile = [](const QString &path) {
+            QFile f(path);
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        };
+
+        if (!lispAiRunArgs.isEmpty()) {
+            // A whole conversation with the server of the settings or of LISPAI_URL, for evaluating models
+            LispAiTask task;
+            for (const auto &t: LispAiPrompt::tasks()) {
+                if (t.id == p.value(0)) {
+                    task = t;
+                }
+            }
+            if (task.id.isEmpty()) {
+                qCritical() << "Unknown task" << p.value(0);
+                return 1;
+            }
+
+            QString request = readFile(p.value(1));
+            QString code = readFile(p.value(2));
+            QString target;
+            if (!platform.isEmpty()) {
+                target = (platform == "ESC" ? QString("VESC motor controller (ESC)") : "VESC " + platform) +
+                         (firmware.isEmpty() ? QString() : ", firmware " + firmware);
+            }
+
+            LispAiConversation conv;
+            QJsonArray turns;
+            QJsonObject result;
+            int exitCode = 1;
+            QElapsedTimer timer;
+            timer.start();
+
+            QObject::connect(&conv, &LispAiConversation::status, [](QString s) { qDebug().noquote() << s; });
+            QObject::connect(&conv, &LispAiConversation::answered,
+                             [&](LispAiConversation::Answer a) {
+                const auto &issues = a.issues;
+                const QString &c = a.code;
+                QJsonArray is;
+                int errors = 0;
+                int warnings = 0;
+                for (const auto &i: issues) {
+                    is.append(QJsonObject({{"line", i.line}, {"error", i.error}, {"text", i.text}}));
+                    (i.error ? errors : warnings)++;
+                }
+                turns.append(QJsonObject({{"text", a.text}, {"code", c}, {"issues", is}, {"tried", a.tried}}));
+                if (!a.fixing) {
+                    result["final_code"] = c;
+                    result["errors"] = errors;
+                    result["warnings"] = warnings;
+                    result["fix_attempts"] = a.attempt;
+                    result["tried"] = a.tried;
+                    result["final_file"] = a.file;
+                    result["where"] = a.where;
+                    exitCode = (errors == 0 && (!c.isEmpty() || !task.writesCode)) ? 0 : 1;
+                    appTmp.quit();
+                }
+            });
+            QObject::connect(&conv, &LispAiConversation::failed, [&](QString text, QString error) {
+                turns.append(QJsonObject({{"text", text}}));
+                result["error"] = error;
+                appTmp.quit();
+            });
+
+            // The file to explain, or the one that the code goes in, with the place marked
+            LispAiEdit edit = LispAiEdit::fromMarked(code);
+            if (!edit.hasSelection() && task.usesCode) {
+                edit = LispAiEdit();
+            } else {
+                code.clear();
+            }
+            conv.start(task, request, code, edit,
+                       LispAiCheck::importedCode(code + edit.file, QFileInfo(p.value(2)).absolutePath()), target, platform, firmware);
+            appTmp.exec();
+
+            result["task"] = task.id;
+            result["request"] = request;
+            result["turns"] = turns;
+            result["seconds"] = timer.elapsed() / 1000.0;
+            out << QJsonDocument(result).toJson();
+            return exitCode;
+        }
+
+        for (const auto &task: LispAiPrompt::tasks()) {
+            if (task.id == p.value(0)) {
+                QStringList docs;
+                QString code = readFile(p.value(2));
+                LispAiEdit edit = LispAiEdit::fromMarked(code);
+                if (!edit.hasSelection() && task.usesCode) {
+                    edit = LispAiEdit();
+                } else {
+                    code.clear();
+                }
+                QString user = LispAiPrompt::userMessage(task, readFile(p.value(1)), code, edit, QString(), platform,
+                                                         firmware,
+                                                         LispAiConversation::budget(), &docs,
+                                                         LispAiCheck::importedCode(code + edit.file,
+                                                             QFileInfo(p.value(2)).absolutePath()));
+                QJsonArray messages = {QJsonObject({{"role", "system"}, {"content", LispAiPrompt::systemPrompt(edit.isInside() && task.writesCode, !task.writesCode)}}),
+                                       QJsonObject({{"role", "user"}, {"content", user}})};
+                out << QJsonDocument(messages).toJson();
+                qDebug() << "Reference:" << docs.join(", ");
+                return 0;
+            }
+        }
+
+        qCritical() << "Unknown task" << p.value(0);
+        return 1;
     }
 
     if (!xmlCodePath.isEmpty()) {

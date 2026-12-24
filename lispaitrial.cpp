@@ -1,0 +1,436 @@
+/*
+    Copyright 2026 Benjamin Vedder	benjamin@vedder.se
+
+    This file is part of VESC Tool.
+
+    VESC Tool is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    VESC Tool is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+    */
+
+#include "lispaitrial.h"
+#include <QRegularExpression>
+#include <QSet>
+#include <cmath>
+#include <cstring>
+
+#ifdef HAS_LISPBM
+#include "lispBM/vl_api.h"
+#endif
+
+LispAiTrial::LispAiTrial(QObject *parent) : QObject(parent)
+{
+    mTimer.setInterval(20);
+    connect(&mTimer, &QTimer::timeout, this, &LispAiTrial::step);
+}
+
+LispAiTrial::~LispAiTrial()
+{
+    stop();
+}
+
+bool LispAiTrial::isAvailable()
+{
+#ifdef HAS_LISPBM
+    return true;
+#else
+    return false;
+#endif
+}
+
+QJsonObject LispAiTrial::defaultScenario(const QString &code, const QString &taskId)
+{
+    auto points = [](std::initializer_list<double> v) {
+        QJsonArray res;
+        for (auto it = v.begin(); it != v.end(); it += 2) {
+            res.append(QJsonArray({*it, *(it + 1)}));
+        }
+        return res;
+    };
+
+    QJsonObject signal = {
+        {"adc0", points({0.0, 0.8, 0.3, 0.8, 1.0, 3.0, 1.5, 3.0, 1.8, 0.8})},
+        {"adc-decoded0", points({0.0, 0.0, 0.3, 0.0, 1.0, 1.0, 1.5, 1.0, 1.8, 0.0})},
+        {"adc1", points({0.0, 0.8, 0.3, 0.8, 1.0, 3.0, 1.5, 3.0, 1.8, 0.8})},
+        {"adc-decoded1", points({0.0, 0.0, 0.3, 0.0, 1.0, 1.0, 1.5, 1.0, 1.8, 0.0})},
+        {"ppm", points({0.0, 0.0, 0.3, 0.0, 1.0, 1.0, 1.4, 1.0, 1.8, -1.0, 2.1, -1.0, 2.2, 0.0})},
+        {"temp-fet", points({0.0, 35.0, 0.4, 35.0, 1.4, 105.0, 2.2, 35.0})},
+        {"temp-mot", points({0.0, 45.0, 0.4, 45.0, 1.4, 125.0, 2.2, 45.0})},
+        {"vin", points({0.0, 50.4, 0.4, 50.4, 1.0, 30.0, 1.6, 52.0, 2.2, 50.4})},
+        {"speed", points({0.0, 0.0, 0.4, 0.0, 1.5, 8.0, 2.2, 0.0})},
+        {"rpm", points({0.0, 0.0, 0.4, 0.0, 1.5, 9000.0, 2.2, 0.0})},
+        {"gpio", points({0.0, 1.0, 0.5, 1.0, 0.51, 0.0, 0.7, 0.0, 0.71, 1.0})}, // A button that pulls it down
+        {"duty", points({0.0, 0.0, 0.4, 0.0, 1.5, 0.7, 2.2, 0.0})},
+        {"current", points({0.0, 0.0, 0.4, 0.0, 1.0, 40.0, 1.6, -10.0, 2.2, 0.0})},
+        {"current-in", points({0.0, 0.0, 0.4, 0.0, 1.0, 15.0, 1.6, -5.0, 2.2, 0.0})}};
+
+    // Frames with the IDs that are written in hexadecimal, as IDs of CAN usually are
+    // The value is 50 as a byte, and 257 in both byte orders for code that reads larger numbers, as those often come
+    // in small steps.
+    static const QRegularExpression large("bufget-[iu](16|24|32)");
+    const QString data = code.contains(large) ? "0101000000000000" : "3264000000000000";
+    QJsonArray frames;
+    static const QRegularExpression hex("(?<![\\w-])0x([0-9A-Fa-f]{1,8})(?![0-9A-Fa-f])");
+    auto it = hex.globalMatch(code);
+    while (it.hasNext() && frames.size() < 5) {
+        double id = it.next().captured(1).toUInt(nullptr, 16);
+        if (id > 0 && id < 0x20000000) {
+            frames.append(QJsonObject({{id < 0x800 ? "sid" : "eid", id}, {"from", 0.2}, {"to", 1.5}, {"every", 0.1},
+                                       {"data", data}}));
+        }
+    }
+
+    // The vehicle stops after 2.2 seconds, and holding can start some time after that
+    return {{"seconds", taskId == "hillhold" ? 4.0 : 2.5}, {"signals", signal}, {"frames", frames}};
+}
+
+QStringList LispAiTrial::problems(const Result &r, const QString &taskId)
+{
+    // The ranges of the commands, by their names in the simulation
+    static const QHash<QString, QString> relative = {
+        {"current-rel", "set-current-rel"}, {"brake-rel", "set-brake-rel"}, {"set-handbrake-rel", "set-handbrake-rel"},
+        {"duty", "set-duty"}};
+    QStringList res;
+    QSet<QString> seen;
+    QHash<int, int> stores;
+    double last = 0.0;
+    bool drove = false;
+    bool held = false;
+    bool plotted = false;
+
+    for (const auto &e: r.events) {
+        auto ev = e.toArray();
+        QString what = ev.at(1).toString();
+        double value = ev.at(3).toDouble();
+        if (what.startsWith("set-handbrake")) {
+            value = ev.at(4).toString().section(' ', 0, 0).remove(QRegularExpression("[a-z].*$")).toDouble();
+        }
+        last = ev.at(0).toDouble();
+
+        bool scale = what.startsWith("conf-set ") && what.endsWith("-scale");
+        if ((relative.contains(what) || scale) && fabs(value) > 1.001 && !seen.contains(what)) {
+            seen.insert(what);
+            res.append(QObject::tr("`%1` got %2, but it goes from %3 to 1.0. Divide percent by 100.0. If the code does that "
+                                   "already, the number has smaller steps than percent, so divide it by more.")
+                       .arg(scale ? QString(what).replace("conf-set ", "conf-set '") : relative.value(what))
+                       .arg(value, 0, 'f', 1).arg(scale ? "0.0" : "-1.0"));
+        }
+        static const QSet<QString> motor = {"current-rel", "current", "duty", "rpm", "brake", "brake-rel",
+                                            "set-handbrake", "set-handbrake-rel"};
+        if (motor.contains(what) && fabs(value) > 1e-6) {
+            drove = true;
+            // The vehicle has stopped after driving
+            held |= last > 2.2;
+        }
+        plotted |= what == "plot-send-points";
+
+        if (what == "eeprom-store") {
+            stores[ev.at(2).toInt()]++;
+        }
+    }
+
+    for (auto it = stores.constBegin(); it != stores.constEnd(); ++it) {
+        if (it.value() > 4) {
+            res.append(QObject::tr("The code stored to EEPROM address %1 %2 times in %3 seconds, which wears out the "
+                                   "flash memory. Store only once when something happens, such as when the speed "
+                                   "becomes zero, and remember that it is done.")
+                       .arg(it.key()).arg(it.value()).arg(last, 0, 'f', 1));
+        }
+    }
+
+    // Without the errors, as those stop the code before it gets there
+    if (r.ran && r.errors.isEmpty() && !r.incomplete) {
+        if (taskId == "plot" && !plotted) {
+            res.append(QObject::tr("The code never sent a point to the plot. Use (plot-send-points x y) in the loop."));
+        } else if (taskId == "throttle" && !drove) {
+            res.append(QObject::tr("The throttle went from 0 to full and back, but the code never commanded the motor."));
+        } else if (taskId == "hillhold" && !held) {
+            res.append(QObject::tr("The vehicle drove and stopped without throttle, but the code never held it. Check "
+                                   "that the flags for holding are set when it stops."));
+        }
+    }
+    return res;
+}
+
+bool LispAiTrial::start(const QString &code, const QJsonObject &scenario)
+{
+    // There is one runtime for all trials
+    static std::atomic<bool> busy{false};
+    if (mThread || busy.exchange(true)) {
+        return false;
+    }
+
+    static const QRegularExpression throttleRx("\\(get-(adc|adc-decoded|ppm)\\b");
+    mReadsThrottle = code.contains(throttleRx);
+    mCode = code.toUtf8();
+    mCode.append('\0');
+    mScenario = scenario;
+    mResult = Result();
+    mEeprom.clear();
+    mNextFrame.clear();
+    for (const auto &f: scenario["frames"].toArray()) {
+        mNextFrame.append(f.toObject()["from"].toDouble());
+    }
+    for (const auto &e: scenario["eeprom"].toArray()) {
+        // Address and float
+        float v = float(e.toArray().at(1).toDouble());
+        quint32 u;
+        memcpy(&u, &v, 4);
+        mEeprom.insert(e.toArray().at(0).toInt(), u);
+    }
+
+#ifdef HAS_LISPBM
+    static const vl_host_t fns = {hostPrint, hostSend, hostGet, hostSet, hostConf, hostEeprom, hostDisplay};
+    if (vl5_api.init(&fns, this)) {
+        mKeep = true;
+        mTime.start();
+        step();
+        mThread = QThread::create(vl5_api.run);
+        connect(mThread, &QThread::destroyed, []() { busy = false; });
+        mThread->start();
+        mResult.ran = vl5_api.load(mCode.constData(), mCode.size());
+        mTimer.start();
+        return true;
+    }
+#endif
+
+    busy = false;
+    return false;
+}
+
+void LispAiTrial::stop()
+{
+    mTimer.stop();
+    mKeep = false;
+    if (mThread) {
+#ifdef HAS_LISPBM
+        vl5_api.kill();
+#endif
+        mThread->wait();
+        delete mThread;
+        mThread = nullptr;
+    }
+}
+
+void LispAiTrial::end()
+{
+    stop();
+
+    // LispBM prints an error in several parts, from the line with Error to the line in its source
+    static const QRegularExpression startRx("^\\s*Error: ");
+    static const QRegularExpression skipRx("^\\s*(CTX:.*|Current:.*|UNDEFINED|eval_cps\\.c.*|\\*+|)\\s*$");
+    for (int i = 0; i < mResult.prints.size(); i++) {
+        if (!mResult.prints.at(i).contains(startRx)) {
+            continue;
+        }
+        QStringList parts = {mResult.prints.at(i).simplified().mid(7)};
+        for (int k = i + 1; k < mResult.prints.size() && k < i + 12; k++) {
+            const auto &p = mResult.prints.at(k);
+            if (p.contains(startRx) || p.startsWith('"')) {
+                break;
+            }
+            if (!p.contains(skipRx) && !parts.contains(p.simplified())) {
+                parts.append(p.simplified());
+            }
+        }
+        QString error = parts.join(", ").left(300);
+        if (!mResult.errors.contains(error)) {
+            mResult.errors.append(error);
+        }
+    }
+
+    for (const auto &e: mResult.events) {
+        auto ev = e.toArray();
+        QString what = ev.at(1).toString();
+        double t = ev.at(0).toDouble();
+        mResult.drivesAtRest = mResult.drivesAtRest || (mReadsThrottle && t > 0.05 && t < 0.28 &&
+                                                        (what == "current-rel" || what == "duty") &&
+                                                        fabs(ev.at(3).toDouble()) > 0.3);
+    }
+
+    emit finished(mResult);
+}
+
+double LispAiTrial::signal(const QString &name, double t, double def) const
+{
+    auto points = mScenario["signals"].toObject()[name].toArray();
+    double res = def;
+    for (int i = 0; i < points.size(); i++) {
+        double t1 = points.at(i).toArray().at(0).toDouble();
+        double v1 = points.at(i).toArray().at(1).toDouble();
+        if (t < t1) {
+            if (i > 0) {
+                double t0 = points.at(i - 1).toArray().at(0).toDouble();
+                double v0 = points.at(i - 1).toArray().at(1).toDouble();
+                return v0 + (v1 - v0) * (t - t0) / (t1 - t0);
+            }
+            return v1;
+        }
+        res = v1;
+    }
+    return res;
+}
+
+void LispAiTrial::step()
+{
+    double t = mTime.elapsed() / 1000.0;
+
+#ifdef HAS_LISPBM
+    vesc_mock_state_t s = {};
+    s.speed = signal("speed", t, 0.0);
+    s.rpm = s.rpm_fast = s.rpm_faster = signal("rpm", t, 0.0);
+    s.current = s.current_dir = s.iq = signal("current", t, 0.0);
+    s.current_in = signal("current-in", t, 0.0);
+    s.duty = signal("duty", t, 0.0);
+    s.duty_abs = fabs(s.duty);
+    s.vin = signal("vin", t, 50.4);
+    s.batt = signal("batt", t, 0.8);
+    s.temp_fet = signal("temp-fet", t, 35.0);
+    s.temp_mot = signal("temp-mot", t, 45.0);
+    s.ah = signal("ah", t, 1.5);
+    s.wh = signal("wh", t, 70.0);
+    s.dist = s.dist_abs = signal("dist", t, 1200.0);
+    s.ppm = signal("ppm", t, 0.0);
+    for (int i = 0; i < 4; i++) {
+        s.adc[i] = signal("adc" + QString::number(i), t, i == 0 ? 0.8 : 0.0);
+        s.adc_decoded[i] = signal("adc-decoded" + QString::number(i), t, 0.0);
+    }
+    s.imu_rpy[0] = signal("roll", t, 0.0);
+    s.imu_rpy[1] = signal("pitch", t, 0.0);
+    s.imu_rpy[2] = signal("yaw", t, 0.0);
+    s.setup_num_vescs = 1;
+    strcpy(s.fault_name, "FAULT_CODE_NONE");
+    vl5_api.mock(&s);
+
+    auto frames = mScenario["frames"].toArray();
+    for (int i = 0; i < frames.size() && mThread; i++) {
+        auto f = frames.at(i).toObject();
+        if (t >= mNextFrame.at(i) && t <= f["to"].toDouble()) {
+            mNextFrame[i] += f["every"].toDouble();
+            QByteArray data = QByteArray::fromHex(f["data"].toString().toLatin1());
+            bool eid = f.contains("eid");
+            vl5_api.event(eid ? "can-eid" : "can-sid", f[eid ? "eid" : "sid"].toInt(), 0,
+                    reinterpret_cast<const uint8_t*>(data.constData()), data.size());
+        }
+    }
+#endif
+
+    if (mThread && t >= mScenario["seconds"].toDouble(2.5)) {
+        end();
+    }
+}
+
+void LispAiTrial::record(const QString &what, int id, double value, const QString &text)
+{
+    QMutexLocker locker(&mLock);
+    if (mKeep && mResult.events.size() < 20000) {
+        mResult.events.append(QJsonArray({mTime.elapsed() / 1000.0, what, id, value, text}));
+    }
+}
+
+void LispAiTrial::hostPrint(void *host, const char *str)
+{
+    auto t = static_cast<LispAiTrial*>(host);
+    QString s = QString::fromUtf8(str);
+    t->record("print", -1, 0.0, s);
+    QMutexLocker locker(&t->mLock);
+    if (t->mKeep && t->mResult.prints.size() < 5000) {
+        t->mResult.prints.append(s);
+    }
+}
+
+void LispAiTrial::hostSend(void *host, const char *what, int id, int arg, const uint8_t *data, int len)
+{
+    Q_UNUSED(arg)
+    QByteArray d(reinterpret_cast<const char*>(data), len);
+    QString w(what);
+    bool bytes = w == "send-data" || w.startsWith("can");
+    static_cast<LispAiTrial*>(host)->record(w, id, 0.0, bytes ? QString(d.toHex()) : QString::fromUtf8(d));
+}
+
+double LispAiTrial::hostGet(void *host, const char *what, int id)
+{
+    Q_UNUSED(id)
+    auto t = static_cast<LispAiTrial*>(host);
+    const QString w(what);
+    if (w == "systime-hz") {
+        return 10000;
+    } else if (w == "can-local-id") {
+        return 10;
+    } else if (w == "fw-major" || w == "fw-minor") {
+        return w == "fw-major" ? 6 : 5;
+    } else if (w == "fault") {
+        return 0;
+    } else if (w == "vin") {
+        return 50.4;
+    } else if (w == "gpio") {
+        return round(t->signal(w, t->mTime.elapsed() / 1000.0, 1.0));
+    } else if (w == "can-msg-age" || w == "bms-msg-age") {
+        return 0.01;
+    }
+    // Values of other devices, which are the same as those of this one
+    return w.startsWith("bms-") ? 0.5 : t->signal(w, t->mTime.elapsed() / 1000.0, 0.0);
+}
+
+void LispAiTrial::hostSet(void *host, const char *what, int id, double value)
+{
+    auto t = static_cast<LispAiTrial*>(host);
+    if (strcmp(what, "stub") == 0) {
+        QMutexLocker locker(&t->mLock);
+        t->mResult.incomplete = true;
+        return;
+    }
+    t->record(what, id, value);
+}
+
+bool LispAiTrial::hostConf(void *host, const char *name, double *value, bool set, bool def)
+{
+    Q_UNUSED(def)
+    if (set) {
+        static_cast<LispAiTrial*>(host)->record(QString("conf-set ") + name, -1, *value);
+        return false;
+    }
+    static const QHash<QString, double> values = {
+        {"l_current_max", 60.0}, {"l_current_min", -60.0}, {"l_in_current_max", 40.0}, {"l_in_current_min", -20.0},
+        {"l_watt_max", 1500.0}, {"l_watt_min", -1000.0}, {"l_battery_cut_start", 40.0}, {"l_battery_cut_end", 36.0},
+        {"l_max_vin", 72.0}, {"l_min_vin", 12.0}, {"l_max_erpm", 60000.0}, {"l_min_erpm", -60000.0},
+        {"si_wheel_diameter", 0.5}, {"si_gear_ratio", 3.0}, {"si_motor_poles", 14.0}, {"si_battery_cells", 13.0}};
+    *value = values.value(name, 1.0);
+    return false;
+}
+
+bool LispAiTrial::hostEeprom(void *host, int addr, uint32_t *value, bool store)
+{
+    auto t = static_cast<LispAiTrial*>(host);
+    if (store) {
+        float f;
+        memcpy(&f, value, 4);
+        t->record("eeprom-store", addr, double(f), QString::number(*value));
+    }
+    QMutexLocker locker(&t->mLock);
+    if (store) {
+        t->mEeprom.insert(addr, *value);
+        return true;
+    }
+    if (!t->mEeprom.contains(addr)) {
+        return false;
+    }
+    *value = t->mEeprom.value(addr);
+    return true;
+}
+
+void LispAiTrial::hostDisplay(void *host, int x, int y, int w, int h, const uint32_t *rgb, uint32_t color)
+{
+    Q_UNUSED(rgb)
+    Q_UNUSED(color)
+    static_cast<LispAiTrial*>(host)->record("display", -1, 0.0, QString("%1 %2 %3 %4").arg(x).arg(y).arg(w).arg(h));
+}

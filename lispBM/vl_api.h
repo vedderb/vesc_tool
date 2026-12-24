@@ -58,7 +58,7 @@ typedef struct {
     void (*event)(const char *what, int id, int arg, const uint8_t *data, int len);
 } vl_api_t;
 
-extern const vl_api_t vl0_api, vl1_api, vl2_api, vl3_api, vl4_api;
+extern const vl_api_t vl0_api, vl1_api, vl2_api, vl3_api, vl4_api, vl5_api;
 
 #ifdef __cplusplus
 }

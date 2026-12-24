@@ -1,0 +1,369 @@
+/*
+    Copyright 2026 Benjamin Vedder	benjamin@vedder.se
+
+    This file is part of VESC Tool.
+
+    VESC Tool is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    VESC Tool is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+    */
+
+#ifndef LISPAI_H
+#define LISPAI_H
+
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+#include <QHash>
+#include <QSet>
+#include <QJsonArray>
+#include <QPointer>
+#include <QProcess>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QElapsedTimer>
+#include <QTimer>
+#include "lispaitrial.h"
+
+// The documentation and example code that VESC Tool has, in pieces that are found by the words of a request,
+// for the prompts of a language model that runs on the computer or on a server that the user chooses.
+class LispAiIndex
+{
+public:
+    enum Kind { Function, Section, Example, Glossary };
+
+    struct Chunk {
+        Kind kind = Function;
+        QString name;
+        QString source;
+        QString text;
+        // Of functions that have them in their documentation, and of examples from the functions they use
+        QString platforms;
+        QString firmware;
+        QString signature;
+        QHash<QString, int> terms;
+        // The words of the name of a function or a section, which say more than the words of the text
+        QSet<QString> nameTerms;
+        int length = 0;
+    };
+
+    struct Hit {
+        const Chunk *chunk;
+        double score;
+    };
+
+    static LispAiIndex &instance();
+
+    // Reads the documents again when they or the package archive changed
+    void update();
+    const Chunk *function(const QString &name) const;
+    const Chunk *section(const QString &name, const QString &platform) const;
+    bool isKnown(const QString &name) const;
+    // Only what the platform and firmware have, when they are given
+    static bool isAvailable(const Chunk &chunk, const QString &platform, const QString &firmware);
+    QStringList similar(const QString &name, int num, const QString &platform = QString(),
+                        const QString &firmware = QString()) const;
+    QVector<Hit> search(const QString &query, const QSet<Kind> &kinds, int num, const QString &platform = QString(),
+                        const QString &firmware = QString()) const;
+    QString render(const Chunk *chunk, int maxChars) const;
+    int size() const { return mChunks.size(); }
+
+    static QStringList words(const QString &text);
+    static QStringList symbols(const QString &code);
+
+private:
+    QVector<Chunk> mChunks;
+    QHash<QString, int> mFunctions;
+    QSet<QString> mKeywords;
+    QHash<QString, int> mDocFreq;
+    double mAvgLength = 1.0;
+    QString mKey;
+
+    void add(Chunk c);
+    void readDocs(const QStringList &paths);
+    void readKnowledgeBase();
+    void readExamples();
+    void addCode(const QString &code, const QString &source);
+};
+
+// Problems in LispBM code that a language model wrote, found with the bytecode compiler and the documentation
+class LispAiCheck
+{
+public:
+    struct Issue {
+        int line = 0;
+        QString text;
+        bool error = true;
+    };
+
+    // context is other code that is in scope, such as the rest of the file. platform is ESC or Express and
+    // firmware the version of the connected device, both empty when not known.
+    static QList<Issue> check(const QString &code, const QString &context,
+                              const QString &platform = QString(), const QString &firmware = QString());
+    // The code of the LispBM files and packages that code imports, and of their imports, with dir as the
+    // directory of relative paths. A comment with fileMark and the name is above the code of each file.
+    static QString fileMark() { return ";;; File: "; }
+    static QString importedCode(const QString &code, const QString &dir, int depth = 3);
+    // Code with brackets that do not match, with the closing brackets where the indentation says that they belong,
+    // as small models write the indentation right but lose count of the brackets. Empty when that does not help.
+    static QString fixBrackets(const QString &code);
+    // Functions, let and loops only run the first expression of their body, without an error. Puts several of them
+    // in a block, which is what other Lisps do and what models mean. Returns the code as it is without such.
+    static QString fixBodies(const QString &code);
+    // If code needs something that only context defines
+    static bool needsContext(const QString &code, const QString &context);
+    // The issues as a request to the model to fix them
+    static QString repairRequest(const QList<Issue> &issues);
+    // The code of the longest code block of a markdown answer. raw is the code as it is in the answer.
+    static QString extractCode(const QString &answer, QString *raw = nullptr);
+};
+
+// The file in the editor and the place in it that a request is about, the cursor or the selection. The code of the
+// model goes there. Definitions that it writes again replace the old ones, and new globals go above the expression
+// with the cursor, as in its loop they would start over all the time.
+class LispAiEdit
+{
+public:
+    QString file;
+    int from = 0;
+    int to = 0;
+
+    LispAiEdit() {}
+    LispAiEdit(const QString &file, int from, int to);
+    // A file with <<[ ]>> around the selection or <<|>> at the cursor, for the command line
+    static LispAiEdit fromMarked(const QString &text);
+
+    bool isEmpty() const { return file.trimmed().isEmpty(); }
+    bool hasSelection() const { return to > from; }
+    QString selection() const { return file.mid(from, to - from); }
+    // The line of the cursor or the start of the selection
+    int line() const { return file.left(from).count('\n') + 1; }
+
+    // A part of the file to replace, in the order of the file. codeLine is the line of its first line in the code.
+    struct Part {
+        int from = 0;
+        int to = 0;
+        QString text;
+        int codeLine = 1;
+    };
+    // What to change for code of the model. where tells the user where it goes.
+    QList<Part> parts(const QString &code, QString *where = nullptr) const;
+    QString applied(const QList<Part> &parts) const;
+
+    // The file with the place marked, for the prompt. Of a long file only what matters for the place and the
+    // request is whole, and only the start of the other expressions.
+    QString view(int maxChars, const QString &request) const;
+    // The expression at the top level around the place, or nothing
+    QString enclosing() const;
+    // What the check finds in the selection or the whole file. outside gets the names that nothing here defines, as they
+    // can come from another file of the project.
+    QList<LispAiCheck::Issue> problems(const QString &context, const QString &platform, const QString &firmware,
+                                       QStringList *outside) const;
+    // If the request is about something in the file, a selection or the expression with the cursor. Otherwise it can be
+    // for something new, for which the model needs all of the reference.
+    bool isInside() const;
+    // If the model needs the file for the request. A small model does worse with a file that has nothing to do with it,
+    // so without a selection or a cursor in the code the request has to be about the file by its words.
+    bool isAbout(const QString &request) const;
+    // If the place is in a loop that runs all the time
+    bool isInLoop() const;
+    // The code with its endless loop in a thread when there is more of the file after it, which would never run
+    QString withThreads(const QString &code) const;
+    // Globals outside of the selection that the parts change, which was not asked for
+    QStringList changedGlobals(const QList<Part> &parts) const;
+
+private:
+    // Where new code goes: in place of an empty line, on a new line above that of pos or on a new line below it
+    struct Place {
+        enum Where { EmptyLine, Above, Below };
+        Where where = EmptyLine;
+        int pos = 0;
+        int to = 0;
+        int indent = 0;
+        QString note;
+    };
+    Place place() const;
+};
+
+struct LispAiTask
+{
+    QString id;
+    QString name;
+    QString placeholder;
+    QString instruction;
+    QStringList symbols;
+    QStringList sections;
+    // The selection or file is put in the prompt
+    bool usesCode = false;
+    // The answer is code that is checked
+    bool writesCode = true;
+};
+
+class LispAiPrompt
+{
+public:
+    static QList<LispAiTask> tasks();
+    // edit is for a change of something in a file and explain for tasks that write no code
+    static QString systemPrompt(bool edit = false, bool explain = false);
+    // The first message of a conversation: the reference, the code and the request. context is other code that is in
+    // scope, such as that of the imports.
+    static QString userMessage(const LispAiTask &task, const QString &request, const QString &code,
+                               const LispAiEdit &edit, const QString &target, const QString &platform,
+                               const QString &firmware, int budgetChars, QStringList *usedDocs = nullptr,
+                               const QString &context = QString());
+    // A later message of a conversation, with reference that the earlier ones did not have
+    static QString followUpMessage(const LispAiTask &task, const QString &request, const LispAiEdit &edit, bool withFile,
+                                   const QString &platform, const QString &firmware, int budgetChars,
+                                   QStringList *usedDocs, const QString &context = QString());
+};
+
+// A client for the chat completions of an OpenAI-compatible server, such as llama-server of llama.cpp,
+// Ollama or LM Studio. It can start llama-server itself with a model file.
+class LispAiClient : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit LispAiClient(QObject *parent = nullptr);
+    ~LispAiClient();
+
+    // temperature overrides the one in the settings when it is not negative. frequencyPenalty keeps text from repeating
+    // itself. It is not for code, which has to.
+    void chat(const QJsonArray &messages, double temperature = -1.0, double frequencyPenalty = 0.0);
+    void abort();
+    bool isBusy() const { return !mReply.isNull() || mWaitingForServer; }
+    void stopServer();
+    QString serverLog() const { return mServerLog; }
+
+    static QString settingUrl();
+    static bool settingStartServer();
+
+signals:
+    void status(QString text);
+    void token(QString text);
+    void finished(QString text, QString error);
+
+private:
+    QNetworkAccessManager mNet;
+    QPointer<QNetworkReply> mReply;
+    QProcess *mServer = nullptr;
+    QString mServerLog;
+    QByteArray mBuffer;
+    QString mText;
+    bool mInThink = false;
+    bool mThought = false;
+    bool mCutOff = false;
+    QString mStreamError;
+    QJsonArray mPending;
+    double mTemperature = -1.0;
+    double mFrequencyPenalty = 0.0;
+    bool mWaitingForServer = false;
+    QTimer mHealthTimer;
+    QElapsedTimer mServerStarted;
+    QElapsedTimer mRequestTime;
+    int mTokens = 0;
+    QString mStats;
+
+    void send();
+    void checkHealth();
+    void startServerAndSend();
+    void processLine(const QByteArray &line);
+    void fail(const QString &error);
+};
+
+// A conversation with the model about a task: the prompt, the answers, the check of their code and the requests
+// to fix it, the same for the panel of the Lisp page and for the command line
+class LispAiConversation : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit LispAiConversation(QObject *parent = nullptr);
+
+    LispAiClient *client() const { return mClient; }
+    bool isEmpty() const { return mMessages.isEmpty(); }
+    bool isBusy() const { return mClient->isBusy() || mTrialOf == AnswerTrial || mTrialWaits; }
+    QString taskId() const { return mTask.id; }
+
+    // code is what the task is about, such as the file to explain. edit is the file that the code of the model goes
+    // in, or empty when it stands alone. context is other code that it can use, such as the imports. platform and
+    // firmware are those of the target, for the check.
+    void start(const LispAiTask &task, const QString &request, const QString &code, const LispAiEdit &edit,
+               const QString &context, const QString &target, const QString &platform, const QString &firmware);
+    void followUp(const QString &request, const LispAiEdit &edit, const QString &context);
+    void stop();
+    void clear();
+
+    static int budget();
+    static int maxFixAttempts();
+
+    struct Answer {
+        QString text;
+        QString code;
+        // The problems of the code. When fixing is set the model is asked to fix them, and another answer follows.
+        QList<LispAiCheck::Issue> issues;
+        bool fixing = false;
+        int attempt = 0;
+        // The code ran in the simulation without errors
+        bool tried = false;
+        // The issues are those of the code that the answer explains
+        bool reviewed = false;
+        // The file with the code in it, and where that is, when the request was about a file
+        QString file;
+        QString where;
+    };
+
+signals:
+    void status(QString text);
+    void token(QString text);
+    void answered(LispAiConversation::Answer answer);
+    void failed(QString partialText, QString error);
+
+private:
+    LispAiClient *mClient;
+    LispAiTrial *mTrial;
+    Answer mAnswer;
+    QString mDbcCode;
+    QJsonArray mMessages;
+    LispAiTask mTask;
+    QString mContext;
+    QString mPlatform;
+    QString mFirmware;
+    QStringList mUsedDocs;
+    int mFixAttempt = 0;
+    QString mFailedCode; // From the previous attempt
+
+    // The file that the code goes in. It runs too, as its own errors are not from the code of the model.
+    LispAiEdit mEdit;
+    QString mRequest;
+    bool mInFile = false;
+    QSet<QString> mOldProblems;
+    // For explanations, what the check says about the code that the answer is about
+    void review(const LispAiEdit &edit, const QString &context);
+    bool mReviewed = false;
+    QList<LispAiCheck::Issue> mReview;
+    enum TrialOf { NoTrial, FileTrial, AnswerTrial };
+    TrialOf mTrialOf = NoTrial;
+    bool mTrialWaits = false;
+
+    void setEdit(const LispAiEdit &edit, const QString &context);
+    QList<LispAiCheck::Issue> checkCode(const QString &code);
+    bool canTry(const QString &code) const;
+    void startTrial();
+    void trialFinished(const LispAiTrial::Result &r);
+    static QString problemKey(const QString &text);
+    void clientFinished(const QString &text, const QString &error);
+    void finishAnswer();
+};
+
+#endif // LISPAI_H

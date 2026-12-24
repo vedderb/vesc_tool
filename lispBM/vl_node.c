@@ -521,6 +521,70 @@ static lbm_value vx_true(lbm_value *args, lbm_uint argn) {
     return ENC_SYM_TRUE;
 }
 
+// Same as utils_throttle_curve in the firmware
+static lbm_value vx_throttle_curve(lbm_value *args, lbm_uint argn) {
+    LBM_CHECK_ARGN_NUMBER(4);
+    float val = lbm_dec_as_float(args[0]);
+    float curve = val >= 0.0f ? lbm_dec_as_float(args[1]) : lbm_dec_as_float(args[2]);
+    float a = fminf(fabsf(val), 1.0f);
+    float res = a;
+
+    switch (lbm_dec_as_i32(args[3])) {
+    case 0: // Exponential
+        res = curve >= 0.0f ? 1.0f - powf(1.0f - a, 1.0f + curve) : powf(a, 1.0f - curve);
+        break;
+    case 1: // Natural
+        if (fabsf(curve) >= 1e-10f) {
+            res = curve >= 0.0f ? 1.0f - (expf(curve * (1.0f - a)) - 1.0f) / (expf(curve) - 1.0f) :
+                                  (expf(-curve * a) - 1.0f) / (expf(-curve) - 1.0f);
+        }
+        break;
+    case 2: // Polynomial
+        res = curve >= 0.0f ? 1.0f - (1.0f - a) / (1.0f + curve * a) : a / (1.0f - curve * (1.0f - a));
+        break;
+    default:
+        break;
+    }
+
+    return lbm_enc_float(val < 0.0f ? -res : res);
+}
+
+#ifdef VL_TRACE
+// The trial runs of the Lisp assistant also see the calls that the simulation only accepts, and if something
+// was called that it does not have
+#define TRACE_LIST \
+    X(0, "gpio-configure") X(1, "gpio-write") X(2, "plot-init") X(3, "plot-add-graph") X(4, "plot-set-graph") \
+    X(5, "plot-send-points") X(6, "app-disable-output") X(7, "foc-beep") X(8, "app-adc-override") \
+    X(9, "set-handbrake") X(10, "set-handbrake-rel") X(11, "set-servo") X(12, "app-ppm-override")
+
+static void vl_trace(const char *name, lbm_value *args, lbm_uint argn) {
+    char buf[300];
+    int n = 0;
+    for (lbm_uint i = 0;i < argn && n < 200;i++) {
+        char val[100];
+        lbm_print_value(val, sizeof(val), args[i]);
+        n += snprintf(buf + n, sizeof(buf) - n, "%s%s", i > 0 ? " " : "", val);
+    }
+    fns->send(host, name, -1, 0, (const uint8_t*)buf, n);
+}
+
+#define X(n, name) \
+    static lbm_value vx_trace_##n(lbm_value *args, lbm_uint argn) { vl_trace(name, args, argn); return ENC_SYM_TRUE; }
+TRACE_LIST
+#undef X
+
+static lbm_value vx_trace_gpio_read(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    return lbm_enc_i((lbm_int)fns->get(host, "gpio", 0));
+}
+
+static lbm_value vx_trace_stub(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    fns->set(host, "stub", -1, 0.0);
+    return ENC_SYM_NIL;
+}
+#endif
+
 static bool render_image(image_buffer_t *img, uint16_t x, uint16_t y, color_t *colors) {
     uint32_t *rgb = malloc(sizeof(uint32_t) * img->width * img->height);
     if (!rgb) {
@@ -646,6 +710,20 @@ static bool vl_init(const vl_host_t *f, void *h) {
     for (unsigned int i = 0;i < sizeof(ok) / sizeof(ok[0]);i++) {
         lbm_add_extension(ok[i], vx_true);
     }
+
+    lbm_add_extension("throttle-curve", vx_throttle_curve);
+
+#ifdef VL_TRACE
+#define X(n, name) lbm_add_extension(name, vx_trace_##n);
+    TRACE_LIST
+#undef X
+    lbm_add_extension("gpio-read", vx_trace_gpio_read);
+    for (int i = 0;i < EXT_MAX;i++) {
+        if (vl_extensions[i].fptr == ext_stub) {
+            vl_extensions[i].fptr = vx_trace_stub;
+        }
+    }
+#endif
 
     return true;
 }

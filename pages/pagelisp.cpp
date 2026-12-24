@@ -67,6 +67,7 @@ PageLisp::PageLisp(QWidget *parent) :
     ui->bytecodeButton->setIcon(Utility::getIcon("icons/Process-96.png"));
     ui->helpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
     ui->docButton->setIcon(Utility::getIcon("icons/Document-96.png"));
+    ui->assistantButton->setIcon(Utility::getIcon("icons/Wizard-96.png"));
     ui->clearConsoleButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->openRecentButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
     ui->removeSelectedButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
@@ -157,6 +158,29 @@ PageLisp::PageLisp(QWidget *parent) :
     ui->splitter->setSizes(QList<int>({1000, 300}));
     ui->splitter_2->setSizes(QList<int>({1000, 500}));
 
+    // The assistant is between the editor and the side panel, and gets room when it is shown
+    mAssistant = new LispAssistant(this);
+    mAssistant->setEditorGetter([this]() {
+        return qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+    });
+    connect(mAssistant, &LispAssistant::openInNewTab, this, [this](QString code) {
+        createEditorTab("", code);
+    });
+    ui->splitter->insertWidget(1, mAssistant);
+    ui->splitter->setCollapsible(1, false);
+    mAssistant->setMinimumWidth(250);
+    connect(ui->assistantButton, &QPushButton::toggled, this, [this](bool checked) {
+        mAssistant->setVisible(checked);
+        QSettings().setValue("lispAi/visible", checked);
+        auto sizes = ui->splitter->sizes();
+        if (checked && sizes.size() == 3 && sizes.at(1) < 300) {
+            int width = qMin(450, sizes.at(0) / 2);
+            ui->splitter->setSizes(QList<int>({sizes.at(0) - width, width, sizes.at(2)}));
+        }
+    });
+    mAssistant->setVisible(false);
+    ui->assistantButton->setChecked(QSettings().value("lispAi/visible", false).toBool());
+
     // The experiment plot gets at least half of the height when its tab is opened
     connect(ui->tabWidget, &QTabWidget::currentChanged, [this]() {
         QList<int> sizes = ui->splitter_2->sizes();
@@ -243,6 +267,7 @@ void PageLisp::setVesc(VescInterface *vesc)
 {
     mVesc = vesc;
     mLoader.setVesc(vesc);
+    mAssistant->setVesc(vesc);
     ui->experimentPlot->setVesc(vesc);
 
     connect(mVesc->commands(), &Commands::lispPrintReceived, this, [this](QString str) {

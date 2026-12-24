@@ -1,0 +1,80 @@
+---
+title: Encoder connections
+keywords: encoder wiring, connect encoder, maxim, pronto, classic, duet, minim adc1 adc2, sensor port, uart shared, encoder pinout, pins, hall port, hall sensor port, comm port, spi, sck, miso, cs, nss, hall1, hall2, hall3, 5v, 3.3v, supply, shielded cable, rs485, rs422, adc1, adc2, sin, cos, index, a b i z
+sources: bldc encoder/encoder_cfg.c encoder_cfg_as504x encoder_cfg_amt22 encoder_cfg_ABI encoder_cfg_mt6816 encoder_cfg_bissc encoder_cfg_TS5700N8501, bldc encoder/encoder.c SENSOR_PORT_3V3 SENSOR_PORT_5V APP_ADC_UART, bldc hwconf/hw.h ENCODER_SIN_VOLTS HW_SPI_PORT_SCK, bldc hwconf/vesc/maxim/hw_maxim_core.c SENSOR_PORT_MODE_SINCOS HW_ADC_EXT3_PIN, bldc hwconf/vesc/classic/hw_classic_core.c SENSOR_PORT_MODE_SINCOS, bldc hwconf/vesc/minim/hw_minim_core.h HW_ADC_EXT2_PIN, bldc encoder/enc_pwm.c HW_ICU_DEV servodec_stop, res/config parameters_mcconf.xml m_sensor_port_mode
+---
+
+# Encoder connections
+
+Which wire of the encoder goes to which pin, and which apps have to be off. The manual of the controller shows where the pins are.
+
+## VESC Labs controllers: ABI, sin/cos, AS5047
+
+On VESC Labs controllers the encoder goes on the sensor port, on the same pins as hall sensors:
+
+| Encoder | Hall 1 | Hall 2 | Hall 3 |
+|---|---|---|---|
+| ABI Encoder | A | B | Index (I or Z) |
+| Sin/Cos Encoder, not on Minim | Sin | Cos | Not used |
+| PWM + ABI | A | B | Index, and PWM on the PPM input |
+| AS5047 Encoder | SCK | MISO | CS |
+
+The supply is 5 V and GND from the same port.
+
+- **VESC Minim** differs from the others, see [below](#vesc-minim).
+- **VESC Duet and Duet XS** only support hall sensors. The ABI encoder of VESC Labs works there in hall sensor mode, for motors with at most 32 poles. The package **VL ABI Encoder Config** sets it up.
+- **VESC Maxim, Maxim+ and Pronto** share the sensor pins with the UART. From firmware 7.00 the UART pins are released by themselves when a sensor is used, and before that the UART app has to be turned off. For AMT22 and TLE5012 this works from firmware 8.00. The buttons for reverse and cruise control in the ADC app are on the same pins, so they cannot be used together with a sensor.
+- **VESC Pronto shipped until 2026-03-15**, with a green board: A and I of the ABI encoder are swapped on the board. Swap the two wires of the encoder. Later boards are black and correct.
+- **SPI encoders for the COMM port**, such as AS5X47U, MT6816, MT6835, MA782 and BiSS-C, do not work on VESC Labs controllers, as there is no SPI clock on a pin that the firmware can use for them. From firmware 8.00 they give the fault `ENCODER_SPI`. Use one of the types in the table.
+
+## VESC Minim
+
+- **ABI** goes on the sensor port, with A on Hall 1, B on Hall 2 and the index on Hall 3.
+- **AS5047** goes on the sensor port too, with SCK on Hall 1, MISO on Hall 2 and CS on Hall 3.
+- The UART is on the connector for the display and not on the sensor pins, so a display can be used together with the encoder.
+- **Sin/cos** is not on the sensor port. The firmware reads sin on ADC1 and cos on ADC2, which are the inputs for throttle and brake on the connector for the display. They are not made for an encoder, and the ADC app cannot be used at the same time. Use an ABI or AS5047 encoder instead.
+
+## Sin/cos
+
+The sin/cos encoder needs 4 wires: 5 V, GND, sin and cos. On VESC Classic, Classic+, Maxim, Maxim+ and Pronto sin is on Hall 1 and cos on Hall 2. VESC Minim has sin on ADC1 and cos on ADC2 instead, which is not recommended, see [VESC Minim](#vesc-minim). If the two are swapped, the encoder counts in the other direction, and the detection takes care of it with **Encoder Inverted**.
+
+The offset and amplitude settings are in **Motor Settings > General > Sensors**: **Sine Offset**, **Sine Amplitude**, **Cosine Offset** and **Cosine Amplitude**. They are the voltages that the processor sees. The inputs have voltage dividers, so **the voltage at the connector is higher and cannot be used for the settings**. See [sin/cos settings](setup.md#sincos-settings) for how to find them. The default is a signal around 1.65 V that goes 1 V up and down.
+
+## Other controllers: sensor port
+
+ABI, AS5047 and PWM + ABI are connected as in the table above. These use the same pins:
+
+| Encoder | Hall 1 | Hall 2 | Hall 3 |
+|---|---|---|---|
+| AMT22 (SW SPI) | SCK | MISO | CS |
+| TLE5012 Encoder (SSC SW) | SCK | DATA | CS |
+
+- AMT22: connect MOSI of the encoder to GND.
+- Turn off the UART app for them on controllers where the UART is on the same pins.
+- Sin and cos are on pins of their own on some controllers, and on ADC1 (sin) and ADC2 (cos) on the rest. The ADC app cannot use the same pins then.
+- Older controllers often have filters on the hall sensor inputs. They are good for hall sensors, but can be too slow for these signals, also for ABI at high speed.
+- Controllers that can switch the voltage of the sensor port give 3.3 V for AS5047, AS5X47U and MA782, and 5 V for the others. Check that the encoder can take the voltage.
+
+## Other controllers: COMM port
+
+These need a controller with SPI on the COMM port.
+
+| Encoder | Pins | Apps that have to be off |
+|---|---|---|
+| AS5X47U, MT6816, MT6835, MA782 | SCK, MISO, MOSI, NSS (CS) | ADC, UART and I2C |
+| AD2S1205 | SCK, MISO, NSS (CS) | ADC, UART and I2C |
+| BISSC | CLK on SCK and data on MISO, through an RS422 transceiver such as MAX490 | ADC, UART and I2C |
+| TLE5012 (SSC HW) | ADC1 as SCK, TX as DATA, NSS as CS | ADC, UART and I2C |
+| TS5700N8501 | TX and RX, through an RS485 transceiver such as ADM485, with ADC1 as direction | UART and ADC. The controller turns them off by itself. |
+
+On most of them SCK is the same pin as ADC1, MISO is ADC2, and NSS is either a pin of its own or RX.
+
+## PWM
+
+Connect the signal to the PPM input. The width of the pulse in relation to its period is the angle. The PPM app has to be off.
+
+## Cable
+
+- Keep it short, and away from the motor wires. SPI is made for some centimeters on a board, not for long cables.
+- Use a shielded cable, with the shield connected to GND at the controller only.
+- For longer cables ABI, sin/cos, BiSS-C and RS485 are better.

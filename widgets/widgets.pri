@@ -38,6 +38,8 @@ HEADERS += \
     $$PWD/cachemanager.h \
     $$PWD/helppanel.h \
     $$PWD/knowledgebase.h \
+    $$PWD/helpsearch.h \
+    $$PWD/helpask.h \
     $$PWD/mrichtextedit.h \
     $$PWD/mtextedit.h \
     $$PWD/pagelistitem.h \
@@ -83,6 +85,8 @@ SOURCES += \
     $$PWD/cachemanager.cpp \
     $$PWD/helppanel.cpp \
     $$PWD/knowledgebase.cpp \
+    $$PWD/helpsearch.cpp \
+    $$PWD/helpask.cpp \
     $$PWD/mrichtextedit.cpp \
     $$PWD/mtextedit.cpp \
     $$PWD/pagelistitem.cpp \

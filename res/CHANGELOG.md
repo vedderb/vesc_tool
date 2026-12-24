@@ -49,7 +49,8 @@
 * C code blocks in LispBM files between @VESC_C_BEGIN and @VESC_C_END, translated to LispBM on upload and stream. Supports functions, scalar types with C arithmetic, arrays, pointer parameters, switch and preprocessor conditionals, and calls to VESC extensions and LispBM functions.
 * C blocks get C highlighting and comments in the editor, a hover popup with the generated LispBM and underlined errors. C code can also be pasted as LispBM from the right-click menu.
 * LispBM editor help as a document with an introduction, the keyboard commands and the C block documentation, and new C block examples.
-* Help panel on the right side instead of help popups, with back and forward, and the VESC Labs glossary and FAQ: searchable, proposed below related help texts and available offline.
+* Help panel on the right side instead of help popups, with back and forward, documentation about faults, encoders, the VESC Labs controllers, the CAN-bus and the Data Analysis pages, and the VESC Labs glossary and FAQ, proposed below related help texts and available offline.
+* The search of the help panel covers the documentation, glossary, FAQ, help texts of the settings and fault codes, with the best results first, and also finds words with typos. With a language model it also answers questions, with links to the parts of the help that the answer is from.
 * Cleaner markdown styling of inline code, code blocks, tables, quotes and GitHub-style callouts.
 * Only scan CAN once per connection in the mobile UI.
 * Fixed the Roboto Bold font not loading.
@@ -79,6 +80,7 @@
 * Faster BLE transfers with larger writes when the MTU allows it. On Android the connection priority is raised during transfers, with an option to keep it raised.
 * Faster QML loading on connect and when switching CAN device.
 * Mobile FOC detection shows Lq - Ld and the encoder result, and applies the encoder settings.
+* The encoder detection says which fault stopped it, with firmware 8.00.
 * IMU detection and direction setup work across firmware versions.
 * Fixed profiles being sent to the VESC Express instead of the motor controller.
 * Fixed LispBM upload in the mobile UI not erasing the old code first.

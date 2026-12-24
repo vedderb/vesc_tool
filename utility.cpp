@@ -861,6 +861,27 @@ ENCODER_DETECT_RES Utility::measureEncoderBlocking(VescInterface *vesc, double c
     return resDetect;
 }
 
+// Why the encoder detection failed, or an empty string if it did not. The firmware says it with the offset: 1001 when no
+// encoder is configured, and from 8.00 1100 plus the fault code when a fault stopped the detection.
+QString Utility::encoderDetectError(double offset)
+{
+    if (offset <= 1000.0) {
+        return QString();
+    }
+
+    int fault = qRound(offset) - 1100;
+    if (fault <= FAULT_CODE_NONE) {
+        return tr("Encoder support is not enabled. Enable it in the general settings.");
+    }
+
+    QString name = Commands::faultToStr(mc_fault_code(fault));
+    QString description = faultToDescription(mc_fault_code(fault));
+    if (description.isEmpty()) {
+        return tr("A fault stopped the detection: %1 (%2)").arg(name).arg(fault);
+    }
+    return tr("A fault stopped the detection: %1\n\n%2").arg(name, description);
+}
+
 bool Utility::waitMotorStop(VescInterface *vesc, double erpmTres, int timeoutMs)
 {
     QTimer t;
@@ -1841,19 +1862,22 @@ QString Utility::strCrc32(QString str)
     return QString::number(crc);
 }
 
-QString Utility::makeDir(QString path)
+QString Utility::makeDir(QString path, bool create)
 {
     // A relative path is from the folder the tool was started in. That can be one that cannot
     // be written, such as / when it is opened from Finder, then it goes in Documents/VESC Tool.
-    // An Android content:// folder is not relative, even if Qt says so.
+    // An Android content:// folder is not relative, even if Qt says so. Without create it only gives
+    // the folder, for listing what is in it.
     QDir dir(path);
-    if (dir.exists() || dir.mkpath(".") || !dir.isRelative() || path.contains("://")) {
+    if (dir.exists() || (create && dir.mkpath(".")) || !dir.isRelative() || path.contains("://")) {
         return path;
     }
 
     path = QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) +
                            "/VESC Tool/" + path);
-    QDir().mkpath(path);
+    if (create) {
+        QDir().mkpath(path);
+    }
     return path;
 }
 

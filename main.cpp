@@ -34,6 +34,9 @@
 #include "virtualvesc.h"
 #include "lispai.h"
 #include "lispaitrial.h"
+#include "widgets/helpask.h"
+#include "widgets/helpdialog.h"
+#include "widgets/knowledgebase.h"
 
 #include <QApplication>
 #include <QStyleFactory>
@@ -71,6 +74,7 @@
 #include <QProxyStyle>
 #include <QCursor>
 #include <QHeaderView>
+#include <QTextDocumentFragment>
 #include <QtConcurrent/QtConcurrent>
 
 // Draws what the style sheet (res/style.qss) cannot: group boxes are a blue title with a line over a card,
@@ -301,6 +305,8 @@ static void showHelp()
     qDebug() << "--lispAiCheck [file:optPlatform:optFirmware] : Check a LispBM file as the Lisp assistant checks the code of the model, one line per problem. The platform is ESC or Express.";
     qDebug() << "--lispAiPrompt [task:requestFile:optCodeFile] : Print the chat messages of the Lisp assistant for a task and request as JSON.";
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
+    qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
+    qDebug() << "--helpAsk [question] : Ask the language model as the help panel does, and print the texts that it got and the answer as JSON.";
     qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS, LISPAI_FIX_ATTEMPTS and LISPAI_C override the settings, and LISPAI_THINK lets the model think.";
 }
 
@@ -632,6 +638,8 @@ int main(int argc, char *argv[])
     QString lispAiPromptArgs = "";
     QString lispAiSearchQuery = "";
     QString lispAiRunArgs = "";
+    QString helpSearchQuery = "";
+    QString helpAskQuestion = "";
 
     // Arguments can be hard-coded in a build like this:
 //    qmlWindowSize = QSize(400, 800);
@@ -1042,13 +1050,16 @@ int main(int argc, char *argv[])
             found = true;
         }
 
-        if (str == "--lispAiCheck" || str == "--lispAiPrompt" || str == "--lispAiSearch" || str == "--lispAiRun") {
+        if (str == "--lispAiCheck" || str == "--lispAiPrompt" || str == "--lispAiSearch" || str == "--lispAiRun" ||
+                str == "--helpSearch" || str == "--helpAsk") {
             if ((i + 1) < args.size()) {
                 i++;
                 QMap<QString, QString*> targets = {{"--lispAiCheck", &lispAiCheckPath},
                                                    {"--lispAiPrompt", &lispAiPromptArgs},
                                                    {"--lispAiSearch", &lispAiSearchQuery},
-                                                   {"--lispAiRun", &lispAiRunArgs}};
+                                                   {"--lispAiRun", &lispAiRunArgs},
+                                                   {"--helpSearch", &helpSearchQuery},
+                                                   {"--helpAsk", &helpAskQuestion}};
                 *targets.value(str) = args.at(i);
                 found = true;
             } else {
@@ -1076,6 +1087,69 @@ int main(int argc, char *argv[])
         qDebug() << "Downloading package archive...";
         loader.downloadPackageArchive();
         qDebug() << "Package archive downloaded!";
+    }
+
+    if (!helpSearchQuery.isEmpty() || !helpAskQuestion.isEmpty()) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+        QApplication appTmp(argc, argv);
+        QTextStream out(stdout);
+        VescInterface vesc;
+        Utility::configLoadLatest(&vesc);
+        KnowledgeBase kb;
+        kb.read();
+        HelpSearch search;
+        search.build(kb, &vesc);
+
+        if (!helpSearchQuery.isEmpty()) {
+            // Several can be on a line each
+            const QStringList queries = helpSearchQuery.split('\n', Qt::SkipEmptyParts);
+            for (const auto &query: queries) {
+                if (queries.size() > 1) {
+                    out << "# " << query << "\n";
+                }
+                if (query.startsWith("find:")) {
+                    // find:question|words is what the model gets for a question
+                    for (const auto &i: search.find(query.section('|', 0, 0).mid(5), query.section('|', 1), HelpSearch::maxTexts)) {
+                        out << i.section << "\t" << i.title << "\t" << i.link << "\n";
+                    }
+                    continue;
+                }
+                if (!query.startsWith("related")) {
+                    for (const auto &h: search.search(query, 12)) {
+                        out << QString::number(h.score, 'f', 2) << "\t" << h.item->section << "\t" << h.item->title << "\t" << h.item->link << "\n";
+                    }
+                    continue;
+                }
+                // related10:name is what they are chosen from
+                const int num = query.startsWith("related10:") ? 10 : 4;
+                const QString name = query.section(':', 1);
+                for (auto params: {vesc.mcConfig(), vesc.appConfig(), vesc.infoConfig()}) {
+                    if (auto p = params->getParam(name)) {
+                        for (const auto &h: search.related(p->longName, HelpDialog::paramLocation(params, name), QTextDocumentFragment::fromHtml(p->description).toPlainText(), num)) {
+                            out << QString::number(h.score, 'f', 2) << "\t" << h.item->section << "\t" << h.item->title << "\t" << h.item->link << "\n";
+                        }
+                        break;
+                    }
+                }
+            }
+            return 0;
+        }
+
+        HelpAsk ask;
+        QJsonArray sources;
+        QObject::connect(&ask, &HelpAsk::sources, &appTmp, [&](const QVector<HelpSearch::Item> &items) {
+            sources = QJsonArray();
+            for (const auto &i: items) {
+                sources.append(QJsonArray({i.section, i.title, i.link, i.text}));
+            }
+        });
+        QObject::connect(&ask, &HelpAsk::finished, &appTmp, [&](QString text, QString error) {
+            out << QJsonDocument(QJsonObject({{"question", helpAskQuestion}, {"sources", sources}, {"answer", text},
+                                              {"error", error}})).toJson(QJsonDocument::Compact) << "\n";
+            QTimer::singleShot(0, &appTmp, &QCoreApplication::quit);
+        });
+        ask.ask(helpAskQuestion, &search);
+        return appTmp.exec();
     }
 
     if (!lispAiCheckPath.isEmpty() || !lispAiPromptArgs.isEmpty() || !lispAiSearchQuery.isEmpty() ||

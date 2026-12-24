@@ -475,14 +475,17 @@ void PageLogAnalysis::setVesc(VescInterface *vesc)
             updatePlots();
 
             if (mLogRt.size() >= 5) {
-                auto localLogPath = QSettings().value("path_local_log").toString();
-                QDir logDir(localLogPath);
+                QDir logDir(Utility::makeDir(QSettings().value("path_local_log", "./log_local").toString()));
 
                 if (logDir.exists()) {
                     auto dateStr = QDateTime::currentDateTime().toString("yyyy-MM-dd_hh-mm-ss");
                     auto path = logDir.canonicalPath() + "/log_" + dateStr + ".csv";
                     saveCsv(path);
                     on_logLocalRefreshButton_clicked();
+                } else {
+                    mVesc->emitMessageDialog("Save Log", "The log was not saved, as the folder for local logs could not "
+                                                         "be created. Choose another one in Edit > Preferences > Paths.",
+                                             false);
                 }
             }
         });
@@ -2350,7 +2353,7 @@ void PageLogAnalysis::on_logLocalRefreshButton_clicked()
             dirPath.remove(0, 3);
         }
 
-        QDir dir(dirPath);
+        QDir dir(Utility::makeDir(dirPath, false));
         if (dir.exists()) {
             foreach (QFileInfo f, dir.entryInfoList(QStringList() << "*.csv" << "*.Csv" << "*.CSV",
                                                     QDir::Files, QDir::Name)) {

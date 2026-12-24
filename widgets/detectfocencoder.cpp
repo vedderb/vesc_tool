@@ -96,7 +96,8 @@ void DetectFocEncoder::setVesc(VescInterface *vesc)
 void DetectFocEncoder::encoderParamReceived(ENCODER_DETECT_RES res)
 {
     // The tiles show whether the last detection worked, and Apply is the next step after a good one
-    bool ok = res.offset <= 1000.0;
+    const QString error = Utility::encoderDetectError(res.offset);
+    bool ok = error.isEmpty();
     for (auto *t: {ui->offsetTile, ui->ratioTile}) {
         Utility::setStyleProperty(t, "ok", ok);
         Utility::setStyleProperty(t, "failed", !ok);
@@ -107,9 +108,9 @@ void DetectFocEncoder::encoderParamReceived(ENCODER_DETECT_RES res)
     Utility::setStyleProperty(ui->applyButton, "primary", ok);
     Utility::setStyleProperty(ui->applyStep, "next", ok);
 
-    if (res.offset > 1000.0) {
-        mVesc->emitStatusMessage(tr("Encoder not enabled in firmware"), false);
-        QMessageBox::critical(this, "Error", "Encoder support is not enabled. Enable it in the general settings.");
+    if (!ok) {
+        mVesc->emitStatusMessage(tr("Encoder Detection Failed"), false);
+        QMessageBox::critical(this, "Error", error);
     } else {
         mVesc->emitStatusMessage(tr("Encoder Result Received"), true);
         ui->offsetBox->setValue(res.offset);

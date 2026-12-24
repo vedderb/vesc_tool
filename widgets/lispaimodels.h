@@ -28,9 +28,11 @@ class QPushButton;
 class QLabel;
 class QProgressBar;
 class QCheckBox;
+class QVBoxLayout;
+class QFrame;
 
-// Downloads a language model to this computer for the Lisp Assistant, and chooses between it and the server in the
-// settings. A download goes on when the window is closed.
+// Downloads a language model to this computer for the Lisp Assistant and the help, and chooses between it and the server
+// in the settings. A download goes on when the window is closed.
 class LispAiModels : public QDialog
 {
     Q_OBJECT
@@ -42,15 +44,22 @@ private:
     struct Row {
         QRadioButton *use;
         QPushButton *button;
-        QLabel *state;
+        // Small capitals after the name: what it is used for, or how far the download is
+        QLabel *badge;
+        // Under the text of the model, and only while it is downloaded
+        QWidget *download;
+        QProgressBar *bar;
+        QLabel *progress;
     };
 
     QHash<QString, Row> mRows;
     QRadioButton *mServer;
     QCheckBox *mGpu;
-    QProgressBar *mBar;
+    QLabel *mServerUrl;
     QLabel *mStatus;
 
+    QVBoxLayout *addCard(QVBoxLayout *layout, QRadioButton *use, QLabel *badge, QPushButton *button, QLabel *info);
+    void showError(const QString &error);
     void update();
     void clicked(const QString &id);
 };

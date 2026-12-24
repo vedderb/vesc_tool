@@ -50,6 +50,8 @@ public:
         // Of functions that have them in their documentation, and of examples from the functions they use
         QString platforms;
         QString firmware;
+        // The controller that a page is about, when no other has what is in it
+        QString hardware;
         QString signature;
         QHash<QString, int> terms;
         // The words of the name of a function or a section, which say more than the words of the text
@@ -73,8 +75,9 @@ public:
     static bool isAvailable(const Chunk &chunk, const QString &platform, const QString &firmware);
     QStringList similar(const QString &name, int num, const QString &platform = QString(),
                         const QString &firmware = QString()) const;
+    // What only one controller has is left out, unless hardware names that controller
     QVector<Hit> search(const QString &query, const QSet<Kind> &kinds, int num, const QString &platform = QString(),
-                        const QString &firmware = QString()) const;
+                        const QString &firmware = QString(), const QString &hardware = QString()) const;
     QString render(const Chunk *chunk, int maxChars) const;
     int size() const { return mChunks.size(); }
 
@@ -291,7 +294,12 @@ public:
     static QString settingUrl();
     static bool settingStartServer();
 
+    // Looks if there is a model to use, without starting one
+    void checkAvailable();
+
 signals:
+    // name is empty when there is none
+    void available(QString name, bool onThisComputer);
     void status(QString text);
     void token(QString text);
     void finished(QString text, QString error);
@@ -300,6 +308,7 @@ private:
     QNetworkAccessManager mNet;
     QPointer<QNetworkReply> mReply;
     QPointer<QNetworkReply> mHealthReply;
+    QPointer<QNetworkReply> mModelsReply;
     QProcess *mServer = nullptr;
     QString mServerLog;
     QByteArray mBuffer;

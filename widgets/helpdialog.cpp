@@ -56,7 +56,7 @@ HelpDialog::~HelpDialog()
 }
 
 // Where the parameter is edited, such as App / ADC / General, as parameters of different apps have the same name
-static QString paramLocation(ConfigParams *params, const QString &name)
+QString HelpDialog::paramLocation(ConfigParams *params, const QString &name)
 {
     QStringList path;
     if (auto vesc = qobject_cast<VescInterface*>(params->parent())) {
@@ -97,7 +97,7 @@ void HelpDialog::showHelp(QWidget *parent, ConfigParams *params, QString name, b
         }
 
         if (HelpPanel *p = HelpPanel::find()) {
-            p->showText(title, param->description);
+            p->showText(title, param->description, false, param->longName, paramLocation(params, name));
             return;
         }
 

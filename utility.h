@@ -92,6 +92,7 @@ public:
                                                              double resistance, double inductance);
     Q_INVOKABLE static QVector<int> measureHallFocBlocking(VescInterface *vesc, double current);
     Q_INVOKABLE static ENCODER_DETECT_RES measureEncoderBlocking(VescInterface *vesc, double current);
+    Q_INVOKABLE static QString encoderDetectError(double offset);
     Q_INVOKABLE static bool waitMotorStop(VescInterface *vesc, double erpmTres, int timeoutMs);
     Q_INVOKABLE static bool resetInputCan(VescInterface *vesc, QVector<int> canIds);
     Q_INVOKABLE static bool setBatteryCutCan(VescInterface *vesc, QVector<int> canIds, double cutStart, double cutEnd);
@@ -121,7 +122,7 @@ public:
     Q_INVOKABLE static bool isBleScanEnabled();
     Q_INVOKABLE static QString strCrc32(QString str);
     Q_INVOKABLE static QString readInternalImuType(VescInterface *vesc);
-    static QString makeDir(QString path);
+    static QString makeDir(QString path, bool create = true);
 
     static void llhToXyz(double lat, double lon, double height, double *x, double *y, double *z);
     static void xyzToLlh(double x, double y, double z, double *lat, double *lon, double *height);

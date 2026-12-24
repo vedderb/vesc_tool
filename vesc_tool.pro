@@ -300,6 +300,7 @@ RESOURCES += res.qrc \
     res_custom_module.qrc \
     res_lisp.qrc \
     res_qml.qrc
+RESOURCES += documentation/documentation.qrc
 RESOURCES += res/config/res_config.qrc
 RESOURCES += res/qml_compat/res_qml_compat.qrc
 

@@ -307,7 +307,7 @@ static void showHelp()
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
     qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
     qDebug() << "--helpAsk [question] : Ask the language model as the help panel does, and print the texts that it got and the answer as JSON. More lines are more questions in the same conversation, and a line that starts with > is the answer to the one before it.";
-    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS and LISPAI_FIX_ATTEMPTS override the settings, and LISPAI_THINK lets the model think.";
+    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS, LISPAI_FIX_ATTEMPTS and LISPAI_C override the settings, where LISPAI_C=0 turns off that a function that only calculates is asked for in C too, LISPAI_HARDWARE names the controller that is connected, such as Minim, and LISPAI_THINK lets the model think.";
 }
 
 #ifdef Q_OS_LINUX
@@ -1191,7 +1191,8 @@ int main(int argc, char *argv[])
             out << index.size() << " pieces\n";
             const QStringList kinds = {"function", "section", "example", "glossary"};
             for (int k = 0; k < kinds.size(); k++) {
-                for (const auto &h: index.search(lispAiSearchQuery, {LispAiIndex::Kind(k)}, 6, platform, firmware)) {
+                for (const auto &h: index.search(lispAiSearchQuery, {LispAiIndex::Kind(k)}, 6, platform, firmware,
+                                                  qEnvironmentVariable("LISPAI_HARDWARE"))) {
                     out << kinds.at(k) << "\t" << QString::number(h.score, 'f', 2) << "\t" << h.chunk->source
                         << "\t" << h.chunk->name << "\n";
                 }
@@ -1253,6 +1254,22 @@ int main(int argc, char *argv[])
                 fixed = LispAiCheck::fixCalls(LispAiCheck::fixNames(LispAiCheck::fixBodies(fixed), platform, firmware), QString());
                 out << fixed;
                 return fixed.isEmpty() ? 1 : 0;
+            }
+
+            // answer.txt::c prints the LispBM of an answer with code in C, as it is made for the request in the file
+            // that can follow
+            if (p.value(2) == "c") {
+                QFile r(p.value(3));
+                QString reason;
+                QStringList params;
+                const QString name = LispAiCheck::requestedFunction(r.open(QIODevice::ReadOnly) ?
+                                                                        QString::fromUtf8(r.readAll()) : QString(),
+                                                                    QString(), &params);
+                out << LispAiCheck::translateC(code, name, params, &reason);
+                if (!reason.isEmpty()) {
+                    qCritical().noquote() << reason;
+                }
+                return reason.isEmpty() ? 0 : 1;
             }
 
             QString imported = LispAiCheck::importedCode(code, QFileInfo(f).absolutePath());
@@ -1319,7 +1336,10 @@ int main(int argc, char *argv[])
             const QString dir = QFileInfo(p.value(2)).absolutePath();
             QString target;
             if (!platform.isEmpty()) {
+                // As the panel names the controller that is connected, such as hardware Minim
+                const QString hardware = qEnvironmentVariable("LISPAI_HARDWARE");
                 target = (platform == "ESC" ? QString("VESC motor controller (ESC)") : "VESC " + platform) +
+                         (hardware.isEmpty() ? QString() : ", hardware " + hardware) +
                          (firmware.isEmpty() ? QString() : ", firmware " + firmware);
             }
 
@@ -1342,7 +1362,8 @@ int main(int argc, char *argv[])
                     is.append(QJsonObject({{"line", i.line}, {"error", i.error}, {"text", i.text}}));
                     (i.error ? errors : warnings)++;
                 }
-                turns.append(QJsonObject({{"text", a.text}, {"code", c}, {"issues", is}, {"tried", a.tried}}));
+                turns.append(QJsonObject({{"text", a.text}, {"code", c}, {"issues", is}, {"tried", a.tried},
+                                          {"from_c", a.fromC}, {"replaced", a.replaced}}));
                 if (!a.fixing) {
                     result["final_code"] = c;
                     result["errors"] = errors;
@@ -1425,7 +1446,9 @@ int main(int argc, char *argv[])
                 QString request = readFile(p.value(1));
                 auto t = LispAiPrompt::taskFor(task, request, edit);
                 qDebug() << "Task:" << t.id;
-                QString user = LispAiPrompt::userMessage(t, request, code, edit, QString(), platform,
+                const QString hardware = qEnvironmentVariable("LISPAI_HARDWARE");
+                QString user = LispAiPrompt::userMessage(t, request, code, edit,
+                                                         hardware.isEmpty() ? QString() : "hardware " + hardware, platform,
                                                          firmware,
                                                          LispAiConversation::budget(), &docs,
                                                          LispAiCheck::importedCode(code + edit.file,
@@ -1433,6 +1456,13 @@ int main(int argc, char *argv[])
                 QJsonArray messages = {QJsonObject({{"role", "system"}, {"content", LispAiPrompt::systemPrompt(edit.isInside() && task.writesCode, !task.writesCode)}}),
                                        QJsonObject({{"role", "user"}, {"content", user}})};
                 out << QJsonDocument(messages).toJson();
+                if (LispAiConversation::cFunctions() && LispAiPrompt::asksForFunction(t, request, edit)) {
+                    // What follows when the answer to the messages above only calculates
+                    QStringList params;
+                    const QString name = LispAiCheck::requestedFunction(request, QString(), &params);
+                    qDebug().noquote() << "Asked for in C too:" << LispAiPrompt::cSystemPrompt() << "\n" <<
+                                          LispAiPrompt::cMessage(request, name, params);
+                }
                 qDebug() << "Reference:" << docs.join(", ");
                 return 0;
             }

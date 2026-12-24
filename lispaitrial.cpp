@@ -198,6 +198,10 @@ bool LispAiTrial::start(const QString &code, const QJsonObject &scenario)
     mScenario = scenario;
     mResult = Result();
     mEeprom.clear();
+    mWheelTime = 0.0;
+    mWheelTurn = 0.0;
+    mWheelPulse = 0.0;
+    mWheelPeriod = 0.0;
     mNextFrame.clear();
     for (const auto &f: scenario["frames"].toArray()) {
         mNextFrame.append(f.toObject()["from"].toDouble());
@@ -304,6 +308,26 @@ double LispAiTrial::signal(const QString &name, double t, double def) const
     return res;
 }
 
+// The wheel speed sensor of the VESC Minim gives a pulse for each turn of the wheel, which turns with the speed of the
+// scenario. As in the firmware a pulse counts when it comes more than 0.05 s after the last one, and the time of the
+// first one is that since the start.
+double LispAiTrial::wheel(bool age)
+{
+    const double circ = qMax(0.1, mScenario["wheel"].toDouble(1.6));
+    const double now = mTime.elapsed() / 1000.0;
+    for (; mWheelTime + 0.001 <= now; mWheelTime += 0.001) {
+        mWheelTurn += fabs(signal("speed", mWheelTime, 0.0)) * 0.001 / circ;
+        if (mWheelTurn >= 1.0) {
+            mWheelTurn -= 1.0;
+            if (mWheelTime - mWheelPulse > 0.05) {
+                mWheelPeriod = mWheelTime - mWheelPulse;
+                mWheelPulse = mWheelTime;
+            }
+        }
+    }
+    return age ? now - mWheelPulse : mWheelPeriod;
+}
+
 void LispAiTrial::step()
 {
     double t = mTime.elapsed() / 1000.0;
@@ -398,6 +422,8 @@ double LispAiTrial::hostGet(void *host, const char *what, int id)
         return 50.4;
     } else if (w == "gpio") {
         return round(t->signal(w, t->mTime.elapsed() / 1000.0, 1.0));
+    } else if (w == "speed-last-time" || w == "speed-age") {
+        return t->wheel(w == "speed-age");
     } else if (w == "can-msg-age" || w == "bms-msg-age") {
         return 0.01;
     } else if (w.startsWith("stat-")) {

@@ -405,7 +405,7 @@ public:
         loss_motor_res = i_mag * i_mag * r * (3.0 / 2.0) * params.motorNum;
         loss_motor_other = rps_motor * t_nl * params.motorNum;
         loss_motor_tot = loss_motor_res + loss_motor_other;
-        loss_gearing = torque_motor_shaft * (1.0 - params.gearingEfficiency) * rps_motor;
+        loss_gearing = rps_motor * torque_motor_shaft * params.motorNum * (1.0 - params.gearingEfficiency);
         loss_tot = loss_motor_tot + loss_gearing;
         p_out = rps_motor * torque_motor_shaft * params.motorNum * params.gearingEfficiency;
         p_in = rps_motor * torque_motor_shaft * params.motorNum + loss_motor_tot;

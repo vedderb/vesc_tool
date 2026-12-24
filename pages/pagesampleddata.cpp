@@ -25,6 +25,7 @@
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <cmath>
 
 PageSampledData::PageSampledData(QWidget *parent) :
     QWidget(parent),
@@ -122,6 +123,7 @@ PageSampledData::PageSampledData(QWidget *parent) :
     connect(ui->filterBox, SIGNAL(currentIndexChanged(int)), this, SLOT(replotAll()));
     connect(ui->filterScatterBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
     connect(ui->hammingBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
+    connect(ui->fftFreqBox, SIGNAL(valueChanged(int)), this, SLOT(replotAll()));
     connect(ui->truncateBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
 
     replotAll();
@@ -255,7 +257,7 @@ void PageSampledData::timerSlot()
     }
 
     if (mDoReplot) {
-        const double f_samp = (ui->fftFreqBox->value() / ui->decimationBox->value());
+        const double f_samp = ui->fftFreqBox->value();
         int size = curr1Vector.size();
 
         if(size > 0) {
@@ -591,6 +593,7 @@ void PageSampledData::samplesReceived(QByteArray bytes)
         statusArray = tmpStatusArray;
         phaseArray = tmpPhaseArray;
 
+        updateSampleFreq();
         mDoReplot = true;
         mDoFilterReplot = true;
         mDoRescale = true;
@@ -808,6 +811,20 @@ void PageSampledData::clearBuffers()
     tmpPhaseArray.clear();
 }
 
+// The samples have the rate that they were taken with, with the decimation, which the frequency axes need
+void PageSampledData::updateSampleFreq()
+{
+    double time = 0.0;
+    for (double f: fSwVector) {
+        time += 1.0 / f;
+    }
+
+    double freq = double(fSwVector.size()) / time;
+    if (std::isfinite(freq) && freq >= 1.0) {
+        ui->fftFreqBox->setValue(qRound(freq));
+    }
+}
+
 void PageSampledData::updateZoom()
 {
     Qt::Orientations plotOrientations = (Qt::Orientations)
@@ -1003,6 +1020,7 @@ void PageSampledData::on_loadDataButton_clicked()
                 fSwVector.append(last);
             }
 
+            updateSampleFreq();
             mDoReplot = true;
             mDoFilterReplot = true;
             mDoRescale = true;

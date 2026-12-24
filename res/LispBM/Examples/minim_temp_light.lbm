@@ -1,0 +1,18 @@
+; VESC Minim: a warning light on output 3 that is on while the controller is hot.
+; It turns on above temp-on and off again below temp-off, so that it does not
+; flicker around one temperature.
+; The lamp is connected between output 3 and GND and has to be made for the
+; voltage of the battery. hw-set-out takes 1 for on and 0 for off, not t and nil.
+
+(def temp-on 70.0)  ; Degrees C of the MOSFETs
+(def temp-off 60.0)
+
+(def light-on nil)
+
+(loopwhile t {
+    (var temp (get-temp-fet))
+    (if (> temp temp-on) (setq light-on t))
+    (if (< temp temp-off) (setq light-on nil))
+    (hw-set-out 3 (if light-on 1 0))
+    (sleep 0.5)
+})

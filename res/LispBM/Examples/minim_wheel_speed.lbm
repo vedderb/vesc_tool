@@ -1,0 +1,31 @@
+; VESC Minim: speed and distance from the wheel speed sensor, which gives one
+; pulse for each turn of the wheel.
+; speed-last-time is the time between the last two pulses and speed-age the
+; time since the last pulse, both in seconds.
+
+(def wheel-circ 2.1) ; Circumference of the wheel in m
+(def stop-time 2.0)  ; The wheel stands still when no pulse came for this long
+
+(def trip 0.0)       ; Distance in m since the script started
+(def last-age 0.0)
+
+(defun wheel-kmh () {
+    (var dt (speed-last-time))
+    (if (and (> dt 0.0) (< (speed-age) stop-time))
+        (* (/ wheel-circ dt) 3.6)
+        0.0)
+})
+
+; A pulse came when the time since the last pulse got shorter. Pulses are at
+; least 0.05 s apart, so looking every 0.01 s misses none.
+(loopwhile-thd 150 t {
+    (var age (speed-age))
+    (if (< age last-age) (setq trip (+ trip wheel-circ)))
+    (setq last-age age)
+    (sleep 0.01)
+})
+
+(loopwhile t {
+    (print (str-merge (str-from-n (wheel-kmh) "%.1f") " km/h, " (str-from-n trip "%.0f") " m"))
+    (sleep 1.0)
+})

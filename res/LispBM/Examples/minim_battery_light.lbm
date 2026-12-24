@@ -1,0 +1,15 @@
+; VESC Minim: a headlight on output 1 that is on while the controller is on,
+; and blinks when the battery is almost empty.
+; The lamp is connected between output 1 and GND. hw-set-out takes 1 for on
+; and 0 for off, not t and nil.
+
+(def low-batt 0.15) ; Battery level from 0.0 to 1.0 below which the light blinks
+
+(loopwhile t {
+    (hw-set-out 1 1)
+    (sleep 0.25)
+    (if (< (get-batt) low-batt) {
+        (hw-set-out 1 0)
+        (sleep 0.25)
+    })
+})

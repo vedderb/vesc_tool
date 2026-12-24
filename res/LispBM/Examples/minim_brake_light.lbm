@@ -1,0 +1,25 @@
+; VESC Minim: a brake light (tail light) on output 2. It flashes a few times
+; when the braking starts, and then stays on until the braking ends.
+; The light is connected between output 2 and GND. hw-set-out takes 1 for on
+; and 0 for off, not t and nil.
+
+(def brake-current -3.0) ; Braking is a motor current below this, in A
+(def flashes 4)
+(def flash-time 0.06)    ; Seconds on and seconds off for each flash
+
+(defun braking () (< (get-current) brake-current))
+
+(loopwhile t {
+    (if (braking) {
+        (looprange i 0 flashes {
+            (hw-set-out 2 1)
+            (sleep flash-time)
+            (hw-set-out 2 0)
+            (sleep flash-time)
+        })
+        (hw-set-out 2 1)
+        (loopwhile (braking) (sleep 0.02))
+        (hw-set-out 2 0)
+    })
+    (sleep 0.02)
+})

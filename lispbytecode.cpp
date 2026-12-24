@@ -183,7 +183,8 @@ struct Reader {
             n.num.v.u = (unsigned char)text[pos];
             if (peek() == '\\') {
                 adv();
-                const QByteArray esc = "nt0r\\\"", val("\n\t\0\r\\\"", 6);
+                // The escapes of the reader of LispBM (translate_escape_char in tokpar.c)
+                const QByteArray esc = "0abtnvfres\"\\d", val("\0\a\b\t\n\v\f\r\x1b \"\\\x7f", 13);
                 int i = esc.indexOf(char(peek()));
                 if (i < 0) {
                     return fail("unknown character escape", line, col);

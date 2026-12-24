@@ -53,6 +53,9 @@ public:
         // The controller that a page is about, when no other has what is in it
         QString hardware;
         QString signature;
+        // What the assistant adds to the documentation of a function. It is shown after the signature and is not
+        // searched, so that it changes nothing for requests that are not about the function.
+        QString note;
         QHash<QString, int> terms;
         // The words of the name of a function or a section, which say more than the words of the text
         QSet<QString> nameTerms;

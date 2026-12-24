@@ -353,6 +353,11 @@ void LispAiIndex::readDocs(const QStringList &paths)
         }
 
         c.text = condense(doc);
+
+        // What an entry leaves out and models then guess, such as 5 V for the whole range of an ADC pin
+        static const QHash<QString, QString> notes = {
+            {"get-adc", "The result is a float in V: 0.0 to 3.3 over the whole range of the pin."}};
+        c.note = notes.value(e.name);
         add(c);
     }
 
@@ -764,6 +769,11 @@ QString LispAiIndex::render(const Chunk *chunk, int maxChars) const
             text += "\n```";
         }
         text += "\n(...)";
+    }
+
+    const int signatureEnd = text.indexOf("```\n", text.indexOf("```") + 3);
+    if (!chunk->note.isEmpty() && signatureEnd > 0) {
+        text.insert(signatureEnd + 4, "\n" + chunk->note + "\n");
     }
 
     return text;

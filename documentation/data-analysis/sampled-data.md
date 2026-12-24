@@ -1,6 +1,6 @@
 ---
 title: Sampled Data
-keywords: sampled data, oscilloscope, scope, phase current, phase voltage, back emf, bemf, trigger, fault, over current, absolute maximum current, fft, spectrum, filter, noise, sampling, getting samples timed out, package
+keywords: sampled data, oscilloscope, scope, phase current, phase voltage, back emf, bemf, trigger, fault, over current, absolute maximum current, fft, spectrum, filter, noise, sampling, getting samples timed out, package, current ripple
 sources: vesc_tool pages/pagesampleddata.cpp, vesc_pkg sampled_data/sample_lib/code.c pwm_cb start, bldc motor/mc_interface.c (firmware 7.00: mc_interface_sample_print_data)
 ---
 

@@ -23,7 +23,8 @@
 #include <QDockWidget>
 #include <QTextBrowser>
 #include <QToolButton>
-#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QLabel>
 #include <QStackedWidget>
 #include <QListWidget>
@@ -31,6 +32,11 @@
 #include <QTimer>
 #include <QElapsedTimer>
 #include "knowledgebase.h"
+#include "helpsearch.h"
+
+class VescInterface;
+class HelpAsk;
+class LispAiClient;
 
 class HelpPanel : public QDockWidget
 {
@@ -38,7 +44,11 @@ class HelpPanel : public QDockWidget
 
 public:
     explicit HelpPanel(QWidget *parent = nullptr);
-    void showText(const QString &title, const QString &text, bool monospace = false);
+    // For the help texts of the settings in the search
+    void setVesc(VescInterface *vesc);
+    // name and place are those of a setting, when the title has more than its name
+    void showText(const QString &title, const QString &text, bool monospace = false, const QString &name = QString(),
+                  const QString &place = QString());
     void showKnowledgeBase(const QString &query = QString());
     static HelpPanel *find();
     KnowledgeBase *knowledgeBase() const { return mKb; }
@@ -52,25 +62,50 @@ protected:
 private:
     struct Page {
         QString title;
+        QString name;
+        QString place;
         QString text;
         QString link;
         bool monospace = false;
-        // The list of the FAQ and glossary, in text the query that filters it
+        bool markdown = false;
+        // The list of what there is to read, in text the query that searches it
         bool generated = false;
+        // A question to the language model has a number. text is its answer, from the sources.
+        int question = 0;
+        QString status;
+        QString error;
+        bool isDone = false;
+        QVector<HelpSearch::Item> sources;
     };
 
     void push(const Page &page);
     void render(bool keepScroll = false);
     void openUrl(const QUrl &url);
+    void scrollToHeading(const QString &anchor);
+    void setHeadings();
     void populateList();
-    void filterList(const QString &query);
-    void showRelated(const QString &title, const QString &text);
+    void searchEntered();
+    void setSearch(const QString &text);
+    void ask(const QString &question);
+    void updateAsk();
+    Page *questionPage();
+    QString answerText(const Page &page) const;
+    const HelpSearch &index();
+    void showRelated(const Page &page, const QString &text);
     void fitRelated();
     void addHeader(QListWidget *list, const QString &section);
-    QListWidgetItem *addEntry(QListWidget *list, const KnowledgeBase::Entry &e);
+    void addEntry(QListWidget *list, const QString &title, const QString &link, const QString &place = QString());
     void slide(bool open);
 
     KnowledgeBase *mKb;
+    VescInterface *mVesc = nullptr;
+    HelpSearch mIndex;
+    bool mIndexValid = false;
+    HelpAsk *mAsk;
+    LispAiClient *mModel;
+    int mQuestion = 0;
+    // An answer that is written is drawn a few times per second
+    QTimer *mAnswerTimer;
     QWidget *mContent;
     QVariantAnimation *mSlide;
     QTimer *mSlideTimer;
@@ -84,7 +119,16 @@ private:
     QLabel *mTitle;
     QToolButton *mBack;
     QToolButton *mForward;
-    QLineEdit *mSearch;
+    QPlainTextEdit *mSearch;
+    // The field is set by the panel and not typed in
+    bool mSettingSearch = false;
+    QPushButton *mAskButton;
+    QLabel *mModelLabel;
+    // What is in the list, so that it is as it was when going back to it
+    QString mListed;
+    // The sources below an answer, which stay as they are while it is written, so that they can be clicked
+    QString mShownSources;
+    QElapsedTimer mModelChecked;
     QVector<Page> mHistory;
     int mPos = -1;
 };

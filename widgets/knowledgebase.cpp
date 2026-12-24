@@ -30,8 +30,6 @@
 #include <QCryptographicHash>
 #include <QRegularExpression>
 #include <QTextDocumentFragment>
-#include <algorithm>
-#include <cmath>
 
 static const QString kApi = "https://www.vesclabs.com/wp-json/wp/v2/";
 static const struct {
@@ -45,65 +43,9 @@ static const struct {
                                                            "Devices from other vendors may work differently.")},
 };
 
-static QSet<QString> words(const QString &text)
-{
-    static const QSet<QString> stop = {
-        "of", "to", "in", "is", "on", "or", "an", "be", "by", "it", "as", "at", "if", "no", "so", "do", "we", "up",
-        "my", "me", "the", "and", "for", "with", "that", "this", "are", "from", "you", "your", "not", "but", "have",
-        "has", "will", "when", "what", "how", "which", "use", "used", "using", "into", "does", "its", "than", "then",
-        "also", "more", "less", "only", "all", "any", "one", "two", "set", "value", "max", "min"
-    };
-    static const QRegularExpression rx("[a-z0-9]+");
-
-    // Without hyphens, so that Cut-Off is the same word as cutoff
-    QSet<QString> res;
-    for (const auto &m: rx.globalMatch(text.toLower().remove('-'))) {
-        if (m.capturedLength() >= 2 && !stop.contains(m.captured())) {
-            res.insert(m.captured());
-        }
-    }
-    return res;
-}
-
 KnowledgeBase::KnowledgeBase(QObject *parent) : QObject(parent)
 {
     mDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/knowledge_base";
-}
-
-// The entries that share the most words with a help text, where rare words and words in titles count more. An
-// entry needs a word of the title of the text, so that long texts such as the license do not match by their many
-// words alone.
-QVector<const KnowledgeBase::Entry*> KnowledgeBase::related(const QString &title, const QString &text) const
-{
-    QSet<QString> titleWords = words(title);
-    QSet<QString> query = titleWords + words(text);
-    QVector<QPair<double, const Entry*>> scores;
-
-    for (const auto &e: mEntries) {
-        if (!e.words.intersects(titleWords)) {
-            continue;
-        }
-
-        double score = 0.0;
-        for (const auto &w: query) {
-            if (e.words.contains(w)) {
-                score += std::log(double(mEntries.size()) / mWordCount.value(w)) *
-                         (titleWords.contains(w) ? 2 : 1) * (e.titleWords.contains(w) ? 2 : 1);
-            }
-        }
-        scores.append({score, &e});
-    }
-
-    std::sort(scores.begin(), scores.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
-
-    QVector<const Entry*> res;
-    for (const auto &s: scores) {
-        if (res.size() == 4 || s.first < qMax(8.0, 0.6 * scores.first().first)) {
-            break;
-        }
-        res.append(s.second);
-    }
-    return res;
 }
 
 const KnowledgeBase::Entry *KnowledgeBase::entryByLink(const QUrl &url) const
@@ -146,18 +88,79 @@ QString KnowledgeBase::localImages(const QString &html, int maxWidth)
     return res + html.mid(last);
 }
 
+// The pages in the resources, with those of each folder in the order that its overview links to them
+void KnowledgeBase::readDocs()
+{
+    static const QRegularExpression rxFront("^---\\n(.*?)\\n---\\s*", QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression rxLink("\\]\\(([a-z0-9-]+\\.md)\\)");
+    static const QRegularExpression rxTitle("^# (.*)\\s*");
+
+    for (const auto &dir: QDir(":/documentation").entryList(QDir::Dirs, QDir::Name)) {
+        QStringList names({"README.md"});
+        QString section;
+        for (int i = 0;i < names.size();i++) {
+            QFile f(":/documentation/" + dir + "/" + names.at(i));
+            if (!f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+
+            Entry e;
+            e.markdown = true;
+            e.link = "doc:/" + dir + "/" + names.at(i);
+            e.text = QString::fromUtf8(f.readAll()).remove('\r');
+            auto front = rxFront.match(e.text);
+            for (const auto &line: front.captured(1).split('\n')) {
+                if (line.startsWith("title: ")) {
+                    e.title = line.mid(7);
+                } else if (line.startsWith("keywords: ")) {
+                    e.keywords = line.mid(10);
+                }
+            }
+            e.text.remove(0, front.capturedLength());
+
+            // The panel has the title above the text
+            auto title = rxTitle.match(e.text.left(e.text.indexOf('\n') + 1));
+            e.text.remove(0, title.capturedLength());
+            if (i == 0) {
+                section = title.captured(1).trimmed();
+                for (const auto &m: rxLink.globalMatch(e.text)) {
+                    if (!names.contains(m.captured(1))) {
+                        names.append(m.captured(1));
+                    }
+                }
+                for (const auto &name: QDir(":/documentation/" + dir).entryList({"*.md"}, QDir::Files, QDir::Name)) {
+                    if (!names.contains(name)) {
+                        names.append(name);
+                    }
+                }
+            }
+            e.section = section;
+            mDocs.append(e);
+        }
+    }
+}
+
+// The documentation and the copy on disk of the rest, once
+void KnowledgeBase::read()
+{
+    if (mLoaded) {
+        return;
+    }
+
+    mLoaded = true;
+    if (mDocs.isEmpty()) {
+        readDocs();
+    }
+    QDir().mkpath(mDir + "/img");
+    QFile f(mDir + "/data.json");
+    load(f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject());
+    emit updated();
+}
+
 // Reads the copy on disk the first time, and updates it from the site until that has succeeded once
 void KnowledgeBase::refresh()
 {
-    if (!mLoaded) {
-        mLoaded = true;
-        QDir().mkpath(mDir + "/img");
-        QFile f(mDir + "/data.json");
-        if (f.open(QIODevice::ReadOnly)) {
-            load(QJsonDocument::fromJson(f.readAll()).object());
-            emit updated();
-        }
-    }
+    read();
 
     if (mPending > 0 || mUpToDate) {
         return;
@@ -175,10 +178,8 @@ void KnowledgeBase::clear()
 {
     mLoaded = false;
     mUpToDate = false;
-    mData = QJsonObject();
-    mEntries.clear();
-    mWordCount.clear();
     mImageFetches.clear();
+    load(QJsonObject());
     emit updated();
 }
 
@@ -188,8 +189,7 @@ void KnowledgeBase::load(const QJsonObject &data)
                                             QRegularExpression::DotMatchesEverythingOption);
 
     mData = data;
-    mEntries.clear();
-    mWordCount.clear();
+    mEntries = mDocs;
     for (const auto &t: kTypes) {
         for (const auto &v: data.value(t.type).toArray()) {
             QJsonObject o = v.toObject();
@@ -200,11 +200,6 @@ void KnowledgeBase::load(const QJsonObject &data)
             e.link = o["link"].toString();
             e.html = o["content"].toObject()["rendered"].toString().remove(rxStrip);
             e.text = QTextDocumentFragment::fromHtml(e.html).toPlainText();
-            e.titleWords = words(e.title);
-            e.words = e.titleWords + words(e.text);
-            for (const auto &w: e.words) {
-                mWordCount[w]++;
-            }
             mEntries.append(e);
         }
     }

@@ -1,5 +1,5 @@
 ---
-title: Long packets over CAN, such as reading all values and the fault code
+title: Long packets over CAN
 keywords: fault code, get values, comm_get_values, commands over can, fragments, multi frame, fill rx buffer, process rx buffer, short buffer, crc16, checksum, forward can, python, terminal, configuration
 sources: bldc comm/comm_can.c comm_can_send_buffer decode_msg, bldc comm/commands.c commands_process_packet, bldc util/crc.c crc16, bldc comm/packet.h PACKET_MAX_PL_LEN
 ---

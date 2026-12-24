@@ -1,6 +1,6 @@
 ---
 title: Controlling a motor over CAN
-keywords: set current, throttle, brake, regen, duty cycle, set rpm, erpm, speed control, position control, servo, handbrake, timeout, motor stops, arduino, off delay, send command
+keywords: set current, throttle, brake, regen, duty cycle, set rpm, erpm, speed control, position control, servo, handbrake, timeout, motor stops, arduino, off delay, send command, relative current, percent of maximum current
 sources: bldc comm/comm_can.c decode_msg comm_can_set_current comm_can_set_current_off_delay, bldc motor/mc_interface.c mc_interface_set_current_rel mc_interface_set_current_off_delay, bldc timeout.c
 ---
 

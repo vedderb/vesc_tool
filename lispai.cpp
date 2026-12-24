@@ -4376,6 +4376,59 @@ bool LispAiClient::settingStartServer()
             (!qEnvironmentVariableIsSet("LISPAI_URL") && QSettings().value("lispAi/startServer", false).toBool());
 }
 
+void LispAiClient::checkAvailable()
+{
+    if (mModelsReply) {
+        return;
+    }
+
+    const auto model = LispAiLocal::used();
+    if (!model.id.isEmpty()) {
+        emit available(model.name, true);
+        return;
+    }
+
+    QSettings s;
+    const QUrl url(settingUrl());
+    const bool here = url.host() == "127.0.0.1" || url.host() == "localhost";
+    const QString file = QFileInfo(s.value("lispAi/modelPath").toString().trimmed()).completeBaseName();
+    if (settingStartServer() && here && !file.isEmpty()) {
+        emit available(file, true);
+        return;
+    }
+
+    QNetworkRequest req(QUrl(settingUrl() + "/v1/models"));
+    req.setTransferTimeout(3000);
+    const QString key = qEnvironmentVariable("LISPAI_KEY", s.value("lispAi/apiKey").toString()).trimmed();
+    if (!key.isEmpty()) {
+        req.setRawHeader("Authorization", "Bearer " + key.toUtf8());
+    }
+    mModelsReply = mNet.get(req);
+    connect(mModelsReply, &QNetworkReply::finished, this, [this, here]() {
+        auto reply = mModelsReply;
+        mModelsReply = nullptr;
+        reply->deleteLater();
+
+        // Something else can answer on the address, so it has to be a list of models
+        const auto models = QJsonDocument::fromJson(reply->readAll()).object()["data"].toArray();
+        QString name;
+        if (reply->error() == QNetworkReply::NoError && !models.isEmpty()) {
+            name = qEnvironmentVariable("LISPAI_MODEL", QSettings().value("lispAi/model").toString()).trimmed();
+            if (name.isEmpty()) {
+                // llama-server has the path of the file as name
+                name = models.first().toObject()["id"].toString().section('/', -1).section('\\', -1);
+                if (name.endsWith(".gguf")) {
+                    name.chop(5);
+                }
+            }
+            if (name.isEmpty()) {
+                name = tr("Language model");
+            }
+        }
+        emit available(name, here);
+    });
+}
+
 void LispAiClient::chat(const QJsonArray &messages, double temperature, double frequencyPenalty)
 {
     abort();

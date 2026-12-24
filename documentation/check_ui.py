@@ -157,6 +157,14 @@ log = read(DOC + "/log-analysis.md").split("Some keys have a meaning:")[1].split
 said = set(re.findall(r"`(\w+)`", log))
 check(keys == said, "log-analysis.md: keys that differ from the code: %s" % (keys ^ said))
 
+# The pages are built into VESC Tool for the help panel
+here = os.path.dirname(os.path.abspath(__file__))
+listed = set(re.findall(r"<file>(.*?)</file>", read(os.path.join(here, "documentation.qrc"))))
+there = {os.path.relpath(f, here) for f in glob.glob(os.path.join(here, "*", "*.md"))}
+for f in sorted(listed ^ there):
+    check(False, "documentation.qrc: %s is %s" % (f, "not a page" if f in listed else "missing"))
+check(True, "documentation.qrc")
+
 print("%d pages, %d checks, %d bad" % (len(pages), checks, bad))
 sys.exit(1 if bad else 0)
 

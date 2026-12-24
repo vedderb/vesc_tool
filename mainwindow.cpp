@@ -306,6 +306,7 @@ MainWindow::MainWindow(QWidget *parent) :
     alignNumbers(ui->posBox, ui->speedBox);
 
     auto helpPanel = new HelpPanel(this);
+    helpPanel->setVesc(mVesc);
     addDockWidget(Qt::RightDockWidgetArea, helpPanel);
     helpPanel->hide();
     helpPanel->toggleViewAction()->setObjectName("actionHelpPanel");

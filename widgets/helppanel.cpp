@@ -19,21 +19,35 @@
 
 #include "helppanel.h"
 #include "helpdialog.h"
+#include "helpask.h"
+#include "lispai.h"
+#include "lispailocal.h"
+#include "vescinterface.h"
 #include "utility.h"
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QHBoxLayout>
+#include <QAbstractTextDocumentLayout>
+#include <QPainter>
+#include <QTextBlock>
+#include <QTextCursor>
+#include <QRegularExpression>
 #include <QMainWindow>
 #include <QVBoxLayout>
 #include <QScrollBar>
-#include <QSignalBlocker>
 #include <QTextDocumentFragment>
 #include <QStyledItemDelegate>
-#include <algorithm>
 
-// Wrapped items are measured as wide as the list, but drawn inside the side padding of the style
-// sheet, which would cut off the last line of the ones that only just fit
+// The side padding and the margins of the entries in the style sheet
+static const int kPadX = 10;
+static const int kPadY = 9;
+// Where an entry is, in smaller text below its title
+static const int kPlaceRole = Qt::UserRole + 1;
+
+// An entry is its title, wrapped, and where it is in smaller text below. Wrapped items are measured as wide as the list,
+// but drawn inside the side padding of the style sheet, which would cut off the last line of the ones that only just fit.
+// The list also asks for the size of an item with other widths than it draws it with, so it is that of the viewport.
 class EntryDelegate : public QStyledItemDelegate
 {
 public:
@@ -41,9 +55,70 @@ public:
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
     {
+        const int width = textWidth(option);
         QStyleOptionViewItem o(option);
-        o.rect.setWidth(o.rect.width() - 20);
-        return QStyledItemDelegate::sizeHint(o, index);
+        if (!index.flags().testFlag(Qt::ItemIsEnabled)) {
+            o.rect.setWidth(width + 2 * kText);
+            return QStyledItemDelegate::sizeHint(o, index);
+        }
+
+        int height = textHeight(option.font, width, index.data().toString()) + 2 * kPadY;
+        const QString place = index.data(kPlaceRole).toString();
+        if (!place.isEmpty()) {
+            height += textHeight(small(option.font), width, place);
+        }
+        return QSize(width, height);
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        if (!index.flags().testFlag(Qt::ItemIsEnabled)) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+
+        QStyleOptionViewItem o(option);
+        initStyleOption(&o, index);
+        const QString title = o.text;
+        o.text.clear();
+        o.widget->style()->drawControl(QStyle::CE_ItemViewItem, &o, painter, o.widget);
+
+        const int width = textWidth(option);
+        const int titleHeight = textHeight(option.font, width, title);
+        QRect r(option.rect.left() + kPadX + kText, option.rect.top() + kPadY, width, titleHeight);
+        painter->save();
+        painter->setFont(option.font);
+        painter->setPen(Utility::getAppQColor("titleText"));
+        painter->drawText(r, Qt::TextWordWrap, title);
+
+        const QString place = index.data(kPlaceRole).toString();
+        r.moveTop(r.top() + titleHeight);
+        r.setHeight(textHeight(small(option.font), width, place));
+        painter->setFont(small(option.font));
+        painter->setPen(Utility::getAppQColor("mutedText"));
+        painter->drawText(r, Qt::TextWordWrap, place);
+        painter->restore();
+    }
+
+private:
+    // Between the padding and the text, as the style has it
+    static const int kText = 3;
+
+    static int textWidth(const QStyleOptionViewItem &option)
+    {
+        auto list = qobject_cast<const QListView*>(option.widget);
+        return (list ? list->viewport()->width() : option.rect.width()) - 2 * (kPadX + kText);
+    }
+
+    static QFont small(QFont font)
+    {
+        font.setPointSizeF(font.pointSizeF() * 0.85);
+        return font;
+    }
+
+    static int textHeight(const QFont &font, int width, const QString &text)
+    {
+        return QFontMetrics(font).boundingRect(QRect(0, 0, width, 10000), Qt::TextWordWrap, text).height();
     }
 };
 
@@ -59,7 +134,12 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mTitle = new QLabel;
     mBack = new QToolButton;
     mForward = new QToolButton;
-    mSearch = new QLineEdit;
+    mSearch = new QPlainTextEdit;
+    mAskButton = new QPushButton(tr("Ask"));
+    mModelLabel = new QLabel;
+    mAsk = new HelpAsk(this);
+    mModel = new LispAiClient(this);
+    mAnswerTimer = new QTimer(this);
     auto home = new QToolButton;
 
     mBack->setIcon(QIcon(Utility::getIcon("icons/chevron_l.png")));
@@ -67,9 +147,13 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mForward->setIcon(QIcon(Utility::getIcon("icons/chevron_r.png")));
     mForward->setToolTip(tr("Forward"));
     home->setIcon(QIcon(Utility::getIcon("icons/Home-96.png")));
-    home->setToolTip(tr("Glossary and FAQ"));
-    mSearch->setPlaceholderText(tr("Search glossary and FAQ"));
-    mSearch->setClearButtonEnabled(true);
+    home->setToolTip(tr("Documentation, glossary and FAQ"));
+    mSearch->setToolTip(tr("Searches the documentation, the glossary, the FAQ, the help texts of the settings and the "
+                           "fault codes. Shift+Enter makes a new line and Esc clears it."));
+    mModelLabel->setProperty("muted", true);
+    mModelLabel->setWordWrap(true);
+    mSearch->setTabChangesFocus(true);
+    mSearch->installEventFilter(this);
     mTitle->setWordWrap(true);
     mTitle->setProperty("dialogTitle", true);
     mBrowser->setOpenLinks(false);
@@ -101,11 +185,17 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     bar->addWidget(mBack);
     bar->addWidget(mForward);
     bar->addWidget(home);
-    bar->addWidget(mSearch);
+    bar->addStretch();
+    // As in the Lisp Assistant
+    auto askBar = new QHBoxLayout;
+    askBar->addWidget(mModelLabel, 1);
+    askBar->addWidget(mAskButton);
     auto layout = new QVBoxLayout;
     layout->addLayout(bar);
     layout->addWidget(mTitle);
-    layout->addWidget(mStack);
+    layout->addWidget(mStack, 1);
+    layout->addWidget(mSearch);
+    layout->addLayout(askBar);
     // While the panel slides in and out its content keeps its width and is cut off at the edge of the window, so it
     // is in a frame that is not laid out
     mContent = new QWidget;
@@ -166,13 +256,91 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     connect(mBack, &QToolButton::clicked, this, [this]() { mPos--; render(); });
     connect(mForward, &QToolButton::clicked, this, [this]() { mPos++; render(); });
     connect(home, &QToolButton::clicked, this, [this]() {
-        QSignalBlocker b(mSearch);
-        mSearch->clear();
+        setSearch(QString());
         showKnowledgeBase();
     });
-    connect(mSearch, &QLineEdit::textChanged, this, &HelpPanel::showKnowledgeBase);
+    connect(mSearch, &QPlainTextEdit::textChanged, this, [this]() {
+        // A server can be started while the panel is open
+        if (mModelLabel->text().isEmpty() && mModelChecked.elapsed() > 10000) {
+            mModelChecked.start();
+            mModel->checkAvailable();
+        }
+        updateAsk();
+        if (!mSettingSearch) {
+            showKnowledgeBase(mSearch->toPlainText());
+        }
+    });
+    connect(mAskButton, &QPushButton::clicked, this, [this]() {
+        if (mAsk->isBusy()) {
+            mAsk->stop();
+            if (auto p = questionPage()) {
+                p->isDone = true;
+                p->error = tr("Stopped");
+            }
+            updateAsk();
+            render(true);
+        } else {
+            ask(mSearch->toPlainText());
+        }
+    });
+
+    connect(mModel, &LispAiClient::available, this, [this](const QString &name, bool onThisComputer) {
+        // The name of a file has how it is compressed at the end, such as Q4_K_M
+        static const QRegularExpression rxFile("([-_.](UD|GGUF|I?Q\\d\\w*|F16|BF16))+$",
+                                               QRegularExpression::CaseInsensitiveOption);
+        const QString model = QString(name).remove(rxFile).toHtmlEscaped();
+        const QString host = onThisComputer ? tr("this computer") :
+                                              QUrl(LispAiClient::settingUrl()).host().toHtmlEscaped();
+        mModelLabel->setText(name.isEmpty() ? QString() : QString("<span style=\"color:%1\">\u25cf</span> %2").
+                             arg(Utility::getAppHexColor("positive"), tr("%1 on %2").arg(model, host)));
+        mModelLabel->setToolTip(tr("This language model answers questions from the help"));
+        updateAsk();
+    });
+    connect(LispAiLocal::instance(), &LispAiLocal::changed, mModel, &LispAiClient::checkAvailable);
+
+    mAnswerTimer->setSingleShot(true);
+    mAnswerTimer->setInterval(100);
+    connect(mAnswerTimer, &QTimer::timeout, this, [this]() {
+        if (mPos >= 0 && questionPage() == &mHistory[mPos]) {
+            render(true);
+        }
+    });
+    connect(mAsk, &HelpAsk::status, this, [this](const QString &status) {
+        if (auto p = questionPage()) {
+            p->status = status;
+            mAnswerTimer->start();
+        }
+    });
+    connect(mAsk, &HelpAsk::sources, this, [this](const QVector<HelpSearch::Item> &items) {
+        if (auto p = questionPage()) {
+            p->sources = items;
+            mAnswerTimer->start();
+        }
+    });
+    connect(mAsk, &HelpAsk::text, this, [this](const QString &text) {
+        if (auto p = questionPage()) {
+            p->text = text;
+            if (!mAnswerTimer->isActive()) {
+                mAnswerTimer->start();
+            }
+        }
+    });
+    connect(mAsk, &HelpAsk::finished, this, [this](const QString &text, const QString &error) {
+        if (auto p = questionPage()) {
+            if (!text.isEmpty()) {
+                p->text = text;
+            }
+            p->error = error;
+            p->isDone = true;
+            mAnswerTimer->start();
+        }
+        updateAsk();
+    });
+    updateAsk();
+
     connect(mBrowser, &QTextBrowser::anchorClicked, this, &HelpPanel::openUrl);
     connect(mKb, &KnowledgeBase::updated, this, [this]() {
+        mIndexValid = false;
         populateList();
         if (mPos >= 0) {
             render(true);
@@ -185,12 +353,18 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     });
 }
 
-void HelpPanel::showText(const QString &title, const QString &text, bool monospace)
+void HelpPanel::showText(const QString &title, const QString &text, bool monospace, const QString &name,
+                         const QString &place)
 {
     Page p;
     p.title = title;
+    p.name = name.isEmpty() ? QTextDocumentFragment::fromHtml(title).toPlainText() : name;
+    p.place = place;
     p.text = text;
     p.monospace = monospace;
+
+    // The last search has nothing to do with it
+    setSearch(QString());
 
     // Shown before rendering, so that images are sized to the width of the panel
     slide(true);
@@ -201,11 +375,11 @@ void HelpPanel::showText(const QString &title, const QString &text, bool monospa
 void HelpPanel::showKnowledgeBase(const QString &query)
 {
     Page p;
-    p.title = tr("Glossary and FAQ");
+    p.title = query.trimmed().isEmpty() ? tr("Help") : tr("Search");
     p.text = query;
     p.generated = true;
 
-    // Typing filters the list on screen instead of adding a page for every key
+    // Typing searches again on the same page instead of adding a page for every key
     if (mPos >= 0 && mHistory.at(mPos).generated) {
         mHistory[mPos] = p;
         render();
@@ -306,6 +480,17 @@ void HelpPanel::resizeEvent(QResizeEvent *event)
 
 bool HelpPanel::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == mSearch && event->type() == QEvent::KeyPress) {
+        auto e = static_cast<QKeyEvent*>(event);
+        if ((e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) && !(e->modifiers() & Qt::ShiftModifier)) {
+            searchEntered();
+            return true;
+        } else if (e->key() == Qt::Key_Escape && !mSearch->toPlainText().isEmpty()) {
+            mSearch->clear();
+            return true;
+        }
+    }
+
     // The content fills the panel, but while it slides it keeps the width of the open panel
     if (watched == widget() && event->type() == QEvent::Resize) {
         int w = mSlide->state() != QAbstractAnimation::Stopped ? qMax(widget()->width(), mWidth) : widget()->width();
@@ -325,6 +510,8 @@ void HelpPanel::showEvent(QShowEvent *event)
 
     // The knowledge base is only read and downloaded once the panel is used
     mKb->refresh();
+    mModelChecked.start();
+    mModel->checkAvailable();
     if (mPos < 0) {
         showKnowledgeBase();
     }
@@ -347,64 +534,169 @@ void HelpPanel::render(bool keepScroll)
     int scroll = mBrowser->verticalScrollBar()->value();
 
     mTitle->setText(p.title);
+    mTitle->setToolTip(p.question ? p.name.toHtmlEscaped() : QString());
     mBack->setEnabled(mPos > 0);
     mForward->setEnabled(mPos < mHistory.size() - 1);
 
     if (p.generated) {
-        QSignalBlocker b(mSearch);
-        mSearch->setText(p.text);
-        filterList(p.text);
+        setSearch(p.text);
+        if (mListed != p.text) {
+            populateList();
+        }
         mStack->setCurrentWidget(mList);
+        updateAsk();
         return;
     }
 
     mStack->setCurrentIndex(0);
-    QString text = p.text;
-    if (!p.link.isEmpty()) {
+    QString text = p.question ? answerText(p) : p.text;
+    if (p.link.startsWith("http")) {
         text += QString("<p><a href=\"%1\">%2</a></p>").arg(p.link.toHtmlEscaped(), tr("Open on vesclabs.com"));
     }
 
     mBrowser->setFont(p.monospace ? QFont("DejaVu Sans Mono") : font());
-    if (text.trimmed().startsWith('#')) {
+    if (p.markdown || p.question || text.trimmed().startsWith('#')) {
         mBrowser->setMarkdown(text);
     } else {
         mBrowser->setText(mKb->localImages(text, mBrowser->viewport()->width() - 10));
     }
 
-    // The entries of the knowledge base already link to the others they mention
-    showRelated(p.link.isEmpty() ? QTextDocumentFragment::fromHtml(p.title).toPlainText() : QString(),
-                mBrowser->toPlainText());
+    // The entries and pages of the knowledge base already link to the others they mention
+    QString sources;
+    for (const auto &item: p.sources) {
+        sources += item.link + "\n";
+    }
+    if (sources.isEmpty() || sources != mShownSources) {
+        mShownSources = sources;
+        mRelated->clear();
+        if (!p.sources.isEmpty()) {
+            addHeader(mRelated, tr("From the Help"));
+        }
+        for (int i = 0;i < p.sources.size();i++) {
+            const auto &item = p.sources.at(i);
+            addEntry(mRelated, QString("%1. %2").arg(i + 1).arg(item.title), item.link,
+                     item.place.isEmpty() ? item.section : item.place);
+        }
+        if (!p.question && p.link.isEmpty()) {
+            showRelated(p, mBrowser->toPlainText());
+        }
+        mRelated->setVisible(mRelated->count() > 0);
+        fitRelated();
+    }
 
     HelpDialog::setReadingSpacing(mBrowser);
+    if (p.markdown || p.question) {
+        setHeadings();
+    }
     mBrowser->verticalScrollBar()->setValue(keepScroll ? scroll : 0);
 }
 
-void HelpPanel::openUrl(const QUrl &url)
+void HelpPanel::openUrl(const QUrl &link)
 {
-    if (url.isRelative() && url.path().isEmpty()) {
-        mBrowser->scrollToAnchor(url.fragment());
-    } else if (auto e = mKb->entryByLink(url); e && (mPos < 0 || e->link != mHistory.at(mPos).link)) {
+    const Page *now = mPos >= 0 ? &mHistory.at(mPos) : nullptr;
+    QUrl url = link;
+    if (url.scheme() == "source" && now) {
+        // The number of a source in an answer
+        url = QUrl(now->sources.value(url.path().toInt() - 1).link);
+    } else if (url.isRelative() && url.path().isEmpty()) {
+        if (now && now->markdown) {
+            scrollToHeading(url.fragment());
+        } else {
+            mBrowser->scrollToAnchor(url.fragment());
+        }
+        return;
+    } else if (url.isRelative() && now && now->markdown) {
+        url = QUrl(now->link).resolved(url);
+    }
+
+    if (url.scheme() == "param") {
+        const QString config = url.path().section('/', 0, 0);
+        ConfigParams *params = !mVesc ? nullptr : config == "motor" ? mVesc->mcConfig() :
+                                                  config == "app" ? mVesc->appConfig() : mVesc->infoConfig();
+        if (params) {
+            HelpDialog::showHelp(this, params, url.path().section('/', 1));
+        }
+    } else if (url.scheme() == "fault") {
+        const auto fault = mc_fault_code(url.path().toInt());
+        showText(Commands::faultToStr(fault), Utility::faultToDescription(fault));
+    } else if (auto e = mKb->entryByLink(url); e && (!now || e->link != now->link || e->markdown)) {
         // The link to the entry on screen is the one to open it on the site
         Page p;
         p.title = e->title;
-        p.text = e->html;
+        p.text = e->markdown ? e->text : e->html;
         p.link = e->link;
+        p.markdown = e->markdown;
         if (!e->note.isEmpty()) {
             p.text.prepend(QString("<p style=\"color:%1\"><i>%2</i></p>").
                            arg(Utility::getAppHexColor("mutedText"), e->note.toHtmlEscaped()));
         }
         push(p);
-    } else {
+        if (e->markdown && url.hasFragment()) {
+            scrollToHeading(url.fragment());
+        }
+    } else if (url.scheme() == "http" || url.scheme() == "https") {
         QDesktopServices::openUrl(url);
     }
 }
 
+// Smaller than the title of the panel, and with space above them
+void HelpPanel::setHeadings()
+{
+    QTextCursor cursor(mBrowser->document());
+    for (auto b = mBrowser->document()->begin();b.isValid();b = b.next()) {
+        const int level = b.blockFormat().headingLevel();
+        if (level == 0) {
+            continue;
+        }
+
+        QTextBlockFormat f;
+        f.setTopMargin(b.blockNumber() == 0 ? 0 : 14);
+        f.setBottomMargin(4);
+        QTextCharFormat c;
+        c.setProperty(QTextFormat::FontSizeAdjustment, 0);
+        c.setFontPointSize(font().pointSizeF() * (level <= 2 ? 1.1 : 1.0));
+        c.setForeground(Utility::getAppQColor("titleText"));
+        cursor.setPosition(b.position());
+        cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+        cursor.mergeBlockFormat(f);
+        cursor.mergeCharFormat(c);
+    }
+}
+
+void HelpPanel::scrollToHeading(const QString &anchor)
+{
+    // The text has its size only after a page of the panel that was hidden is laid out
+    mStack->currentWidget()->layout()->activate();
+    for (auto b = mBrowser->document()->begin();b.isValid();b = b.next()) {
+        if (b.blockFormat().headingLevel() > 0 && HelpSearch::anchor(b.text()) == anchor) {
+            const QRectF r = mBrowser->document()->documentLayout()->blockBoundingRect(b);
+            mBrowser->verticalScrollBar()->setValue(int(r.top()));
+            return;
+        }
+    }
+}
+
+// All there is to read, or what the search finds
 void HelpPanel::populateList()
 {
+    const QString query = mPos >= 0 && mHistory.at(mPos).generated ? mHistory.at(mPos).text : QString();
+    mListed = query;
     mList->clear();
-    if (mKb->entries().isEmpty()) {
-        mList->addItem(tr("Downloaded from vesclabs.com when online"));
-        mList->item(0)->setFlags(Qt::NoItemFlags);
+
+    auto note = [this](const QString &text) {
+        auto item = new QListWidgetItem(text, mList);
+        item->setFlags(Qt::NoItemFlags);
+    };
+
+    if (!query.trimmed().isEmpty()) {
+        const auto hits = index().search(query, 30, true);
+        for (const auto &h: hits) {
+            addEntry(mList, h.item->title, h.item->link, h.item->place.isEmpty() ? h.item->section : h.item->place);
+        }
+        if (hits.isEmpty()) {
+            note(tr("Nothing found"));
+        }
+        mList->scrollToTop();
         return;
     }
 
@@ -414,64 +706,157 @@ void HelpPanel::populateList()
             section = e.section;
             addHeader(mList, section);
         }
-
-        addEntry(mList, e)->setData(Qt::UserRole + 1, e.text);
+        addEntry(mList, e.title, e.link);
     }
-
-    filterList(mSearch->text());
+    if (!mKb->isDownloaded()) {
+        addHeader(mList, tr("Glossary and FAQ"));
+        note(tr("Downloaded from vesclabs.com when online"));
+    }
 }
 
-// Hides the entries that do not contain the query, and the sections that are left without entries
-void HelpPanel::filterList(const QString &query)
+const HelpSearch &HelpPanel::index()
 {
-    if (mKb->entries().isEmpty()) {
+    if (!mIndexValid) {
+        mIndex.build(*mKb, mVesc);
+        mIndexValid = true;
+    }
+    return mIndex;
+}
+
+void HelpPanel::setVesc(VescInterface *vesc)
+{
+    mVesc = vesc;
+    mIndexValid = false;
+    // Other firmware can have other settings
+    connect(vesc, &VescInterface::configurationChanged, this, [this]() { mIndexValid = false; });
+}
+
+// Asks when there is a model to ask, and opens the best result otherwise
+void HelpPanel::searchEntered()
+{
+    if (mSearch->toPlainText().trimmed().isEmpty()) {
         return;
     }
-
-    QListWidgetItem *header = nullptr;
-    bool any = false;
-    for (int i = 0;i < mList->count();i++) {
-        QListWidgetItem *item = mList->item(i);
-        if (item->data(Qt::UserRole).isNull()) {
-            if (header) {
-                header->setHidden(!any);
-            }
-            header = item;
-            any = false;
-            continue;
-        }
-
-        bool match = item->text().contains(query, Qt::CaseInsensitive) ||
-                     item->data(Qt::UserRole + 1).toString().contains(query, Qt::CaseInsensitive);
-        item->setHidden(!match);
-        any |= match;
-    }
-
-    if (header) {
-        header->setHidden(!any);
+    if (!mModelLabel->text().isEmpty()) {
+        ask(mSearch->toPlainText());
+    } else if (mStack->currentWidget() == mList && mList->count() > 0 && mList->item(0)->flags() != Qt::NoItemFlags) {
+        openUrl(QUrl(mList->item(0)->data(Qt::UserRole).toString()));
     }
 }
 
-// Proposes the entries of the knowledge base that are about the same as the help text, below it
-void HelpPanel::showRelated(const QString &title, const QString &text)
+void HelpPanel::ask(const QString &question)
 {
-    mRelated->clear();
-    if (!title.isEmpty()) {
-        // In the order of the sections, so that each gets one header
-        auto related = mKb->related(title, text);
-        std::sort(related.begin(), related.end());
-        QString section;
-        for (auto e: related) {
-            if (e->section != section) {
-                section = e->section;
-                addHeader(mRelated, section);
-            }
-            addEntry(mRelated, *e);
-        }
+    // One question at a time, as a computer without a large graphics card is busy with one
+    if (auto p = questionPage(); p && !p->isDone) {
+        p->isDone = true;
+        p->error = tr("Stopped");
     }
 
-    mRelated->setVisible(mRelated->count() > 0);
-    fitRelated();
+    Page p;
+    // A long question would take the place of the answer, so the rest of it is in the tool tip
+    p.name = question.simplified();
+    p.title = (p.name.size() > 140 ? p.name.left(140).trimmed() + "..." : p.name).toHtmlEscaped();
+    p.question = ++mQuestion;
+    push(p);
+    mAsk->ask(question, &index());
+
+    setSearch(QString());
+    updateAsk();
+}
+
+// Not searched for, as when it is typed
+void HelpPanel::setSearch(const QString &text)
+{
+    // Setting the text that is there already would move the cursor while typing
+    if (mSearch->toPlainText() != text) {
+        mSettingSearch = true;
+        mSearch->setPlainText(text);
+        mSearch->moveCursor(QTextCursor::End);
+        mSettingSearch = false;
+    }
+}
+
+// The page of the last question, or none when it is not in the history any more
+HelpPanel::Page *HelpPanel::questionPage()
+{
+    for (auto &p: mHistory) {
+        if (mQuestion > 0 && p.question == mQuestion) {
+            return &p;
+        }
+    }
+    return nullptr;
+}
+
+void HelpPanel::updateAsk()
+{
+    const bool available = !mModelLabel->text().isEmpty();
+    const bool busy = mAsk->isBusy();
+    mModelLabel->setVisible(available);
+    mAskButton->setVisible(available || busy);
+    mAskButton->setText(busy ? tr("Stop") : tr("Ask"));
+    mAskButton->setToolTip(busy ? tr("Stop the answer") :
+                                      tr("Answer the question from the help with the language model"));
+    mAskButton->setEnabled(busy || !mSearch->toPlainText().trimmed().isEmpty());
+    // A question can be long, and a search is only some words
+    mSearch->setFixedHeight(available ? mSearch->fontMetrics().lineSpacing() * 5 :
+                                        mSearch->fontMetrics().lineSpacing() * 2);
+    mSearch->setPlaceholderText(available ? tr("Search or ask a question") : tr("Search the help"));
+}
+
+// The numbers in brackets become links to the sources
+QString HelpPanel::answerText(const Page &page) const
+{
+    static const QRegularExpression rxLink("!?\\[([^\\]]*)\\]\\([^)]*\\)");
+    static const QRegularExpression rxNumbers("\\[(\\d+(?:\\s*,\\s*\\d+)*)\\]");
+
+    // Links of the model itself are made up
+    QString text = page.text;
+    text.replace(rxLink, "\\1").replace('<', "&lt;");
+
+    QString res;
+    qsizetype last = 0;
+    for (const auto &m: rxNumbers.globalMatch(text)) {
+        res += text.mid(last, m.capturedStart() - last);
+        for (const auto &n: m.captured(1).split(',')) {
+            const int i = n.trimmed().toInt();
+            if (i > 0 && i <= page.sources.size()) {
+                res += QString("[\\[%1\\]](source:%1)").arg(i);
+            }
+        }
+        last = m.capturedEnd();
+    }
+    res += text.mid(last);
+
+    if (!page.error.isEmpty()) {
+        res += "\n\n*" + QString(page.error).replace('*', ' ').replace('<', "&lt;").trimmed() + "*";
+    } else if (page.isDone) {
+        res += "\n\n*" + tr("Written by a language model, which can be wrong. The numbers are the parts of the help "
+                            "that it is from.") + "*";
+    } else if (page.text.isEmpty()) {
+        res = "*" + (page.status.isEmpty() ? tr("Waiting for the model...") : page.status) + "*";
+    }
+    return res;
+}
+
+// Proposes what is about the same as the help text, below it
+void HelpPanel::showRelated(const Page &page, const QString &text)
+{
+    // In the order of the best of each section, so that each gets one header
+    const auto related = index().related(page.name, page.place, text, 4);
+    QStringList sections;
+    for (const auto &h: related) {
+        if (!sections.contains(h.item->section)) {
+            sections.append(h.item->section);
+        }
+    }
+    for (const auto &section: sections) {
+        addHeader(mRelated, section);
+        for (const auto &h: related) {
+            if (h.item->section == section) {
+                addEntry(mRelated, h.item->title, h.item->link);
+            }
+        }
+    }
 }
 
 // The proposals are as high as their wrapped entries, so that the help text gets the rest of the panel
@@ -483,7 +868,10 @@ void HelpPanel::fitRelated()
     for (int i = 0;i < mRelated->count();i++) {
         height += mRelated->visualItemRect(mRelated->item(i)).height();
     }
-    mRelated->setFixedHeight(height + 2 * mRelated->frameWidth());
+    // The text gets at least half of the panel, and the entries scroll when there are more
+    const int max = qMax(120, mStack->height() / 2);
+    mRelated->setVerticalScrollBarPolicy(height > max ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
+    mRelated->setFixedHeight(qMin(height, max) + 2 * mRelated->frameWidth());
 }
 
 void HelpPanel::addHeader(QListWidget *list, const QString &section)
@@ -495,10 +883,9 @@ void HelpPanel::addHeader(QListWidget *list, const QString &section)
     header->setFont(f);
 }
 
-QListWidgetItem *HelpPanel::addEntry(QListWidget *list, const KnowledgeBase::Entry &e)
+void HelpPanel::addEntry(QListWidget *list, const QString &title, const QString &link, const QString &place)
 {
-    auto item = new QListWidgetItem(e.title, list);
-    item->setData(Qt::UserRole, e.link);
-    item->setToolTip(e.section);
-    return item;
+    auto item = new QListWidgetItem(title, list);
+    item->setData(Qt::UserRole, link);
+    item->setData(kPlaceRole, place);
 }

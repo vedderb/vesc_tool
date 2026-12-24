@@ -1,5 +1,5 @@
 ---
-title: Data Analysis
+title: Data Analysis overview
 keywords: data analysis, plot, graph, live data, telemetry, log, which page, streaming, no data, zoom, poll rate
 sources: vesc_tool mainwindow.cpp mPollRtTimer mPollImuTimer mPollBmsTimer, pollmanager.cpp, preferences.cpp pollDefaults, res/config info.xml data_analysis_description
 ---

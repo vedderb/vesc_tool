@@ -25,11 +25,10 @@
 #include <QJsonObject>
 #include <QVector>
 #include <QSet>
-#include <QHash>
 #include <QUrl>
 
-// The FAQ and glossary of the VESC Labs knowledge base, read from the WordPress REST API of vesclabs.com and kept
-// on disk so that they work offline
+// The documentation that is built in, and the FAQ and glossary of the VESC Labs knowledge base, read from the WordPress
+// REST API of vesclabs.com and kept on disk so that they work offline
 class KnowledgeBase : public QObject
 {
     Q_OBJECT
@@ -41,16 +40,20 @@ public:
         QString title;
         QString link;
         QString html;
+        // Pages of the documentation are markdown, in text, and have a link that starts with doc:
+        bool markdown = false;
+        // What people search for that is not in the text
+        QString keywords;
         QString text;
-        QSet<QString> titleWords;
-        QSet<QString> words;
     };
 
     explicit KnowledgeBase(QObject *parent = nullptr);
     const QVector<Entry> &entries() const { return mEntries; }
+    // If the FAQ and glossary are here, which are downloaded
+    bool isDownloaded() const { return mEntries.size() > mDocs.size(); }
     const Entry *entryByLink(const QUrl &url) const;
-    QVector<const Entry*> related(const QString &title, const QString &text) const;
     QString localImages(const QString &html, int maxWidth);
+    void read();
     void refresh();
     void clear();
 
@@ -59,14 +62,15 @@ signals:
     void imageReady(const QUrl &url);
 
 private:
+    void readDocs();
     void load(const QJsonObject &data);
     void fetch(const QString &type, int page);
     void fetchImage(const QUrl &url);
     QString imagePath(const QUrl &url) const;
 
     QNetworkAccessManager mNet;
+    QVector<Entry> mDocs;
     QVector<Entry> mEntries;
-    QHash<QString, int> mWordCount;
     QJsonObject mData;
     QJsonObject mFetched;
     QSet<QUrl> mImageFetches;

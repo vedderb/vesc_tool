@@ -1146,6 +1146,11 @@ QLabel[muted="true"], QLabel[hint="true"] {
     color: @mutedText;
 }
 
+/* The name of a choice that can not be made yet is still there to read, on the cards of the model window */
+QRadioButton[cardTitle="true"], QRadioButton[cardTitle="true"]:disabled {
+    color: @titleText;
+}
+
 QLabel[headline="true"] {
     color: @titleText;
     font-size: 18pt;

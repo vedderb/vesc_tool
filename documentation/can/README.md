@@ -1,3 +1,9 @@
+---
+title: CAN-bus overview
+keywords: can bus, can protocol, command id, packet id, comm_can, all commands, documentation
+sources: bldc datatypes.h CAN_PACKET_ID, vesc_express main/datatypes.h CAN_PACKET_ID
+---
+
 # VESC CAN-bus
 
 How VESC-based devices talk over CAN: motor controllers, BMS, VESC Express and other modules.

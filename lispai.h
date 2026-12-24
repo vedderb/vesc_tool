@@ -272,7 +272,12 @@ public:
     static QString settingUrl();
     static bool settingStartServer();
 
+    // Looks if there is a model to use, without starting one
+    void checkAvailable();
+
 signals:
+    // name is empty when there is none
+    void available(QString name, bool onThisComputer);
     void status(QString text);
     void token(QString text);
     void finished(QString text, QString error);
@@ -281,6 +286,7 @@ private:
     QNetworkAccessManager mNet;
     QPointer<QNetworkReply> mReply;
     QPointer<QNetworkReply> mHealthReply;
+    QPointer<QNetworkReply> mModelsReply;
     QProcess *mServer = nullptr;
     QString mServerLog;
     QByteArray mBuffer;

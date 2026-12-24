@@ -500,8 +500,14 @@ void LispAssistant::answered(const LispAiConversation::Answer &answer)
 void LispAssistant::failed(const QString &text, const QString &error)
 {
     setBusy(false);
+    // The text can be mAnswer itself, when the answer was stopped. A code block that it did not get to the end of
+    // would take the error in.
+    QString shown = text;
+    if (shown.count("```") % 2 == 1) {
+        shown += "\n```";
+    }
     mAnswer.clear();
-    mTranscript += text + "\n\n**" + tr("Error") + ":** " + QString(error).toHtmlEscaped()
+    mTranscript += shown + "\n\n**" + tr("Error") + ":** " + QString(error).toHtmlEscaped()
             .replace("\n", "<br>") + "\n\n";
     render();
 }

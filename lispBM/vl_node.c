@@ -149,6 +149,12 @@ static volatile lbm_uint sym_can_sid, sym_can_eid, sym_data_rx;
 
 static char print_prefix[50];
 static int ads_channel;
+static bool uart_started;
+
+// What the script gave with set-bms-val, which get-bms-val then reads
+#define BMS_VALS 100
+static struct { lbm_uint sym; int ind; float val; } bms_vals[BMS_VALS];
+static int bms_val_num;
 static uint32_t systime_hz;
 static uint64_t boot_us;
 
@@ -367,17 +373,122 @@ static lbm_value vl_get(const char *what, int id) {
 CANGET_LIST
 #undef X
 
+// msg is the number of the status message, 1 to 6
 static lbm_value vx_can_msg_age(lbm_value *args, lbm_uint argn) {
     LBM_CHECK_ARGN_NUMBER(2);
+    if (lbm_dec_as_i32(args[0]) < 0 || lbm_dec_as_i32(args[0]) > 253 ||
+            lbm_dec_as_i32(args[1]) < 1 || lbm_dec_as_i32(args[1]) > 6) {
+        return ENC_SYM_EERROR;
+    }
     double age = fns->get(host, "can-msg-age", lbm_dec_as_i32(args[0]));
     return isnan(age) ? ENC_SYM_NIL : lbm_enc_float((float)age);
+}
+
+static int bms_val_find(lbm_uint sym, int ind) {
+    for (int i = 0;i < bms_val_num;i++) {
+        if (bms_vals[i].sym == sym && bms_vals[i].ind == ind) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 static lbm_value vx_get_bms_val(lbm_value *args, lbm_uint argn) {
     if (argn < 1 || !lbm_is_symbol(args[0])) {
         return ENC_SYM_TERROR;
     }
-    return vl_get(lbm_get_name_by_symbol(lbm_dec_sym(args[0])), argn > 1 ? lbm_dec_as_i32(args[1]) : 0);
+    int ind = argn > 1 ? lbm_dec_as_i32(args[1]) : 0;
+    int own = bms_val_find(lbm_dec_sym(args[0]), ind);
+    return own >= 0 ? lbm_enc_float(bms_vals[own].val) : vl_get(lbm_get_name_by_symbol(lbm_dec_sym(args[0])), ind);
+}
+
+// (set-bms-val 'bms-v-tot 50.4) and (set-bms-val 'bms-v-cell 2 3.9), for scripts that are the BMS
+static lbm_value vx_set_bms_val(lbm_value *args, lbm_uint argn) {
+    if ((argn != 2 && argn != 3) || !lbm_is_symbol(args[0])) {
+        return ENC_SYM_EERROR;
+    }
+    if (!lbm_is_number(args[argn - 1]) || (argn == 3 && !lbm_is_number(args[1]))) {
+        return ENC_SYM_TERROR;
+    }
+    int ind = argn == 3 ? lbm_dec_as_i32(args[1]) : 0;
+    int own = bms_val_find(lbm_dec_sym(args[0]), ind);
+    if (own < 0 && bms_val_num < BMS_VALS) {
+        own = bms_val_num++;
+        bms_vals[own].sym = lbm_dec_sym(args[0]);
+        bms_vals[own].ind = ind;
+    }
+    if (own >= 0) {
+        bms_vals[own].val = lbm_dec_as_float(args[argn - 1]);
+    }
+    return ENC_SYM_TRUE;
+}
+
+// (crc16 array optLen) and (crc32 array init optLen), which give the same sums as the firmware
+static lbm_value vl_crc(lbm_value *args, lbm_uint argn, bool is32) {
+    lbm_uint first = is32 ? 2 : 1;
+    if ((argn != first && argn != first + 1) || !lbm_is_array_r(args[0]) || (is32 && !lbm_is_number(args[1])) ||
+            (argn == first + 1 && !lbm_is_number(args[first]))) {
+        return ENC_SYM_TERROR;
+    }
+
+    lbm_array_header_t *array = (lbm_array_header_t*)lbm_car(args[0]);
+    const uint8_t *data = (const uint8_t*)array->data;
+    lbm_uint len = array->size;
+    if (argn == first + 1 && lbm_dec_as_u32(args[first]) < len) {
+        len = lbm_dec_as_u32(args[first]);
+    }
+
+    if (is32) {
+        uint32_t sum = ~lbm_dec_as_u32(args[1]);
+        for (lbm_uint i = 0;i < len;i++) {
+            sum ^= data[i];
+            for (int j = 0;j < 8;j++) {
+                sum = (sum >> 1) ^ (0xEDB88320 & -(sum & 1));
+            }
+        }
+        return lbm_enc_u32(~sum);
+    }
+
+    uint16_t sum = 0;
+    for (lbm_uint i = 0;i < len;i++) {
+        sum ^= (uint16_t)(data[i] << 8);
+        for (int j = 0;j < 8;j++) {
+            sum = (uint16_t)((sum & 0x8000) ? (sum << 1) ^ 0x1021 : sum << 1);
+        }
+    }
+    return lbm_enc_i(sum);
+}
+
+static lbm_value vx_crc16(lbm_value *args, lbm_uint argn) { return vl_crc(args, argn, false); }
+static lbm_value vx_crc32(lbm_value *args, lbm_uint argn) { return vl_crc(args, argn, true); }
+
+// The UART has nothing on its pins: writing needs it started as in the firmware, and nothing arrives
+static lbm_value vx_uart_start(lbm_value *args, lbm_uint argn) {
+    if (argn < 1 || !lbm_is_number(args[0])) {
+        return ENC_SYM_TERROR;
+    }
+    uart_started = true;
+    return ENC_SYM_TRUE;
+}
+
+static lbm_value vx_uart_stop(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    uart_started = false;
+    return ENC_SYM_TRUE;
+}
+
+static lbm_value vx_uart_write(lbm_value *args, lbm_uint argn) {
+    if (argn != 1 || (!lbm_is_cons(args[0]) && !lbm_is_array_r(args[0])) || !uart_started) {
+        return ENC_SYM_EERROR;
+    }
+    return vl_send("uart-write", 0, 0, args[0], 500);
+}
+
+static lbm_value vx_uart_read(lbm_value *args, lbm_uint argn) {
+    if (argn < 2 || argn > 5 || !lbm_is_array_r(args[0]) || !lbm_is_number(args[1])) {
+        return ENC_SYM_TERROR;
+    }
+    return lbm_dec_as_u32(args[1]) > 512 ? ENC_SYM_EERROR : lbm_enc_i(0);
 }
 
 // (set-current val) and (canset-current id val), the rest of the motor commands
@@ -555,7 +666,14 @@ static lbm_value vx_throttle_curve(lbm_value *args, lbm_uint argn) {
 #define TRACE_LIST \
     X(0, "gpio-configure") X(1, "gpio-write") X(2, "plot-init") X(3, "plot-add-graph") X(4, "plot-set-graph") \
     X(5, "plot-send-points") X(6, "app-disable-output") X(7, "foc-beep") X(8, "app-adc-override") \
-    X(9, "set-handbrake") X(10, "set-handbrake-rel") X(11, "set-servo") X(12, "app-ppm-override")
+    X(9, "set-handbrake") X(10, "set-handbrake-rel") X(11, "set-servo") X(12, "app-ppm-override") \
+    X(13, "set-aux") X(14, "pwm-start") X(15, "pwm-stop") X(16, "pwm-set-duty") X(17, "foc-play-tone") \
+    X(18, "foc-play-stop") X(19, "log-config-field") X(20, "log-start") X(21, "log-stop") X(22, "log-send-f32") \
+    X(23, "log-send-f64") X(24, "app-adc-detach") X(25, "app-ppm-detach") X(26, "set-remote-state") \
+    X(27, "set-odometer") X(28, "override-speed") X(29, "override-temp-motor") X(30, "can-cmd") \
+    X(31, "icu-start") X(32, "esp-now-start") X(33, "esp-now-add-peer") X(34, "esp-now-send") \
+    X(35, "rgbled-init") X(36, "rgbled-deinit") X(37, "rgbled-color") X(38, "rgbled-update") \
+    X(39, "set-bms-chg-allowed") X(40, "send-bms-can") X(41, "stats-reset") X(42, "shutdown-hold")
 
 static void vl_trace(const char *name, lbm_value *args, lbm_uint argn) {
     char buf[300];
@@ -576,6 +694,38 @@ TRACE_LIST
 static lbm_value vx_trace_gpio_read(lbm_value *args, lbm_uint argn) {
     (void)args; (void)argn;
     return lbm_enc_i((lbm_int)fns->get(host, "gpio", 0));
+}
+
+// Values that are read and have no signal in the trial runs, as numbers that code can calculate with
+static lbm_value vx_trace_stats(lbm_value *args, lbm_uint argn) {
+    if (argn != 1 || !lbm_is_symbol(args[0])) {
+        return ENC_SYM_EERROR;
+    }
+    double v = fns->get(host, lbm_get_name_by_symbol(lbm_dec_sym(args[0])), 0);
+    return isnan(v) ? ENC_SYM_EERROR : lbm_enc_float((float)v);
+}
+
+static lbm_value vx_trace_raw_adc(lbm_value *args, lbm_uint argn) {
+    LBM_CHECK_NUMBER_ALL();
+    return argn == 2 || argn == 3 ? lbm_enc_float(0.0f) : ENC_SYM_EERROR;
+}
+
+static lbm_value vx_trace_remote_state(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    lbm_value res = lbm_cons(lbm_enc_float(0.0f), ENC_SYM_NIL);
+    for (int i = 0;i < 3;i++) {
+        res = lbm_cons(lbm_enc_i(0), res);
+    }
+    return lbm_cons(lbm_enc_float(0.0f), lbm_cons(lbm_enc_float(0.0f), res));
+}
+
+// A strip of LEDs is a buffer, here with four bytes for each
+static lbm_value vx_trace_rgbled_buffer(lbm_value *args, lbm_uint argn) {
+    if (argn < 1 || !lbm_is_number(args[0])) {
+        return ENC_SYM_TERROR;
+    }
+    lbm_value res;
+    return lbm_create_array(&res, 4 * lbm_dec_as_u32(args[0]) + 4) ? res : ENC_SYM_MERROR;
 }
 
 static lbm_value vx_trace_stub(lbm_value *args, lbm_uint argn) {
@@ -626,6 +776,8 @@ static bool vl_init(const vl_host_t *f, void *h) {
     free(stream_buf);
     repl_buf = stream_buf = NULL;
     repl_cid = -1;
+    uart_started = false;
+    bms_val_num = 0;
     sym_can_sid = sym_can_eid = sym_data_rx = 0;
     print_prefix[0] = 0;
     boot_us = vl_time_us();
@@ -685,6 +837,14 @@ static bool vl_init(const vl_host_t *f, void *h) {
     lbm_add_extension("can-list-devs", vx_can_list_devs);
     lbm_add_extension("can-msg-age", vx_can_msg_age);
     lbm_add_extension("get-bms-val", vx_get_bms_val);
+    lbm_add_extension("set-bms-val", vx_set_bms_val);
+    lbm_add_extension("crc16", vx_crc16);
+    lbm_add_extension("crc32", vx_crc32);
+    lbm_add_extension("uart-start", vx_uart_start);
+    lbm_add_extension("uart-stop", vx_uart_stop);
+    lbm_add_extension("uart-write", vx_uart_write);
+    lbm_add_extension("uart-read", vx_uart_read);
+    lbm_add_extension("reset-timeout", vx_timeout_reset);
     lbm_add_extension("get-fault", vx_get_fault);
     lbm_add_extension("sysinfo", vx_sysinfo);
     lbm_add_extension("timeout-reset", vx_timeout_reset);
@@ -718,6 +878,11 @@ static bool vl_init(const vl_host_t *f, void *h) {
     TRACE_LIST
 #undef X
     lbm_add_extension("gpio-read", vx_trace_gpio_read);
+    lbm_add_extension("stats", vx_trace_stats);
+    lbm_add_extension("raw-adc-current", vx_trace_raw_adc);
+    lbm_add_extension("raw-adc-voltage", vx_trace_raw_adc);
+    lbm_add_extension("get-remote-state", vx_trace_remote_state);
+    lbm_add_extension("rgbled-buffer", vx_trace_rgbled_buffer);
     for (int i = 0;i < EXT_MAX;i++) {
         if (vl_extensions[i].fptr == ext_stub) {
             vl_extensions[i].fptr = vx_trace_stub;

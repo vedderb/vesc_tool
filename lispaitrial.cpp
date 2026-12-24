@@ -353,7 +353,7 @@ void LispAiTrial::hostSend(void *host, const char *what, int id, int arg, const 
     Q_UNUSED(arg)
     QByteArray d(reinterpret_cast<const char*>(data), len);
     QString w(what);
-    bool bytes = w == "send-data" || w.startsWith("can");
+    bool bytes = w == "send-data" || w == "uart-write" || w.startsWith("can");
     static_cast<LispAiTrial*>(host)->record(w, id, 0.0, bytes ? QString(d.toHex()) : QString::fromUtf8(d));
 }
 
@@ -376,9 +376,20 @@ double LispAiTrial::hostGet(void *host, const char *what, int id)
         return round(t->signal(w, t->mTime.elapsed() / 1000.0, 1.0));
     } else if (w == "can-msg-age" || w == "bms-msg-age") {
         return 0.01;
+    } else if (w.startsWith("stat-")) {
+        // Of a short ride, so that code can calculate with them
+        static const QHash<QString, double> stats = {
+            {"stat-speed-avg", 5.0}, {"stat-speed-max", 8.0}, {"stat-power-avg", 300.0}, {"stat-power-max", 900.0},
+            {"stat-current-avg", 10.0}, {"stat-current-max", 30.0}, {"stat-temp-mosfet-avg", 35.0},
+            {"stat-temp-mosfet-max", 40.0}, {"stat-temp-motor-avg", 40.0}, {"stat-temp-motor-max", 45.0}};
+        return w == "stat-count-time" ? t->mTime.elapsed() / 1000.0 : stats.value(w, NAN);
     }
+    // A battery of 12 cells that is half full
+    static const QHash<QString, double> bms = {{"bms-cell-num", 12.0}, {"bms-v-cell", 3.9}, {"bms-v-tot", 46.8},
+                                               {"bms-temp-adc-num", 4.0}, {"bms-temps-adc", 25.0}, {"bms-temp-ic", 30.0},
+                                               {"bms-temp-cell-max", 26.0}, {"bms-i-in", 2.0}, {"bms-i-in-ic", 2.0}};
     // Values of other devices, which are the same as those of this one
-    return w.startsWith("bms-") ? 0.5 : t->signal(w, t->mTime.elapsed() / 1000.0, 0.0);
+    return w.startsWith("bms-") ? bms.value(w, 0.5) : t->signal(w, t->mTime.elapsed() / 1000.0, 0.0);
 }
 
 void LispAiTrial::hostSet(void *host, const char *what, int id, double value)

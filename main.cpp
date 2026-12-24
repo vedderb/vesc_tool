@@ -301,7 +301,7 @@ static void showHelp()
     qDebug() << "--lispAiCheck [file:optPlatform:optFirmware] : Check a LispBM file as the Lisp assistant checks the code of the model, one line per problem. The platform is ESC or Express.";
     qDebug() << "--lispAiPrompt [task:requestFile:optCodeFile] : Print the chat messages of the Lisp assistant for a task and request as JSON.";
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
-    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM and LISPAI_FIRMWARE override the settings.";
+    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM and LISPAI_FIRMWARE override the settings.";
 }
 
 #ifdef Q_OS_LINUX
@@ -1181,8 +1181,28 @@ int main(int argc, char *argv[])
                 return 1;
             }
 
-            QString request = readFile(p.value(1));
+            // The request file can hold a conversation, with each further request below a line that starts with ---.
+            // After the dashes can be what the user did before that request: insert for the Insert button, which
+            // puts the code of the last answer in the file and selects it, or the path of the file as it is then,
+            // with the place marked.
+            QStringList requests = {QString()};
+            QStringList steps = {QString()};
+            for (const auto &line: readFile(p.value(1)).split('\n')) {
+                if (line.startsWith("---")) {
+                    requests.append(QString());
+                    steps.append(line.mid(3).trimmed());
+                } else {
+                    requests.last() += line + "\n";
+                }
+            }
+            int requestNow = 0;
+            QJsonArray answers;
+
+            QString request = requests.first().trimmed();
             QString code = readFile(p.value(2));
+            // The file in the editor and the place in it
+            LispAiEdit here = LispAiEdit::fromMarked(code);
+            const QString dir = QFileInfo(p.value(2)).absolutePath();
             QString target;
             if (!platform.isEmpty()) {
                 target = (platform == "ESC" ? QString("VESC motor controller (ESC)") : "VESC " + platform) +
@@ -1218,7 +1238,36 @@ int main(int argc, char *argv[])
                     result["final_file"] = a.file;
                     result["where"] = a.where;
                     exitCode = (errors == 0 && (!c.isEmpty() || !task.writesCode)) ? 0 : 1;
-                    appTmp.quit();
+                    // inserted is the file after the Insert button
+                    answers.append(QJsonObject({{"request", requests.at(requestNow).trimmed()}, {"text", a.text},
+                                                {"code", c}, {"file", a.file}, {"where", a.where}, {"errors", errors},
+                                                {"issues", is}, {"fix_attempts", a.attempt}, {"tried", a.tried},
+                                                {"inserted", c.isEmpty() ? QString() : here.applied(here.parts(c))}}));
+                    requestNow++;
+                    if (requestNow >= requests.size()) {
+                        appTmp.quit();
+                        return;
+                    }
+
+                    const QString step = steps.at(requestNow);
+                    if (step == "insert" && !c.isEmpty()) {
+                        // As the panel does it, with the largest part of the new code selected
+                        const auto parts = here.parts(c);
+                        int from = 0;
+                        int to = 0;
+                        int moved = 0;
+                        for (const auto &part: parts) {
+                            if (part.text.size() > to - from) {
+                                from = part.from + moved;
+                                to = from + part.text.size();
+                            }
+                            moved += part.text.size() - (part.to - part.from);
+                        }
+                        here = LispAiEdit(here.applied(parts), from, to);
+                    } else if (step != "insert" && !step.isEmpty()) {
+                        here = LispAiEdit::fromMarked(readFile(step));
+                    }
+                    conv.followUp(requests.at(requestNow).trimmed(), here, LispAiCheck::importedCode(here.file, dir));
                 }
             });
             QObject::connect(&conv, &LispAiConversation::failed, [&](QString text, QString error) {
@@ -1228,18 +1277,20 @@ int main(int argc, char *argv[])
             });
 
             // The file to explain, or the one that the code goes in, with the place marked
-            LispAiEdit edit = LispAiEdit::fromMarked(code);
+            LispAiEdit edit = here;
             if (!edit.hasSelection() && task.usesCode) {
                 edit = LispAiEdit();
+                code = here.file;
             } else {
                 code.clear();
             }
             conv.start(task, request, code, edit,
-                       LispAiCheck::importedCode(code + edit.file, QFileInfo(p.value(2)).absolutePath()), target, platform, firmware);
+                       LispAiCheck::importedCode(code + edit.file, dir), target, platform, firmware);
             appTmp.exec();
 
             result["task"] = task.id;
             result["request"] = request;
+            result["answers"] = answers;
             result["turns"] = turns;
             result["seconds"] = timer.elapsed() / 1000.0;
             out << QJsonDocument(result).toJson();

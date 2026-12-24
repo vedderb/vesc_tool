@@ -30,15 +30,26 @@ class QProgressBar;
 class QCheckBox;
 class QVBoxLayout;
 class QFrame;
+class QLineEdit;
+class QToolButton;
+class QSpinBox;
+class QDoubleSpinBox;
+class QScrollArea;
 
-// Downloads a language model to this computer for the Lisp Assistant and the help, and chooses between it and the server
-// in the settings. A download goes on when the window is closed.
+// All settings of the language model for the Lisp Assistant and the help: downloads a model to this computer, chooses
+// between it and a server, and how the model answers. A choice is used at once. A download goes on when the window is
+// closed.
 class LispAiModels : public QDialog
 {
     Q_OBJECT
 
 public:
     explicit LispAiModels(QWidget *parent = nullptr);
+    // The window that is open already comes to the front
+    static void open(QWidget *parent);
+
+protected:
+    void keyPressEvent(QKeyEvent *event) override;
 
 private:
     struct Row {
@@ -53,12 +64,37 @@ private:
     };
 
     QHash<QString, Row> mRows;
+    QScrollArea *mScroll;
     QRadioButton *mServer;
-    QCheckBox *mGpu;
-    QLabel *mServerUrl;
     QLabel *mStatus;
 
+    // On the card of the server, while it is used
+    QWidget *mServerSettings;
+    QLineEdit *mUrl;
+    QLineEdit *mName;
+    QLineEdit *mKey;
+    QCheckBox *mStart;
+    QWidget *mStartSettings;
+    QLineEdit *mProgram;
+    QLineEdit *mFile;
+    QLineEdit *mArguments;
+    QWidget *mTest;
+
+    QToolButton *mMore;
+    QWidget *mMoreSettings;
+    QCheckBox *mGpu;
+    QDoubleSpinBox *mTemperature;
+    QSpinBox *mMaxTokens;
+    QSpinBox *mContext;
+    QSpinBox *mFixes;
+    QCheckBox *mNoThinking;
+    QCheckBox *mCFunctions;
+
     QVBoxLayout *addCard(QVBoxLayout *layout, QRadioButton *use, QLabel *badge, QPushButton *button, QLabel *info);
+    QWidget *serverSettings();
+    QWidget *moreSettings();
+    void save();
+    void fit();
     void showError(const QString &error);
     void update();
     void clicked(const QString &id);

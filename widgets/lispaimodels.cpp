@@ -18,25 +18,44 @@
     */
 
 #include "lispaimodels.h"
+#include "lispai.h"
 #include "lispailocal.h"
 #include "utility.h"
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScreen>
+#include <QScrollArea>
 #include <QSettings>
+#include <QSpinBox>
 #include <QStyle>
+#include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 // The width of the mark of a radio button with its gap, for text that is in line with the name after it
 static const int kIndent = 26;
+
+static const char *kDefaultUrl = "http://127.0.0.1:8080";
 
 static QLabel *newLabel(const char *kind)
 {
@@ -48,26 +67,53 @@ static QLabel *newLabel(const char *kind)
     return label;
 }
 
+void LispAiModels::open(QWidget *parent)
+{
+    static QPointer<LispAiModels> window;
+    if (!window) {
+        window = new LispAiModels(parent->window());
+        window->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    window->show();
+    window->raise();
+    window->activateWindow();
+}
+
 LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
 {
-    setWindowTitle(tr("Local Language Model"));
+    setWindowTitle(tr("Language Model"));
     auto local = LispAiLocal::instance();
 
-    auto title = new QLabel(tr("Local Language Model"));
+    auto title = new QLabel(tr("Language Model"));
     title->setProperty("dialogTitle", true);
     auto about = newLabel("muted");
-    about->setText(tr("Writes LispBM code in the Lisp Assistant and answers questions in the help panel. After the "
-                      "download it works without internet, and nothing that you write leaves the computer."));
+    QString text = tr("Writes LispBM code in the Lisp Assistant and answers questions in the help panel.");
+    if (LispAiLocal::isSupported()) {
+        text += " " + tr("A model on this computer works without internet after the download, and nothing that you "
+                         "write leaves the computer.");
+    }
+    about->setText(text);
 
-    auto layout = new QVBoxLayout(this);
-    layout->setContentsMargins(20, 18, 20, 16);
+    auto window = new QVBoxLayout(this);
+    window->setContentsMargins(20, 18, 20, 16);
+    window->setSpacing(10);
+    window->addWidget(title);
+    window->addWidget(about);
+    window->addSpacing(6);
+
+    // For small screens
+    mScroll = new QScrollArea;
+    mScroll->setWidgetResizable(true);
+    mScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    mScroll->setWidget(new QWidget);
+    mScroll->setFixedHeight(100);
+    window->addWidget(mScroll);
+    auto layout = new QVBoxLayout(mScroll->widget());
+    layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(10);
-    layout->addWidget(title);
-    layout->addWidget(about);
-    layout->addSpacing(6);
 
     auto group = new QButtonGroup(this);
-    for (const auto &m: LispAiLocal::models()) {
+    for (const auto &m: LispAiLocal::isSupported() ? LispAiLocal::models() : QList<LispAiLocal::Model>()) {
         const QString id = m.id;
         Row r;
         r.use = new QRadioButton(m.name);
@@ -97,19 +143,30 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
         connect(r.button, &QPushButton::clicked, this, [this, id]() { clicked(id); });
     }
 
-    mServer = new QRadioButton(tr("Another server"));
-    mServer->setToolTip(tr("Use the server in the settings of the Lisp Assistant instead of a model on this computer"));
-    mServerUrl = newLabel("muted");
-    mServerUrl->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    mServer = new QRadioButton(mRows.isEmpty() ? tr("Server") : tr("Another server"));
+    mServer->setToolTip(tr("Use a model on a server"));
+    auto serverInfo = newLabel("muted");
+    serverInfo->setText(tr("Any OpenAI-compatible server, such as llama-server of llama.cpp, Ollama or LM Studio."));
     group->addButton(mServer);
-    addCard(layout, mServer, nullptr, nullptr, mServerUrl);
+    addCard(layout, mServer, nullptr, nullptr, serverInfo)->addWidget(serverSettings());
     connect(mServer, &QRadioButton::clicked, this, [local]() { local->setUsed(QString()); });
 
-    mGpu = new QCheckBox(tr("Use the graphics card when there is one"));
-    mGpu->setToolTip(tr("Turn this off if the graphics card has too little memory or makes trouble"));
-    connect(mGpu, &QCheckBox::clicked, this, [local](bool checked) { local->setUseGpu(checked); });
-    layout->addSpacing(6);
-    layout->addWidget(mGpu);
+    mMore = new QToolButton;
+    mMore->setText(tr("More settings"));
+    mMore->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    mMore->setArrowType(Qt::RightArrow);
+    mMore->setCheckable(true);
+    layout->addWidget(mMore);
+    layout->addWidget(moreSettings());
+    layout->addStretch();
+    connect(mMore, &QToolButton::toggled, this, [this](bool checked) {
+        mMore->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
+        mMoreSettings->setVisible(checked);
+        fit();
+        if (checked) {
+            QTimer::singleShot(0, this, [this]() { mScroll->ensureWidgetVisible(mMoreSettings); });
+        }
+    });
 
     mStatus = newLabel("muted");
     mStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -117,10 +174,13 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     // The accent is for the download
     buttons->button(QDialogButtonBox::Close)->setProperty("plainDefault", true);
-    layout->addStretch();
-    layout->addWidget(mStatus);
-    layout->addSpacing(4);
-    layout->addWidget(buttons);
+    window->addStretch();
+    window->addWidget(mStatus);
+    window->addSpacing(4);
+    window->addWidget(buttons);
+
+    // A text is used when the cursor leaves its field, which it does not have to when the window is closed
+    connect(this, &QDialog::finished, this, &LispAiModels::save);
 
     connect(local, &LispAiLocal::changed, this, &LispAiModels::update);
     connect(local, &LispAiLocal::progress, this, [this, local](const QString &text, double part) {
@@ -181,10 +241,211 @@ QVBoxLayout *LispAiModels::addCard(QVBoxLayout *layout, QRadioButton *use, QLabe
     return inside;
 }
 
+QWidget *LispAiModels::serverSettings()
+{
+    QSettings s;
+    auto edit = [this, &s](const QString &key, const QString &def = QString()) {
+        auto res = new QLineEdit(s.value(key, def).toString());
+        connect(res, &QLineEdit::editingFinished, this, &LispAiModels::save);
+        return res;
+    };
+    auto browse = [this](QLineEdit *edit, const QString &filter) {
+        auto button = new QPushButton("...");
+        button->setAutoDefault(false);
+        button->setMaximumWidth(40);
+        connect(button, &QPushButton::clicked, this, [this, edit, filter]() {
+            const QString path = QFileDialog::getOpenFileName(this, tr("Choose File"),
+                                                              QFileInfo(edit->text()).absolutePath(), filter);
+            if (!path.isEmpty()) {
+                edit->setText(path);
+                save();
+            }
+        });
+        auto row = new QHBoxLayout;
+        row->addWidget(edit);
+        row->addWidget(button);
+        return row;
+    };
+
+    mUrl = edit("lispAi/url", kDefaultUrl);
+    mUrl->setPlaceholderText(kDefaultUrl);
+    mUrl->setToolTip(tr("Address of the server, such as llama-server (port 8080), Ollama (http://127.0.0.1:11434) or "
+                        "LM Studio (http://127.0.0.1:1234)"));
+    mName = edit("lispAi/model");
+    mName->setPlaceholderText(tr("Not needed for llama-server"));
+    mKey = edit("lispAi/apiKey");
+    mKey->setEchoMode(QLineEdit::Password);
+    mKey->setPlaceholderText(tr("Only for servers that need one"));
+    mKey->setToolTip(tr("Stored in the settings of VESC Tool as plain text"));
+
+    mStart = new QCheckBox(tr("Start llama-server when the address is on this computer"));
+    mStart->setChecked(s.value("lispAi/startServer", false).toBool());
+    connect(mStart, &QCheckBox::clicked, this, [this]() {
+        save();
+        update();
+    });
+    mProgram = edit("lispAi/serverPath", "llama-server");
+    mFile = edit("lispAi/modelPath");
+    mFile->setPlaceholderText(tr("GGUF file"));
+    mArguments = edit("lispAi/serverArgs", "-c 8192");
+    mArguments->setToolTip(tr("More arguments for llama-server, such as -ngl 99 to run the model on the GPU"));
+
+    auto testButton = new QPushButton(tr("Test Connection"));
+    testButton->setAutoDefault(false);
+    auto testLabel = newLabel("muted");
+    auto net = new QNetworkAccessManager(this);
+    connect(testButton, &QPushButton::clicked, this, [this, net, testLabel]() {
+        save();
+        QNetworkRequest req(QUrl(LispAiClient::settingUrl() + "/v1/models"));
+        const QString key = mKey->text().trimmed();
+        if (!key.isEmpty()) {
+            req.setRawHeader("Authorization", "Bearer " + key.toUtf8());
+        }
+        testLabel->setText(tr("Connecting..."));
+        auto reply = net->get(req);
+        connect(reply, &QNetworkReply::finished, testLabel, [this, reply, testLabel]() {
+            reply->deleteLater();
+            QStringList names;
+            for (const auto &m: QJsonDocument::fromJson(reply->readAll()).object()["data"].toArray()) {
+                names.append(m.toObject()["id"].toString());
+            }
+            testLabel->setText(reply->error() != QNetworkReply::NoError ? tr("Failed: %1").arg(reply->errorString()) :
+                               tr("Connected. Models: %1").arg(names.isEmpty() ? tr("none listed") : names.join(", ")));
+            fit();
+        });
+    });
+
+    mStartSettings = new QWidget;
+    auto start = new QFormLayout(mStartSettings);
+    start->setContentsMargins(0, 0, 0, 0);
+    start->addRow(tr("Program"), browse(mProgram, tr("All files (*)")));
+    start->addRow(tr("Model file"), browse(mFile, tr("GGUF files (*.gguf);;All files (*)")));
+    start->addRow(tr("Arguments"), mArguments);
+
+    mTest = new QWidget;
+    auto test = new QHBoxLayout(mTest);
+    test->setContentsMargins(0, 0, 0, 0);
+    test->addWidget(testButton);
+    test->addWidget(testLabel, 1);
+
+    mServerSettings = new QWidget;
+    auto form = new QFormLayout(mServerSettings);
+    form->setContentsMargins(kIndent, 6, 0, 0);
+    form->addRow(tr("Address"), mUrl);
+    form->addRow(tr("Model name"), mName);
+    form->addRow(tr("API key"), mKey);
+    form->addRow(mStart);
+    form->addRow(mStartSettings);
+    form->addRow(mTest);
+    // The fields of both forms are in line
+    start->labelForField(mArguments)->setMinimumWidth(form->labelForField(mName)->sizeHint().width());
+    return mServerSettings;
+}
+
+QWidget *LispAiModels::moreSettings()
+{
+    QSettings s;
+    auto number = [this](QSpinBox *box, int min, int max, int value) {
+        box->setRange(min, max);
+        box->setValue(value);
+        connect(box, QOverload<int>::of(&QSpinBox::valueChanged), this, &LispAiModels::save);
+    };
+
+    mGpu = new QCheckBox(tr("Use the graphics card when there is one"));
+    mGpu->setToolTip(tr("For a model on this computer. Turn this off if the graphics card has too little memory or makes "
+                        "trouble."));
+    mGpu->setChecked(LispAiLocal::useGpu());
+    mGpu->setVisible(!mRows.isEmpty());
+    connect(mGpu, &QCheckBox::clicked, this, [](bool checked) { LispAiLocal::instance()->setUseGpu(checked); });
+
+    mNoThinking = new QCheckBox(tr("Ask models that think before answering not to"));
+    mNoThinking->setToolTip(tr("Small models can think for thousands of words even about simple requests, which takes "
+                               "minutes and often does not get to an answer."));
+    mNoThinking->setChecked(s.value("lispAi/noThinking", true).toBool());
+    connect(mNoThinking, &QCheckBox::clicked, this, &LispAiModels::save);
+
+    mCFunctions = new QCheckBox(tr("Ask for functions that only calculate in C too"));
+    mCFunctions->setToolTip(tr("Small models make fewer mistakes in C. VESC Tool translates the function to LispBM and "
+                               "uses it instead of the first answer. That takes one more request."));
+    mCFunctions->setChecked(s.value("lispAi/cFunctions", true).toBool());
+    connect(mCFunctions, &QCheckBox::clicked, this, &LispAiModels::save);
+
+    mMaxTokens = new QSpinBox;
+    mMaxTokens->setSuffix(tr(" tokens"));
+    number(mMaxTokens, 128, 32768, s.value("lispAi/maxTokens", 1500).toInt());
+
+    mTemperature = new QDoubleSpinBox;
+    mTemperature->setRange(0.0, 2.0);
+    mTemperature->setSingleStep(0.1);
+    mTemperature->setValue(s.value("lispAi/temperature", 0.2).toDouble());
+    mTemperature->setToolTip(tr("How much the code of the Lisp Assistant varies between answers to the same request. Low "
+                                "values are better for code."));
+    connect(mTemperature, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &LispAiModels::save);
+
+    mContext = new QSpinBox;
+    mContext->setSingleStep(1000);
+    mContext->setSuffix(tr(" characters"));
+    mContext->setToolTip(tr("How much documentation and example code the Lisp Assistant puts in a prompt. More helps the "
+                            "model, but makes the answer start later and needs a larger context (-c) in the server."));
+    number(mContext, 0, 100000, s.value("lispAi/contextChars", 6000).toInt());
+
+    mFixes = new QSpinBox;
+    mFixes->setToolTip(tr("How many times the Lisp Assistant asks the model to fix code in which the check finds errors"));
+    number(mFixes, 0, 5, s.value("lispAi/fixAttempts", 2).toInt());
+
+    mMoreSettings = new QFrame;
+    mMoreSettings->setProperty("card", true);
+    mMoreSettings->hide();
+    auto form = new QFormLayout(mMoreSettings);
+    form->setContentsMargins(14, 12, 12, 12);
+    form->addRow(mGpu);
+    form->addRow(mNoThinking);
+    form->addRow(mCFunctions);
+    form->addRow(tr("Longest answer"), mMaxTokens);
+    form->addRow(tr("Temperature for code"), mTemperature);
+    form->addRow(tr("Reference for code"), mContext);
+    form->addRow(tr("Attempts to fix code"), mFixes);
+    return mMoreSettings;
+}
+
+// Only what is different, so that the defaults can change and an empty choice stays one
+void LispAiModels::save()
+{
+    QSettings s;
+    auto set = [&s](const QString &key, const QVariant &value, const QVariant &def = QString()) {
+        const bool differs = s.value(key, def).toString() != value.toString();
+        if (differs) {
+            s.setValue(key, value);
+        }
+        return differs;
+    };
+
+    const QString url = mUrl->text().trimmed();
+    bool server = set("lispAi/url", url.isEmpty() ? kDefaultUrl : url, kDefaultUrl);
+    server |= set("lispAi/model", mName->text().trimmed());
+    server |= set("lispAi/apiKey", mKey->text().trimmed());
+    server |= set("lispAi/startServer", mStart->isChecked(), false);
+    server |= set("lispAi/serverPath", mProgram->text().trimmed(), "llama-server");
+    server |= set("lispAi/modelPath", mFile->text().trimmed());
+    server |= set("lispAi/serverArgs", mArguments->text().trimmed(), "-c 8192");
+
+    set("lispAi/noThinking", mNoThinking->isChecked(), true);
+    set("lispAi/cFunctions", mCFunctions->isChecked(), true);
+    set("lispAi/maxTokens", mMaxTokens->value(), 1500);
+    set("lispAi/temperature", mTemperature->value(), 0.2);
+    set("lispAi/contextChars", mContext->value(), 6000);
+    set("lispAi/fixAttempts", mFixes->value(), 2);
+
+    if (server) {
+        emit LispAiLocal::instance()->changed();
+    }
+}
+
 void LispAiModels::showError(const QString &error)
 {
     mStatus->setText(QString("<span style=\"color:%1\">%2</span>")
                      .arg(Utility::getAppHexColor("dangerText"), error.toHtmlEscaped().replace('\n', "<br>")));
+    fit();
 }
 
 void LispAiModels::update()
@@ -194,6 +455,9 @@ void LispAiModels::update()
 
     for (const auto &m: LispAiLocal::models()) {
         const Row r = mRows.value(m.id);
+        if (!r.use) {
+            continue;
+        }
         const bool installed = LispAiLocal::isInstalled(m.id);
         const bool busy = local->busyId() == m.id;
         const qint64 missing = LispAiLocal::missingBytes(m.id);
@@ -213,15 +477,40 @@ void LispAiModels::update()
         r.download->setVisible(busy);
     }
 
-    mServerUrl->setText(tr("%1, from the settings of the Lisp Assistant")
-                        .arg(QSettings().value("lispAi/url", "http://127.0.0.1:8080").toString()));
     mServer->setChecked(used.isEmpty());
-    mGpu->setChecked(LispAiLocal::useGpu());
-    mStatus->setText(tr("Folder: %1").arg(QDir::toNativeSeparators(LispAiLocal::dir())));
-    // The part of the download makes it higher, and it is lower again after that
+    mServerSettings->setVisible(used.isEmpty());
+    // A server that VESC Tool starts only runs after the first request
+    mStartSettings->setVisible(mStart->isChecked());
+    mTest->setVisible(!mStart->isChecked());
+    mStatus->setText(mRows.isEmpty() ? QString() :
+                                       tr("Folder: %1").arg(QDir::toNativeSeparators(LispAiLocal::dir())));
+    fit();
+}
+
+// As high as what it shows, such as the part of a download, as long as the screen has room for that
+void LispAiModels::fit()
+{
+    auto content = mScroll->widget()->layout();
+    content->activate();
+    layout()->activate();
+    const int height = content->totalHeightForWidth(mScroll->width());
+    const int rest = layout()->totalHeightForWidth(width()) - mScroll->height();
+    // At once, as another height in between would take it back to the top
+    mScroll->setFixedHeight(qMin(height, qMax(screen()->availableGeometry().height() * 9 / 10 - rest, 100)));
     layout()->activate();
     setMinimumHeight(layout()->totalHeightForWidth(width()));
     resize(width(), minimumHeight());
+}
+
+// Enter is for the field that is written in, and not for Close
+void LispAiModels::keyPressEvent(QKeyEvent *event)
+{
+    if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) &&
+            (qobject_cast<QLineEdit*>(focusWidget()) || qobject_cast<QAbstractSpinBox*>(focusWidget()))) {
+        event->accept();
+        return;
+    }
+    QDialog::keyPressEvent(event);
 }
 
 void LispAiModels::clicked(const QString &id)

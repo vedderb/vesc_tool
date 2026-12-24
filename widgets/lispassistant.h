@@ -92,8 +92,6 @@ private:
     static QString issueList(const QList<LispAiCheck::Issue> &issues);
     void render();
     void clear();
-    void showSettings();
-    void showModels();
     void setBusy(bool busy);
     bool codeFromDbc(QString *code);
 };

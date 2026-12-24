@@ -32,14 +32,10 @@
 #include <QLabel>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QFormLayout>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QLineEdit>
 #include <QDesktopServices>
 #include <QCheckBox>
-#include <QSpinBox>
-#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QDir>
@@ -50,10 +46,6 @@
 #include <QScrollBar>
 #include <QClipboard>
 #include <QApplication>
-#include <QJsonObject>
-#include <QJsonDocument>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
 #include <QTextCursor>
 
 LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
@@ -71,7 +63,7 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
 
     mSettingsButton = new QToolButton;
     mSettingsButton->setIcon(Utility::getIcon("icons/Settings-96.png"));
-    mSettingsButton->setToolTip(tr("Settings of the language model server"));
+    mSettingsButton->setToolTip(tr("Choose and set up the language model"));
     mSettingsButton->setAutoRaise(true);
 
     mClearButton = new QToolButton;
@@ -96,7 +88,7 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
     mView->setOpenLinks(false);
     connect(mView, &QTextBrowser::anchorClicked, this, [this](const QUrl &link) {
         if (link.scheme() == "local") {
-            showModels();
+            LispAiModels::open(this);
         } else {
             QDesktopServices::openUrl(link);
         }
@@ -168,7 +160,7 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
 
     connect(mSendButton, &QPushButton::clicked, this, &LispAssistant::send);
     connect(mClearButton, &QToolButton::clicked, this, &LispAssistant::clear);
-    connect(mSettingsButton, &QToolButton::clicked, this, &LispAssistant::showSettings);
+    connect(mSettingsButton, &QToolButton::clicked, this, [this]() { LispAiModels::open(this); });
 
     connect(mInsertButton, &QPushButton::clicked, this, &LispAssistant::insert);
     connect(mNewTabButton, &QPushButton::clicked, this, [this]() { emit openInNewTab(mLastCode); });
@@ -632,179 +624,4 @@ bool LispAssistant::codeFromDbc(QString *code)
     mTranscript += "---\n\n**" + tr("CAN messages from %1").arg(QFileInfo(path).fileName().toHtmlEscaped()) +
                    "** (" + tr("%1 messages").arg(inds.size()) + ")\n\n";
     return true;
-}
-
-void LispAssistant::showModels()
-{
-    auto d = new LispAiModels(this);
-    d->setAttribute(Qt::WA_DeleteOnClose);
-    d->show();
-}
-
-void LispAssistant::showSettings()
-{
-    QSettings s;
-    QDialog d(this);
-    d.setWindowTitle(tr("Lisp Assistant Settings"));
-
-    auto url = new QLineEdit(s.value("lispAi/url", "http://127.0.0.1:8080").toString());
-    url->setToolTip(tr("Address of an OpenAI-compatible server, such as llama-server (port 8080), Ollama "
-                       "(http://127.0.0.1:11434) or LM Studio (http://127.0.0.1:1234)"));
-    auto model = new QLineEdit(s.value("lispAi/model").toString());
-    model->setPlaceholderText(tr("Not needed for llama-server"));
-    auto key = new QLineEdit(s.value("lispAi/apiKey").toString());
-    key->setEchoMode(QLineEdit::Password);
-    key->setPlaceholderText(tr("Only for servers that need one"));
-    key->setToolTip(tr("Stored in the settings of VESC Tool as plain text"));
-
-    auto start = new QCheckBox(tr("Start llama-server when the address is on this computer"));
-    start->setChecked(s.value("lispAi/startServer", false).toBool());
-    auto server = new QLineEdit(s.value("lispAi/serverPath", "llama-server").toString());
-    auto modelPath = new QLineEdit(s.value("lispAi/modelPath").toString());
-    modelPath->setPlaceholderText(tr("GGUF file"));
-    auto serverArgs = new QLineEdit(s.value("lispAi/serverArgs", "-c 8192").toString());
-    serverArgs->setToolTip(tr("More arguments for llama-server, such as -ngl 99 to run the model on the GPU"));
-
-    auto browse = [&d](QLineEdit *edit, const QString &filter) {
-        auto row = new QHBoxLayout;
-        auto button = new QPushButton("...");
-        button->setMaximumWidth(40);
-        connect(button, &QPushButton::clicked, &d, [&d, edit, filter]() {
-            QString path = QFileDialog::getOpenFileName(&d, tr("Choose File"), QFileInfo(edit->text()).absolutePath(),
-                                                        filter);
-            if (!path.isEmpty()) {
-                edit->setText(path);
-            }
-        });
-        row->addWidget(edit);
-        row->addWidget(button);
-        return row;
-    };
-
-    auto temperature = new QDoubleSpinBox;
-    temperature->setRange(0.0, 2.0);
-    temperature->setSingleStep(0.1);
-    temperature->setValue(s.value("lispAi/temperature", 0.2).toDouble());
-    auto maxTokens = new QSpinBox;
-    maxTokens->setRange(128, 32768);
-    maxTokens->setValue(s.value("lispAi/maxTokens", 1500).toInt());
-    auto context = new QSpinBox;
-    context->setRange(0, 100000);
-    context->setSingleStep(1000);
-    context->setSuffix(tr(" characters"));
-    context->setValue(s.value("lispAi/contextChars", 6000).toInt());
-    context->setToolTip(tr("How much documentation and example code goes in a prompt. More helps the model, but "
-                           "makes the answer start later and needs a larger context (-c) in the server."));
-    auto fixes = new QSpinBox;
-    fixes->setRange(0, 5);
-    fixes->setValue(s.value("lispAi/fixAttempts", 2).toInt());
-    fixes->setToolTip(tr("How many times the model is asked to fix code in which the check finds errors"));
-    auto noThinking = new QCheckBox(tr("Ask models that think before answering not to"));
-    noThinking->setChecked(s.value("lispAi/noThinking", true).toBool());
-    noThinking->setToolTip(tr("Small models can think for thousands of words even about simple requests, which takes "
-                              "minutes and often does not get to an answer."));
-
-    auto testLabel = new QLabel;
-    testLabel->setWordWrap(true);
-    auto testButton = new QPushButton(tr("Test Connection"));
-    auto net = new QNetworkAccessManager(&d);
-    connect(testButton, &QPushButton::clicked, &d, [=]() {
-        QString base = url->text().trimmed();
-        while (base.endsWith('/')) {
-            base.chop(1);
-        }
-        if (base.endsWith("/v1")) {
-            base.chop(3);
-        }
-        QNetworkRequest req(QUrl(base + "/v1/models"));
-        if (!key->text().trimmed().isEmpty()) {
-            req.setRawHeader("Authorization", "Bearer " + key->text().trimmed().toUtf8());
-        }
-        testLabel->setText(tr("Connecting..."));
-        auto reply = net->get(req);
-        connect(reply, &QNetworkReply::finished, testLabel, [reply, testLabel]() {
-            reply->deleteLater();
-            if (reply->error() != QNetworkReply::NoError) {
-                testLabel->setText(tr("Failed: %1").arg(reply->errorString()));
-                return;
-            }
-            QStringList names;
-            for (const auto &m: QJsonDocument::fromJson(reply->readAll()).object()["data"].toArray()) {
-                names.append(m.toObject()["id"].toString());
-            }
-            testLabel->setText(tr("Connected. Models: %1").arg(names.isEmpty() ? tr("none listed") : names.join(", ")));
-        });
-    });
-
-    auto localLabel = new QLabel;
-    localLabel->setWordWrap(true);
-    auto localButton = new QPushButton(tr("Local Language Model..."));
-    auto updateLocal = [localLabel]() {
-        const QString name = LispAiLocal::used().name;
-        localLabel->setText(name.isEmpty() ? tr("Not used") :
-                                             tr("%1 is used, and not the server below").arg(name));
-    };
-    updateLocal();
-    connect(LispAiLocal::instance(), &LispAiLocal::changed, localLabel, updateLocal);
-    connect(localButton, &QPushButton::clicked, &d, [&d]() { LispAiModels(&d).exec(); });
-
-    auto form = new QFormLayout;
-    if (LispAiLocal::isSupported()) {
-        form->addRow(localButton, localLabel);
-    }
-    form->addRow(tr("Server address"), url);
-    form->addRow(tr("Model name"), model);
-    form->addRow(tr("API key"), key);
-    form->addRow(start);
-    form->addRow(tr("llama-server program"), browse(server, tr("All files (*)")));
-    form->addRow(tr("Model file"), browse(modelPath, tr("GGUF files (*.gguf);;All files (*)")));
-    form->addRow(tr("llama-server arguments"), serverArgs);
-    form->addRow(tr("Temperature"), temperature);
-    form->addRow(tr("Longest answer (tokens)"), maxTokens);
-    form->addRow(tr("Reference in prompts"), context);
-    form->addRow(tr("Fix attempts"), fixes);
-    form->addRow(noThinking);
-    form->addRow(testButton, testLabel);
-
-    auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    connect(buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
-    auto layout = new QVBoxLayout(&d);
-    layout->addLayout(form);
-    layout->addWidget(buttons);
-    d.resize(600, d.sizeHint().height());
-
-    if (d.exec() != QDialog::Accepted) {
-        return;
-    }
-
-    bool serverChanged = s.value("lispAi/modelPath").toString() != modelPath->text().trimmed() ||
-                         s.value("lispAi/serverArgs").toString() != serverArgs->text().trimmed() ||
-                         s.value("lispAi/serverPath").toString() != server->text().trimmed() ||
-                         s.value("lispAi/url").toString() != url->text().trimmed() ||
-                         s.value("lispAi/startServer", false).toBool() != start->isChecked();
-
-    s.setValue("lispAi/url", url->text().trimmed());
-    s.setValue("lispAi/model", model->text().trimmed());
-    s.setValue("lispAi/apiKey", key->text().trimmed());
-    s.setValue("lispAi/startServer", start->isChecked());
-    s.setValue("lispAi/serverPath", server->text().trimmed());
-    s.setValue("lispAi/modelPath", modelPath->text().trimmed());
-    s.setValue("lispAi/serverArgs", serverArgs->text().trimmed());
-    s.setValue("lispAi/temperature", temperature->value());
-    s.setValue("lispAi/maxTokens", maxTokens->value());
-    s.setValue("lispAi/contextChars", context->value());
-    s.setValue("lispAi/fixAttempts", fixes->value());
-    s.setValue("lispAi/noThinking", noThinking->isChecked());
-
-    // A server that VESC Tool started is started again with the new model or arguments, or not at all
-    if (serverChanged) {
-        if (mConv->isBusy()) {
-            // The request that runs is to the server as it was
-            mConv->stop();
-            failed(mAnswer, tr("Stopped, as the server was changed in the settings."));
-        }
-        mConv->client()->stopServer();
-    }
-    render();
 }

@@ -268,7 +268,6 @@ public:
     void abort();
     bool isBusy() const { return !mReply.isNull() || mWaitingForServer; }
     void stopServer();
-    QString serverLog() const { return mServerLog; }
 
     static QString settingUrl();
     static bool settingStartServer();
@@ -281,9 +280,11 @@ signals:
 private:
     QNetworkAccessManager mNet;
     QPointer<QNetworkReply> mReply;
+    QPointer<QNetworkReply> mHealthReply;
     QProcess *mServer = nullptr;
     QString mServerLog;
     QByteArray mBuffer;
+    QByteArray mOther;
     QString mText;
     bool mInThink = false;
     bool mThought = false;
@@ -298,7 +299,6 @@ private:
     QTimer mHealthTimer;
     QElapsedTimer mServerStarted;
     QElapsedTimer mRequestTime;
-    int mTokens = 0;
     QString mStats;
 
     void send();

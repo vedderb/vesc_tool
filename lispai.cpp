@@ -4299,9 +4299,16 @@ void LispAiClient::checkHealth()
         return;
     }
 
+    if (mHealthReply) {
+        // The question before this one has no answer yet
+        return;
+    }
+
     QNetworkRequest req(QUrl(settingUrl() + "/health"));
-    auto reply = mNet.get(req);
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+    mHealthReply = mNet.get(req);
+    connect(mHealthReply, &QNetworkReply::finished, this, [this]() {
+        auto reply = mHealthReply;
+        mHealthReply = nullptr;
         reply->deleteLater();
         if (!mWaitingForServer) {
             return;
@@ -4310,7 +4317,8 @@ void LispAiClient::checkHealth()
             mWaitingForServer = false;
             mHealthTimer.stop();
             send();
-        } else {
+        } else if (!reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid()) {
+            // Nothing answers there. A server that is loading its model answers with an error, and is waited for.
 #ifndef Q_OS_IOS
             if (!mServer || mServer->state() == QProcess::NotRunning) {
                 startServerAndSend();
@@ -4359,10 +4367,10 @@ void LispAiClient::chat(const QJsonArray &messages, double temperature, double f
     mInThink = false;
     mThought = false;
     mBuffer.clear();
+    mOther.clear();
     mStats.clear();
     mCutOff = false;
     mStreamError.clear();
-    mTokens = 0;
 
     QUrl url(settingUrl());
     bool local = url.host() == "127.0.0.1" || url.host() == "localhost";
@@ -4503,8 +4511,13 @@ void LispAiClient::send()
         int nl;
         while ((nl = mBuffer.indexOf('\n')) >= 0) {
             QByteArray line = mBuffer.left(nl).trimmed();
+            if (line.startsWith("data:")) {
+                processLine(line);
+            } else {
+                // An answer that is not a stream, such as an error, which is read when it is complete
+                mOther += mBuffer.left(nl + 1);
+            }
             mBuffer.remove(0, nl + 1);
-            processLine(line);
         }
     });
 
@@ -4513,8 +4526,9 @@ void LispAiClient::send()
         mReply = nullptr;
         reply->deleteLater();
 
-        QByteArray rest = mBuffer + reply->readAll();
+        QByteArray rest = mOther + mBuffer + reply->readAll();
         mBuffer.clear();
+        mOther.clear();
 
         // A server that does not stream answers with one JSON object
         auto json = QJsonDocument::fromJson(rest.trimmed()).object();
@@ -4534,7 +4548,7 @@ void LispAiClient::send()
             if (msg.isEmpty()) {
                 msg = json["error"].toString();
             }
-            fail(tr("%1%2").arg(reply->errorString(), msg.isEmpty() ? QString() : "\n\n" + msg));
+            fail(reply->errorString() + (msg.isEmpty() ? QString() : "\n\n" + msg));
             return;
         }
 
@@ -4552,6 +4566,12 @@ void LispAiClient::send()
         if (mCutOff) {
             fail(tr("The answer was cut off at the longest answer in the settings, or the context of the model is "
                     "full. Ask for less at a time or allow longer answers."));
+            return;
+        }
+
+        if (mText.trimmed().isEmpty()) {
+            fail(mThought ? tr("The model only thought and gave no answer. Send the request again, or ask it not to "
+                               "think in the settings.") : tr("The model gave an empty answer. Send the request again."));
             return;
         }
 
@@ -4627,7 +4647,6 @@ void LispAiClient::processLine(const QByteArray &line)
             emit status(tr("Writing..."));
         }
         mText += out;
-        mTokens++;
         emit token(out);
     }
 
@@ -4645,12 +4664,14 @@ void LispAiClient::abort()
 {
     mWaitingForServer = false;
     mHealthTimer.stop();
-    if (mReply) {
-        auto reply = mReply;
-        mReply = nullptr;
-        disconnect(reply, nullptr, this, nullptr);
-        reply->abort();
-        reply->deleteLater();
+    for (auto r: {&mReply, &mHealthReply}) {
+        if (*r) {
+            auto reply = *r;
+            *r = nullptr;
+            disconnect(reply, nullptr, this, nullptr);
+            reply->abort();
+            reply->deleteLater();
+        }
     }
 }
 

@@ -126,6 +126,8 @@ public:
     static QString repairRequest(const QList<Issue> &issues);
     // The code of the longest code block of a markdown answer. raw is the code as it is in the answer.
     static QString extractCode(const QString &answer, QString *raw = nullptr);
+    // The answer with ``` around its code, which some models leave out
+    static QString withCodeBlock(const QString &answer);
 };
 
 // The file in the editor and the place in it that a request is about, the cursor or the selection. The code of the
@@ -198,6 +200,7 @@ private:
 struct LispAiTask
 {
     QString id;
+    // Those without a name are not in the panel, but are chosen from the request
     QString name;
     QString placeholder;
     QString instruction;
@@ -213,6 +216,9 @@ class LispAiPrompt
 {
 public:
     static QList<LispAiTask> tasks();
+    static LispAiTask task(const QString &id);
+    // The task with more specific help for a request to write code, such as for a plot, or the same task
+    static LispAiTask taskFor(const LispAiTask &task, const QString &request, const LispAiEdit &edit);
     // edit is for a change of something in a file and explain for tasks that write no code
     static QString systemPrompt(bool edit = false, bool explain = false);
     // The first message of a conversation: the reference, the code and the request. context is other code that is in
@@ -293,7 +299,8 @@ public:
     LispAiClient *client() const { return mClient; }
     bool isEmpty() const { return mMessages.isEmpty(); }
     bool isBusy() const { return mClient->isBusy() || mTrialOf == AnswerTrial || mTrialWaits; }
-    QString taskId() const { return mTask.id; }
+    // As it was started, without the more specific one that was chosen from the request
+    QString taskId() const { return mTaskId; }
 
     // code is what the task is about, such as the file to explain. edit is the file that the code of the model goes
     // in, or empty when it stands alone. context is other code that it can use, such as the imports. platform and
@@ -336,6 +343,7 @@ private:
     QString mDbcCode;
     QJsonArray mMessages;
     LispAiTask mTask;
+    QString mTaskId;
     QString mContext;
     QString mPlatform;
     QString mFirmware;

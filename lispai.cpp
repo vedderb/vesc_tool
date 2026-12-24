@@ -1949,6 +1949,61 @@ QString LispAiCheck::extractCode(const QString &answer, QString *raw)
     return withoutIndent(best);
 }
 
+QString LispAiCheck::withCodeBlock(const QString &answer)
+{
+    // Or only the one that starts it
+    const bool ends = answer.count("```") == 1 && answer.trimmed().endsWith("\n```");
+    if (answer.contains("```") && !ends) {
+        return answer;
+    }
+
+    // Text can start with a call too, such as (get-rpm) gives the speed, but goes on with words after it
+    auto isCode = [](const QString &line) {
+        static const QRegularExpression ignored("\"(\\\\.|[^\"\\\\])*\"|;.*$");
+        const QString l = QString(line).remove(ignored);
+        int depth = 0;
+        for (int i = 0; i < l.size(); i++) {
+            if (l.at(i) == '(' || l.at(i) == '{') {
+                depth++;
+            } else if (l.at(i) == ')' || l.at(i) == '}') {
+                depth--;
+            } else if (depth <= 0 && !l.at(i).isSpace()) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // One piece of code, with text before and after it at most
+    QStringList lines = (ends ? answer.trimmed().chopped(3) : answer).split('\n');
+    int first = -1;
+    int last = -1;
+    bool ended = false;
+    for (int i = 0; i < lines.size(); i++) {
+        const QString &l = lines.at(i);
+        if (l.trimmed().isEmpty() || (first >= 0 && !ended && l.at(0).isSpace())) {
+            continue;
+        }
+        if (QString("(){};").contains(l.at(0)) && isCode(l)) {
+            if (ended) {
+                return answer;
+            }
+            if (first < 0) {
+                first = i;
+            }
+            last = i;
+        } else {
+            ended = first >= 0;
+        }
+    }
+    if (first < 0) {
+        return answer;
+    }
+    lines.insert(last + 1, "```");
+    lines.insert(first, "```lisp");
+    return lines.join('\n');
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Edits
 // ---------------------------------------------------------------------------------------------------------------
@@ -2605,7 +2660,7 @@ QList<LispAiTask> LispAiPrompt::tasks()
     {
         LispAiTask t;
         t.id = "ask";
-        t.name = QObject::tr("Ask or write code");
+        t.name = QObject::tr("Write");
         t.placeholder = QObject::tr("What should the code do? For example: print the motor temperature every second");
         res.append(t);
     }
@@ -2613,7 +2668,7 @@ QList<LispAiTask> LispAiPrompt::tasks()
     {
         LispAiTask t;
         t.id = "explain";
-        t.name = QObject::tr("Explain code");
+        t.name = QObject::tr("Explain");
         t.placeholder = QObject::tr("Optional: what do you want to know about the selected code or the file?");
         // Asked for bugs and risks, small models make them up. The check finds the ones that are certain.
         t.instruction = "Explain the code to someone who knows VESC but did not write it. Start with one or two "
@@ -2628,9 +2683,22 @@ QList<LispAiTask> LispAiPrompt::tasks()
 
     {
         LispAiTask t;
+        t.id = "dbc";
+        t.name = QObject::tr("CAN from a DBC file");
+        t.placeholder = QObject::tr("Optional: what to do with the messages, for example send the speed every 100 ms");
+        t.instruction = "The code below was made from a DBC file and is correct: use its functions as they are "
+                        "and do not change them. Write the code that the request asks for, which calls them. "
+                        "Give only the new code.";
+        t.symbols = QStringList({"can-send-sid", "can-send-eid", "event-enable"});
+        t.usesCode = true;
+        res.append(t);
+    }
+
+    // Chosen from the request with taskFor
+
+    {
+        LispAiTask t;
         t.id = "throttle";
-        t.name = QObject::tr("Throttle curve");
-        t.placeholder = QObject::tr("For example: gentle start, full current from 80 % throttle, throttle on ADC1");
         t.instruction = "Write a script that reads the throttle and drives the motor through a custom throttle "
                         "curve. (get-adc 0) gives the voltage of ADC1 and (get-adc-decoded 0) the throttle from 0.0 "
                         "to 1.0 as the ADC app maps it. Use the voltage when the request has a voltage range. In a loop "
@@ -2645,8 +2713,6 @@ QList<LispAiTask> LispAiPrompt::tasks()
     {
         LispAiTask t;
         t.id = "filter";
-        t.name = QObject::tr("Filter a signal");
-        t.placeholder = QObject::tr("For example: low-pass filter the motor current at 5 Hz and print it");
         t.instruction = "Write a digital filter. Run it at a fixed rate in a loop with (sleep dt), keep the "
                         "filter state in global variables made with def, and use floats everywhere. For a "
                         "first-order low-pass filter with cut-off fc: alpha = dt / (dt + 1 / (2 pi fc)) and "
@@ -2658,8 +2724,6 @@ QList<LispAiTask> LispAiPrompt::tasks()
     {
         LispAiTask t;
         t.id = "plot";
-        t.name = QObject::tr("Plot in Experiment Plot");
-        t.placeholder = QObject::tr("For example: plot the motor current and the duty cycle over time");
         t.instruction = "Write code that plots data in the Experiment Plot tab below the editor. Start with "
                         "(plot-init \"x-name\" \"y-name\"), add one graph per signal with (plot-add-graph "
                         "\"name\"), and in a loop select each graph with (plot-set-graph index) and send a point "
@@ -2675,8 +2739,6 @@ QList<LispAiTask> LispAiPrompt::tasks()
     {
         LispAiTask t;
         t.id = "hillhold";
-        t.name = QObject::tr("Hill hold");
-        t.placeholder = QObject::tr("For example: hold the vehicle on slopes when the throttle is released, at most 20 A");
         t.instruction = "Write a hill hold for an electric vehicle: when it is almost stopped (small (get-rpm)) "
                         "and the throttle is released, hold it still, and give the control back to the app as "
                         "soon as the throttle is used. Hold with (set-handbrake current), an open loop current "
@@ -2689,20 +2751,52 @@ QList<LispAiTask> LispAiPrompt::tasks()
         res.append(t);
     }
 
-    {
-        LispAiTask t;
-        t.id = "dbc";
-        t.name = QObject::tr("CAN messages from a DBC file");
-        t.placeholder = QObject::tr("Optional: what to do with the messages, for example send the speed every 100 ms");
-        t.instruction = "The code below was made from a DBC file and is correct: use its functions as they are "
-                        "and do not change them. Write the code that the request asks for, which calls them. "
-                        "Give only the new code.";
-        t.symbols = QStringList({"can-send-sid", "can-send-eid", "event-enable"});
-        t.usesCode = true;
-        res.append(t);
+    return res;
+}
+
+LispAiTask LispAiPrompt::task(const QString &id)
+{
+    for (const auto &t: tasks()) {
+        if (t.id == id) {
+            return t;
+        }
+    }
+    return LispAiTask();
+}
+
+LispAiTask LispAiPrompt::taskFor(const LispAiTask &t, const QString &request, const LispAiEdit &edit)
+{
+    // A change of code follows that code instead
+    if (t.id != "ask" || edit.isInside()) {
+        return t;
     }
 
-    return res;
+    // The first that matches
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QVector<QPair<QString, QRegularExpression>> topics = {
+        {"hillhold", QRegularExpression("\\bhill\\W?(hold|start|assist)|\\broll(s|ing)? (back|away)\\b|"
+                                        "\\bhold(s|ing)?\\b(?! (the |a )?(pin|output|value|last|button|state))"
+                                        ".*\\b(stand(s|ing)?\\W?still|slopes?|hills?|inclines?)\\b", opt)},
+        {"plot", QRegularExpression("\\b(plot\\w*|graphs?|charts?)\\b", opt)},
+        {"throttle", QRegularExpression("\\bthrottle (curve|map\\w*|table|response)\\b|"
+                                        "\\b(soft|gentl|smooth|progressive|linear|aggressive|expo|cubic)\\w* throttle\\b|"
+                                        "\\b(throttle|adc ?\\d?|ppm|joystick|pedal)\\b.*\\b(curve|expo\\w*|cubic)\\b|"
+                                        "\\b(curve|expo\\w*|cubic)\\b.*\\b(throttle|adc ?\\d?|ppm|joystick|pedal)\\b|"
+                                        "^\\W*((a|make|write|use|the|custom|simple) )*throttle\\b(?! (is|was)\\b)|"
+                                        "[,.:;] *throttle (on|from|via)\\b", opt)},
+        {"filter", QRegularExpression("\\b(low|high|band)\\W?pass\\b|\\bfilter\\w*\\b(?!.*\\b(frames?|messages?|ids?)\\b)|"
+                                      "\\bmedian\\b|\\b(moving|running|rolling) (average|mean)\\b|\\bsmooth(ed|ing)?\\b(?! start)|"
+                                      "\\baverage (of|over) the last\\b", opt)}};
+
+    // Not what the request does without
+    static const QRegularExpression without("\\b(instead of|rather than|without|not|no|don'?t|remove|stop)\\b[^,.;]*", opt);
+    const QString wanted = QString(request).remove(without);
+    for (const auto &p: topics) {
+        if (p.second.match(wanted).hasMatch()) {
+            return task(p.first);
+        }
+    }
+    return t;
 }
 
 QString LispAiPrompt::systemPrompt(bool edit, bool explain)
@@ -2886,6 +2980,7 @@ QStringList topicFunctions(const QString &request)
         {"\\b(imu|pitch|roll|lean|tilt)\\b", {"get-imu-rpy"}},
         {"\\b(servo)\\b", {"set-servo"}},
         {"\\b(beep|sound|tone|horn)\\b", {"foc-beep"}},
+        {"\\b(plot\\w*|graphs?|charts?)\\b", {"plot-init", "plot-add-graph", "plot-set-graph", "plot-send-points"}},
         {"\\b(seconds?|time|elapsed|timer|once every|at most)\\b", {"systime", "secs-since"}},
     };
 
@@ -3738,7 +3833,8 @@ void LispAiConversation::start(const LispAiTask &task, const QString &request, c
                                const LispAiEdit &edit, const QString &context, const QString &target,
                                const QString &platform, const QString &firmware)
 {
-    mTask = task;
+    mTask = LispAiPrompt::taskFor(task, request, edit);
+    mTaskId = task.id;
     mPlatform = platform;
     mFirmware = firmware;
     mDbcCode = task.id == "dbc" ? code + "\n" : QString();
@@ -3746,7 +3842,7 @@ void LispAiConversation::start(const LispAiTask &task, const QString &request, c
     mRequest = request.trimmed();
     setEdit(edit, context);
 
-    QString user = LispAiPrompt::userMessage(task, request, code, edit, target, platform, firmware, budget(),
+    QString user = LispAiPrompt::userMessage(mTask, request, code, edit, target, platform, firmware, budget(),
                                              &mUsedDocs, context);
     if (!task.writesCode && edit.isEmpty()) {
         // A follow-up only gets the file again when it changed
@@ -3764,6 +3860,15 @@ void LispAiConversation::followUp(const QString &request, const LispAiEdit &edit
     // The model has seen the file, but not what changed in it since
     bool withFile = edit.hasSelection() || edit.file != mEdit.file;
     mRequest = request.trimmed();
+    if (mTaskId == "ask") {
+        // What the trial run expects, which goes on until the request is about something else
+        static const QRegularExpression ends("\\b(instead|rather than|without|remove|no longer|any ?more|stop)\\b",
+                                             QRegularExpression::CaseInsensitiveOption);
+        auto t = LispAiPrompt::taskFor(LispAiPrompt::task(mTaskId), mRequest, edit);
+        if (t.id != mTaskId || edit.isInside() || ends.match(mRequest).hasMatch()) {
+            mTask = t;
+        }
+    }
     setEdit(edit, context);
 
     QString user = LispAiPrompt::followUpMessage(mTask, request, edit, withFile, mPlatform, mFirmware, budget() / 2,
@@ -3858,7 +3963,8 @@ void LispAiConversation::trialFinished(const LispAiTrial::Result &r)
 {
     auto trialOf = mTrialOf;
     mTrialOf = NoTrial;
-    auto problems = LispAiTrial::problems(r, mTask.id);
+    // The file does not have to do what the request is about
+    auto problems = LispAiTrial::problems(r, trialOf == FileTrial ? QString() : mTask.id);
     // Not when the request is to drive without the throttle, or says itself which voltage means that it is released
     static const QRegularExpression restRx("\\b(cruise|constant|hold|keep|without (the )?throttle|invert\\w*|revers\\w*|swap"
                                            "\\w*|opposite|\\d+(\\.\\d+)? ?v(olts?)?)\\b",
@@ -3992,6 +4098,7 @@ void LispAiConversation::clear()
     stop();
     mMessages = QJsonArray();
     mTask = LispAiTask();
+    mTaskId.clear();
     mEdit = LispAiEdit();
 }
 
@@ -4012,9 +4119,9 @@ void LispAiConversation::clientFinished(const QString &text, const QString &erro
     }
 
     mAnswer = Answer();
-    mAnswer.text = text;
+    mAnswer.text = mTask.writesCode ? LispAiCheck::withCodeBlock(text) : text;
     QString raw;
-    mAnswer.code = LispAiCheck::extractCode(text, &raw);
+    mAnswer.code = LispAiCheck::extractCode(mAnswer.text, &raw);
     mAnswer.attempt = mFixAttempt;
     mAnswer.reviewed = mReviewed;
     mTried = false;

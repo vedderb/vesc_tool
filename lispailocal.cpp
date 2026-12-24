@@ -72,8 +72,7 @@ QList<LispAiLocal::Model> &LispAiLocal::models()
           "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/"
           "Qwen3.5-4B-Q4_K_M.gguf", 2740937888,
           "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"}},
-        {"qwen3.5-9b", "Qwen3.5 9B", tr("For computers with a good graphics card. Slower, and not clearly better. Needs "
-                                        "about 8 GB of free memory."), 18432,
+        {"qwen3.5-9b", "Qwen3.5 9B", tr("Slower and not clearly better. Needs 8 GB and a good graphics card."), 18432,
          {"Qwen3.5-9B-Q4_K_M.gguf",
           "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/"
           "Qwen3.5-9B-Q4_K_M.gguf", 5680522464,

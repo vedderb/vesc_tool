@@ -29,6 +29,7 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -47,13 +48,18 @@
 #include <QScrollArea>
 #include <QSettings>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QStyle>
+#include <QTabBar>
 #include <QTimer>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 // The width of the mark of a radio button with its gap, for text that is in line with the name after it
 static const int kIndent = 26;
+
+// The lowest page, and the highest window before its pages scroll
+static const int kMinPageHeight = 160;
+static const int kMaxHeight = 620;
 
 static const char *kDefaultUrl = "http://127.0.0.1:8080";
 
@@ -87,10 +93,10 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
     auto title = new QLabel(tr("Language Model"));
     title->setProperty("dialogTitle", true);
     auto about = newLabel("muted");
-    QString text = tr("Writes LispBM code in the Lisp Assistant and answers questions in the help panel.");
+    QString text = tr("Writes LispBM code and answers questions in the help.");
     if (LispAiLocal::isSupported()) {
-        text += " " + tr("A model on this computer works without internet after the download, and nothing that you "
-                         "write leaves the computer.");
+        text += " " + tr("A model on this computer works without internet, and nothing that you write leaves the "
+                         "computer.");
     }
     about->setText(text);
 
@@ -99,18 +105,16 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
     window->setSpacing(10);
     window->addWidget(title);
     window->addWidget(about);
-    window->addSpacing(6);
 
-    // For small screens
-    mScroll = new QScrollArea;
-    mScroll->setWidgetResizable(true);
-    mScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    mScroll->setWidget(new QWidget);
-    mScroll->setFixedHeight(100);
-    window->addWidget(mScroll);
-    auto layout = new QVBoxLayout(mScroll->widget());
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(10);
+    mTabs = new QTabBar;
+    mTabs->setDrawBase(false);
+    mTabs->setExpanding(false);
+    window->addWidget(mTabs);
+    mPages = new QStackedWidget;
+    mPages->setMinimumHeight(kMinPageHeight);
+    window->addWidget(mPages, 1);
+    connect(mTabs, &QTabBar::currentChanged, mPages, &QStackedWidget::setCurrentIndex);
+    auto layout = addPage(tr("Model"));
 
     auto group = new QButtonGroup(this);
     QList<LispAiLocal::Model> models;
@@ -151,27 +155,25 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
     mServer = new QRadioButton(mRows.isEmpty() ? tr("Server") : tr("Another server"));
     mServer->setToolTip(tr("Use a model on a server"));
     auto serverInfo = newLabel("muted");
-    serverInfo->setText(tr("Any OpenAI-compatible server, such as llama-server of llama.cpp, Ollama or LM Studio."));
+    serverInfo->setText(tr("OpenAI-compatible, such as llama-server, Ollama or LM Studio."));
     group->addButton(mServer);
     addCard(layout, mServer, nullptr, nullptr, serverInfo)->addWidget(serverSettings());
-    connect(mServer, &QRadioButton::clicked, this, [local]() { local->setUsed(QString()); });
-
-    mMore = new QToolButton;
-    mMore->setText(tr("More settings"));
-    mMore->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    mMore->setArrowType(Qt::RightArrow);
-    mMore->setCheckable(true);
-    layout->addWidget(mMore);
-    layout->addWidget(moreSettings());
-    layout->addStretch();
-    connect(mMore, &QToolButton::toggled, this, [this](bool checked) {
-        mMore->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
-        mMoreSettings->setVisible(checked);
-        fit();
-        if (checked) {
-            QTimer::singleShot(0, this, [this]() { mScroll->ensureWidgetVisible(mMoreSettings); });
-        }
+    connect(mServer, &QRadioButton::clicked, this, [this, local]() {
+        local->setUsed(QString());
+        scrollTo(mServerSettings);
     });
+
+    layout->addStretch();
+
+    layout = addPage(tr("Settings"));
+    layout->addWidget(moreSettings());
+    if (!mRows.isEmpty()) {
+        auto folder = newLabel("muted");
+        folder->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        folder->setText(tr("Folder of the models: %1").arg(QDir::toNativeSeparators(LispAiLocal::dir())));
+        layout->addWidget(folder);
+    }
+    layout->addStretch();
 
     mStatus = newLabel("muted");
     mStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -179,10 +181,11 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     // The accent is for the download
     buttons->button(QDialogButtonBox::Close)->setProperty("plainDefault", true);
-    window->addStretch();
-    window->addWidget(mStatus);
-    window->addSpacing(4);
-    window->addWidget(buttons);
+    auto bottom = new QHBoxLayout;
+    bottom->setSpacing(12);
+    bottom->addWidget(mStatus, 1);
+    bottom->addWidget(buttons, 0, Qt::AlignBottom);
+    window->addLayout(bottom);
 
     // A text is used when the cursor leaves its field, which it does not have to when the window is closed
     connect(this, &QDialog::finished, this, &LispAiModels::save);
@@ -210,8 +213,27 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
         }
     });
 
-    resize(560, 100);
+    // The page that is not shown yet has its fonts too then, which its height depends on
+    for (auto w: findChildren<QWidget*>()) {
+        w->ensurePolished();
+    }
+    resize(620, 100);
     update();
+}
+
+// A tab with a page that scrolls when it is higher than the window
+QVBoxLayout *LispAiModels::addPage(const QString &name)
+{
+    auto scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(new QWidget);
+    mPages->addWidget(scroll);
+    mTabs->addTab(name);
+    auto layout = new QVBoxLayout(scroll->widget());
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+    return layout;
 }
 
 // A choice with its button on a card, and its text below in line with the name. More can be added to the card.
@@ -238,8 +260,8 @@ QVBoxLayout *LispAiModels::addCard(QVBoxLayout *layout, QRadioButton *use, QLabe
     auto card = new QFrame;
     card->setProperty("card", true);
     auto inside = new QVBoxLayout(card);
-    inside->setContentsMargins(14, 10, 12, 12);
-    inside->setSpacing(4);
+    inside->setContentsMargins(14, 6, 10, 8);
+    inside->setSpacing(1);
     inside->addLayout(top);
     inside->addWidget(info);
     layout->addWidget(card);
@@ -277,10 +299,11 @@ QWidget *LispAiModels::serverSettings()
     mUrl->setToolTip(tr("Address of the server, such as llama-server (port 8080), Ollama (http://127.0.0.1:11434) or "
                         "LM Studio (http://127.0.0.1:1234)"));
     mName = edit("lispAi/model");
-    mName->setPlaceholderText(tr("Not needed for llama-server"));
+    mName->setPlaceholderText(tr("Not for llama-server"));
+    mName->setToolTip(tr("Which model of the server to use. llama-server only has one and does not need it."));
     mKey = edit("lispAi/apiKey");
     mKey->setEchoMode(QLineEdit::Password);
-    mKey->setPlaceholderText(tr("Only for servers that need one"));
+    mKey->setPlaceholderText(tr("If it needs one"));
     mKey->setToolTip(tr("Stored in the settings of VESC Tool as plain text"));
 
     mStart = new QCheckBox(tr("Start llama-server when the address is on this computer"));
@@ -288,6 +311,7 @@ QWidget *LispAiModels::serverSettings()
     connect(mStart, &QCheckBox::clicked, this, [this]() {
         save();
         update();
+        scrollTo(mServerSettings);
     });
     mProgram = edit("lispAi/serverPath", "llama-server");
     mFile = edit("lispAi/modelPath");
@@ -317,15 +341,22 @@ QWidget *LispAiModels::serverSettings()
             testLabel->setText(reply->error() != QNetworkReply::NoError ? tr("Failed: %1").arg(reply->errorString()) :
                                tr("Connected. Models: %1").arg(names.isEmpty() ? tr("none listed") : names.join(", ")));
             fit();
+            scrollTo(testLabel);
         });
     });
 
     mStartSettings = new QWidget;
-    auto start = new QFormLayout(mStartSettings);
+    auto start = new QGridLayout(mStartSettings);
     start->setContentsMargins(0, 0, 0, 0);
-    start->addRow(tr("Program"), browse(mProgram, tr("All files (*)")));
-    start->addRow(tr("Model file"), browse(mFile, tr("GGUF files (*.gguf);;All files (*)")));
-    start->addRow(tr("Arguments"), mArguments);
+    auto fileLabel = new QLabel(tr("Model file"));
+    start->addWidget(fileLabel, 0, 0);
+    start->addLayout(browse(mFile, tr("GGUF files (*.gguf);;All files (*)")), 0, 1, 1, 3);
+    start->addWidget(new QLabel(tr("Program")), 1, 0);
+    start->addLayout(browse(mProgram, tr("All files (*)")), 1, 1);
+    start->addWidget(new QLabel(tr("Arguments")), 1, 2);
+    start->addWidget(mArguments, 1, 3);
+    start->setColumnStretch(1, 1);
+    start->setColumnStretch(3, 1);
 
     mTest = new QWidget;
     auto test = new QHBoxLayout(mTest);
@@ -334,16 +365,22 @@ QWidget *LispAiModels::serverSettings()
     test->addWidget(testLabel, 1);
 
     mServerSettings = new QWidget;
-    auto form = new QFormLayout(mServerSettings);
-    form->setContentsMargins(kIndent, 6, 0, 0);
-    form->addRow(tr("Address"), mUrl);
-    form->addRow(tr("Model name"), mName);
-    form->addRow(tr("API key"), mKey);
-    form->addRow(mStart);
-    form->addRow(mStartSettings);
-    form->addRow(mTest);
-    // The fields of both forms are in line
-    start->labelForField(mArguments)->setMinimumWidth(form->labelForField(mName)->sizeHint().width());
+    auto grid = new QGridLayout(mServerSettings);
+    grid->setContentsMargins(kIndent, 6, 0, 0);
+    auto nameLabel = new QLabel(tr("Model name"));
+    grid->addWidget(new QLabel(tr("Address")), 0, 0);
+    grid->addWidget(mUrl, 0, 1, 1, 3);
+    grid->addWidget(nameLabel, 1, 0);
+    grid->addWidget(mName, 1, 1);
+    grid->addWidget(new QLabel(tr("API key")), 1, 2);
+    grid->addWidget(mKey, 1, 3);
+    grid->addWidget(mStart, 2, 0, 1, 4);
+    grid->addWidget(mStartSettings, 3, 0, 1, 4);
+    grid->addWidget(mTest, 4, 0, 1, 4);
+    grid->setColumnStretch(1, 1);
+    grid->setColumnStretch(3, 1);
+    // The fields of both are in line
+    fileLabel->setMinimumWidth(nameLabel->sizeHint().width());
     return mServerSettings;
 }
 
@@ -356,11 +393,10 @@ QWidget *LispAiModels::moreSettings()
         connect(box, QOverload<int>::of(&QSpinBox::valueChanged), this, &LispAiModels::save);
     };
 
-    mGpu = new QCheckBox(tr("Use the graphics card when there is one"));
-    mGpu->setToolTip(tr("For a model on this computer. Turn this off if the graphics card has too little memory or makes "
-                        "trouble."));
+    mGpu = new QCheckBox(tr("Use the graphics card"));
+    mGpu->setToolTip(tr("For a model on this computer, when there is a graphics card. Turn this off if the card has too "
+                        "little memory or makes trouble."));
     mGpu->setChecked(LispAiLocal::useGpu());
-    mGpu->setVisible(!mRows.isEmpty());
     connect(mGpu, &QCheckBox::clicked, this, [](bool checked) { LispAiLocal::instance()->setUseGpu(checked); });
 
     // Which one is faster depends on both. The graphics of a laptop can be slower than its processor.
@@ -370,10 +406,16 @@ QWidget *LispAiModels::moreSettings()
     mSpeedText = newLabel("muted");
     mSpeedText->setTextInteractionFlags(Qt::TextBrowserInteraction);
     auto speed = new QWidget;
-    speed->setVisible(!mRows.isEmpty());
+    if (mRows.isEmpty()) {
+        speed->hide();
+    }
     auto speedLayout = new QVBoxLayout(speed);
-    speedLayout->setContentsMargins(0, 0, 0, 4);
-    speedLayout->addWidget(mSpeedButton, 0, Qt::AlignLeft);
+    speedLayout->setContentsMargins(0, 0, 0, 0);
+    auto gpuRow = new QHBoxLayout;
+    gpuRow->addWidget(mGpu);
+    gpuRow->addStretch();
+    gpuRow->addWidget(mSpeedButton);
+    speedLayout->addLayout(gpuRow);
     speedLayout->addWidget(mSpeedText);
     connect(mSpeedButton, &QPushButton::clicked, this, [this]() {
         mSpeedText->clear();
@@ -435,12 +477,10 @@ QWidget *LispAiModels::moreSettings()
     mFixes->setToolTip(tr("How many times the Lisp Assistant asks the model to fix code in which the check finds errors"));
     number(mFixes, 0, 5, s.value("lispAi/fixAttempts", 2).toInt());
 
-    mMoreSettings = new QFrame;
-    mMoreSettings->setProperty("card", true);
-    mMoreSettings->hide();
-    auto form = new QFormLayout(mMoreSettings);
-    form->setContentsMargins(14, 12, 12, 12);
-    form->addRow(mGpu);
+    auto card = new QFrame;
+    card->setProperty("card", true);
+    auto form = new QFormLayout(card);
+    form->setContentsMargins(14, 8, 10, 10);
     form->addRow(speed);
     form->addRow(mNoThinking);
     form->addRow(mCFunctions);
@@ -448,7 +488,7 @@ QWidget *LispAiModels::moreSettings()
     form->addRow(tr("Temperature for code"), mTemperature);
     form->addRow(tr("Reference for code"), mContext);
     form->addRow(tr("Attempts to fix code"), mFixes);
-    return mMoreSettings;
+    return card;
 }
 
 // Only what is different, so that the defaults can change and an empty choice stays one
@@ -501,19 +541,20 @@ void LispAiModels::update()
         const Row r = mRows.value(id);
         const bool installed = LispAiLocal::isInstalled(id);
         const bool busy = local->busyId() == id;
-        QString text = tr("Another model in the GGUF format that is on this computer, for example from Hugging Face.");
+        QString text = tr("Another model in the GGUF format, for example from Hugging Face.");
         if (LispAiLocal::program().isEmpty()) {
-            text += " " + tr("The program that runs it is downloaded first, %1.").
+            text = tr("A GGUF file. The program that runs it is downloaded first, %1.").
                     arg(LispAiLocal::sizeText(LispAiLocal::server().size));
         }
         if (installed) {
-            text = QString("%1, %2").arg(QDir::toNativeSeparators(LispAiLocal::ownFile()),
+            text = QString("%1, %2").arg(QFileInfo(LispAiLocal::ownFile()).fileName(),
                                          LispAiLocal::sizeText(LispAiLocal::model(id).file.size));
         }
         if (!LispAiLocal::ownFile().isEmpty() && !QFile::exists(LispAiLocal::ownFile())) {
             text = tr("%1 is gone.").arg(QDir::toNativeSeparators(LispAiLocal::ownFile())) + " " + text;
         }
         r.info->setText(text.toHtmlEscaped());
+        r.info->setToolTip(QDir::toNativeSeparators(LispAiLocal::ownFile()));
         r.use->setEnabled(installed);
         r.use->setChecked(used == id);
         r.badge->setText(used == id ? tr("IN USE") : QString());
@@ -563,24 +604,49 @@ void LispAiModels::update()
     // A server that VESC Tool starts only runs after the first request
     mStartSettings->setVisible(mStart->isChecked());
     mTest->setVisible(!mStart->isChecked());
-    mStatus->setText(mRows.isEmpty() ? QString() :
-                                       tr("Folder: %1").arg(QDir::toNativeSeparators(LispAiLocal::dir())));
+    mStatus->clear();
     fit();
 }
 
-// As high as what it shows, such as the part of a download, as long as the screen has room for that
+// As high as the higher one of the pages, so that it stays the same when the tab changes. Pages that need more than
+// kMaxHeight scroll, and the window can be made higher or lower by hand.
 void LispAiModels::fit()
 {
-    auto content = mScroll->widget()->layout();
-    content->activate();
+    // A change further inside is otherwise only known after the events
+    const auto widgets = findChildren<QWidget*>();
+    for (auto it = widgets.crbegin();it != widgets.crend();++it) {
+        if ((*it)->layout()) {
+            (*it)->layout()->activate();
+        }
+    }
+
+    int page = 0;
+    for (int i = 0;i < mPages->count();i++) {
+        auto content = qobject_cast<QScrollArea*>(mPages->widget(i))->widget()->layout();
+        content->activate();
+        page = qMax(page, content->totalHeightForWidth(width() - layout()->contentsMargins().left() -
+                                                       layout()->contentsMargins().right()));
+    }
     layout()->activate();
-    const int height = content->totalHeightForWidth(mScroll->width());
-    const int rest = layout()->totalHeightForWidth(width()) - mScroll->height();
-    // At once, as another height in between would take it back to the top
-    mScroll->setFixedHeight(qMin(height, qMax(screen()->availableGeometry().height() * 9 / 10 - rest, 100)));
-    layout()->activate();
-    setMinimumHeight(layout()->totalHeightForWidth(width()));
-    resize(width(), minimumHeight());
+    const int min = layout()->totalMinimumHeightForWidth(width());
+    const int max = qMin(kMaxHeight, screen()->availableGeometry().height() * 9 / 10);
+    const int height = qMax(min, qMin(min - kMinPageHeight + page, max));
+    setMinimumHeight(min);
+    // What was set by hand stays until something else is shown
+    if (height != mFitHeight) {
+        mFitHeight = height;
+        resize(width(), height);
+    }
+}
+
+// What was opened can be below the part of the page that shows
+void LispAiModels::scrollTo(QWidget *widget)
+{
+    QTimer::singleShot(0, widget, [this, widget]() {
+        if (widget->isVisible()) {
+            qobject_cast<QScrollArea*>(mPages->currentWidget())->ensureWidgetVisible(widget, 0, 10);
+        }
+    });
 }
 
 // Enter is for the field that is written in, and not for Close

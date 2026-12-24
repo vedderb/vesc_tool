@@ -31,10 +31,10 @@ class QCheckBox;
 class QVBoxLayout;
 class QFrame;
 class QLineEdit;
-class QToolButton;
 class QSpinBox;
 class QDoubleSpinBox;
-class QScrollArea;
+class QTabBar;
+class QStackedWidget;
 class LispAiSpeed;
 
 // All settings of the language model for the Lisp Assistant and the help: downloads a model to this computer, chooses
@@ -66,7 +66,9 @@ private:
     };
 
     QHash<QString, Row> mRows;
-    QScrollArea *mScroll;
+    QTabBar *mTabs;
+    QStackedWidget *mPages;
+    int mFitHeight = 0;
     QRadioButton *mServer;
     QLabel *mStatus;
 
@@ -82,8 +84,7 @@ private:
     QLineEdit *mArguments;
     QWidget *mTest;
 
-    QToolButton *mMore;
-    QWidget *mMoreSettings;
+    // On the page with the settings
     QCheckBox *mGpu;
     LispAiSpeed *mSpeed;
     QPushButton *mSpeedButton;
@@ -97,11 +98,13 @@ private:
     QCheckBox *mNoThinking;
     QCheckBox *mCFunctions;
 
+    QVBoxLayout *addPage(const QString &name);
     QVBoxLayout *addCard(QVBoxLayout *layout, QRadioButton *use, QLabel *badge, QPushButton *button, QLabel *info);
     QWidget *serverSettings();
     QWidget *moreSettings();
     void save();
     void fit();
+    void scrollTo(QWidget *widget);
     void showError(const QString &error);
     void update();
     void clicked(const QString &id);

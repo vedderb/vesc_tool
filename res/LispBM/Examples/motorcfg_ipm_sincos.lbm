@@ -32,7 +32,7 @@
     (- val (* filter-const (- val sample)))
 )
 
-(loopwhile-thd 100 t {
+(loopwhile-thd 150 t {
         (def raw-sin (lpf raw-sin (get-adc 20)))
         (def raw-cos (lpf raw-cos (get-adc 21)))
 

@@ -71,7 +71,7 @@
         (write-reg 0x32 (bits-enc-int (read-reg 0x32) 0 high4 4))
 })
 
-;(loopwhile-thd 100 t {
+;(loopwhile-thd 150 t {
         ;(var buf (bufcreate 2))
         ;(i2c-tx-rx mt6701-addr '(3) buf)
         ;(def angle (bufget-u16 buf 0))

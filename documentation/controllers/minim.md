@@ -75,7 +75,7 @@ A light on output 1 that turns off when the vehicle has stood still for 60 secon
 ```clj
 (def moved (systime)) ; When the vehicle moved last
 
-(loopwhile-thd 100 t {
+(loopwhile-thd 150 t {
     (if (> (abs (get-speed)) 0.5) (setq moved (systime)))
     (hw-set-out 1 (if (< (secs-since moved) 60.0) 1 0))
     (hw-set-out 2 (if (< (get-current) -2.0) 1 0))
@@ -90,7 +90,7 @@ A function that turns an indicator on output 3 on or off. The loop does the blin
 
 (defun set-indicator (on) (setq indicator-on on))
 
-(loopwhile-thd 100 t {
+(loopwhile-thd 150 t {
     (hw-set-out 3 (if indicator-on 1 0))
     (sleep 0.35)
     (hw-set-out 3 0)
@@ -116,7 +116,7 @@ The rpm of the wheel and the speed in km/h from the wheel speed sensor, with one
 
 (defun wheel-kmh () (* (wheel-rpm) wheel-circ 0.06)) ; m per minute to km/h
 
-(loopwhile-thd 100 t {
+(loopwhile-thd 150 t {
     (print (wheel-kmh))
     (sleep 1.0)
 })

@@ -5,7 +5,7 @@
 (def v 0.0)
 (def pi (* 2.0 (acos 0)))
 
-(loopwhile-thd 100 t {
+(loopwhile-thd 150 t {
         (setq val-a (sin v))
         (setq val-b (cos v))
         (setq v (+ v 0.1))

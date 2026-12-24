@@ -130,8 +130,10 @@ public:
     static QString fixNames(const QString &code, const QString &platform, const QString &firmware,
                             QStringList *renamed = nullptr);
     // Calls of functions that LispBM has under another name get that name, such as to-float for float, and min, max and
-    // clamp, which it does not have, get a definition in front of the code. added gets the names of those.
-    static QString fixCalls(const QString &code, const QString &context, QStringList *added = nullptr);
+    // clamp, which it does not have, get a definition in front of the code. So do the helper functions of the examples
+    // that are in shown, the prompt that the model got. added gets the names of those.
+    static QString fixCalls(const QString &code, const QString &context, QStringList *added = nullptr,
+                            const QString &shown = QString());
     // If code needs something that only context defines
     static bool needsContext(const QString &code, const QString &context);
     // The issues as a request to the model to fix them
@@ -237,15 +239,17 @@ public:
     // edit is for a change of something in a file and explain for tasks that write no code
     static QString systemPrompt(bool edit = false, bool explain = false);
     // The first message of a conversation: the reference, the code and the request. context is other code that is in
-    // scope, such as that of the imports.
+    // scope, such as that of the imports. facts is what VESC Tool found in the file, as text that ends with an empty
+    // line.
     static QString userMessage(const LispAiTask &task, const QString &request, const QString &code,
                                const LispAiEdit &edit, const QString &target, const QString &platform,
                                const QString &firmware, int budgetChars, QStringList *usedDocs = nullptr,
-                               const QString &context = QString());
+                               const QString &context = QString(), const QString &facts = QString());
     // A later message of a conversation, with reference that the earlier ones did not have
     static QString followUpMessage(const LispAiTask &task, const QString &request, const LispAiEdit &edit, bool withFile,
                                    const QString &platform, const QString &firmware, int budgetChars,
-                                   QStringList *usedDocs, const QString &context = QString());
+                                   QStringList *usedDocs, const QString &context = QString(),
+                                   const QString &facts = QString());
 };
 
 // A client for the chat completions of an OpenAI-compatible server, such as llama-server of llama.cpp,

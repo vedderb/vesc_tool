@@ -1,5 +1,5 @@
 ; First-order low-pass filter
-; when: filter
+; when: \bfilter\w*\b(?!.*\b(frames?|messages?|ids?)\b)
 
 (def fc 2.0) ; Cut-off frequency in Hz
 (def dt 0.005) ; The filter runs at 200 Hz

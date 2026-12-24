@@ -83,7 +83,7 @@ QStringList LispAiIndex::words(const QString &text)
         "has", "will", "when", "what", "how", "which", "use", "used", "using", "into", "does", "its", "than", "then",
         "also", "more", "only", "all", "any", "one", "should", "would", "could", "there", "these", "those",
         "some", "such", "other", "make", "like", "want", "need", "write", "code", "lisp", "lispbm", "example",
-        "every", "there", "here", "about", "after", "before", "while", "just", "them", "they", "it's",
+        "every", "here", "about", "after", "before", "while", "just", "them", "they", "it's",
         "function", "functions", "value", "values", "get", "set"
     };
     static const QRegularExpression rx("[a-z0-9]+");
@@ -134,9 +134,15 @@ QStringList LispAiIndex::symbols(const QString &code)
 }
 
 // Markdown of the docs with less to read: the platform table as a line, no HTML, links, images or rulers
+static const QRegularExpression &htmlTags()
+{
+    // Not from a < to a > of code, as in (if (< a 0) 'neg (> a 10))
+    static const QRegularExpression tags("</?[a-zA-Z][^<>\\n]*>");
+    return tags;
+}
+
 static QString condense(QString md)
 {
-    static const QRegularExpression tags("<[^>]+>");
     static const QRegularExpression images("!\\[[^\\]]*\\]\\([^)]*\\)");
     static const QRegularExpression links("\\[([^\\]]+)\\]\\([^)]*\\)");
     static const QRegularExpression exampleWords("(?m)^\\s*(Example|Result)\\s*(Result)?\\s*$");
@@ -144,7 +150,7 @@ static QString condense(QString md)
     static const QRegularExpression spaceLines("(?m)^[ \\t]+$");
     static const QRegularExpression blank("\\n{3,}");
 
-    md.replace(tags, "");
+    md.replace(htmlTags(), "");
     md.replace(images, "");
     md.replace(links, "\\1");
     md.replace(exampleWords, "");
@@ -340,8 +346,7 @@ void LispAiIndex::readDocs(const QStringList &paths)
         }
 
         for (int i = 0; i < heads.size(); i++) {
-            static const QRegularExpression tags("<[^>]+>");
-            QString name = heads[i].captured(2).remove('`').remove(tags).trimmed();
+            QString name = heads[i].captured(2).remove('`').remove(htmlTags()).trimmed();
             if (!name.contains(' ') && name.toLower() == name) {
                 // Entries that the completer leaves out, such as the operators, are still known names
                 if (!name.isEmpty() && !name.contains('\\')) {
@@ -2346,6 +2351,10 @@ QString LispAiCheck::fixBrackets(const QString &code)
     return bestCost < 100.0 && LispBytecode::compile(best, "assistant").error.isEmpty() ? best : QString();
 }
 
+namespace {
+QVector<QPair<QString, QString>> helperFunctions();
+}
+
 bool LispAiCheck::isSyntaxError(const QList<Issue> &issues)
 {
     return std::any_of(issues.begin(), issues.end(), [](const Issue &i) { return i.text.startsWith("Syntax error"); });
@@ -2452,13 +2461,19 @@ QString LispAiCheck::fixNames(const QString &code, const QString &platform, cons
     return res;
 }
 
-QString LispAiCheck::fixCalls(const QString &code, const QString &context, QStringList *added)
+QString LispAiCheck::fixCalls(const QString &code, const QString &context, QStringList *added, const QString &shown)
 {
     // What LispBM does not have and models use all the time, with the arguments in the order that they give them
-    static const QVector<QPair<QString, QString>> helpers = {
+    QVector<QPair<QString, QString>> helpers = {
         {"min", "(defun min (a b) (if (< a b) a b))"},
         {"max", "(defun max (a b) (if (> a b) a b))"},
         {"clamp", "(defun clamp (x lo hi) (if (< x lo) lo (if (> x hi) hi x)))"}};
+    // And the helper functions that the model was shown, which it then calls as if LispBM had them
+    for (const auto &h: helperFunctions()) {
+        if (shown.contains(h.second) && h.first != "clamp") {
+            helpers.append(h);
+        }
+    }
     static const QRegularExpression nameRx("^[a-z][a-z0-9-]*$");
 
     const auto forms = hasCBlock(code) ? QVector<Node>() : Reader(code).readAll();
@@ -3523,7 +3538,8 @@ LispAiTask LispAiPrompt::taskFor(const LispAiTask &t, const QString &request, co
                                         "\\b(soft|gentl|smooth|progressive|linear|aggressive|expo|cubic)\\w* throttle\\b|"
                                         "\\b(throttle|adc ?\\d?|ppm|joystick|pedal)\\b.*\\b(curve|expo\\w*|cubic)\\b|"
                                         "\\b(curve|expo\\w*|cubic)\\b.*\\b(throttle|adc ?\\d?|ppm|joystick|pedal)\\b|"
-                                        "^\\W*((a|make|write|use|the|custom|simple) )*throttle\\b(?! (is|was)\\b)|"
+                                        "^\\W*((a|make|write|use|the|custom|simple) )*throttle\\b(?! (is|was|value|position)\\b)"
+                                        "(?! (to|over|via|on) (the )?(can|uart|ble|bluetooth|display|plot|log|servo)\\b)|"
                                         "[,.:;] *throttle (on|from|via)\\b", opt)},
         {"filter", QRegularExpression("\\b(low|high|band)\\W?pass\\b|\\bfilter\\w*\\b(?!.*\\b(frames?|messages?|ids?)\\b)|"
                                       "\\bmedian\\b|\\b(moving|running|rolling) (average|mean)\\b|\\bsmooth(ed|ing)?\\b(?! start)|"
@@ -3696,7 +3712,8 @@ private:
 QStringList topicFunctions(const QString &request)
 {
     static const QVector<QPair<QString, QStringList>> topics = {
-        {"\\b(receiv\\w*|react\\w*|listen\\w*|decode\\w*)\\b.*\\bcan\\b", {"#Events", "bufget-u8", "bufget-i16"}},
+        {"\\b(receiv\\w*|react\\w*|listen\\w*|decode\\w*|sends)\\b.*\\b(can|frames?)\\b|"
+         "\\b(can|frames?)\\b.*\\b(arriv\\w*|receiv\\w*|comes?|came)\\b", {"#Events", "bufget-u8", "bufget-i16"}},
         {"\\b(led|blink|relay|gpio|pin|output pin|switch|button)\\w*", {"gpio-configure", "gpio-write", "gpio-read"}},
         {"\\b(battery|input|supply)( pack)? voltage|\\bvin\\b", {"get-vin"}},
         {"\\b(battery level|state of charge|soc)\\b", {"get-batt"}},
@@ -3709,9 +3726,12 @@ QStringList topicFunctions(const QString &request)
         {"\\b(battery|input) current\\b", {"get-current-in"}},
         {"\\b(distance|odometer|trip)\\b", {"get-dist", "get-dist-abs"}},
         {"\\b(amp|watt)[- ]?hours?\\b|\\b[aw]h\\b", {"get-ah", "get-wh"}},
-        {"\\b(send|transmit|broadcast)\\w*\\b.*\\b(can\\b|(standard|extended) id\\b)|\\bcan\\b.*\\bsend",
+        {"\\b(send|transmit|broadcast)(ing)?\\b.*\\b(can\\b|(standard|extended) id\\b)|\\bcan\\b.*\\bsend(ing)?\\b",
          {"can-send-sid", "can-send-eid", "bufcreate", "bufset-i16"}},
-        {"\\b(eeprom|store|save|remember|persist\\w*|power ?cycle)\\b", {"eeprom-store-f", "eeprom-read-f"}},
+        {"\\b(own|its|my|local) (can[- ])?id\\b|\\bid of (this|the|my) (controller|vesc|esc|device|unit|motor)\\b",
+         {"can-local-id"}},
+        {"\\b(eeprom|stor(e|ed|ing)|sav(e|ed|ing)|remember\\w*|persist\\w*|power ?cycles?|power(ed)? off|reboots?|"
+         "non-?volatile)\\b", {"eeprom-store-i", "eeprom-read-i", "eeprom-store-f", "eeprom-read-f"}},
         {"\\badc", {"get-adc", "get-adc-decoded"}},
         {"\\b(drive|relative|percent of the|control) .*current|\\bmotor current from\\b", {"set-current-rel"}},
         {"\\bbrak(e|ing)\\b", {"set-brake", "set-brake-rel"}},
@@ -3742,6 +3762,8 @@ struct Recipe {
     QString title;
     QRegularExpression when;
     QString code;
+    // A function to use in code and not a way to do something, from a file with util_ at the start of its name
+    bool helper = false;
 };
 
 const QVector<Recipe> &recipes()
@@ -3760,11 +3782,26 @@ const QVector<Recipe> &recipes()
             r.when = QRegularExpression(text.section('\n', 1, 1).section("when: ", 1),
                                         QRegularExpression::CaseInsensitiveOption);
             r.code = text.section('\n', 2).trimmed();
+            r.helper = name.startsWith("util_");
             res.append(r);
         }
         return res;
     }();
     return list;
+}
+
+// The functions of the helper recipes by their names
+QVector<QPair<QString, QString>> helperFunctions()
+{
+    QVector<QPair<QString, QString>> res;
+    for (const auto &r: recipes()) {
+        for (const auto &f: r.helper ? Reader(r.code).readAll() : QVector<Node>()) {
+            if (symbolAt(f, 0) == "defun") {
+                res.append({symbolAt(f, 1), textOf(r.code, f)});
+            }
+        }
+    }
+    return res;
 }
 
 QString recipesFor(const QString &request, const QString &taskId, int num)
@@ -3787,9 +3824,29 @@ QString recipesFor(const QString &request, const QString &taskId, int num)
     }
     std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
 
+    // Helper functions come on top of the examples, as they are short and code often needs one of each. Not one
+    // for what an example has a function for, as two versions of a function end up mixed in the answer.
+    static const QRegularExpression defunRx("\\(defun\\s+([^\\s()]+)");
     QString res;
-    for (const auto &f: found.mid(0, num)) {
-        res += "### " + f.second->title + "\n```lisp\n" + f.second->code + "\n```\n\n";
+    QSet<QString> defined;
+    int helpers = 0;
+    for (const bool helper: {false, true}) {
+        for (const auto &f: found) {
+            const Recipe &r = *f.second;
+            QSet<QString> names;
+            auto it = defunRx.globalMatch(r.code);
+            while (it.hasNext()) {
+                names.insert(it.next().captured(1));
+            }
+            if (r.helper != helper || (helper ? helpers >= 2 || names.intersects(defined) : num <= 0)) {
+                continue;
+            }
+            // Or the model calls the function as if LispBM had it
+            res += "### " + r.title + (helper ? ". Not a part of LispBM, so code that uses it has to define it like this" :
+                                                "") + "\n```lisp\n" + r.code + "\n```\n\n";
+            (helper ? helpers : num) += helper ? 1 : -1;
+            defined += names;
+        }
     }
     return res;
 }
@@ -3848,32 +3905,43 @@ QString unitsOf(const QString &request, const QString &code)
 QString timingOf(const QString &request)
 {
     static const QHash<QString, double> words = {{"once", 1.0}, {"twice", 2.0}, {"two", 2.0}, {"three", 3.0},
-        {"four", 4.0}, {"five", 5.0}, {"ten", 10.0}, {"half", 0.5}, {"one", 1.0}, {"a", 1.0}, {"every", 1.0}};
-    static const QString number = "(\\d+(?:\\.\\d+)?|once|twice|two|three|four|five|ten)";
+        {"four", 4.0}, {"five", 5.0}, {"ten", 10.0}, {"half", 0.5}, {"one", 1.0}};
+    static const QString number = "(\\d+(?:\\.\\d+)?|once|twice|one|two|three|four|five|ten|half)";
     static const auto opt = QRegularExpression::CaseInsensitiveOption;
     static const QRegularExpression perSecond("\\b" + number + "(?:\\s+times)?\\s+(?:per|a|every|each)\\s+second\\b", opt);
     static const QRegularExpression hz("\\b(\\d+(?:\\.\\d+)?)\\s*hz\\b", opt);
     static const QRegularExpression every("\\b(?:every|each)\\s+(?:" + number + "\\s*)?(ms|milliseconds?|s|seconds?|minutes?)\\b", opt);
     static const QRegularExpression blink("\\b(blink|flash|toggl)", opt);
-    static const QRegularExpression filter("\\b(low|high|band)?-?pass|cut-?off", opt);
+    static const QRegularExpression filter("\\b(low|high|band)[- ]?pass\\b|\\bcut-?off", opt);
+    // The frequency of a sound or of a signal is not how often a loop runs either
+    static const QRegularExpression tone("\\b(beep\\w*|tones?|sounds?|buzz\\w*|notes?|pwm|switching|frequency of)\\b"
+                                         "[^.;]*$", opt);
 
     auto value = [](const QString &s) {
         return s.isEmpty() ? 1.0 : words.value(s.toLower(), s.toDouble());
     };
     QStringList res;
     static const QRegularExpression limit("\\b(at most|(no|not) more (often )?than|max(imum)?)\\s+(\\w+\\s+)?$", opt);
+    auto secs = [](double v) {
+        QString t = QString::number(v, 'g', 4);
+        if (t.contains('e')) {
+            t = QString::number(v, 'f', 7);
+            while (t.endsWith('0')) {
+                t.chop(1);
+            }
+        }
+        return t.contains('.') ? t : t + ".0";
+    };
     auto add = [&](const QRegularExpressionMatch &match, double period) {
         QString what = match.captured(0);
-        QString t = QString::number(period, 'g', 4);
-        t += t.contains('.') ? "" : ".0";
+        QString t = secs(period);
         // A limit on how often something happens says nothing about how often the loop runs
         if (limit.match(request.left(match.capturedStart())).hasMatch()) {
             res.append("\"" + what + "\" is a limit, so at least " + t + " seconds from one to the next, while the "
                        "loop checks more often");
             return;
         }
-        QString half = QString::number(period / 2.0, 'g', 4);
-        half += half.contains('.') ? "" : ".0";
+        QString half = secs(period / 2.0);
         res.append("\"" + what + "\" is a period of " + t + " seconds" +
                    (blink.match(request).hasMatch() ? ", so on for " + half + " and off for " + half + " seconds" :
                                                       ", which is (sleep " + t + ")"));
@@ -3900,8 +3968,9 @@ QString timingOf(const QString &request)
     m = hz.match(rest);
     // The frequency of a filter is not how often it runs
     while (m.hasMatch() && !filter.match(request).hasMatch()) {
-        if (m.captured(1).toDouble() > 0.0) {
-            add(m, 1.0 / m.captured(1).toDouble());
+        const double f = m.captured(1).toDouble();
+        if (f > 0.0 && f <= 1000.0 && !tone.match(request.left(m.capturedStart())).hasMatch()) {
+            add(m, 1.0 / f);
         }
         m = hz.match(rest, m.capturedEnd());
     }
@@ -4055,7 +4124,7 @@ QString editInstruction(const LispAiEdit &edit)
 QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request, const QString &code,
                                   const LispAiEdit &edit, const QString &target, const QString &platform,
                                   const QString &firmware, int budgetChars, QStringList *usedDocs,
-                                  const QString &context)
+                                  const QString &context, const QString &facts)
 {
     auto &index = LispAiIndex::instance();
     QString file = edit.isAbout(request) ? edit.view(fileChars(), request) : QString();
@@ -4132,12 +4201,14 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     if (!task.writesCode) {
         msg += checkResult(edit.hasSelection() ? edit : LispAiEdit(code, 0, 0), context, platform, firmware);
     }
+    msg += facts;
 
-    if (!task.instruction.isEmpty()) {
+    if (!task.writesCode && !request.trimmed().isEmpty()) {
+        // How to explain a whole file does not apply to a question, and makes the answer long
+        msg += "Task: Answer the request about the code in a few sentences. Take numbers and units from the code, and "
+               "leave out what the request does not ask about.\n\n";
+    } else if (!task.instruction.isEmpty()) {
         msg += "Task: " + task.instruction + "\n\n";
-        if (!task.writesCode && !request.trimmed().isEmpty()) {
-            msg += "When the request is a question about a part of the code, answer only that.\n\n";
-        }
     }
 
     if (!request.trimmed().isEmpty()) {
@@ -4153,11 +4224,15 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     }
 
     // Only when the request is to drive the motor, as small models otherwise add it to code that only reads
-    // values. The recipes of the throttle and hill hold tasks have it already.
+    // values. The recipes of the throttle and hill hold tasks have it already. And only for input that arrives and
+    // can stop to do so, as models make up a time for a voltage on a pin too, which is there all the time.
     static const QRegularExpression drivesRe("\\b(throttle|brak\\w*|driv\\w*|spin|set-(current|duty|rpm|brake|handbrake)"
                                              "\\S*|(use|take|as) .*\\b(current|duty|speed|rpm))\\b",
                                              QRegularExpression::CaseInsensitiveOption);
-    if (task.id == "ask" && !editing && drivesRe.match(request).hasMatch()) {
+    static const QRegularExpression arrivesRe("\\b(can|uart|serial|frames?|messages?|receiv\\w*|arriv\\w*|remote|ble|"
+                                              "bluetooth|esp-?now|wifi|app|qml|phone|ppm)\\b",
+                                              QRegularExpression::CaseInsensitiveOption);
+    if (task.id == "ask" && !editing && drivesRe.match(request).hasMatch() && arrivesRe.match(request).hasMatch()) {
         msg += "\n\nThe code drives the motor, so command zero current when the input is gone or older than "
                "0.5 seconds.";
     }
@@ -4171,7 +4246,7 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
 
 QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &request, const LispAiEdit &edit,
                                       bool withFile, const QString &platform, const QString &firmware, int budgetChars,
-                                      QStringList *usedDocs, const QString &context)
+                                      QStringList *usedDocs, const QString &context, const QString &facts)
 {
     Reference ref(budgetChars, usedDocs, docPlatform(platform, request, edit.file), firmware);
     if (!task.writesCode) {
@@ -4191,11 +4266,11 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
     if (withFile && !edit.isEmpty()) {
         msg += fileMessage(edit, edit.view(fileChars() / 2, request));
         if (!task.writesCode) {
-            return msg + checkResult(edit, context, platform, firmware) + "Request: " + request.trimmed();
+            return msg + checkResult(edit, context, platform, firmware) + facts + "Request: " + request.trimmed();
         }
-        return msg + "Request: " + request.trimmed() + editInstruction(edit);
+        return msg + facts + "Request: " + request.trimmed() + editInstruction(edit);
     }
-    return msg + request.trimmed();
+    return msg + facts + request.trimmed();
 }
 
 // ---------------------------------------------------------------------------------------------------------------

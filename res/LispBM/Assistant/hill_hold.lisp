@@ -1,5 +1,5 @@
 ; Hill hold
-; when: hillhold|hill|slope|incline|roll (back|away)
+; when: hillhold|\bhills?\b|\bslopes?\b|\binclines?\b|\broll(s|ing)? (back|away)\b
 
 (def hold-current 12.0) ; A
 (def delay 0.0) ; Seconds at standstill before it holds

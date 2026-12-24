@@ -1,5 +1,5 @@
 ; Average and median of the last samples
-; when: filter|median|average|mean|moving|last \d+
+; when: \bfilter\w*\b(?!.*\b(frames?|messages?|ids?)\b)|\bmedian\b|\baverag\w*\b|\bmean\b|\b(moving|running|rolling) (average|mean|window)\b|\blast \d+\b
 (def window nil)
 
 (defun add-sample (x num)

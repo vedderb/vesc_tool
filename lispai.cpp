@@ -181,6 +181,8 @@ void LispAiIndex::update()
     mKeywords.clear();
     mDocFreq.clear();
     mHardwareKeywords.clear();
+    // Pins that the firmware has for some controllers, and the documentation does not
+    mPins = {"pin-hw-1", "pin-hw-2"};
 
     initQCodeEditorResources();
     QFile fl(":/languages/lisp.xml");
@@ -367,6 +369,12 @@ void LispAiIndex::readDocs(const QStringList &paths)
         if (hardware.value(path).isEmpty()) {
             general += text + "\n";
         }
+        static const QRegularExpression pinRx("'(pin-(?!mode-)[a-z0-9-]+)");
+        auto pins = pinRx.globalMatch(text);
+        while (pins.hasNext()) {
+            mPins.insert(pins.next().captured(1));
+        }
+
         QList<QRegularExpressionMatch> heads;
         auto it = headingRx.globalMatch(text);
         while (it.hasNext()) {
@@ -2190,6 +2198,20 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
                                 "which is 1 to 6. Message 1 has the RPM, the current and the duty cycle, so write "
                                 "`(can-msg-age %2 1)`.")
                         .arg(n.line).arg(textOf(code, n.kids.at(1))), true);
+            }
+        }
+        // A pin of a motor controller is one of a few names, and a made-up one stops the code with an error. On
+        // VESC Express a pin is its number.
+        if (n.type == Node::List && n.kids.size() >= 2 && c.platform != "Express" &&
+                QStringList({"gpio-configure", "gpio-write", "gpio-read"}).contains(symbolAt(n, 0))) {
+            const Node &pin = n.kids.at(1);
+            const QString name = pin.type == Node::Quote && pin.text == "'" && pin.kids.size() == 1 &&
+                    pin.kids.first().type == Node::Symbol ? pin.kids.first().text : QString();
+            if (!name.isEmpty() && !LispAiIndex::instance().isPin(name)) {
+                c.issue(n.line, "pin " + name,
+                        QString("Line %1: `'%2` is not a pin. The pins of a VESC motor controller are 'pin-rx, 'pin-tx, "
+                                "'pin-swdio, 'pin-swclk, 'pin-hall1, 'pin-hall2, 'pin-hall3, 'pin-adc1, 'pin-adc2 and "
+                                "'pin-ppm.").arg(n.line).arg(name), true);
             }
         }
         for (const auto &k: n.kids) {
@@ -5596,6 +5618,9 @@ static QString errorHint(const QString &error)
     } else if (error.contains("In: hw-set-out")) {
         return QObject::tr("`hw-set-out` takes two numbers: the output 1, 2 or 3, and 1 for on or 0 for off. It does not "
                            "take t or nil, so write `(hw-set-out 1 (if condition 1 0))`.");
+    } else if (error.startsWith("out_of_stack")) {
+        return QObject::tr("A thread ran out of stack. Give it a larger one, such as `(loopwhile-thd 150 t ...` or "
+                           "`(spawn 150 function)`.");
     } else if (error.contains("not applicable")) {
         return QObject::tr("Something that is not a function is called, often from an extra pair of brackets around a "
                            "value.");

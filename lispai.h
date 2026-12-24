@@ -71,6 +71,8 @@ public:
     const Chunk *function(const QString &name) const;
     const Chunk *section(const QString &name, const QString &platform) const;
     bool isKnown(const QString &name) const;
+    // If the documentation has it as the name of a pin, such as pin-ppm
+    bool isPin(const QString &name) const { return mPins.contains(name); }
     // Only what the platform and firmware have, when they are given
     static bool isAvailable(const Chunk &chunk, const QString &platform, const QString &firmware);
     QStringList similar(const QString &name, int num, const QString &platform = QString(),
@@ -94,6 +96,7 @@ private:
     QHash<QString, int> mFunctions;
     QSet<QString> mKeywords;
     QHash<QString, int> mDocFreq;
+    QSet<QString> mPins;
     // Of each controller with a page, what people search for that the page is about
     QHash<QString, QStringList> mHardwareKeywords;
     double mAvgLength = 1.0;

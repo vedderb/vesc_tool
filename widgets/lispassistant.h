@@ -76,6 +76,8 @@ private:
     QString mLastCode;
     // The file and the place in it when the request was sent
     LispAiEdit mEdit;
+    // The same for the request that mLastCode answers
+    LispAiEdit mCodeEdit;
     // The code that was made from a DBC file, which the code of the model calls
     QString mDbcCode;
     QTimer mRenderTimer;
@@ -87,6 +89,7 @@ private:
     void answered(const LispAiConversation::Answer &answer);
     void failed(const QString &text, const QString &error);
     void setCode(const QString &code);
+    static QString issueList(const QList<LispAiCheck::Issue> &issues);
     void render();
     void clear();
     void showSettings();

@@ -209,6 +209,33 @@ button = {n for n, t in labs.items() if "mc_interface_get_fault" in t}
 check(button == {"classic", "classicp", "duet", "duet_xs", "minim"}, "faults/README.md: fault on the power button is on %s" % sorted(button))
 
 # Numbers: page, words in the page, file, pattern in the code
+# The table with the hardware names and the highest voltage limits, for each name in bldc, and that the firmware lets the
+# currents of the other table through. The names with PH are in the text. The Maxim 100V is not sold.
+page = read(os.path.join(HERE, "controllers/README.md"))
+limits = {}
+for name, text in labs.items():
+    for hw in re.findall(r'#define HW_NAME\s+"([^"]+)"', text):
+        vin = [float(v) for v in re.findall(r"#define HW_LIM_VIN\s+[\d.]+, ([\d.]+)", text)]
+        cur = [float(c) for c in re.findall(r"#define HW_LIM_CURRENT\s+-[\d.]+, ([\d.]+)", text)]
+        limits[hw] = (vin, cur)
+rows = {r[0]: r[1:] for r in re.findall(r"^\| ([^|]+) \| ([^|]+) \| (\d+) V \|$", page, re.M)}
+currents = {r[0]: float(r[1]) for r in re.findall(r"^\| \[([^\]]+)\]\([^)]*\) \| [^|]+ \| [^|]+ \| (?:2 x )?(\d+) A \|$", page, re.M)}
+check(set(rows) == set(currents) and len(rows) == 11, "controllers/README.md: the tables have other controllers: %s" % sorted(set(rows) ^ set(currents)))
+known = {hw for hw in limits if not hw.endswith("_PH") and hw not in ("Maxim_100", "Minim W60")}
+check({r[0] for r in rows.values()} == known, "controllers/README.md: hardware names, %s" % sorted({r[0] for r in rows.values()} ^ known))
+for name, (hw, volt) in rows.items():
+    vin, cur = limits.get(hw, ([], []))
+    check(float(volt) in vin, "controllers/README.md: %s has %s V, the firmware %s" % (name, volt, vin))
+    check(currents.get(name, 1e9) <= max(cur, default=0), "controllers/README.md: %s has %s A, the firmware %s" % (name, currents.get(name), cur))
+
+# The sections have the values of the table again, as the search gives the model single sections
+sections = dict(re.findall(r"^## (VESC [^\n]+)\n(.*?)(?=^## |\Z)", page, re.M | re.S))
+for name, link, cells, cur, burst in re.findall(r"^\| \[([^\]]+)\]\(#([^)]+)\) \| (\S+) \| (?:2 x )?(\d+) A \| (?:2 x )?(\d+) A \|$", page, re.M):
+    text = next((t for h, t in sections.items() if re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") == link), "")
+    line = next((l for l in text.split("\n") if l.startswith("- %s: " % name) and " A" in l), text)
+    check(re.search(r"\b%s A( each)?, and %s A( each)? for 1 minute" % (cur, burst), line), "controllers/README.md: current of %s in its section" % name)
+    check(("with %s, rated" % cells) in (line if "Battery" in line else text), "controllers/README.md: battery of %s in its section" % name)
+
 FACTS = [
     ("README.md", "at most 100 requests per second", "pollmanager.cpp", r"mPollTimer\.start\(10\)"),
     ("README.md", "RT uses three of them", "mainwindow.cpp", r"actionRtData->isChecked\(\)\) \{\s*(mPollManager\.pollField\(\w+\);\s*){3}m"),
@@ -279,7 +306,7 @@ for page, words, file, pattern in FACTS:
 
 # VESC is a trademark, so controllers in general are not called that. Names such as VESC Tool and VESC ID are fine.
 for f in sorted(glob.glob(HERE + "/*/*.md")):
-    for m in re.finditer(r"\b(?:an?|the|your|another|each|every|to|two|from|other) VESCs?\b(?!-based| (?:Tool|Express|ID|BMS|Labs|protocol|Dev|Classic|Duet|Maxim|Pronto|Minim)\b)|\bVESCs\b", read(f)):
+    for m in re.finditer(r"\b(?:an?|the|your|another|each|every|to|two|from|other) VESCs?\b(?!-based| (?:Tool|Express|ID|BMS|Labs|Nanolog|protocol|Dev|Classic|Duet|Maxim|Pronto|Minim)\b)|\bVESCs\b", read(f)):
         check(False, "%s: '%s' calls a controller VESC" % (os.path.basename(f), m.group(0)))
     checks += 1
 
@@ -396,5 +423,7 @@ other controllers
 abi and as5047
 vesc classic and classic+
 vesc maxim and maxim+
+vesc maxim, maxim+, pronto and duet
+vesc minim, classic, classic+ and duet xs
 vesc pronto
 """

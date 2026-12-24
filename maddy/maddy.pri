@@ -21,6 +21,7 @@ HEADERS += \
     $$PWD/tableparser.h \
     $$PWD/unorderedlistparser.h \
     $$PWD/lineparser.h \
-    $$PWD/linkparser.h
+    $$PWD/linkparser.h \
+    $$PWD/listparser.h
 
 

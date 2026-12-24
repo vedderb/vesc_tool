@@ -40,7 +40,7 @@ HelpDialog::HelpDialog(QString title, QString text, QWidget *parent) :
     ui->titleLabel->setText(title);
 
     if (text.trimmed().startsWith('#')) {
-        ui->textEdit->setMarkdown(text);
+        ui->textEdit->setHtml(Utility::md2html(text));
     } else {
         ui->textEdit->setText(text);
     }

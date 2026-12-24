@@ -35,6 +35,7 @@ class QToolButton;
 class QSpinBox;
 class QDoubleSpinBox;
 class QScrollArea;
+class LispAiSpeed;
 
 // All settings of the language model for the Lisp Assistant and the help: downloads a model to this computer, chooses
 // between it and a server, and how the model answers. A choice is used at once. A download goes on when the window is
@@ -57,6 +58,7 @@ private:
         QPushButton *button;
         // Small capitals after the name: what it is used for, or how far the download is
         QLabel *badge;
+        QLabel *info;
         // Under the text of the model, and only while it is downloaded
         QWidget *download;
         QProgressBar *bar;
@@ -83,6 +85,11 @@ private:
     QToolButton *mMore;
     QWidget *mMoreSettings;
     QCheckBox *mGpu;
+    LispAiSpeed *mSpeed;
+    QPushButton *mSpeedButton;
+    QLabel *mSpeedText;
+    // Which model the text is about
+    QString mSpeedModel;
     QDoubleSpinBox *mTemperature;
     QSpinBox *mMaxTokens;
     QSpinBox *mContext;
@@ -98,6 +105,8 @@ private:
     void showError(const QString &error);
     void update();
     void clicked(const QString &id);
+    void chooseFile();
+    void showSpeed();
 };
 
 #endif // LISPAIMODELS_H

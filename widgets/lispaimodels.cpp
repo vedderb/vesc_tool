@@ -113,7 +113,12 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
     layout->setSpacing(10);
 
     auto group = new QButtonGroup(this);
-    for (const auto &m: LispAiLocal::isSupported() ? LispAiLocal::models() : QList<LispAiLocal::Model>()) {
+    QList<LispAiLocal::Model> models;
+    if (LispAiLocal::isSupported()) {
+        models = LispAiLocal::models();
+        models.append({LispAiLocal::ownId(), tr("Own model file"), QString(), 0, {}});
+    }
+    for (const auto &m: models) {
         const QString id = m.id;
         Row r;
         r.use = new QRadioButton(m.name);
@@ -121,10 +126,10 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
         r.badge = new QLabel;
         r.button = new QPushButton;
         r.button->setAutoDefault(false);
-        auto info = newLabel("muted");
-        info->setText(m.info);
+        r.info = newLabel("muted");
+        r.info->setText(m.info);
         group->addButton(r.use);
-        auto card = addCard(layout, r.use, r.badge, r.button, info);
+        auto card = addCard(layout, r.use, r.badge, r.button, r.info);
 
         r.download = new QWidget;
         r.bar = new QProgressBar;
@@ -358,6 +363,43 @@ QWidget *LispAiModels::moreSettings()
     mGpu->setVisible(!mRows.isEmpty());
     connect(mGpu, &QCheckBox::clicked, this, [](bool checked) { LispAiLocal::instance()->setUseGpu(checked); });
 
+    // Which one is faster depends on both. The graphics of a laptop can be slower than its processor.
+    mSpeed = new LispAiSpeed(this);
+    mSpeedButton = new QPushButton;
+    mSpeedButton->setAutoDefault(false);
+    mSpeedText = newLabel("muted");
+    mSpeedText->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    auto speed = new QWidget;
+    speed->setVisible(!mRows.isEmpty());
+    auto speedLayout = new QVBoxLayout(speed);
+    speedLayout->setContentsMargins(0, 0, 0, 4);
+    speedLayout->addWidget(mSpeedButton, 0, Qt::AlignLeft);
+    speedLayout->addWidget(mSpeedText);
+    connect(mSpeedButton, &QPushButton::clicked, this, [this]() {
+        mSpeedText->clear();
+        if (mSpeed->isRunning()) {
+            mSpeed->stop();
+        } else {
+            const auto used = LispAiLocal::used();
+            mSpeedModel = LispAiLocal::path(used);
+            mSpeed->start();
+        }
+        update();
+    });
+    connect(mSpeed, &LispAiSpeed::status, this, [this](const QString &text) {
+        mSpeedText->setText(text);
+        fit();
+    });
+    connect(mSpeed, &LispAiSpeed::finished, this, [this]() {
+        showSpeed();
+        update();
+    });
+    connect(mSpeedText, &QLabel::linkActivated, this, [this](const QString &link) {
+        LispAiLocal::instance()->setUseGpu(link == "gpu");
+        showSpeed();
+        update();
+    });
+
     mNoThinking = new QCheckBox(tr("Ask models that think before answering not to"));
     mNoThinking->setToolTip(tr("Small models can think for thousands of words even about simple requests, which takes "
                                "minutes and often does not get to an answer."));
@@ -399,6 +441,7 @@ QWidget *LispAiModels::moreSettings()
     auto form = new QFormLayout(mMoreSettings);
     form->setContentsMargins(14, 12, 12, 12);
     form->addRow(mGpu);
+    form->addRow(speed);
     form->addRow(mNoThinking);
     form->addRow(mCFunctions);
     form->addRow(tr("Longest answer"), mMaxTokens);
@@ -453,6 +496,33 @@ void LispAiModels::update()
     auto local = LispAiLocal::instance();
     const QString used = LispAiLocal::used().id;
 
+    if (mRows.contains(LispAiLocal::ownId())) {
+        const QString id = LispAiLocal::ownId();
+        const Row r = mRows.value(id);
+        const bool installed = LispAiLocal::isInstalled(id);
+        const bool busy = local->busyId() == id;
+        QString text = tr("Another model in the GGUF format that is on this computer, for example from Hugging Face.");
+        if (LispAiLocal::program().isEmpty()) {
+            text += " " + tr("The program that runs it is downloaded first, %1.").
+                    arg(LispAiLocal::sizeText(LispAiLocal::server().size));
+        }
+        if (installed) {
+            text = QString("%1, %2").arg(QDir::toNativeSeparators(LispAiLocal::ownFile()),
+                                         LispAiLocal::sizeText(LispAiLocal::model(id).file.size));
+        }
+        if (!LispAiLocal::ownFile().isEmpty() && !QFile::exists(LispAiLocal::ownFile())) {
+            text = tr("%1 is gone.").arg(QDir::toNativeSeparators(LispAiLocal::ownFile())) + " " + text;
+        }
+        r.info->setText(text.toHtmlEscaped());
+        r.use->setEnabled(installed);
+        r.use->setChecked(used == id);
+        r.badge->setText(used == id ? tr("IN USE") : QString());
+        r.badge->setVisible(used == id);
+        r.button->setText(busy ? tr("Stop") : tr("Choose File..."));
+        r.button->setEnabled(busy || !local->isBusy());
+        r.download->setVisible(busy);
+    }
+
     for (const auto &m: LispAiLocal::models()) {
         const Row r = mRows.value(m.id);
         if (!r.use) {
@@ -476,6 +546,17 @@ void LispAiModels::update()
         r.button->style()->polish(r.button);
         r.download->setVisible(busy);
     }
+
+    mGpu->setChecked(LispAiLocal::useGpu());
+    mSpeedButton->setText(mSpeed->isRunning() ? tr("Stop") : tr("Compare GPU and CPU Speed"));
+    mSpeedButton->setEnabled(!used.isEmpty());
+    mSpeedButton->setToolTip(used.isEmpty() ? tr("For a model on this computer") :
+                                              tr("Runs the model once on each. That takes about a minute, and stops an "
+                                                 "answer that is being written."));
+    if (mSpeedModel != LispAiLocal::path(LispAiLocal::used())) {
+        mSpeedText->clear();
+    }
+    mSpeedText->setVisible(!mSpeedText->text().isEmpty());
 
     mServer->setChecked(used.isEmpty());
     mServerSettings->setVisible(used.isEmpty());
@@ -521,6 +602,11 @@ void LispAiModels::clicked(const QString &id)
         return;
     }
 
+    if (id == LispAiLocal::ownId()) {
+        chooseFile();
+        return;
+    }
+
     if (LispAiLocal::isInstalled(id)) {
         const auto m = LispAiLocal::model(id);
         if (QMessageBox::question(this, tr("Remove Model"),
@@ -540,4 +626,57 @@ void LispAiModels::clicked(const QString &id)
     if (local->isBusy()) {
         update();
     }
+}
+
+void LispAiModels::chooseFile()
+{
+    auto local = LispAiLocal::instance();
+    const QString path = QFileDialog::getOpenFileName(this, tr("Model File"), LispAiLocal::ownFile(),
+                                                      tr("Models (*.gguf)"));
+    if (path.isEmpty()) {
+        return;
+    }
+
+    const QString error = local->setOwnFile(path);
+    if (error.isEmpty() && LispAiLocal::program().isEmpty()) {
+        // It is used when llama-server is there
+        local->download(LispAiLocal::ownId());
+    } else if (error.isEmpty()) {
+        local->setUsed(LispAiLocal::ownId());
+    }
+    update();
+    if (!error.isEmpty()) {
+        showError(error);
+    }
+}
+
+void LispAiModels::showSpeed()
+{
+    const auto gpu = mSpeed->gpu();
+    const auto cpu = mSpeed->cpu();
+    auto line = [](const QString &name, const LispAiSpeed::Result &r) {
+        const auto number = [](double v) { return QLocale().toString(v, 'f', v < 20.0 ? 1 : 0); };
+        return tr("%1: ").arg(name) + (r.isValid() ? tr("reads %1 and writes %2 tokens per second").
+                                                     arg(number(r.read), number(r.write)) : r.error);
+    };
+
+    QStringList text;
+    text.append(gpu.name.isEmpty() ? tr("No graphics card was found that the model can use.") :
+                                     line(tr("Graphics card, %1").arg(gpu.name.toHtmlEscaped()), gpu));
+    text.append(line(tr("Processor"), cpu));
+
+    if (gpu.isValid() && cpu.isValid()) {
+        const double g = gpu.questionSeconds();
+        const double c = cpu.questionSeconds();
+        text.append(tr("A question to the help takes about %1 s on the graphics card and %2 s on the processor.").
+                    arg(qRound(g)).arg(qRound(c)));
+        // The one that is used stays when there is not much of a difference
+        if (qMin(g, c) < 0.9 * qMax(g, c) && LispAiLocal::useGpu() != (g < c)) {
+            text.append(g < c ? QString("<a href=\"gpu\">%1</a>").arg(tr("Use the graphics card")) :
+                                QString("<a href=\"cpu\">%1</a>").arg(tr("Use the processor")));
+        }
+    } else if (cpu.isValid() && !gpu.name.isEmpty() && LispAiLocal::useGpu()) {
+        text.append(QString("<a href=\"cpu\">%1</a>").arg(tr("Use the processor")));
+    }
+    mSpeedText->setText(text.join("<br>"));
 }

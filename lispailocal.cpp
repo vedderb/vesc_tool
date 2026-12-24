@@ -23,8 +23,12 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocale>
 #include <QNetworkRequest>
+#include <QRegularExpression>
+#include <QTcpServer>
 #include <QRandomGenerator>
 #include <QSettings>
 #include <QStandardPaths>
@@ -39,6 +43,9 @@
 
 LispAiLocal::LispAiLocal(QObject *parent) : QObject(parent)
 {
+    connect(this, &LispAiLocal::changed, this, [this]() {
+        emit stopServers(tr("Stopped, as the language model was changed in the settings."));
+    });
 }
 
 LispAiLocal::~LispAiLocal()
@@ -81,7 +88,37 @@ LispAiLocal::Model LispAiLocal::model(const QString &id)
             return m;
         }
     }
+    if (id == ownId() && !ownFile().isEmpty()) {
+        const QFileInfo info(ownFile());
+        return {id, info.completeBaseName(), QString(), 18433, {info.fileName(), QString(), info.size(), QString()}};
+    }
     return Model();
+}
+
+QString LispAiLocal::ownFile()
+{
+    return QSettings().value("lispAi/localFile").toString();
+}
+
+QString LispAiLocal::setOwnFile(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly) || f.read(4) != "GGUF") {
+        return tr("%1 is not a model in the GGUF format.").arg(QFileInfo(path).fileName());
+    }
+    if (path != ownFile()) {
+        const bool isUsed = used().id == ownId();
+        QSettings().setValue("lispAi/localFile", path);
+        if (isUsed) {
+            emit changed();
+        }
+    }
+    return QString();
+}
+
+QString LispAiLocal::path(const Model &model)
+{
+    return model.id == ownId() ? ownFile() : dir() + "/" + model.file.name;
 }
 
 LispAiLocal::File &LispAiLocal::server()
@@ -144,15 +181,16 @@ QString LispAiLocal::program()
 
 bool LispAiLocal::isInstalled(const QString &id)
 {
-    const File f = model(id).file;
-    return !f.name.isEmpty() && QFileInfo(dir() + "/" + f.name).size() == f.size && !program().isEmpty();
+    const Model m = model(id);
+    const QFileInfo file(path(m));
+    return !m.id.isEmpty() && file.isFile() && file.size() == m.file.size && !program().isEmpty();
 }
 
 qint64 LispAiLocal::missingBytes(const QString &id)
 {
     qint64 res = 0;
     const File f = model(id).file;
-    if (QFileInfo(dir() + "/" + f.name).size() != f.size) {
+    if (id != ownId() && QFileInfo(dir() + "/" + f.name).size() != f.size) {
         res += f.size - QFileInfo(dir() + "/" + f.name + ".part").size();
     }
     if (programIn(dir() + "/" + server().name.section(".", 0, 0)).isEmpty()) {
@@ -219,12 +257,12 @@ QString LispAiLocal::key()
     return key;
 }
 
-QStringList LispAiLocal::arguments(bool gpu)
+QStringList LispAiLocal::arguments(bool gpu, int port)
 {
     const Model m = used();
     // One request at a time with room for the longest prompts, and without the cache for more of them, which can take
     // 8 GB. The memory is free again after ten minutes without requests, also when VESC Tool did not close as it should.
-    QStringList res = {"-m", dir() + "/" + m.file.name, "--host", "127.0.0.1", "--port", QString::number(m.port),
+    QStringList res = {"-m", path(m), "--host", "127.0.0.1", "--port", QString::number(port > 0 ? port : m.port),
                        "-c", "16384", "-np", "1", "--cache-ram", "0", "--sleep-idle-seconds", "600", "--no-ui"};
     if (!gpu) {
         res += QStringList({"--device", "none"});
@@ -269,7 +307,7 @@ void LispAiLocal::download(const QString &id)
         mQueue.enqueue(server());
     }
     const File f = model(id).file;
-    if (QFileInfo(dir() + "/" + f.name).size() != f.size) {
+    if (id != ownId() && QFileInfo(dir() + "/" + f.name).size() != f.size) {
         mQueue.enqueue(f);
     }
 
@@ -597,7 +635,8 @@ bool LispAiLocal::remove(const QString &id)
     QFile::remove(path + ".part");
     bool res = !QFile::exists(path) || QFile::remove(path);
 
-    bool others = isBusy();
+    // llama-server is also for a file from somewhere else
+    bool others = isBusy() || QFile::exists(ownFile());
     for (const auto &m: models()) {
         others = others || QFile::exists(dir() + "/" + m.file.name) || QFile::exists(dir() + "/" + m.file.name + ".part");
     }
@@ -609,4 +648,183 @@ bool LispAiLocal::removeAll()
     cancel();
     setUsed(QString());
     return QDir(dir()).removeRecursively();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Speed test
+// ---------------------------------------------------------------------------------------------------------------
+
+LispAiSpeed::LispAiSpeed(QObject *parent) : QObject(parent)
+{
+    mPoll.setInterval(300);
+    connect(&mPoll, &QTimer::timeout, this, &LispAiSpeed::checkReady);
+    connect(LispAiLocal::instance(), &LispAiLocal::changed, this, &LispAiSpeed::stop);
+}
+
+LispAiSpeed::~LispAiSpeed()
+{
+    stop();
+}
+
+void LispAiSpeed::start()
+{
+    if (mRunning || LispAiLocal::used().id.isEmpty()) {
+        return;
+    }
+    mRunning = true;
+    mGpu = Result();
+    mCpu = Result();
+    emit LispAiLocal::instance()->stopServers(tr("Stopped, as the speed test was started."));
+    findGpu();
+}
+
+void LispAiSpeed::stop()
+{
+    mRunning = false;
+    mPoll.stop();
+    if (mReply) {
+        mReply->abort();
+    }
+    stopServer();
+}
+
+void LispAiSpeed::stopServer()
+{
+#ifndef Q_OS_IOS
+    if (mServer) {
+        mServer->disconnect(this);
+        mServer->kill();
+        mServer->waitForFinished(3000);
+        mServer->deleteLater();
+        mServer = nullptr;
+    }
+#endif
+}
+
+void LispAiSpeed::findGpu()
+{
+#ifndef Q_OS_IOS
+    emit status(tr("Looking for a graphics card..."));
+    mServer = new QProcess(this);
+    mServer->setProcessChannelMode(QProcess::MergedChannels);
+    mServer->setProcessEnvironment(LispAiLocal::environment());
+    auto listed = [this]() {
+        if (!mServer) {
+            return;
+        }
+        // A line for each, such as "  Vulkan0: NVIDIA GeForce RTX 2070 (8192 MiB, 7800 MiB free)"
+        static const QRegularExpression rx("^\\s+\\w+: (.+?)(?: \\(\\d+ MiB.*)?$", QRegularExpression::MultilineOption);
+        const QString text = QString::fromUtf8(mServer->readAll()).section("Available devices:", 1);
+        mGpu.name = rx.match(text).captured(1).trimmed();
+        stopServer();
+        measure(!mGpu.name.isEmpty());
+    };
+    connect(mServer, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, listed);
+    connect(mServer, &QProcess::errorOccurred, this, [listed](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {
+            listed();
+        }
+    });
+    mServer->start(LispAiLocal::program(), {"--list-devices"});
+#endif
+}
+
+void LispAiSpeed::measure(bool gpu)
+{
+#ifndef Q_OS_IOS
+    mIsGpu = gpu;
+    emit status(gpu ? tr("Measuring the graphics card...") : tr("Measuring the processor..."));
+
+    // Not the port of the model, which other windows of VESC Tool can use
+    QTcpServer port;
+    port.listen(QHostAddress::LocalHost);
+    mPort = port.serverPort();
+    port.close();
+
+    mLog.clear();
+    mServer = new QProcess(this);
+    mServer->setProcessChannelMode(QProcess::MergedChannels);
+    mServer->setProcessEnvironment(LispAiLocal::environment());
+    connect(mServer, &QProcess::readyRead, this, [this]() {
+        mLog = (mLog + QString::fromUtf8(mServer->readAll())).right(2000);
+    });
+    connect(mServer, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this]() {
+        done(tr("the model does not run on it"));
+    });
+    connect(mServer, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {
+            done(tr("the model does not run on it"));
+        }
+    });
+    mTime.start();
+    mServer->start(LispAiLocal::program(), LispAiLocal::arguments(gpu, mPort));
+    mPoll.start();
+#endif
+}
+
+void LispAiSpeed::checkReady()
+{
+    if (mTime.elapsed() > 180000) {
+        done(tr("it takes more than 3 minutes"));
+    } else if (!mReply) {
+        mReply = mNet.get(QNetworkRequest(QUrl(QString("http://127.0.0.1:%1/health").arg(mPort))));
+        auto reply = mReply.data();
+        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+            reply->deleteLater();
+            mReply = nullptr;
+            if (mRunning && reply->error() == QNetworkReply::NoError) {
+                ask();
+            }
+        });
+    }
+}
+
+void LispAiSpeed::ask()
+{
+    // Text as in a real question. The answer has a fixed length, so that both do the same.
+    QFile file("://documentation/faults/current.md");
+    file.open(QIODevice::ReadOnly);
+    const QJsonObject body({{"prompt", QString::fromUtf8(file.readAll()).left(3000)}, {"n_predict", 40},
+                            {"ignore_eos", true}, {"cache_prompt", false}, {"temperature", 0.0}});
+    QNetworkRequest req(QUrl(QString("http://127.0.0.1:%1/completion").arg(mPort)));
+    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    req.setRawHeader("Authorization", "Bearer " + LispAiLocal::key().toUtf8());
+    mReply = mNet.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    auto reply = mReply.data();
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        mReply = nullptr;
+        if (!mRunning) {
+            return;
+        }
+        const auto timings = QJsonDocument::fromJson(reply->readAll()).object()["timings"].toObject();
+        Result &r = mIsGpu ? mGpu : mCpu;
+        r.read = timings["prompt_per_second"].toDouble();
+        r.write = timings["predicted_per_second"].toDouble();
+        done(r.isValid() ? QString() : tr("the model gave no answer"));
+    });
+}
+
+// error is empty when the values are there
+void LispAiSpeed::done(const QString &error)
+{
+    if (!mRunning) {
+        return;
+    }
+    (mIsGpu ? mGpu : mCpu).error = error;
+    mPoll.stop();
+    if (mReply) {
+        auto reply = mReply.data();
+        mReply = nullptr;
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
+    }
+    stopServer();
+    if (mIsGpu) {
+        measure(false);
+    } else {
+        mRunning = false;
+        emit finished();
+    }
 }

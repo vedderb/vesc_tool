@@ -41,7 +41,8 @@ public:
   void
   Parse(std::string& line) override
   {
-    static std::regex re(R"(\[([^\]]*)\]\(([^\]]*)\))");
+    // The address can have pairs of parentheses, but ends at the one that closes it
+    static std::regex re(R"(\[([^\]]*)\]\(([^()]*(?:\([^()]*\)[^()]*)*)\))");
     static std::string replacement = "<a href=\"$2\">$1</a>";
 
     line = std::regex_replace(line, re, replacement);

@@ -4890,12 +4890,14 @@ LispAiClient::LispAiClient(QObject *parent) : QObject(parent)
         if (mModelsReply) {
             mModelsReply->abort();
         }
+    });
+    connect(LispAiLocal::instance(), &LispAiLocal::stopServers, this, [this](const QString &reason) {
 #ifndef Q_OS_IOS
         if (isBusy() && mServer && mServer->state() != QProcess::NotRunning) {
             // The request that runs would only say that the connection was closed
             abort();
             stopServer();
-            fail(tr("Stopped, as the language model was changed in the settings."));
+            fail(reason);
             return;
         }
 #endif

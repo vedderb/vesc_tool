@@ -348,6 +348,10 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     });
     updateAsk();
 
+    // Tables can be a pixel too wide, as the widths of their columns are rounded up
+    connect(mBrowser->horizontalScrollBar(), &QScrollBar::rangeChanged, this, [this](int, int max) {
+        mBrowser->setHorizontalScrollBarPolicy(max > 2 ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
+    });
     connect(mBrowser, &QTextBrowser::anchorClicked, this, &HelpPanel::openUrl);
     connect(mKb, &KnowledgeBase::updated, this, [this]() {
         mIndexValid = false;
@@ -566,7 +570,7 @@ void HelpPanel::render(bool keepScroll)
 
     mBrowser->setFont(p.monospace ? QFont("DejaVu Sans Mono") : font());
     if (p.markdown || p.question || text.trimmed().startsWith('#')) {
-        mBrowser->setMarkdown(text);
+        mBrowser->setHtml(Utility::md2html(text));
     } else {
         mBrowser->setText(mKb->localImages(text, mBrowser->viewport()->width() - 10));
     }
@@ -871,6 +875,10 @@ QString HelpPanel::answerText(const Page &page) const
     static const QRegularExpression rxMarkdown("([\\\\`*_{}\\[\\]<>()#+.!|~&-])");
     static const QRegularExpression rxLink("!?\\[([^\\]]*)\\]\\([^)]*\\)");
     static const QRegularExpression rxNumbers("\\[(\\d+(?:\\s*,\\s*\\d+)*)\\]");
+    // A block, which can miss its end while it is written, or code in a line
+    static const QRegularExpression rxCode("^([ \\t]*)```.*?(^[ \\t]*```|\\z)|`[^`\\n]+`",
+                                           QRegularExpression::MultilineOption |
+                                           QRegularExpression::DotMatchesEverythingOption);
 
     QString res;
     for (int num = 0;num < page.answers.size();num++) {
@@ -880,29 +888,42 @@ QString HelpPanel::answerText(const Page &page) const
             res += "\n\n## " + QString(answer.question).replace(rxMarkdown, "\\\\1") + "\n\n";
         }
 
-        // Links of the model itself are made up
-        QString text = answer.text;
-        text.replace(rxLink, "\\1").replace('<', "&lt;");
-
-        qsizetype last = 0;
-        for (const auto &m: rxNumbers.globalMatch(text)) {
-            res += text.mid(last, m.capturedStart() - last);
-            for (const auto &n: m.captured(1).split(',')) {
-                const int i = n.trimmed().toInt();
-                if (i > 0 && i <= answer.sources.size()) {
-                    res += QString("[\\[%1\\]](source:%2/%1)").arg(i).arg(num);
+        auto addText = [&](QString text) {
+            // Links of the model itself are made up, and a < of it is not HTML
+            text.replace(rxLink, "\\1").replace('<', "&lt;");
+            qsizetype last = 0;
+            for (const auto &m: rxNumbers.globalMatch(text)) {
+                res += text.mid(last, m.capturedStart() - last);
+                for (const auto &n: m.captured(1).split(',')) {
+                    const int i = n.trimmed().toInt();
+                    if (i > 0 && i <= answer.sources.size()) {
+                        res += QString("[\\[%1\\]](source:%2/%1)").arg(i).arg(num);
+                    }
                 }
+                last = m.capturedEnd();
+            }
+            res += text.mid(last);
+        };
+
+        // Code stays as it is, where [1] is not a source
+        qsizetype last = 0;
+        for (const auto &m: rxCode.globalMatch(answer.text)) {
+            addText(answer.text.mid(last, m.capturedStart() - last));
+            res += m.captured();
+            if (m.captured().contains("```") && m.captured(2).isEmpty()) {
+                // What comes after an answer that was cut off is not code
+                res += "\n```";
             }
             last = m.capturedEnd();
         }
-        res += text.mid(last);
+        addText(answer.text.mid(last));
 
         if (!answer.error.isEmpty()) {
             res += "\n\n*" + QString(answer.error).replace('*', ' ').replace('<', "&lt;").trimmed() + "*";
         } else if (answer.isDone && num == page.answers.size() - 1) {
             res += "\n\n*" + tr("Written by a language model, which can be wrong. The numbers are the parts of the help "
                                 "that it is from.") + "*";
-        } else if (!answer.isDone && text.isEmpty()) {
+        } else if (!answer.isDone && answer.text.isEmpty()) {
             res += "*" + (answer.status.isEmpty() ? tr("Waiting for the model...") : answer.status) + "*";
         }
     }

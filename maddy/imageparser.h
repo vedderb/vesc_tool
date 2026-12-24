@@ -46,7 +46,7 @@ public:
     void
     Parse(std::string& line) override
     {
-        static QRegularExpression req(R"(\!\[([^\]]*)\]\(([^\]]*)\))");
+        static QRegularExpression req(R"(\!\[([^\]]*)\]\(([^()]*(?:\([^()]*\)[^()]*)*)\))");
         QRegularExpressionMatch match = req.match(QString::fromStdString(line));
 
         if (match.hasMatch()) {

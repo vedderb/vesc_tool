@@ -3326,7 +3326,8 @@ void Utility::logDownload(QNetworkReply *reply, QString dest)
 QString Utility::md2html(QString md)
 {
     std::shared_ptr<maddy::ParserConfig> config = std::make_shared<maddy::ParserConfig>();
-    config->enabledParsers = maddy::types::DEFAULT;
+    // Lists that start with * are ordinary lists
+    config->enabledParsers = maddy::types::DEFAULT & ~maddy::types::CHECKLIST_PARSER;
     std::shared_ptr<maddy::Parser> parser = std::make_shared<maddy::Parser>(config);
 
     std::stringstream markdownInput(md.toStdString());

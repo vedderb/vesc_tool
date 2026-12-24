@@ -59,9 +59,11 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
 
     mTaskBox = new QComboBox;
     for (const auto &t: LispAiPrompt::tasks()) {
-        mTaskBox->addItem(t.name, t.id);
+        if (!t.name.isEmpty()) {
+            mTaskBox->addItem(t.name, t.id);
+        }
     }
-    mTaskBox->setToolTip(tr("What the assistant does. A new task starts a new conversation."));
+    mTaskBox->setToolTip(tr("What the assistant does. Another choice starts a new conversation."));
     mTaskBox->setCurrentIndex(qMax(0, mTaskBox->findData(QSettings().value("lispAi/task", "ask"))));
 
     mSettingsButton = new QToolButton;
@@ -146,7 +148,7 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
     connect(&mRenderTimer, &QTimer::timeout, this, &LispAssistant::render);
 
     auto updatePlaceholder = [this]() {
-        auto t = task(mTaskBox->currentData().toString());
+        auto t = LispAiPrompt::task(mTaskBox->currentData().toString());
         mInput->setPlaceholderText(t.placeholder);
         QSettings().setValue("lispAi/task", t.id);
     };
@@ -189,16 +191,6 @@ bool LispAssistant::eventFilter(QObject *obj, QEvent *event)
     return QWidget::eventFilter(obj, event);
 }
 
-LispAiTask LispAssistant::task(const QString &id) const
-{
-    for (const auto &t: LispAiPrompt::tasks()) {
-        if (t.id == id) {
-            return t;
-        }
-    }
-    return LispAiPrompt::tasks().first();
-}
-
 // A description of the connected device for the prompt, and its platform and firmware as the documentation
 // names them for the check
 QString LispAssistant::target(QString *platform, QString *firmware) const
@@ -232,7 +224,7 @@ void LispAssistant::send()
     }
 
     QString request = mInput->toPlainText().trimmed();
-    auto t = task(mTaskBox->currentData().toString());
+    auto t = LispAiPrompt::task(mTaskBox->currentData().toString());
     auto editor = mEditor ? mEditor() : nullptr;
     LispAiEdit here;
     if (editor) {
@@ -450,7 +442,7 @@ void LispAssistant::answered(const LispAiConversation::Answer &answer)
     mAnswer.clear();
     mTranscript += answer.text + "\n\n";
 
-    if (!code.isEmpty() && task(mConv->taskId()).writesCode) {
+    if (!code.isEmpty() && LispAiPrompt::task(mConv->taskId()).writesCode) {
         if (issues.isEmpty()) {
             mTranscript += "**" + tr("Check") + ":** " +
                            tr("the code compiles and only uses functions that are documented or defined.") +
@@ -519,7 +511,8 @@ void LispAssistant::render()
     QString md = mTranscript + mAnswer;
     if (md.isEmpty()) {
         QUrl url(LispAiClient::settingUrl());
-        md = tr("Choose a task, write what you need and press Enter. The assistant reads the documentation of "
+        md = tr("Choose above if the assistant writes or explains code, write what you need and press Enter. For throttle "
+                "curves, filters, plots in Experiment Plot and hill hold it has extra help. The assistant reads the documentation of "
                 "VESC Tool, the examples and the packages to answer, and checks the code that it writes with the "
                 "LispBM compiler and the documentation. Put the cursor where new code should go, or select the "
                 "code to change or to ask about.\n\n"

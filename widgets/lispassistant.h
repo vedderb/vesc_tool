@@ -80,7 +80,6 @@ private:
     QString mDbcCode;
     QTimer mRenderTimer;
 
-    LispAiTask task(const QString &id) const;
     QString target(QString *platform, QString *firmware) const;
     void send();
     void insert();

@@ -1170,12 +1170,7 @@ int main(int argc, char *argv[])
 
         if (!lispAiRunArgs.isEmpty()) {
             // A whole conversation with the server of the settings or of LISPAI_URL, for evaluating models
-            LispAiTask task;
-            for (const auto &t: LispAiPrompt::tasks()) {
-                if (t.id == p.value(0)) {
-                    task = t;
-                }
-            }
+            const LispAiTask task = LispAiPrompt::task(p.value(0));
             if (task.id.isEmpty()) {
                 qCritical() << "Unknown task" << p.value(0);
                 return 1;
@@ -1256,7 +1251,10 @@ int main(int argc, char *argv[])
                 } else {
                     code.clear();
                 }
-                QString user = LispAiPrompt::userMessage(task, readFile(p.value(1)), code, edit, QString(), platform,
+                QString request = readFile(p.value(1));
+                auto t = LispAiPrompt::taskFor(task, request, edit);
+                qDebug() << "Task:" << t.id;
+                QString user = LispAiPrompt::userMessage(t, request, code, edit, QString(), platform,
                                                          firmware,
                                                          LispAiConversation::budget(), &docs,
                                                          LispAiCheck::importedCode(code + edit.file,

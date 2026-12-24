@@ -64,7 +64,6 @@ public:
     // The scenario has seconds, signals as points of time and value for each name, and frames
     bool start(const QString &code, const QJsonObject &scenario);
     void stop();
-    bool isRunning() const { return mThread != nullptr; }
 
 signals:
     void finished(LispAiTrial::Result result);

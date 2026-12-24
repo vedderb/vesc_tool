@@ -54,7 +54,7 @@ Item {
     property real downloadSpeedKBps: 0.0
     property string pendingDeletePath: ""
     property string pendingDeleteName: ""
-    property string loadedCsvText: ""
+    property var loadedData: null
     property string loadedFileName: "vesc_log.csv"
     property string pendingBackupName: ""
 
@@ -118,9 +118,10 @@ Item {
                 size = entry.size || 0
             }
 
-            // Show directories and .csv files
-            if (isDir || name.toLowerCase().endsWith(".csv")) {
-                items.push({ name: name, isDir: isDir, size: size, timestamp: nameTime(name) })
+            // Show directories and logs
+            if (isDir || /\.(csv|vesclog)$/i.test(name)) {
+                items.push({ name: name, isDir: isDir, size: size, summary: summaryText(entry, true),
+                             timestamp: entry.startUnix ? entry.startUnix * 1000 : nameTime(name) })
             }
         }
 
@@ -132,6 +133,15 @@ Item {
     function nameTime(name) {
         var m = name.match(/(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)/)
         return m ? new Date(m[1], m[2] - 1, m[3], m[4], m[5], m[6]).getTime() : 0
+    }
+
+    // Distance, duration and energy of a .vesclog file from its summary, like " · 5.2 km · 21m 7s · 98.1 Wh"
+    function summaryText(info, withDistance) {
+        if (!info || !info.hasSummary) return ""
+        var secs = Math.round(info.durationMs / 1000)
+        return (withDistance && info.distance >= 0 ? " · " + distanceText(info.distance) : "") +
+                " · " + Math.floor(secs / 60) + "m " + (secs % 60) + "s" +
+                (isNaN(info.wh) ? "" : " · " + info.wh.toFixed(1) + " Wh") + (info.cleanEnd ? "" : " · Partial")
     }
 
     function loadDeviceCsv(fileName) {
@@ -151,14 +161,12 @@ Item {
             return
         }
 
-        var text = byteData ? byteData.toString() : ""
-        if (!text || text.length === 0) {
+        if (!byteData || !byteData.byteLength) {
             statusText = "Failed to read file from device: " + fullPath
             return
         }
 
-        loadedFileName = fileName
-        parseCsvText(text)
+        openLogBytes(fileName, byteData)
     }
 
     function sizeText(bytes) {
@@ -184,6 +192,16 @@ Item {
             logDistances[key] = Utility.logDistance(path)
         }
         return logDistances[key]
+    }
+
+    // Adds the summary of a .vesclog file, which also has its distance, to a local log
+    function localLog(item) {
+        if (/\.vesclog$/i.test(item.name)) {
+            var info = Utility.logFileInfo(item.path)
+            item.summary = summaryText(info, false)
+            logDistances[item.path + item.size] = info.distance
+        }
+        return item
     }
 
     function logDistanceText(path, size) {
@@ -246,6 +264,7 @@ Item {
                             Layout.fillWidth: true
                             visible: text !== ""
                             text: logRow.details
+                            wrapMode: Text.Wrap
                             elide: Text.ElideRight
                             font.pointSize: 9
                             color: Utility.getAppHexColor("normalText")
@@ -473,7 +492,7 @@ Item {
                                                   (modelData.name === ".." ? "Up-96.png" : "Open Folder-96.png") : ""
                     name: modelData.name === ".." ? qsTr("Up") : modelData.name
                     details: modelData.name === ".." ? "" : modelData.isDir ? qsTr("Folder") :
-                             root.sizeText(modelData.size) + (modelData.timestamp ? " · " + root.dateText(modelData.timestamp) : "")
+                             root.sizeText(modelData.size) + (modelData.timestamp ? " · " + root.dateText(modelData.timestamp) : "") + modelData.summary
                     canSave: !modelData.isDir
                     canDelete: !modelData.isDir
                     onClicked: {
@@ -507,7 +526,7 @@ Item {
                 Layout.fillHeight: true
                 text: root.deviceLoading ? qsTr("Loading…") :
                       deviceFileDialog.shownFiles.length < root.deviceFileEntries.length ?
-                          "No logs match \"" + deviceSearch.text + "\"" : "No .csv logs found in:\n" + root.deviceCurrentDir
+                          "No logs match \"" + deviceSearch.text + "\"" : "No logs found in:\n" + root.deviceCurrentDir
             }
 
             // Download progress bar & cancel button
@@ -555,7 +574,7 @@ Item {
             if (Utility.removeFile(pendingDeletePath)) {
                 statusText = "Deleted " + pendingDeleteName + "."
                 if (rtLogListDialog.visible) {
-                    rtLogEntries = Utility.listFilesInDir(root.currentRtLogDir)
+                    rtLogEntries = Utility.listFilesInDir(root.currentRtLogDir).map(localLog)
                 }
                 if (recentLogsDialog.visible) {
                     openRecentLogsDialog()
@@ -588,7 +607,7 @@ Item {
             rtLogDialog.currentFolder = dir
             rtLogDialog.open()
         } else {
-            rtLogEntries = Utility.listFilesInDir(dir)
+            rtLogEntries = Utility.listFilesInDir(dir).map(localLog)
             rtLogListDialog.open()
         }
     }
@@ -636,7 +655,7 @@ Item {
                 visible: rtLogListDialog.shownLogs.length === 0
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                text: root.rtLogEntries.length === 0 ? "No .csv logs found in:\n" + UiText.displayPath(root.currentRtLogDir) :
+                text: root.rtLogEntries.length === 0 ? "No logs found in:\n" + UiText.displayPath(root.currentRtLogDir) :
                                                        "No logs match \"" + rtLogSearch.text + "\""
             }
 
@@ -651,14 +670,13 @@ Item {
                 delegate: LogRow {
                     width: rtLogListView.width
                     name: modelData.name
-                    details: root.sizeText(modelData.size) + " · " + root.dateText(modelData.timestamp)
+                    details: root.sizeText(modelData.size) + " · " + root.dateText(modelData.timestamp) + (modelData.summary || "")
                     value: root.logDistanceText(modelData.path, modelData.size)
                     canDelete: true
                     onClicked: {
-                        var text = Utility.readTextFile(modelData.path)
-                        if (text && text.length > 0) {
-                            root.loadedFileName = modelData.name
-                            root.parseCsvText(text)
+                        var data = Utility.readAllFromFile(modelData.path)
+                        if (data && data.byteLength > 0) {
+                            root.openLogBytes(modelData.name, data)
                             recordRecentLocalLog(modelData.path)
                             rtLogListDialog.close()
                         } else {
@@ -673,18 +691,19 @@ Item {
 
     FileDialog {
         id: saveCsvDialog
-        title: "Save Local CSV Backup"
+        property bool binary: false
+        title: binary ? "Save Local Log Backup" : "Save Local CSV Backup"
         fileMode: FileDialog.SaveFile
         currentFile: root.loadedFileName
         nameFilters: Qt.platform.os === "android"
                      ? ["All files (*)"]
-                     : ["CSV files (*.csv)", "All files (*)"]
+                     : [binary ? "VESC logs (*.vesclog)" : "CSV files (*.csv)", "All files (*)"]
         onAccepted: {
-            if (Utility.writeTextFile(selectedFile.toString(), root.pendingSaveText)) {
+            if (root.writePendingLog(selectedFile.toString())) {
                 root.statusText = "Saved: " + decodeURIComponent(selectedFile.toString()).split("/").pop()
                 recordRecentLocalLog(selectedFile)
             } else {
-                root.statusText = "Failed to save CSV."
+                root.statusText = "Failed to save log."
             }
         }
     }
@@ -695,33 +714,38 @@ Item {
         currentFolder: root.rtLogFolderUrl()
         nameFilters: Qt.platform.os === "android"
                      ? ["All files (*)"]
-                     : ["CSV files (*.csv)", "All files (*)"]
+                     : ["Log files (*.csv *.vesclog)", "All files (*)"]
         onAccepted: root.loadCsv(selectedFile)
     }
 
-    function saveLoadedLogLocally() {
-        if (!loadedCsvText || loadedCsvText.length === 0) {
-            statusText = "No log loaded to save."
-            return
-        }
-        pendingSaveText = loadedCsvText
-        saveCsvDialog.currentFile = loadedFileName
+    // Asks where to save and then calls write with the path
+    function saveLog(name, write) {
+        writePendingLog = write
+        saveCsvDialog.binary = /\.vesclog$/i.test(name)
+        saveCsvDialog.currentFile = name
         saveCsvDialog.open()
     }
 
-    function saveZoomedLogLocally() {
-        if (loadedDataLines.length === 0) {
+    function saveLoadedLogLocally(asCsv) {
+        if (!loadedData) {
             statusText = "No log loaded to save."
             return
         }
-        var s = Math.max(0, Math.min(viewStart, loadedDataLines.length - 1))
-        var e = Math.max(s, Math.min(viewEnd, loadedDataLines.length - 1))
-        var sliced = loadedDataLines.slice(s, e + 1)
-        pendingSaveText = loadedHeaderLine + "\n" + sliced.join("\n") + "\n"
+        if (asCsv) {
+            saveLog(loadedFileName.replace(/\.vesclog$/i, ".csv"), path => Utility.writeLogCsv(path, loadedData))
+        } else {
+            saveLog(loadedFileName, path => Utility.writeBytesToFile(path, loadedData))
+        }
+    }
 
-        var baseName = loadedFileName.replace(/\.csv$/i, "")
-        saveCsvDialog.currentFile = baseName + "_zoomed.csv"
-        saveCsvDialog.open()
+    function saveZoomedLogLocally() {
+        if (rowCount === 0) {
+            statusText = "No log loaded to save."
+            return
+        }
+        var s = viewStart, e = viewEnd
+        var baseName = loadedFileName.replace(/\.(csv|vesclog)$/i, "")
+        saveLog(baseName + "_zoomed.csv", path => Utility.writeLogCsv(path, loadedData, s, e))
     }
 
 
@@ -742,16 +766,12 @@ Item {
             return
         }
 
-        var text = byteData ? byteData.toString() : ""
-        if (!text || text.length === 0) {
+        if (!byteData || !byteData.byteLength) {
             statusText = "Failed to download " + fileName
             return
         }
 
-        loadedCsvText = text
-        loadedFileName = fileName
-        saveCsvDialog.currentFile = fileName
-        saveCsvDialog.open()
+        saveLog(fileName, path => Utility.writeBytesToFile(path, byteData))
     }
 
     property var recentLogEntries: []
@@ -788,7 +808,7 @@ Item {
         var rtList = []
         var rtDir = Utility.getSetting("path_rt_log", "").toString()
         if (rtDir.length > 0 && !rtDir.startsWith("content://")) {
-            var rtFiles = Utility.listFilesInDir(rtDir)
+            var rtFiles = Utility.listFilesInDir(rtDir).map(localLog)
             for (var i = 0; i < rtFiles.length; i++) {
                 var item = rtFiles[i]
                 item.source = "RT Log"
@@ -809,20 +829,20 @@ Item {
                 seenPaths[p] = true
             } else if (p.startsWith("content://")) {
                 var fname = decodeURIComponent(p).split("/").pop()
-                combined.push({
+                combined.push(localLog({
                                   name: fname,
                                   path: p,
                                   size: 0,
                                   source: "Local",
                                   canDelete: false
-                              })
+                              }))
                 seenPaths[p] = true
             } else {
                 var info = Utility.getFileInfo(p)
                 if (info && info.path) {
                     info.source = "Local"
                     info.canDelete = false
-                    combined.push(info)
+                    combined.push(localLog(info))
                     seenPaths[info.path] = true
                 }
             }
@@ -877,14 +897,13 @@ Item {
                     width: recentLogsListView.width
                     name: modelData.name
                     details: modelData.source + (modelData.size > 0 ? " · " + root.sizeText(modelData.size) : "") +
-                             (modelData.timestamp ? " · " + root.dateText(modelData.timestamp) : "")
+                             (modelData.timestamp ? " · " + root.dateText(modelData.timestamp) : "") + (modelData.summary || "")
                     value: modelData.size > 0 ? root.logDistanceText(modelData.path, modelData.size) : ""
                     canDelete: modelData.canDelete
                     onClicked: {
-                        var text = Utility.readTextFile(modelData.path)
-                        if (text && text.length > 0) {
-                            root.loadedFileName = modelData.name
-                            root.parseCsvText(text)
+                        var data = Utility.readAllFromFile(modelData.path)
+                        if (data && data.byteLength > 0) {
+                            root.openLogBytes(modelData.name, data)
                             root.recordRecentLocalLog(modelData.path)
                             recentLogsDialog.close()
                         } else {
@@ -951,7 +970,7 @@ Item {
                 highlighted: root.currentIndex >= modelData.start && root.currentIndex <= modelData.end
                 onClicked: {
                     if (modelData.start < root.viewStart || modelData.start > root.viewEnd) {
-                        root.applyZoomWindow(0, root.rawRows.length - 1, false)
+                        root.applyZoomWindow(0, root.rowCount - 1, false)
                     }
                     root.currentIndex = modelData.start
                 }
@@ -1096,7 +1115,11 @@ Item {
     }
 
     property var trackCoords: []
-    property var rawRows: []
+    property int rowCount: 0
+    // The columns of the log. Their values are in a Float64Array, NaN where a row has none, or null.
+    property var rawColumns: []
+    property var rowCoords: []
+    property var rowDistance: null
     property var columnMeta: []
     property var columnGroups: []
     property int timeColIdx: -1
@@ -1107,9 +1130,7 @@ Item {
     property string statusText: "Open a log from the File menu."
     property bool followMap: true
 
-    property string loadedHeaderLine: ""
-    property var loadedDataLines: []
-    property string pendingSaveText: ""
+    property var writePendingLog: null
 
     property bool filterOutliers: true
     property real outlierThresholdM: 20.0
@@ -1135,51 +1156,50 @@ Item {
 
     // Position on the track at a fractional row, between the position logged before and after it
     function trackCoordAt(index) {
-        var n = rawRows.length
+        var n = rowCount
         var i = Math.min(Math.floor(index), n - 1)
-        while (i >= 0 && rawRows[i].coord === null) i--
+        while (i >= 0 && rowCoords[i] === null) i--
         if (i < 0) return trackCoords.length > 0 ? trackCoords[0] : QtPositioning.coordinate(0, 0)
 
-        var a = rawRows[i].coord
+        var a = rowCoords[i]
         var same = (c) => c === null || (c.latitude === a.latitude && c.longitude === a.longitude)
         var start = i
-        while (start > 0 && same(rawRows[start - 1].coord)) start--
+        while (start > 0 && same(rowCoords[start - 1])) start--
         var next = i + 1
-        while (next < n && same(rawRows[next].coord)) next++
+        while (next < n && same(rowCoords[next])) next++
         if (next >= n) return a
 
-        var b = rawRows[next].coord
+        var b = rowCoords[next]
         var t = Math.min(1, (index - start) / (next - start))
         return QtPositioning.coordinate(a.latitude + (b.latitude - a.latitude) * t,
                                         a.longitude + (b.longitude - a.longitude) * t)
     }
 
-    property var currentMapCoord: hasGps && rawRows.length > 0 ? trackCoordAt(markerIndex) :
+    property var currentMapCoord: hasGps && rowCount > 0 ? trackCoordAt(markerIndex) :
                                                                  QtPositioning.coordinate(0, 0)
 
     // Direction of travel at the marker in degrees from north, towards the next logged position.
     // Positions closer than 5 m are skipped as their direction is mostly GPS noise.
     property real currentHeading: {
-        if (!hasGps || rawRows.length === 0) return 0
+        if (!hasGps || rowCount === 0) return 0
         var cur = currentMapCoord
-        var row = Math.min(Math.floor(markerIndex), rawRows.length - 1)
-        for (var i = row + 1; i < rawRows.length; i++) {
-            var next = rawRows[i].coord
+        var row = Math.min(Math.floor(markerIndex), rowCount - 1)
+        for (var i = row + 1; i < rowCount; i++) {
+            var next = rowCoords[i]
             if (next !== null && cur.distanceTo(next) > 5) return cur.azimuthTo(next)
         }
         for (var j = row; j >= 0; j--) {
-            var prev = rawRows[j].coord
+            var prev = rowCoords[j]
             if (prev !== null && prev.distanceTo(cur) > 5) return prev.azimuthTo(cur)
         }
         return 0
     }
 
     function updateStatusSummary() {
-        var data = rawRows
         var timeIdx = timeColIdx
-        if (data.length === 0) return
-        var s = Math.max(0, Math.min(viewStart, data.length - 1))
-        var e = Math.max(s, Math.min(viewEnd, data.length - 1))
+        if (rowCount === 0) return
+        var s = Math.max(0, Math.min(viewStart, rowCount - 1))
+        var e = Math.max(s, Math.min(viewEnd, rowCount - 1))
 
         var distM = 0.0
         var firstTime = null
@@ -1187,22 +1207,22 @@ Item {
 
         if (hasGps) {
             for (var i = s; i <= e; i++) {
-                if (data[i].coord !== null) {
-                    distM = data[e].distance - data[i].distance
+                if (rowCoords[i] !== null) {
+                    distM = rowDistance[e] - rowDistance[i]
                     break
                 }
             }
         }
         if (timeIdx !== -1) {
             for (var i = s; i <= e; i++) {
-                if (data[i].vals[timeIdx] !== null) {
-                    firstTime = data[i].vals[timeIdx]
+                if (!isNaN(rawColumns[timeIdx].values[i])) {
+                    firstTime = rawColumns[timeIdx].values[i]
                     break
                 }
             }
             for (var i = e; i >= s; i--) {
-                if (data[i].vals[timeIdx] !== null) {
-                    lastTime = data[i].vals[timeIdx]
+                if (!isNaN(rawColumns[timeIdx].values[i])) {
+                    lastTime = rawColumns[timeIdx].values[i]
                     break
                 }
             }
@@ -1223,25 +1243,25 @@ Item {
 
     function updateVisibleRoute() {
         routeLine.path = []
-        if (!hasGps || rawRows.length === 0) return
-        var s = Math.max(0, Math.min(viewStart, rawRows.length - 1))
-        var e = Math.max(s, Math.min(viewEnd, rawRows.length - 1))
+        if (!hasGps || rowCount === 0) return
+        var s = Math.max(0, Math.min(viewStart, rowCount - 1))
+        var e = Math.max(s, Math.min(viewEnd, rowCount - 1))
         for (var i = s; i <= e; i++) {
-            if (rawRows[i].coord !== null) routeLine.addCoordinate(rawRows[i].coord)
+            if (rowCoords[i] !== null) routeLine.addCoordinate(rowCoords[i])
         }
     }
 
     function fitRouteBounds() {
-        if (!hasGps || rawRows.length === 0) return
+        if (!hasGps || rowCount === 0) return
         if (!map.visible) {
             routeFitPending = true
             return
         }
         var visibleCoords = []
-        var s = Math.max(0, Math.min(viewStart, rawRows.length - 1))
-        var e = Math.max(s, Math.min(viewEnd, rawRows.length - 1))
+        var s = Math.max(0, Math.min(viewStart, rowCount - 1))
+        var e = Math.max(s, Math.min(viewEnd, rowCount - 1))
         for (var i = s; i <= e; i++) {
-            if (rawRows[i].coord !== null) visibleCoords.push(rawRows[i].coord)
+            if (rowCoords[i] !== null) visibleCoords.push(rowCoords[i])
         }
         if (visibleCoords.length === 0) visibleCoords = trackCoords
         if (visibleCoords.length === 0) return
@@ -1271,8 +1291,8 @@ Item {
     }
 
     function applyZoomWindow(startIdx, endIdx, fitMap) {
-        if (rawRows.length === 0) return
-        var maxIdx = rawRows.length - 1
+        if (rowCount === 0) return
+        var maxIdx = rowCount - 1
         var s = Math.max(0, Math.min(Math.round(startIdx), maxIdx))
         var e = Math.max(s, Math.min(Math.round(endIdx), maxIdx))
         viewStart = s
@@ -1291,8 +1311,8 @@ Item {
     }
 
     function zoomAroundCursor(factor) {
-        if (rawRows.length < 2) return
-        var maxIdx = rawRows.length - 1
+        if (rowCount < 2) return
+        var maxIdx = rowCount - 1
         var curSpan = Math.max(10, viewEnd - viewStart)
         var newSpan = Math.max(10, Math.min(maxIdx, Math.round(curSpan * factor)))
         var ratio = curSpan > 0 ? (currentIndex - viewStart) / curSpan : 0.5
@@ -1304,10 +1324,10 @@ Item {
     }
 
     function jumpToNearestCoord(targetCoord) {
-        if (!hasGps || rawRows.length === 0) return
+        if (!hasGps || rowCount === 0) return
         var bestIdx = -1, bestDist = Infinity
         for (var i = viewStart; i <= viewEnd; i++) {
-            var c = rawRows[i].coord
+            var c = rowCoords[i]
             if (c !== null) {
                 var d = c.distanceTo(targetCoord)
                 if (d < bestDist) { bestDist = d; bestIdx = i }
@@ -1319,13 +1339,13 @@ Item {
     }
 
     function computeColRange(colIdx) {
-        var data = rawRows
-        if (colIdx < 0 || data.length === 0) return { min: 0, max: 1, rawMin: null, rawMax: null }
+        var data = rawColumns[colIdx]?.values
+        if (!data || rowCount === 0) return { min: 0, max: 1, rawMin: null, rawMax: null }
         var blocks = rangeCache[colIdx]
         if (blocks === undefined) { blocks = []; rangeCache[colIdx] = blocks }
         var blockSize = 256
         var minV = Infinity, maxV = -Infinity
-        var s = Math.max(0, viewStart), e = Math.min(data.length - 1, viewEnd)
+        var s = Math.max(0, viewStart), e = Math.min(rowCount - 1, viewEnd)
         for (var i = s; i <= e;) {
             if (i % blockSize === 0 && i + blockSize - 1 <= e) {
                 var b = i / blockSize
@@ -1333,8 +1353,8 @@ Item {
                 if (block === undefined) {
                     block = { min: Infinity, max: -Infinity }
                     for (var j = i; j < i + blockSize; j++) {
-                        var v = data[j].vals[colIdx]
-                        if (v !== null && !isNaN(v)) {
+                        var v = data[j]
+                        if (!isNaN(v)) {
                             if (v < block.min) block.min = v
                             if (v > block.max) block.max = v
                         }
@@ -1345,8 +1365,8 @@ Item {
                 if (block.max > maxV) maxV = block.max
                 i += blockSize
             } else {
-                var v = data[i].vals[colIdx]
-                if (v !== null && !isNaN(v)) {
+                var v = data[i]
+                if (!isNaN(v)) {
                     if (v < minV) minV = v
                     if (v > maxV) maxV = v
                 }
@@ -1354,6 +1374,9 @@ Item {
             }
         }
         if (minV === Infinity) return { min: 0, max: 1, rawMin: null, rawMax: null }
+        // The blocks have the values in the units of the log
+        minV *= columnMeta[colIdx].scale
+        maxV *= columnMeta[colIdx].scale
         var span = maxV - minV
         var pad = span === 0 ? 1 : span * 0.08
         return { min: minV - pad, max: maxV + pad, rawMin: minV, rawMax: maxV }
@@ -1382,33 +1405,6 @@ Item {
         chartCursor.requestPaint()
     }
 
-    // Names and units for the VESC Tool RT log, which has only keys in its header, as in the desktop log analysis
-    readonly property var rtLogColumns: ({
-        "ms_today": ["Time", "ms"], "input_voltage": ["Input Voltage", "V"],
-        "temp_mos_max": ["Temp MOSFET", "°C"], "temp_mos_1": ["Temp MOSFET 1", "°C"],
-        "temp_mos_2": ["Temp MOSFET 2", "°C"], "temp_mos_3": ["Temp MOSFET 3", "°C"],
-        "temp_motor": ["Temp Motor", "°C"], "current_motor": ["Current Motor", "A"],
-        "current_in": ["Current Battery", "A"], "d_axis_current": ["id", "A"], "q_axis_current": ["iq", "A"],
-        "erpm": ["ERPM", ""], "duty_cycle": ["Duty", "%"], "amp_hours_used": ["Ah Used", "Ah"],
-        "amp_hours_charged": ["Ah Charged", "Ah"], "watt_hours_used": ["Wh Used", "Wh"],
-        "watt_hours_charged": ["Wh Charged", "Wh"], "tachometer": ["Tachometer", ""],
-        "tachometer_abs": ["Tachometer ABS", ""], "encoder_position": ["Motor Pos", "°"],
-        "fault_code": ["Fault Code", ""], "vesc_id": ["VESC ID", ""], "d_axis_voltage": ["vd", "V"],
-        "q_axis_voltage": ["vq", "V"], "ms_today_setup": ["Time Setup", "ms"],
-        "amp_hours_setup": ["Ah Used Setup", "Ah"], "amp_hours_charged_setup": ["Ah Charged Setup", "Ah"],
-        "watt_hours_setup": ["Wh Used Setup", "Wh"], "watt_hours_charged_setup": ["Wh Charged Setup", "Wh"],
-        "battery_level": ["Battery Level", "%"], "battery_wh_tot": ["Battery Wh", "Wh"],
-        "current_in_setup": ["Current Battery Setup", "A"], "current_motor_setup": ["Current Motors Setup", "A"],
-        "speed_meters_per_sec": ["Speed VESC", "m/s"], "tacho_meters": ["Trip VESC", "m"],
-        "tacho_abs_meters": ["Trip VESC ABS", "m"], "num_vescs": ["VESC num", ""], "ms_today_imu": ["Time IMU", "ms"],
-        "roll": ["Roll", "rad"], "pitch": ["Pitch", "rad"], "yaw": ["Yaw", "rad"],
-        "accx": ["Accel X", "G"], "accy": ["Accel Y", "G"], "accz": ["Accel Z", "G"],
-        "gyrox": ["Gyro X", "°/s"], "gyroy": ["Gyro Y", "°/s"], "gyroz": ["Gyro Z", "°/s"],
-        "gnss_postime": ["Time GNSS", "ms"], "gnss_lat": ["Latitude", "°"], "gnss_lon": ["Longitude", "°"],
-        "gnss_alt": ["Altitude", "m"], "gnss_gvel": ["Speed GNSS", "m/s"], "gnss_vvel": ["V. Speed GNSS", "m/s"],
-        "gnss_hacc": ["H. Accuracy GNSS", "m"], "gnss_vacc": ["V. Accuracy GNSS", "m"]
-    })
-
     // What a column measures, all that match its words and [unit]
     readonly property var columnKinds: [
         ["GPS", /gnss|gps|\b(lat|lon|alt)(itude|gitude)?\b/],
@@ -1425,27 +1421,14 @@ Item {
         ["Battery", /batt|\bsoc\b/]
     ]
 
-    function parseHeaderMeta(hLine, extraCol) {
-        var delim = hLine.indexOf(";") !== -1 ? ";" : (hLine.indexOf(",") !== -1 ? "," : "\t")
-        var rawCols = hLine.split(delim)
+    function parseHeaderMeta(columns) {
         var imperial = VescIf.useImperialUnits()
-        // RT logs end the header with the delimiter
-        if (rawCols[rawCols.length - 1].trim() === "") rawCols.pop()
-        if (extraCol) rawCols.push(extraCol)
         var cols = []
-        rawCols.forEach(function(raw, i) {
-            var p = raw.trim().split(":")
-            var k = (p.shift() || "").trim()
-            var lbl = (p.length > 0 ? p.shift() : k).trim()
-            var u = (p.length > 0 ? p.shift() : "").trim()
-            var scale = 1
-            var rt = raw.indexOf(":") === -1 ? rtLogColumns[k.toLowerCase()] : undefined
-            if (rt) {
-                lbl = rt[0]
-                u = rt[1]
-                // The RT log has the duty cycle and battery level as fractions
-                if (u === "%") scale = 100
-            }
+        columns.forEach(function(c, i) {
+            var k = c.key
+            var lbl = c.name
+            var u = c.unit
+            var scale = c.scale || 1
             u = ({ "degC": "°C", "deg": "°" })[u] || u
             // Speeds are shown in km/h or mph
             var toKmh = ({ "m/s": 3.6, "km/h": 1, "kmh": 1, "kph": 1, "mph": 1.609344 })[u.toLowerCase()]
@@ -1462,7 +1445,7 @@ Item {
                 scale = imperial ? toKm / 1.609344 : toKm
                 u = imperial ? "mi" : "km"
             }
-            cols.push({ index: i, key: k.toLowerCase(), label: lbl, unit: u, scale: scale, min: Infinity, max: -Infinity,
+            cols.push({ index: i, key: k.toLowerCase(), label: lbl, unit: u, scale: scale, min: c.rawMin * scale, max: c.rawMax * scale,
                         kind: kinds.length > 0 ? kinds[0] : "Other", kinds: kinds, word: lbl.split(/[ _]/)[0] })
         })
 
@@ -1491,7 +1474,7 @@ Item {
             if (groups.indexOf(c.group) < 0) groups.push(c.group)
         })
         groups = groups.filter(g => g !== "Other").concat(groups.filter(g => g === "Other"))
-        return { delim: delim, cols: cols, groups: groups }
+        return { cols: cols, groups: groups }
     }
 
     function findColKeyIdx(colsOrCandidates, maybeCandidates) {
@@ -1517,21 +1500,20 @@ Item {
     }
 
     function loadCsv(fileUrl) {
-        var text = Utility.readTextFile(fileUrl.toString())
-        if (!text || text.length === 0) { statusText = "Failed to read file."; return }
+        var data = Utility.readAllFromFile(fileUrl.toString())
+        if (!data || !data.byteLength) { statusText = "Failed to read file."; return }
         recordRecentLocalLog(fileUrl)
-        loadedFileName = decodeURIComponent(fileUrl.toString()).split("/").pop() || "vesc_log.csv"
-        parseCsvText(text)
+        openLogBytes(decodeURIComponent(fileUrl.toString()).split("/").pop() || "vesc_log.csv", data)
     }
 
     function reparseWithFilter() {
-        if (loadedCsvText.length === 0) return
+        if (rowCount === 0) return
         var prevViewStart = viewStart
         var prevViewEnd = viewEnd
         var prevCur = currentIndex
         var prevSlots = slotColIdx.slice()
 
-        parseCsvText(loadedCsvText)
+        showLog(rawColumns.filter(c => !c.derived), rowCount)
 
         // Preserve active columns & zoom range when toggling/tuning the filter
         slotColIdx = prevSlots
@@ -1540,57 +1522,45 @@ Item {
         currentIndex = Math.max(viewStart, Math.min(viewEnd, prevCur))
     }
 
-    function parseCsvText(text) {
-        if (!text || text.length === 0) { statusText = "Failed to read file."; return }
-        loadedCsvText = text
-
-        var allLines = text.trim().split(/\r?\n/)
-        if (allLines.length < 2) { statusText = "CSV file has no data rows."; return }
-
-        loadedHeaderLine = allLines.shift()
-        var cleanLines = []
-        for (var j = 0; j < allLines.length; j++) {
-            if (allLines[j].trim().length > 0) cleanLines.push(allLines[j])
+    // Opens a CSV or .vesclog file. Returns false if it could not be read.
+    function openLogBytes(name, data) {
+        var log = Utility.decodeLog(name, data)
+        if (log.error) {
+            // Shown in a dialog too, as a log from a package arrives while another page is open
+            statusText = log.error
+            VescIf.emitMessageDialog("Load Log", log.error, false)
+            return false
         }
+        loadedData = data
+        loadedFileName = name
+        showLog(log.columns.map(c => Object.assign(c, { values: c.values ? new Float64Array(c.values) : null })), log.rows)
+        if (log.warning) VescIf.emitMessageDialog("Log Recovery", log.warning, false)
+        return true
+    }
 
-        var meta = parseHeaderMeta(loadedHeaderLine)
-        // A log cut off by a power loss ends in a partial line
-        if (cleanLines.length > 1 && cleanLines[cleanLines.length - 1].split(meta.delim).length <
-                loadedHeaderLine.split(meta.delim).length) {
-            cleanLines.pop()
-        }
-        loadedDataLines = cleanLines
+    // Shows n rows of columns, each with its values in a Float64Array or null
+    function showLog(columns, n) {
+        var meta = parseHeaderMeta(columns)
         var latIdx = findColKeyIdx(meta.cols, ["gnss_lat", "lat", "latitude"])
         var lonIdx = findColKeyIdx(meta.cols, ["gnss_lon", "lon", "lng", "longitude"])
         // Distance along the GPS track, to compare with the distances in the log
         var tripCol = null
         if (latIdx !== -1 && lonIdx !== -1 && findColKeyIdx(meta.cols, ["trip_gnss"]) === -1) {
-            meta = parseHeaderMeta(loadedHeaderLine, "trip_gnss:Trip GNSS:m")
+            columns = columns.concat({ key: "trip_gnss", name: "Trip GNSS", unit: "m", derived: true })
+            meta = parseHeaderMeta(columns)
             tripCol = meta.cols[meta.cols.length - 1]
         }
 
-        // Pass 1: Parse values and collect unique GPS fixes (collapsing repeated coordinates)
-        var rawParsed = []
+        // Pass 1: Collect unique GPS fixes (collapsing repeated coordinates)
+        var lats = columns[latIdx]?.values, lons = columns[lonIdx]?.values
+        var rowGps = lats && lons ? new Int32Array(n) : null
         var uniqueGps = []
         var lastRawLat = null, lastRawLon = null
 
-        for (var i = 0; i < cleanLines.length; i++) {
-            var parts = cleanLines[i].split(meta.delim)
-            var vals = new Array(meta.cols.length)
-            for (var c = 0; c < meta.cols.length; c++) {
-                if (c < parts.length && parts[c].trim().length > 0) {
-                    var n = parseFloat(parts[c]) * meta.cols[c].scale
-                    vals[c] = isNaN(n) ? null : n
-                    if (n < meta.cols[c].min) meta.cols[c].min = n
-                    if (n > meta.cols[c].max) meta.cols[c].max = n
-                } else {
-                    vals[c] = null
-                }
-            }
-
+        for (var i = 0; rowGps && i < n; i++) {
             var uniqueIdx = -1
-            if (latIdx !== -1 && lonIdx !== -1 && vals[latIdx] !== null && vals[lonIdx] !== null) {
-                var lat = vals[latIdx], lon = vals[lonIdx]
+            if (!isNaN(lats[i]) && !isNaN(lons[i])) {
+                var lat = lats[i], lon = lons[i]
                 if ((lat !== 0 || lon !== 0) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
                     if (lat !== lastRawLat || lon !== lastRawLon) {
                         uniqueGps.push(QtPositioning.coordinate(lat, lon))
@@ -1600,7 +1570,7 @@ Item {
                     uniqueIdx = uniqueGps.length - 1
                 }
             }
-            rawParsed.push({ uniqueIdx: uniqueIdx, vals: vals })
+            rowGps[i] = uniqueIdx
         }
 
         // Pass 2: Optional distance-only outlier filter across unique GPS fixes
@@ -1642,23 +1612,25 @@ Item {
         }
 
         // Pass 3: Map filtered coordinates back to all rows & accumulate distance
-        var coords = [], rows = []
+        var coords = [], rows = rowGps ? new Array(n) : []
+        var distances = rowGps ? new Float64Array(n) : null
         var distance = 0.0, prevCoord = null
-        for (var r = 0; r < rawParsed.length; r++) {
-            var uIdx = rawParsed[r].uniqueIdx
+        for (var r = 0; rowGps && r < n; r++) {
+            var uIdx = rowGps[r]
             var coord = (uIdx >= 0) ? uniqueValid[uIdx] : null
             if (coord !== null) {
                 coords.push(coord)
-                if (prevCoord !== null) {
+                if (prevCoord !== null && coord !== prevCoord) {
                     var d = prevCoord.distanceTo(coord)
                     if (d < 100) distance += d
                 }
                 prevCoord = coord
             }
-            if (tripCol) rawParsed[r].vals[tripCol.index] = distance * tripCol.scale
-            rows.push({ coord: coord, vals: rawParsed[r].vals, distance: distance })
+            rows[r] = coord
+            distances[r] = distance
         }
         if (tripCol) {
+            columns[tripCol.index].values = distances || new Float64Array(n)
             tripCol.min = 0
             tripCol.max = distance * tripCol.scale
         }
@@ -1670,9 +1642,10 @@ Item {
             var label = col.label.toLowerCase()
             if (!/fault/.test(col.key + " " + label) || faultLabels.indexOf(label) >= 0) return
             faultLabels.push(label)
+            var values = columns[col.index].values
             var code = 0, run = null
-            for (var r = 0; r < rows.length; r++) {
-                if (rows[r].vals[col.index] !== null) code = Math.round(rows[r].vals[col.index])
+            for (var r = 0; values && r < n; r++) {
+                if (!isNaN(values[r])) code = Math.round(values[r] * col.scale)
                 if (run && code !== run.code) { faults.push(run); run = null }
                 if (!run && code !== 0) run = { col: col.index, code: code, start: r }
                 if (run) run.end = r
@@ -1680,20 +1653,25 @@ Item {
             if (run) faults.push(run)
         })
 
-        if (rows.length === 0) { statusText = "No valid rows found."; return }
-
+        // The map and faults show nothing until the rows and their positions are both set
+        hasGps = false
+        faultRuns = []
+        rangeCache = ({})
         columnMeta = meta.cols
         columnGroups = meta.groups
-        rawRows = rows
+        rawColumns = columns
+        rowCount = n
+        rowCoords = rows
+        rowDistance = distances
         trackCoords = coords
         hasGps = coords.length > 0
         faults.forEach(f => f.coord = hasGps ? trackCoordAt(f.start) : null)
         faultRuns = faults.sort((a, b) => a.start - b.start)
         viewStart = 0
-        viewEnd = rows.length - 1
+        viewEnd = n - 1
         currentIndex = 0
         zoomRange.first.value = 0
-        zoomRange.second.value = rows.length - 1
+        zoomRange.second.value = n - 1
         updateVisibleRoute()
         var d0 = findColKeyIdx(meta.cols, ["gnss_h_vel", "speed_meters_per_sec", "impeller rpm", "m1 erpm", "kmh_vesc", "m1 rpm"])
         var d1 = findColKeyIdx(meta.cols, ["bms current in", "current in", "m1 current in", "current_in", "impeller power"])
@@ -1714,10 +1692,11 @@ Item {
 
     // Value of a column at the cursor, from the last row up to it that has one
     function cursorValue(colIdx) {
-        // The tiles update while a log loads, before rawRows and currentIndex do
-        for (var i = Math.min(currentIndex, rawRows.length - 1); i >= 0; i--) {
-            var v = rawRows[i].vals[colIdx]
-            if (v !== null && !isNaN(v)) return v
+        var values = rawColumns[colIdx]?.values
+        if (!values || !columnMeta[colIdx]) return null
+        // The tiles update while a log loads, before rowCount and currentIndex do
+        for (var i = Math.min(currentIndex, rowCount - 1); i >= 0; i--) {
+            if (!isNaN(values[i])) return values[i] * columnMeta[colIdx].scale
         }
         return null
     }
@@ -1730,7 +1709,7 @@ Item {
 
     function latestSlotVal(slot) {
         var colIdx = slotColIdx[slot]
-        if (colIdx < 0 || rawRows.length === 0 || colIdx >= columnMeta.length) return ""
+        if (colIdx < 0 || rowCount === 0 || colIdx >= columnMeta.length) return ""
         var unit = columnMeta[colIdx].unit
         var v = cursorValue(colIdx)
         return v === null ? "N/A" : v.toFixed(1) + (unit ? " " + unit : "")
@@ -1757,41 +1736,43 @@ Item {
     // When a fault began from the start of the log and how long it lasted, in rows without a time column
     function faultTimeText(run) {
         var t = findColKeyIdx(["ms_today", "t_day", "esc uptime", "jet uptime", "time"])
-        var next = Math.min(run.end + 1, rawRows.length - 1)
-        if (t === -1 || [0, run.start, next].some(i => rawRows[i].vals[t] === null)) {
+        var next = Math.min(run.end + 1, rowCount - 1)
+        var times = rawColumns[t]?.values
+        if (!times || [0, run.start, next].some(i => isNaN(times[i]))) {
             return { at: "#" + (run.start + 1), duration: (run.end - run.start + 1) + " rows" }
         }
         var k = columnMeta[t].key.indexOf("ms_") === 0 ? 1000 : 1
-        var sec = (a, b) => ((rawRows[b].vals[t] - rawRows[a].vals[t]) / k + 86400) % 86400
+        var sec = (a, b) => ((times[b] - times[a]) / k + 86400) % 86400
         var at = sec(0, run.start)
         return { at: Math.floor(at / 60) + ":" + ("0" + Math.floor(at % 60)).slice(-2),
                  duration: sec(run.start, next).toFixed(1) + " s" }
     }
 
     function computeZoomedStats() {
-        if (rawRows.length === 0) {
+        if (rowCount === 0) {
             zoomedStats = []
             return
         }
 
-        var s = Math.max(0, Math.min(viewStart, rawRows.length - 1))
-        var e = Math.max(s, Math.min(viewEnd, rawRows.length - 1))
+        var s = Math.max(0, Math.min(viewStart, rowCount - 1))
+        var e = Math.max(s, Math.min(viewEnd, rowCount - 1))
         // Logs leave a cell empty when its value was not updated, so each end takes the nearest value
         function edgeRow(from, step) {
-            var vals = rawRows[from].vals.slice()
-            for (var c = 0; c < vals.length; c++) {
-                for (var i = from + step; vals[c] === null && i >= s && i <= e && Math.abs(i - from) < 100; i += step) {
-                    vals[c] = rawRows[i].vals[c]
+            var vals = columnMeta.map(function(col) {
+                var values = rawColumns[col.index].values
+                for (var i = from; values && i >= s && i <= e && Math.abs(i - from) < 100; i += step) {
+                    if (!isNaN(values[i])) return values[i] * col.scale
                 }
-            }
-            return { distance: rawRows[from].distance, vals: vals }
+                return null
+            })
+            return { distance: rowDistance ? rowDistance[from] : 0, vals: vals }
         }
         var rStart = edgeRow(s, 1)
         var rEnd = edgeRow(e, -1)
         var items = []
 
         // 1. Samples
-        items.push({ label: "Samples", value: (e - s + 1) + " / " + rawRows.length })
+        items.push({ label: "Samples", value: (e - s + 1) + " / " + rowCount })
 
         // 2. Distance (GPS cumulative distance, tacho_meters, or trip_vesc)
         var gpsDistM = (rEnd.distance || 0) - (rStart.distance || 0)
@@ -1827,8 +1808,8 @@ Item {
                            })
                 // Rows between the ones the time was taken from
                 var r0 = s, r1 = e
-                while (rawRows[r0].vals[tIdx] === null) r0++
-                while (rawRows[r1].vals[tIdx] === null) r1--
+                while (isNaN(rawColumns[tIdx].values[r0])) r0++
+                while (isNaN(rawColumns[tIdx].values[r1])) r1--
                 items.push({ label: "Sample Rate", value: ((r1 - r0) / dtSec).toFixed(1) + " Hz" })
             }
         }
@@ -1838,9 +1819,10 @@ Item {
         var spdIdx = findColKeyIdx(["speed_meters_per_sec", "gnss_gvel", "gnss_h_vel", "kmh_vesc", "speed vesc", "speed"])
         var maxSpd = 0, sumSpd = 0, spdCount = 0
         if (spdIdx !== -1) {
-            for (var i = s; i <= e; i++) {
-                var sv = rawRows[i].vals[spdIdx]
-                if (sv !== null && !isNaN(sv)) {
+            var spdVals = rawColumns[spdIdx].values, spdScale = columnMeta[spdIdx].scale
+            for (var i = s; spdVals && i <= e; i++) {
+                var sv = spdVals[i] * spdScale
+                if (!isNaN(sv)) {
                     var spd = Math.abs(sv)
                     sumSpd += spd
                     spdCount++
@@ -1897,11 +1879,13 @@ Item {
         var vIdx = findColKeyIdx(["input_voltage", "input voltage", "bms_v_tot", "v_in"])
         var iIdx = findColKeyIdx(["current_in", "current in", "current_in_setup", "bms_i_in_ic", "i_in"])
         if (vIdx !== -1 && iIdx !== -1) {
+            var vVals = rawColumns[vIdx].values, iVals = rawColumns[iIdx].values
+            var vScale = columnMeta[vIdx].scale, iScale = columnMeta[iIdx].scale
             var maxW = 0
-            for (var p = s; p <= e; p++) {
-                var vv = rawRows[p].vals[vIdx]
-                var ii = rawRows[p].vals[iIdx]
-                if (vv !== null && ii !== null) {
+            for (var p = s; vVals && iVals && p <= e; p++) {
+                var vv = vVals[p] * vScale
+                var ii = iVals[p] * iScale
+                if (!isNaN(vv) && !isNaN(ii)) {
                     var w = vv * ii
                     if (w > maxW) maxW = w
                 }
@@ -1921,8 +1905,6 @@ Item {
     }
 
 
-    onRawRowsChanged: rangeCache = ({})
-
     onCurrentIndexChanged: chartCursor.requestPaint()
 
     Connections {
@@ -1934,7 +1916,7 @@ Item {
     }
 
     onCurrentMapCoordChanged: {
-        if (followMap && hasGps && rawRows.length > 0) {
+        if (followMap && hasGps && rowCount > 0) {
             var c = currentMapCoord
             if (c.isValid && (c.latitude !== 0 || c.longitude !== 0)) {
                 mapAnim.stop()
@@ -1945,10 +1927,10 @@ Item {
 
     FileDialog {
         id: csvDialog
-        title: "Select VESC CSV Log"
+        title: "Select VESC Log"
         nameFilters: Qt.platform.os === "android"
                      ? ["All files (*)"]
-                     : ["CSV files (*.csv)", "All files (*)"]
+                     : ["Log files (*.csv *.vesclog)", "All files (*)"]
         onAccepted: root.loadCsv(selectedFile)
     }
     Plugin {
@@ -2013,12 +1995,12 @@ Item {
                                 onTriggered: root.openRtLogBrowser()
                             }
                             MenuEntry {
-                                text: "Open Local CSV..."
+                                text: "Open Local Log..."
                                 iconFile: "Open Folder-96.png"
                                 onTriggered: csvDialog.open()
                             }
                             MenuEntry {
-                                text: "Open Device CSV..."
+                                text: "Open Device Log..."
                                 iconFile: "Download-96.png"
                                 onTriggered: root.openDeviceBrowser()
                             }
@@ -2031,14 +2013,20 @@ Item {
                             MenuEntry {
                                 text: "Save Local Backup..."
                                 iconFile: "Save-96.png"
-                                enabled: root.loadedCsvText.length > 0
+                                enabled: root.loadedData !== null
                                 onTriggered: root.saveLoadedLogLocally()
+                            }
+                            MenuEntry {
+                                text: "Save as CSV..."
+                                iconFile: "Save as-96.png"
+                                enabled: /\.vesclog$/i.test(root.loadedFileName)
+                                onTriggered: root.saveLoadedLogLocally(true)
                             }
                             MenuEntry {
                                 text: "Save Zoomed CSV..."
                                 iconFile: "Fit to Screen-96.png"
-                                enabled: root.loadedDataLines.length > 0 &&
-                                         (root.viewStart > 0 || root.viewEnd < root.loadedDataLines.length - 1)
+                                enabled: root.rowCount > 0 &&
+                                         (root.viewStart > 0 || root.viewEnd < root.rowCount - 1)
                                 onTriggered: root.saveZoomedLogLocally()
                             }
                         }
@@ -2050,7 +2038,7 @@ Item {
                         checkable: true
                         checked: root.showMapStats
                         // The stats are on the map
-                        enabled: root.rawRows.length > 0 && map.visible
+                        enabled: root.rowCount > 0 && map.visible
                         opacity: enabled ? 1 : 0.4
                         onToggled: root.showMapStats = checked
                     }
@@ -2467,7 +2455,7 @@ Item {
                 Label {
                     Layout.fillWidth: true
                     Layout.leftMargin: 4
-                    text: root.rawRows.length > 0 ? "#" + (root.currentIndex + 1) + " / " + root.rawRows.length : ""
+                    text: root.rowCount > 0 ? "#" + (root.currentIndex + 1) + " / " + root.rowCount : ""
                     color: Utility.getAppHexColor("normalText")
                 }
 
@@ -2808,7 +2796,7 @@ Item {
                                     color: root.slotColors[index]
                                     font.bold: true
                                     font.pixelSize: 11
-                                    text: root.rawRows.length > 0 ? root.latestSlotVal(index) : ""
+                                    text: root.rowCount > 0 ? root.latestSlotVal(index) : ""
                                 }
                             }
 
@@ -2818,7 +2806,7 @@ Item {
                                 color: Utility.getAppHexColor("normalText")
                                 font.pixelSize: 10
                                 elide: Text.ElideRight
-                                text: root.rawRows.length > 0 ? root.slotMinMaxText(index) : ""
+                                text: root.rowCount > 0 ? root.slotMinMaxText(index) : ""
                             }
                         }
                     }
@@ -2836,19 +2824,20 @@ Item {
                         transform: Scale { yScale: chartLines.parent.height / Math.max(1, chartLines.height) }
                         onWidthChanged: requestPaint(); onHeightChanged: { paintedHeight = height; requestPaint() }
                         function drawColSeries(ctx, colIdx, color, range) {
-                            var data = root.rawRows
+                            var data = root.rawColumns[colIdx]?.values
                             var s = Math.max(0, root.viewStart)
-                            var e = Math.min(data.length - 1, root.viewEnd)
+                            var e = Math.min(root.rowCount - 1, root.viewEnd)
                             var n = e - s + 1
-                            if (n < 2 || colIdx < 0) return
+                            if (n < 2 || !data) return
+                            var scale = root.columnMeta[colIdx].scale
                             var span = Math.max(0.001, range.max - range.min)
                             var step = Math.max(1, Math.floor(n / Math.max(1, width * 2)))
                             ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath()
                             var started = false
                             var px = 0, py = 0
                             for (var i = s; i <= e; i += step) {
-                                var v = data[i].vals[colIdx]
-                                if (v === null || isNaN(v)) continue
+                                var v = data[i] * scale
+                                if (isNaN(v)) continue
                                 var x = ((i - s) / (n - 1)) * width
                                 var y = height - (((v - range.min) / span) * (height - 10) + 5)
                                 if (!started) { ctx.moveTo(x, y); px = x; py = y; started = true } else ctx.lineTo(x, y)
@@ -2867,7 +2856,7 @@ Item {
                                 var gy = (height / 4) * g
                                 ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(width, gy); ctx.stroke()
                             }
-                            if (root.rawRows.length < 2) return
+                            if (root.rowCount < 2) return
                             // A band over the rows with a fault, dashed where it began and with a tab on top,
                             // so that it is not taken for a spike in a red line
                             if (root.showFaults) {
@@ -2901,20 +2890,20 @@ Item {
                             var ctx = getContext("2d")
                             ctx.clearRect(0, 0, width, height)
                             var sIdx = Math.max(0, root.viewStart)
-                            var eIdx = Math.min(root.rawRows.length - 1, root.viewEnd)
+                            var eIdx = Math.min(root.rowCount - 1, root.viewEnd)
                             var n = eIdx - sIdx + 1
                             if (n < 2) return
                             var clampedCur = Math.max(sIdx, Math.min(eIdx, root.currentIndex))
                             var x = ((clampedCur - sIdx) / (n - 1)) * width
                             ctx.strokeStyle = Utility.getAppHexColor("titleText"); ctx.lineWidth = 1.5
                             ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke()
-                            var pt = root.rawRows[clampedCur]
                             for (var s = 0; s < 4; s++) {
                                 if (!root.slotEnabled[s]) continue
                                 var cIdx = root.slotColIdx[s]
-                                if (cIdx < 0) continue
-                                var v = pt.vals[cIdx]
-                                if (v === null || isNaN(v)) continue
+                                var values = root.rawColumns[cIdx]?.values
+                                if (!values) continue
+                                var v = values[clampedCur] * root.columnMeta[cIdx].scale
+                                if (isNaN(v)) continue
                                 var r = root.slotRanges[s]
                                 var span = Math.max(0.001, r.max - r.min)
                                 var y = height - (((v - r.min) / span) * (height - 10) + 5)
@@ -2925,7 +2914,7 @@ Item {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        enabled: root.rawRows.length > 1 && !columnSheet.visible && !chartPinch.active
+                        enabled: root.rowCount > 1 && !columnSheet.visible && !chartPinch.active
                         // Zoom not yet applied
                         property real zoom: 1
 
@@ -2953,7 +2942,7 @@ Item {
                     // Extra touch-drag claim so parent SwipeView never steals horizontal drags
                     DragHandler {
                         target: null
-                        enabled: root.rawRows.length > 1 && !columnSheet.visible && !chartPinch.active
+                        enabled: root.rowCount > 1 && !columnSheet.visible && !chartPinch.active
                         grabPermissions: PointerHandler.CanTakeOverFromAnything
                         onCentroidChanged: {
                             if (active) {
@@ -2967,7 +2956,7 @@ Item {
                     PinchHandler {
                         id: chartPinch
                         target: null
-                        enabled: root.rawRows.length > 2 && !columnSheet.visible
+                        enabled: root.rowCount > 2 && !columnSheet.visible
                         grabPermissions: PointerHandler.CanTakeOverFromAnything
 
                         property real lastRatio: 0.5
@@ -2980,7 +2969,7 @@ Item {
 
                         onScaleChanged: (delta) => {
                                             if (!active || delta <= 0) return
-                                            var maxIdx = root.rawRows.length - 1
+                                            var maxIdx = root.rowCount - 1
                                             var curSpan = Math.max(10, root.viewEnd - root.viewStart)
                                             var newSpan = Math.max(10, Math.min(maxIdx, Math.round(curSpan / delta)))
 
@@ -2998,7 +2987,7 @@ Item {
 
                         onCentroidChanged: {
                             if (!active) return
-                            var maxIdx = root.rawRows.length - 1
+                            var maxIdx = root.rowCount - 1
                             var curSpan = root.viewEnd - root.viewStart
                             if (curSpan >= maxIdx) return
 
@@ -3029,8 +3018,8 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: 22
                         padding: 0
-                        enabled: root.rawRows.length > 1
-                        from: 0; to: Math.max(0, root.rawRows.length - 1); stepSize: 1
+                        enabled: root.rowCount > 1
+                        from: 0; to: Math.max(0, root.rowCount - 1); stepSize: 1
                         first.onMoved: root.applyZoomWindow(first.value, second.value, false)
                         second.onMoved: root.applyZoomWindow(first.value, second.value, false)
                     }
@@ -3038,7 +3027,7 @@ Item {
                     Label {
                         color: Utility.getAppHexColor("normalText")
                         font.pixelSize: 11
-                        text: root.rawRows.length > 0 ? (root.viewStart + 1) + "-" + (root.viewEnd + 1) : ""
+                        text: root.rowCount > 0 ? (root.viewStart + 1) + "-" + (root.viewEnd + 1) : ""
                     }
                 }
             }

@@ -1624,6 +1624,13 @@ ApplicationWindow {
 
     Connections {
         target: VescIf
+        function onLogAnalysisRequested(name, data) {
+            if (logViewLoader.status === Loader.Loading) logViewLoader.asynchronous = false
+            if (logViewLoader.item && logViewLoader.item.openLogBytes(name, data)) {
+                mainSwipeView.setCurrentIndex(logViewPage.SwipeView.index)
+            }
+        }
+
         function onPortConnectedChanged() {
             updateConnectionInfo()
             if (!VescIf.isPortConnected()) {

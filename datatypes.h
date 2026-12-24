@@ -1205,6 +1205,12 @@ public:
     Q_PROPERTY(QString name MEMBER name)
     Q_PROPERTY(bool isDir MEMBER isDir)
     Q_PROPERTY(qint32 size MEMBER size)
+    Q_PROPERTY(quint32 startUnix MEMBER startUnix)
+    Q_PROPERTY(bool hasSummary MEMBER hasSummary)
+    Q_PROPERTY(bool cleanEnd MEMBER cleanEnd)
+    Q_PROPERTY(quint32 durationMs MEMBER durationMs)
+    Q_PROPERTY(double distance MEMBER distance)
+    Q_PROPERTY(double wh MEMBER wh)
 
     FILE_LIST_ENTRY() {
         isDir = false;
@@ -1214,6 +1220,12 @@ public:
     QString name;
     bool isDir;
     qint32 size;
+    quint32 startUnix = 0;
+    bool hasSummary = false;
+    bool cleanEnd = false;
+    quint32 durationMs = 0;
+    double distance = -1.0; // Negative if unknown
+    double wh = qQNaN();
 };
 
 Q_DECLARE_METATYPE(FILE_LIST_ENTRY)

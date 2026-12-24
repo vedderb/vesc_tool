@@ -18,6 +18,7 @@
     */
 
 #include "utility.h"
+#include "vesclogfile.h"
 #include "widgets/vtextbrowser.h"
 #ifdef Q_OS_IOS
 #include "ios/src/setIosParameters.h"
@@ -3352,13 +3353,50 @@ QVariantList Utility::parseHexFile(QString path)
 
 QByteArray Utility::readAllFromFile(const QString &filePath)
 {
-    QFile file(filePath);
+    QFile file(filePath.startsWith("file:") ? QUrl(filePath).toLocalFile() : filePath);
     if (!file.open(QIODevice::ReadOnly)) {
         return QByteArray();
     }
     QByteArray data = file.readAll();
     file.close();
     return data;
+}
+
+bool Utility::writeBytesToFile(QString path, const QByteArray &data)
+{
+    if (path.startsWith("file:")) {
+        path = QUrl(path).toLocalFile();
+    }
+
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(data) == data.size() && f.flush();
+}
+
+QVariantMap Utility::decodeLog(const QString &name, const QByteArray &data)
+{
+    return VescLogFile::Reader(data, name).readColumns();
+}
+
+bool Utility::writeLogCsv(QString path, const QByteArray &data, int firstRow, int lastRow)
+{
+    if (path.startsWith("file:")) {
+        path = QUrl(path).toLocalFile();
+    }
+
+    VescLogFile::Reader log(data);
+    QFile f(path);
+    return log.error.isEmpty() && f.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+            log.writeCsv(f, firstRow, lastRow) && f.flush();
+}
+
+FILE_LIST_ENTRY Utility::logFileInfo(QString path)
+{
+    if (path.startsWith("file:")) {
+        path = QUrl(path).toLocalFile();
+    }
+    FILE_LIST_ENTRY entry;
+    VescLogFile::parseInfo(entry, VescLogFile::fileInfo(path));
+    return entry;
 }
 
 QString Utility::readTextFile(QString path)
@@ -3410,7 +3448,8 @@ QVariantList Utility::listFilesInDir(QString dirPath)
 
     QFileInfoList entries = dir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Time);
     for (const QFileInfo &fi : entries) {
-        if (fi.suffix().compare("csv", Qt::CaseInsensitive) == 0) {
+        if (fi.suffix().compare("csv", Qt::CaseInsensitive) == 0 ||
+                VescLogFile::hasBinarySuffix(fi.fileName())) {
             QVariantMap map;
             map["name"] = fi.fileName();
             map["path"] = fi.absoluteFilePath();

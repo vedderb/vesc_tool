@@ -207,6 +207,8 @@ SOURCES += main.cpp\
     udpserversimple.cpp \
     vbytearray.cpp \
     commands.cpp \
+    rtlog.cpp \
+    vesclogfile.cpp \
     configparams.cpp \
     configparam.cpp \
     vescinterface.cpp \
@@ -236,6 +238,8 @@ HEADERS  += mainwindow.h \
     udpserversimple.h \
     vbytearray.h \
     commands.h \
+    rtlog.h \
+    vesclogfile.h \
     datatypes.h \
     dbcfile.h \
     configparams.h \
@@ -269,6 +273,7 @@ contains(DEFINES, HAS_BLUETOOTH) {
     HEADERS += bleuart.h
 }
 
+include(vesclog/vesclog.pri)
 include(pages/pages.pri)
 include(widgets/widgets.pri)
 include(mobile/mobile.pri)

@@ -49,6 +49,7 @@ Preferences::Preferences(QWidget *parent) :
     ui->uiScaleBox->setValue(mSettings.value("app_scale_factor", 1.0).toDouble());
     ui->uiPlotWidthBox->setValue(mSettings.value("plot_line_width",4.0).toDouble());
     ui->pathRtLogEdit->setText(mSettings.value("path_rt_log", "./log").toString());
+    ui->binaryRtLogBox->setChecked(mSettings.value("binary_rt_log", false).toBool());
     ui->pathScriptInputEdit->setText(mSettings.value("path_script_input", "./log").toString());
     ui->pathScriptOutputEdit->setText(mSettings.value("path_script_output", "./log").toString());
     ui->pathLocalLogEdit->setText(mSettings.value("path_local_log", "./log_local").toString());
@@ -276,6 +277,7 @@ void Preferences::saveSettingsChanged()
     mSettings.setValue("reconnectLastCan", ui->reconnectCanBox->isChecked());
     mSettings.setValue("reduceLisp", ui->reduceLispBox->isChecked());
     mSettings.setValue("compileLisp", ui->compileLispBox->isChecked());
+    mSettings.setValue("binary_rt_log", ui->binaryRtLogBox->isChecked());
     mSettings.setValue("scripting/replMaxLines", ui->replMaxLineBox->value());
 
     mSettings.sync();

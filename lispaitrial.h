@@ -61,7 +61,8 @@ public:
     // or not what the task is about, such as a throttle that never drives in the default scenario.
     static QStringList problems(const Result &r, const QString &taskId = QString());
 
-    // The scenario has seconds, signals as points of time and value for each name, and frames
+    // The scenario has seconds, signals as points of time and value for each name, and frames. It can also have wheel,
+    // the circumference in m of the wheel with the speed sensor.
     bool start(const QString &code, const QJsonObject &scenario);
     void stop();
 
@@ -80,9 +81,15 @@ private:
     QMutex mLock; // For the result, the EEPROM and the time, which the thread of LispBM uses
     QHash<int, quint32> mEeprom;
     std::atomic<bool> mKeep{false};
+    // The wheel speed sensor: until when the wheel was turned, how far since the last pulse, and the last pulse
+    double mWheelTime = 0.0;
+    double mWheelTurn = 0.0;
+    double mWheelPulse = 0.0;
+    double mWheelPeriod = 0.0;
 
     void step();
     double signal(const QString &name, double t, double def) const;
+    double wheel(bool age);
     void record(const QString &what, int id, double value, const QString &text = QString());
     void end();
 

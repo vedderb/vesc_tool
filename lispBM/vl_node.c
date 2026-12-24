@@ -728,6 +728,28 @@ static lbm_value vx_trace_rgbled_buffer(lbm_value *args, lbm_uint argn) {
     return lbm_create_array(&res, 4 * lbm_dec_as_u32(args[0]) + 4) ? res : ENC_SYM_MERROR;
 }
 
+// The outputs of the VESC Minim take numbers only, as in its firmware
+static lbm_value vx_trace_hw_set_out(lbm_value *args, lbm_uint argn) {
+    LBM_CHECK_ARGN_NUMBER(2);
+    int output = lbm_dec_as_i32(args[0]);
+    if (output < 1 || output > 3) {
+        return ENC_SYM_TERROR;
+    }
+    vl_trace("hw-set-out", args, argn);
+    return ENC_SYM_TRUE;
+}
+
+// The wheel speed sensor of the VESC Minim
+static lbm_value vx_trace_speed_last_time(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    return lbm_enc_float((float)fns->get(host, "speed-last-time", 0));
+}
+
+static lbm_value vx_trace_speed_age(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    return lbm_enc_float((float)fns->get(host, "speed-age", 0));
+}
+
 static lbm_value vx_trace_stub(lbm_value *args, lbm_uint argn) {
     (void)args; (void)argn;
     fns->set(host, "stub", -1, 0.0);
@@ -883,6 +905,9 @@ static bool vl_init(const vl_host_t *f, void *h) {
     lbm_add_extension("raw-adc-voltage", vx_trace_raw_adc);
     lbm_add_extension("get-remote-state", vx_trace_remote_state);
     lbm_add_extension("rgbled-buffer", vx_trace_rgbled_buffer);
+    lbm_add_extension("hw-set-out", vx_trace_hw_set_out);
+    lbm_add_extension("speed-last-time", vx_trace_speed_last_time);
+    lbm_add_extension("speed-age", vx_trace_speed_age);
     for (int i = 0;i < EXT_MAX;i++) {
         if (vl_extensions[i].fptr == ext_stub) {
             vl_extensions[i].fptr = vx_trace_stub;

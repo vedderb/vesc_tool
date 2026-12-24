@@ -5469,6 +5469,9 @@ static QString errorHint(const QString &error)
     if (error.contains("In: str-join") || error.contains("In: str-merge")) {
         return QObject::tr("`str-merge` only takes text. Make text of a number with `(to-str x)`, or with "
                            "`(str-from-n x \"%.1f\")` for one decimal.");
+    } else if (error.contains("In: hw-set-out")) {
+        return QObject::tr("`hw-set-out` takes two numbers: the output 1, 2 or 3, and 1 for on or 0 for off. It does not "
+                           "take t or nil, so write `(hw-set-out 1 (if condition 1 0))`.");
     } else if (error.contains("not applicable")) {
         return QObject::tr("Something that is not a function is called, often from an extra pair of brackets around a "
                            "value.");

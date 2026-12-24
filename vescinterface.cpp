@@ -2268,7 +2268,8 @@ void VescInterface::disconnectPort()
 
     if (mTcpConnected) {
         mTcpSocket->flush();
-        mTcpSocket->close();
+        // close() waits for unsent data, which never gets sent if the device is gone
+        mTcpSocket->abort();
         updateFwRx(false);
     }
 

@@ -21,6 +21,7 @@
 #define LISPAI_H
 
 #include <QObject>
+#include <functional>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -104,6 +105,9 @@ public:
         QString text;
         bool error = true;
     };
+    // If the code could not be read, which is then the only issue, and if anything in the list is an error
+    static bool isSyntaxError(const QList<Issue> &issues);
+    static bool hasErrors(const QList<Issue> &issues);
 
     // context is other code that is in scope, such as the rest of the file. platform is ESC or Express and
     // firmware the version of the connected device, both empty when not known.
@@ -118,7 +122,16 @@ public:
     static QString fixBrackets(const QString &code);
     // Functions, let and loops only run the first expression of their body, without an error. Puts several of them
     // in a block, which is what other Lisps do and what models mean. Returns the code as it is without such.
-    static QString fixBodies(const QString &code);
+    // Also takes away a sleep after recv in a loop, which makes events wait. sleeps tells if there was one.
+    static QString fixBodies(const QString &code, bool *sleeps = nullptr);
+    // LispBM does not let code define t or the name of a function that it or the device has, which models do with a
+    // variable for a time or a throttle, or a parameter for a list. Gives those another name. renamed gets the names as
+    // they were.
+    static QString fixNames(const QString &code, const QString &platform, const QString &firmware,
+                            QStringList *renamed = nullptr);
+    // Calls of functions that LispBM has under another name get that name, such as to-float for float, and min, max and
+    // clamp, which it does not have, get a definition in front of the code. added gets the names of those.
+    static QString fixCalls(const QString &code, const QString &context, QStringList *added = nullptr);
     // If code needs something that only context defines
     static bool needsContext(const QString &code, const QString &context);
     // The issues as a request to the model to fix them

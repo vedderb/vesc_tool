@@ -893,6 +893,24 @@ QString symbolAt(const Node &n, int ind)
     return QString();
 }
 
+// The text of a node in the code that it was read from
+QString textOf(const QString &code, const Node &n)
+{
+    return code.mid(n.start, n.end - n.start);
+}
+
+// A loop that never ends by its condition. With threads also one that runs in a thread of its own.
+bool isEndless(const Node &n, bool threads = false)
+{
+    const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
+    const int cond = h == "loopwhile" ? 1 : (threads && h == "loopwhile-thd" ? 2 : 0);
+    if (cond == 0 || n.kids.size() <= cond) {
+        return false;
+    }
+    const QString &text = n.kids.at(cond).text;
+    return text == "t" || text == "true" || text == "1";
+}
+
 // All names that the code binds anywhere: globals, functions, parameters, locals and pattern variables. A
 // local name that is used outside of its scope is not found, which is left to the compiler and the tests.
 void collect(const Node &n, QSet<QString> &names, bool &nativeLib)
@@ -963,6 +981,105 @@ void collect(const Node &n, QSet<QString> &names, bool &nativeLib)
     for (const auto &k: n.kids) {
         collect(k, names, nativeLib);
     }
+}
+
+// A place where code gives a name to a variable, a parameter or a function, and from where to where that name is it
+struct Binding {
+    QString name;
+    int line;
+    int start;
+    int from;
+    int to;
+    bool function;
+    bool guarded; // In an if, as a function is that the firmware of the device may not have
+    bool assigns = false; // Gives a value to what has to exist already, so it makes nothing
+};
+
+void findBindings(const Node &n, const Node *parent, QVector<Binding> &res, bool guarded = false)
+{
+    if (n.type == Node::Quote) {
+        return;
+    }
+
+    if (n.type == Node::List && !n.kids.isEmpty() && n.kids.first().type == Node::Symbol) {
+        static const QSet<QString> global = {"def", "define", "defun", "defunret", "defmacro", "setq", "set", "setvar"};
+        const QString &h = n.kids.first().text;
+        // Every symbol of a pattern gets a value, as in (var (a b) (list 1 2))
+        std::function<void(const Node&, int, int, bool)> add = [&](const Node &name, int from, int to, bool function) {
+            if (name.type == Node::Symbol) {
+                res.append({name.text, name.line, name.start, from, to, function, guarded});
+            } else if (name.type == Node::Quote) {
+                return;
+            }
+            for (const auto &k: name.kids) {
+                add(k, from, to, false);
+            }
+        };
+
+        const bool function = h == "defun" || h == "defunret" || h == "defmacro";
+        if (n.kids.size() > 1 && global.contains(h)) {
+            // The name can also be the result of an expression, which is not known here
+            if (!symbolAt(n, 1).isEmpty()) {
+                const Node &name = n.kids.at(1);
+                res.append({symbolAt(n, 1), name.line, name.type == Node::Quote ? name.kids.first().start : name.start,
+                            0, INT_MAX, function, guarded, h == "setq" || h == "set" || h == "setvar"});
+            }
+        } else if (h == "import" && !symbolAt(n, 2).isEmpty()) {
+            res.append({symbolAt(n, 2), n.line, n.kids.at(2).start, 0, INT_MAX, false, guarded});
+        } else if (n.kids.size() > 1 && (h == "looprange" || h == "loopforeach" || h == "loopfor")) {
+            add(n.kids.at(1), n.start, n.end, false);
+        } else if (n.kids.size() > 1 && h == "var") {
+            // Until the end of its block
+            add(n.kids.at(1), n.start, parent ? parent->end : INT_MAX, false);
+        } else if ((h == "let" || h == "loop") && n.kids.size() > 1) {
+            for (const auto &b: n.kids.at(1).kids) {
+                if (b.type == Node::List && !b.kids.isEmpty()) {
+                    add(b.kids.first(), n.start, n.end, false);
+                }
+            }
+        }
+        if (function && n.kids.size() > 2) {
+            add(n.kids.at(2), n.start, n.end, false);
+        } else if ((h == "fn" || h == "lambda" || h == "closure" || h == "macro") && n.kids.size() > 1) {
+            add(n.kids.at(1), n.start, n.end, false);
+        }
+    }
+
+    // Pattern variables of match and recv, which are where the pattern is
+    for (int i = 0; i + 1 < n.kids.size(); i++) {
+        if (n.kids.at(i).type == Node::Symbol && n.kids.at(i).text.startsWith('?') &&
+                n.kids.at(i + 1).type == Node::Symbol) {
+            res.append({n.kids.at(i + 1).text, n.kids.at(i + 1).line, n.kids.at(i + 1).start, 0, INT_MAX, false, guarded});
+        }
+    }
+
+    const QString head = n.type == Node::List ? symbolAt(n, 0) : QString();
+    for (const auto &k: n.kids) {
+        findBindings(k, &n, res, guarded || head == "if" || head == "cond" || head == "match");
+    }
+}
+
+// If code cannot define a name: t, nil and the functions that LispBM and the device have. As a variable it stops the
+// code with an error, and as a parameter the function is used in place of the argument.
+bool isReserved(const QString &name, const QString &platform, const QString &firmware)
+{
+    // Those that are written in LispBM can be defined again
+    static const QSet<QString> lisp = {"abs", "filter", "foldl", "foldr", "iota", "second", "third", "str-cmp-asc",
+                                       "str-cmp-dsc", "str-merge", "unzip", "zipwith"};
+    if (name == "t" || name == "nil") {
+        return true;
+    }
+    auto f = LispAiIndex::instance().function(name);
+    if (!f || lisp.contains(name)) {
+        return false;
+    }
+    if (f->platforms.isEmpty()) {
+        return true;
+    }
+    // An extension of VESC, which not every device has
+    const bool there = platform.isEmpty() ? f->platforms.contains("ESC") && f->platforms.contains("Express") :
+                                            f->platforms.contains(platform);
+    return there && (firmware.isEmpty() || f->firmware.isEmpty() || compareVersions(firmware, f->firmware) >= 0);
 }
 
 class Checker {
@@ -1076,7 +1193,8 @@ public:
     bool sleeps(const Node &n) const {
         static const QSet<QString> waits = {"sleep", "yield", "recv", "recv-to", "wait", "mutex-lock",
                                             "uart-read", "uart-read-bytes", "uart-read-until", "can-recv-sid",
-                                            "can-recv-eid", "canmsg-recv", "esp-now-recv"};
+                                            "can-recv-eid", "canmsg-recv", "esp-now-recv", "tcp-recv",
+                                            "tcp-recv-to-char", "sleep-light"};
         if (n.type == Node::List && !n.kids.isEmpty() && n.kids.first().type == Node::Symbol) {
             const QString &h = n.kids.first().text;
             if (waits.contains(h) || (defined.contains(h) && !index.isKnown(h))) {
@@ -1216,9 +1334,7 @@ public:
                           "Put several expressions in `{ }`.").arg(n.line), true);
         }
 
-        bool endless = (h == "loopwhile" && args >= 1 && symbolAt(n, 1) == "t") ||
-                       (h == "loopwhile-thd" && args >= 2 && symbolAt(n, 2) == "t");
-        if (endless && !sleeps(n) && !breaks(n)) {
+        if (isEndless(n, true) && !sleeps(n) && !breaks(n)) {
             issue(n.line, "sleep " + QString::number(n.line),
                   QString("Line %1: this endless loop never sleeps, so it uses all the time of the CPU. "
                           "Add for example `(sleep 0.01)`.").arg(n.line), true);
@@ -1241,8 +1357,8 @@ public:
             {"do", "{ ... } or (loopwhile cond { ... })"}, {"while", "(loopwhile cond { ... })"},
             {"for", "(looprange i 0 10 { ... })"}, {"dotimes", "(looprange i 0 10 { ... })"},
             {"dolist", "(loopforeach x lst { ... })"}, {"let*", "let, or (var x value) in { }"},
-            {"set!", "setq"}, {"incf", "(setq x (+ x 1))"}, {"decf", "(setq x (- x 1))"},
-            {"1+", "(+ x 1)"}, {"1-", "(- x 1)"}, {"lambda", "(fn (x) ...)"}, {"define", "def or defun"},
+            {"set!", "setq"}, {"setf", "setq"}, {"incf", "(setq x (+ x 1))"}, {"decf", "(setq x (- x 1))"},
+            {"1+", "(+ x 1)"}, {"1-", "(- x 1)"},
             {"min", "(if (< a b) a b)"}, {"max", "(if (> a b) a b)"},
             {"clamp", "(cond ((< x lo) lo) ((> x hi) hi) (t x))"},
             {"square", "(* x x)"}, {"oddp", "(= (mod x 2) 1)"}, {"evenp", "(= (mod x 2) 0)"},
@@ -1253,7 +1369,7 @@ public:
             {"printf", "(print (str-from-n x \"%.2f\"))"}, {"println", "print"}, {"display", "print"},
             {"displayln", "print"}, {"concat", "(str-merge a b)"}, {"string-append", "(str-merge a b)"},
             {"to-string", "(to-str x)"}, {"number-to-string", "(str-from-n x \"%.2f\")"},
-            {"delay", "(sleep seconds)"}, {"wait", "(sleep seconds)"}, {"thread-sleep", "(sleep seconds)"},
+            {"delay", "(sleep seconds)"}, {"thread-sleep", "(sleep seconds)"},
             {"millis", "(systime), and (secs-since start)"}, {"current-time", "(systime), and (secs-since start)"},
             {"system-time", "(systime), and (secs-since start)"}, {"random", "rand"},
             {"gpio-set", "(gpio-write pin state)"}, {"digital-write", "(gpio-write pin state)"},
@@ -1493,8 +1609,7 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
             in = false;
         }
         bool thread = h == "loopwhile-thd";
-        const Node *cond = (h == "loopwhile" || thread) && n.kids.size() > 2 ? &n.kids.at(thread ? 2 : 1) : nullptr;
-        bool endless = cond && (cond->text == "t" || cond->text == "true" || cond->text == "1");
+        bool endless = isEndless(n, true);
         if (in && endless && !has(n, "break") && !has(n, "return") && !has(n, "exit-ok")) {
             c.issue(n.line, "loop in loop " + QString::number(n.start),
                     QString(thread ? "Line %1: this starts a new thread in every iteration of the endless loop around it. "
@@ -1512,6 +1627,27 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
         loops(f, false);
     }
 
+    // What holds a time from systime, which counts ticks. Twice, for those that get it from another variable.
+    QSet<QString> times;
+    auto isTime = [&times](const Node &n) {
+        return (n.type == Node::Symbol && times.contains(n.text)) || (n.type == Node::List && symbolAt(n, 0) == "systime");
+    };
+    std::function<void(const Node&)> findTimes = [&](const Node &n) {
+        const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
+        if (n.kids.size() == 3 && (h == "def" || h == "var" || h == "setq") && isTime(n.kids.at(2))) {
+            times.insert(n.kids.at(1).text);
+        }
+        for (const auto &k: n.kids) {
+            findTimes(k);
+        }
+    };
+    for (int i = 0; i < 2; i++) {
+        for (const auto &f: forms) {
+            findTimes(f);
+        }
+    }
+    times.remove(QString());
+
     std::function<void(const Node&)> meant = [&](const Node &n) {
         if (n.type == Node::Quote) {
             return;
@@ -1519,6 +1655,23 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
         if (n.type == Node::List && n.kids.size() > 1) {
             const QString &h = n.kids.first().text;
             const Node &a = n.kids.at(1);
+            // The difference of two times compared with a small number, which is meant as seconds
+            if ((h == "<" || h == ">" || h == "<=" || h == ">=") && n.kids.size() == 3) {
+                for (int i = 1; i <= 2; i++) {
+                    const Node &d = n.kids.at(i);
+                    const Node &num = n.kids.at(3 - i);
+                    bool isNum = false;
+                    const double limit = num.text.toDouble(&isNum);
+                    if (d.type == Node::List && d.kids.size() == 3 && symbolAt(d, 0) == "-" && isTime(d.kids.at(1)) &&
+                            isTime(d.kids.at(2)) && num.type == Node::Atom && isNum && limit > 0.0 && limit < 100.0) {
+                        c.issue(n.line, "ticks " + QString::number(n.start),
+                                QString("Line %1: `%2` is in the ticks of systime and not in seconds. "
+                                        "Use `(secs-since %3)`.")
+                                .arg(n.line).arg(textOf(code, d).simplified(),
+                                                 textOf(code, d.kids.at(2))), true);
+                    }
+                }
+            }
             for (int i = 2; h == "if" && i < n.kids.size(); i++) {
                 const Node &k = n.kids.at(i);
                 if (k.type == Node::List && !k.kids.isEmpty() && k.kids.first().text == "t") {
@@ -1538,7 +1691,8 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
                         QString("Line %1: `%2` is set to itself. Two different values need two names, such as `%2` and "
                                 "`%2-last`.").arg(n.line).arg(a.text), true);
             }
-            if (h == "loopwhile-thd" && a.type == Node::Atom && !a.text.isEmpty() && a.text.toDouble() < 20.0) {
+            bool isSize = false;
+            if (h == "loopwhile-thd" && a.type == Node::Atom && a.text.toDouble(&isSize) < 20.0 && isSize) {
                 c.issue(n.line, "thd stack " + QString::number(n.start),
                         QString("Line %1: the first argument of `loopwhile-thd` is the size of the stack, such as 150, "
                                 "not a time. The time goes to `sleep` in the loop.").arg(n.line), true);
@@ -1554,7 +1708,6 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
                     negated.insert(k.kids.at(1).text);
                 }
             }
-            used.remove(QString());
             if (h == "and" && used.intersects(negated)) {
                 QString v = *(used & negated).constBegin();
                 c.issue(n.line, "and not " + v,
@@ -1691,6 +1844,270 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
         assigned(f);
     }
 
+    QVector<Binding> bindings;
+    for (const auto &f: forms) {
+        findBindings(f, nullptr, bindings);
+    }
+    for (const auto &b: bindings) {
+        if (isReserved(b.name, platform, firmware) && !(b.function && b.guarded)) {
+            c.issue(b.line, "reserved " + b.name,
+                    QString("Line %1: `%2` is %3, so it cannot be the name of a %4. Use another name, such as `%2-value`.")
+                    .arg(b.line).arg(b.name, b.name == "t" ? "true in LispBM" : (b.name == "nil" ? "false in LispBM" :
+                                                                                         "a function of LispBM"),
+                                     b.function ? "function" : "variable"), true);
+        }
+    }
+
+    // A local variable that is used where it does not exist, such as that of another function or of a let that has
+    // ended. Not with macros, which can give names in ways that are not known here.
+    QSet<QString> elsewhere;
+    bool native = false;
+    for (const auto &f: contextForms) {
+        collect(f, elsewhere, native);
+    }
+    QHash<QString, int> localLines; // Name and the line that makes it
+    for (const auto &b: bindings) {
+        if (!b.assigns && !localLines.contains(b.name) && !elsewhere.contains(b.name) && !c.index.isKnown(b.name)) {
+            localLines.insert(b.name, b.line);
+        }
+    }
+    for (const auto &b: bindings) {
+        if (!b.assigns && b.from == 0 && b.to == INT_MAX) {
+            localLines.remove(b.name);
+        }
+    }
+    bool macros = false;
+    for (const auto &f: forms + contextForms) {
+        macros = macros || has(f, "defmacro") || has(f, "macro");
+    }
+    const Node *top = nullptr;
+    std::function<void(const Node&)> scopes = [&](const Node &n) {
+        const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
+        // What is not known can be a macro of another file that gives names, such as (with-file (f name) ...)
+        if (n.type == Node::Quote || (!h.isEmpty() && !c.isBound(h))) {
+            return;
+        }
+        const int clauses = h == "recv" ? 1 : (h == "match" || h == "recv-to" ? 2 : INT_MAX);
+        for (int i = 0; i < n.kids.size(); i++) {
+            const Node &k = n.kids.at(i);
+            if (k.type == Node::Symbol && !(n.type == Node::List && i == 0) && localLines.contains(k.text) &&
+                    std::none_of(bindings.begin(), bindings.end(), [&k](const Binding &b) {
+                                 return !b.assigns && b.name == k.text && b.from <= k.start && k.start < b.to; })) {
+                // In another function it can also be a global of a file that loads this one, which is not known here
+                const Binding *same = nullptr;
+                for (const auto &b: bindings) {
+                    if (!same && !b.assigns && b.name == k.text && top->start <= b.start && b.start < top->end) {
+                        same = &b;
+                    }
+                }
+                c.issue(k.line, "scope " + k.text,
+                        QString("Line %1: `%2` is a local variable of line %3, which does not exist here. Use what this "
+                                "place has, or make it a global with `def`.").arg(k.line).arg(k.text)
+                        .arg(same ? same->line : localLines.value(k.text)), same);
+            } else if (i >= clauses && k.type == Node::List) {
+                // The pattern of a clause is not evaluated
+                for (int j = 1; j < k.kids.size(); j++) {
+                    scopes(k.kids.at(j));
+                }
+            } else {
+                scopes(k);
+            }
+        }
+    };
+    for (const auto &f: forms) {
+        top = &f;
+        if (!macros) {
+            scopes(f);
+        }
+    }
+
+    // Arithmetic with a result that nothing uses, as in (if (> x 180) (- x 360)), which was meant to change x
+    std::function<bool(const Node&)> isPure = [&](const Node &n) {
+        static const QSet<QString> ops = {"+", "-", "*", "/", "mod", "<", ">", "<=", ">=", "=", "!=", "eq", "not-eq",
+                                          "not", "and", "or", "abs", "min", "max", "sqrt", "pow", "floor", "ceil",
+                                          "round", "to-i", "to-i32", "to-u32", "to-float", "to-byte"};
+        return n.type == Node::Atom || n.type == Node::Symbol ||
+                (n.type == Node::List && ops.contains(symbolAt(n, 0)) && !c.defined.contains(symbolAt(n, 0)) &&
+                 std::all_of(n.kids.begin() + 1, n.kids.end(), isPure));
+    };
+    // used is if something takes the value of n
+    std::function<void(const Node&, bool)> values = [&](const Node &n, bool used) {
+        if (n.type == Node::Quote || n.kids.isEmpty()) {
+            return;
+        }
+
+        const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
+        const int num = n.kids.size();
+        if (n.type == Node::List && !used && isPure(n)) {
+            const QString text = textOf(code, n).simplified();
+            const Node &a = n.kids.value(1);
+            const bool changes = (h == "+" || h == "-" || h == "*" || h == "/") && a.type == Node::Symbol;
+            c.issue(n.line, "unused " + QString::number(n.start),
+                    QString("Line %1: nothing uses the result of `%2`, so this does nothing.").arg(n.line).arg(text) +
+                    (changes ? QString(" To change `%1`, write `(setq %1 %2)`.").arg(a.text, text) : QString()), true);
+            return;
+        }
+
+        // The index of the first expression of a body, of which only the last one gives the value
+        int body = bodyIndex(n);
+        if (n.type == Node::Block) {
+            body = 0;
+        } else if (h == "progn" || h == "atomic") {
+            body = 1;
+        } else if (body == 0) {
+            body = INT_MAX;
+        }
+        for (int i = 0; i < num; i++) {
+            const Node &k = n.kids.at(i);
+            if (h == "cond" && i > 0 && k.type == Node::List) {
+                for (int j = 0; j < k.kids.size(); j++) {
+                    values(k.kids.at(j), j == 0 || (used && j == k.kids.size() - 1));
+                }
+            } else if (h == "if" && i > 1) {
+                values(k, used);
+            } else {
+                // What a function gives is used where it is called. A loop gives what its last round gave.
+                values(k, i < body || (i == num - 1 && (used || h == "defun" || h == "defunret" || h == "fn" ||
+                                                        h == "lambda")));
+            }
+        }
+    };
+    for (const auto &f: forms) {
+        // Nothing takes the value of a loop at the top level
+        values(f, !symbolAt(f, 0).startsWith("loop"));
+    }
+
+    // A value that is moved to the flash memory to keep it without power, which that does not do
+    QHash<QString, int> changed; // Name and line
+    std::function<void(const Node&)> findChanged = [&](const Node &n) {
+        if (n.type == Node::List && symbolAt(n, 0) == "setq" && !changed.contains(symbolAt(n, 1))) {
+            changed.insert(symbolAt(n, 1), n.line);
+        }
+        for (const auto &k: n.kids) {
+            findChanged(k);
+        }
+    };
+    std::function<void(const Node&)> constants = [&](const Node &n) {
+        if (n.type == Node::Quote) {
+            return;
+        }
+        for (int i = 1; n.type == Node::List && symbolAt(n, 0) == "move-to-flash" && i < n.kids.size(); i++) {
+            const QString name = symbolAt(n, i);
+            if (changed.contains(name)) {
+                c.issue(n.line, "flash " + name,
+                        QString("Line %1: `move-to-flash` does not keep `%2` while the power is off. It only moves the "
+                                "value that `%2` has then out of the heap, and line %3 gives it a new one. To keep a "
+                                "value, store it with `(eeprom-store-i 0 %2)` when it changes and read it at the start "
+                                "with `(eeprom-read-i 0)`, which gives nil when nothing was stored.")
+                        .arg(n.line).arg(name).arg(changed.value(name)), true);
+            }
+        }
+        for (const auto &k: n.kids) {
+            constants(k);
+        }
+    };
+    for (const auto &f: forms) {
+        findChanged(f);
+    }
+    changed.remove(QString());
+    // Not what is also the name of a local variable, as then it is not known which of them is set
+    for (const auto &b: bindings) {
+        if (b.from != 0 || b.to != INT_MAX) {
+            changed.remove(b.name);
+        }
+    }
+    for (const auto &f: forms) {
+        constants(f);
+    }
+
+    // Code below an endless loop at the top level never runs, as the file is run from its top
+    for (int i = 0; i + 1 < forms.size(); i++) {
+        const Node &f = forms.at(i);
+        if (isEndless(f) && !has(f, "break") && !has(f, "return") && !has(f, "exit-ok")) {
+            c.issue(forms.at(i + 1).line, "after loop " + QString::number(f.line),
+                    QString("Line %1: this and all below it never runs, as the loop at line %2 above it never ends. Move it "
+                            "above that loop, or run that loop in a thread of its own with `(loopwhile-thd 150 t ...`.")
+                    .arg(forms.at(i + 1).line).arg(f.line), true);
+            break;
+        }
+    }
+
+    // A division of two whole numbers leaves out what is after the point, so (/ 1 50) is 0, which is not meant. Other
+    // results can be, such as a number of pixels. Globals count when they have one whole number all the time.
+    QHash<QString, qint64> whole;
+    for (const auto &f: forms) {
+        const QString name = symbolAt(f, 1);
+        bool isInt = false;
+        const qint64 value = f.kids.size() == 3 ? f.kids.at(2).text.toLongLong(&isInt) : 0;
+        const auto named = std::count_if(bindings.begin(), bindings.end(), [&name](const Binding &b) {
+            return b.name == name; });
+        if ((symbolAt(f, 0) == "def" || symbolAt(f, 0) == "define") && isInt && named == 1 && !changed.contains(name)) {
+            whole.insert(name, value);
+        }
+    }
+    std::function<void(const Node&)> divisions = [&](const Node &n) {
+        if (n.type == Node::Quote) {
+            return;
+        }
+        if (n.type == Node::List && n.kids.size() == 3 && symbolAt(n, 0) == "/") {
+            qint64 v[2] = {0, 0};
+            bool isInt[2] = {false, false};
+            for (int i = 0; i < 2; i++) {
+                const Node &k = n.kids.at(i + 1);
+                v[i] = k.kids.isEmpty() ? k.text.toLongLong(&isInt[i]) : 0;
+                if (!isInt[i] && whole.contains(k.text)) {
+                    v[i] = whole.value(k.text);
+                    isInt[i] = true;
+                }
+            }
+            if (isInt[0] && isInt[1] && v[0] != 0 && v[1] != 0 && v[0] / v[1] == 0) {
+                const QString a = n.kids.at(1).text;
+                const QString b = n.kids.at(2).text;
+                c.issue(n.line, "division " + QString::number(n.start),
+                        QString("Line %1: `(/ %2 %3)` divides two whole numbers, which gives 0 in LispBM and not %4. "
+                                "Write `%5`.")
+                        .arg(n.line).arg(a, b).arg(double(v[0]) / double(v[1]), 0, 'g', 3)
+                        .arg(whole.contains(a) ? (whole.contains(b) ? QString("(/ (to-float %1) %2)").arg(a, b) :
+                                                                     QString("(/ %1 %2.0)").arg(a, b)) :
+                                                 QString("(/ %1.0 %2)").arg(a, b)), true);
+            }
+        }
+        // Text that is merged with a number, which stops the code with a type error
+        static const QSet<QString> math = {"+", "-", "*", "/", "mod", "abs", "sqrt", "to-i", "to-i32", "to-u", "to-u32",
+                                           "to-float", "round", "floor", "ceil", "secs-since", "systime", "length"};
+        for (int i = 1; n.type == Node::List && symbolAt(n, 0) == "str-merge" && i < n.kids.size(); i++) {
+            const Node &k = n.kids.at(i);
+            const QString h = k.type == Node::List ? symbolAt(k, 0) : QString();
+            bool isNum = false;
+            k.text.toDouble(&isNum);
+            if ((k.kids.isEmpty() && isNum) || math.contains(h) ||
+                    ((h.startsWith("get-") || h.startsWith("canget-")) && LispAiIndex::instance().function(h))) {
+                const QString arg = textOf(code, k).simplified();
+                c.issue(k.line, "merge " + QString::number(k.start),
+                        QString("Line %1: `str-merge` only takes text, and `%2` is a number. Write `(to-str %2)`, or "
+                                "`(str-from-n %2 \"%.1f\")` for one decimal.").arg(k.line).arg(arg), true);
+            }
+        }
+        // The status messages have the numbers 1 to 6, and another one stops the code with an error
+        if (n.type == Node::List && symbolAt(n, 0) == "can-msg-age" && n.kids.size() == 3) {
+            bool isNum = false;
+            const int msg = n.kids.at(2).text.toInt(&isNum);
+            if (n.kids.at(2).kids.isEmpty() && isNum && (msg < 1 || msg > 6)) {
+                c.issue(n.line, "msg age " + QString::number(n.start),
+                        QString("Line %1: the second argument of `can-msg-age` is the number of the status message, "
+                                "which is 1 to 6. Message 1 has the RPM, the current and the duty cycle, so write "
+                                "`(can-msg-age %2 1)`.")
+                        .arg(n.line).arg(textOf(code, n.kids.at(1))), true);
+            }
+        }
+        for (const auto &k: n.kids) {
+            divisions(k);
+        }
+    };
+    for (const auto &f: forms) {
+        divisions(f);
+    }
+
     std::stable_sort(c.issues.begin(), c.issues.end(), [](const Issue &a, const Issue &b) {
         return a.error > b.error || (a.error == b.error && a.line < b.line);
     });
@@ -1699,10 +2116,51 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
 
 namespace {
 
-void findBodies(const Node &n, QMap<int, QString> &inserts)
+// The fixes are for LispBM, and would change the C in a block of the code as if it was that
+bool hasCBlock(const QString &code)
+{
+    return code.contains("@VESC_C_BEGIN");
+}
+
+void findBodies(const Node &n, QMap<int, QString> &inserts, QMap<int, int> &removes, bool &sleeps)
 {
     if (n.type == Node::Quote) {
         return;
+    }
+
+    // else is not a word of LispBM: the third expression of if is what it does otherwise, and cond has t for that
+    const QString head = n.type == Node::List ? symbolAt(n, 0) : QString();
+    if (head == "if" && n.kids.size() == 5 && n.kids.at(3).text == "else" && n.kids.at(3).type == Node::Symbol) {
+        removes.insert(n.kids.at(3).start, n.kids.at(4).start - n.kids.at(3).start);
+    }
+    for (int i = 1; head == "cond" && i < n.kids.size(); i++) {
+        const Node &k = n.kids.at(i);
+        if (k.type == Node::List && k.kids.size() > 1 && k.kids.first().type == Node::Symbol &&
+                (k.kids.first().text == "else" || k.kids.first().text == "otherwise")) {
+            removes.insert(k.kids.first().start, k.kids.first().end - k.kids.first().start);
+            inserts.insert(k.kids.first().start, "t");
+        }
+    }
+
+    // recv waits for the next event by itself. With a sleep after it in the loop the events wait in a queue, and what
+    // they say arrives late or not at all. Models add it as every loop has to sleep.
+    const int first = head == "loopwhile" || head == "loopwhile-thd" ? bodyIndex(n) : 0;
+    if (first > 0 && n.kids.size() > first) {
+        const Node &body = n.kids.at(first);
+        const bool block = n.kids.size() == first + 1 && (body.type == Node::Block || symbolAt(body, 0) == "progn");
+        const QVector<Node> &steps = block ? body.kids : n.kids;
+        const int from = block ? (body.type == Node::Block ? 0 : 1) : first;
+        bool waits = false;
+        for (int i = from; i < steps.size(); i++) {
+            waits = waits || (steps.at(i).type == Node::List && symbolAt(steps.at(i), 0) == "recv");
+        }
+        // With what is before it on its line, or the line break after the step before would stay
+        for (int i = from + 1; waits && i < steps.size(); i++) {
+            if (steps.at(i).type == Node::List && symbolAt(steps.at(i), 0) == "sleep") {
+                removes.insert(steps.at(i - 1).end, steps.at(i).end - steps.at(i - 1).end);
+                sleeps = true;
+            }
+        }
     }
 
     auto wrap = [&inserts](const Node &form, int body) {
@@ -1719,7 +2177,7 @@ void findBodies(const Node &n, QMap<int, QString> &inserts)
         }
     }
     for (const auto &k: n.kids) {
-        findBodies(k, inserts);
+        findBodies(k, inserts, removes, sleeps);
     }
 }
 
@@ -1888,19 +2346,171 @@ QString LispAiCheck::fixBrackets(const QString &code)
     return bestCost < 100.0 && LispBytecode::compile(best, "assistant").error.isEmpty() ? best : QString();
 }
 
-QString LispAiCheck::fixBodies(const QString &code)
+bool LispAiCheck::isSyntaxError(const QList<Issue> &issues)
+{
+    return std::any_of(issues.begin(), issues.end(), [](const Issue &i) { return i.text.startsWith("Syntax error"); });
+}
+
+bool LispAiCheck::hasErrors(const QList<Issue> &issues)
+{
+    return std::any_of(issues.begin(), issues.end(), [](const Issue &i) { return i.error; });
+}
+
+QString LispAiCheck::fixBodies(const QString &code, bool *sleeps)
 {
     QMap<int, QString> inserts;
-    for (const auto &f: Reader(code).readAll()) {
-        findBodies(f, inserts);
+    QMap<int, int> removes;
+    bool found = false;
+    for (const auto &f: hasCBlock(code) ? QVector<Node>() : Reader(code).readAll()) {
+        findBodies(f, inserts, removes, found);
+    }
+    if (sleeps) {
+        *sleeps = found;
+    }
+
+    // From the end, so that the places before stay where they are
+    QString res = code;
+    QList<int> keys = inserts.keys() + removes.keys();
+    std::sort(keys.begin(), keys.end());
+    keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+    for (int i = keys.size() - 1; i >= 0; i--) {
+        res.replace(keys.at(i), removes.value(keys.at(i)), inserts.value(keys.at(i)));
+    }
+    return res;
+}
+
+QString LispAiCheck::fixNames(const QString &code, const QString &platform, const QString &firmware, QStringList *renamed)
+{
+    const auto forms = hasCBlock(code) ? QVector<Node>() : Reader(code).readAll();
+    QVector<Binding> bindings;
+    for (const auto &f: forms) {
+        findBindings(f, nullptr, bindings);
+    }
+
+    const QStringList used = LispAiIndex::symbols(code);
+    QHash<QString, QString> names;
+    QSet<QString> functions;
+    QSet<int> places;
+    for (const auto &b: bindings) {
+        if (!isReserved(b.name, platform, firmware) || b.name == "nil" || (b.function && b.guarded) || b.assigns) {
+            continue;
+        }
+        places.insert(b.start);
+        if (b.function) {
+            functions.insert(b.name);
+        }
+        if (!names.contains(b.name)) {
+            int num = 2;
+            while (used.contains(b.name + QString::number(num)) ||
+                   LispAiIndex::instance().isKnown(b.name + QString::number(num))) {
+                num++;
+            }
+            names.insert(b.name, b.name + QString::number(num));
+            if (renamed) {
+                renamed->append(b.name);
+            }
+        }
+    }
+    if (names.isEmpty()) {
+        return code;
+    }
+
+    // The name where it is defined and where it is used. At the start of a list it is a call of the function that has
+    // the name, unless the code made a function with it. t is also true, so only where a variable with that name is,
+    // and not as the condition of a loop.
+    QMap<int, int> found; // Start and length
+    std::function<void(const Node&, const Node*, int)> find = [&](const Node &n, const Node *parent, int ind) {
+        if (n.type == Node::Quote && n.text == "'") {
+            return;
+        }
+        if (n.type == Node::Symbol && names.contains(n.text)) {
+            const QString h = parent && parent->type == Node::List ? symbolAt(*parent, 0) : QString();
+            bool is = functions.contains(n.text) || !(parent && parent->type == Node::List && ind == 0);
+            if (is && n.text == "t") {
+                is = !(h == "loopwhile" && ind == 1) && !(h == "loopwhile-thd" && ind == 2) &&
+                        std::any_of(bindings.begin(), bindings.end(), [&n](const Binding &b) {
+                    return !b.assigns && b.name == "t" && b.from <= n.start && n.start < b.to; });
+            }
+            if (is || places.contains(n.start)) {
+                found.insert(n.start, n.end - n.start);
+            }
+        }
+        for (int i = 0; i < n.kids.size(); i++) {
+            find(n.kids.at(i), &n, i);
+        }
+    };
+    for (const auto &f: forms) {
+        find(f, nullptr, 0);
     }
 
     QString res = code;
-    const auto keys = inserts.keys();
-    for (int i = keys.size() - 1; i >= 0; i--) {
-        res.insert(keys.at(i), inserts.value(keys.at(i)));
+    const auto starts = found.keys();
+    for (int i = starts.size() - 1; i >= 0; i--) {
+        const int start = starts.at(i);
+        res.replace(start, found.value(start), names.value(code.mid(start, found.value(start)).toLower()));
     }
     return res;
+}
+
+QString LispAiCheck::fixCalls(const QString &code, const QString &context, QStringList *added)
+{
+    // What LispBM does not have and models use all the time, with the arguments in the order that they give them
+    static const QVector<QPair<QString, QString>> helpers = {
+        {"min", "(defun min (a b) (if (< a b) a b))"},
+        {"max", "(defun max (a b) (if (> a b) a b))"},
+        {"clamp", "(defun clamp (x lo hi) (if (< x lo) lo (if (> x hi) hi x)))"}};
+    static const QRegularExpression nameRx("^[a-z][a-z0-9-]*$");
+
+    const auto forms = hasCBlock(code) ? QVector<Node>() : Reader(code).readAll();
+    QSet<QString> defined;
+    bool native = false;
+    for (const auto &f: forms + Reader(context).readAll()) {
+        collect(f, defined, native);
+    }
+
+    QMap<int, QPair<int, QString>> renames; // Start, length and the name that LispBM has
+    QHash<QString, int> calls; // Name and number of arguments, -1 when they differ
+    std::function<void(const Node&)> find = [&](const Node &n) {
+        if (n.type == Node::Quote && n.text == "'") {
+            return;
+        }
+        if (n.type == Node::List && !n.kids.isEmpty() && n.kids.first().type == Node::Symbol) {
+            const Node &h = n.kids.first();
+            const QString other = Checker::otherName(h.text);
+            if (!defined.contains(h.text) && !LispAiIndex::instance().isKnown(h.text)) {
+                // Not random, which takes the range where rand takes the seed
+                if (nameRx.match(other).hasMatch() && h.text != "random") {
+                    renames.insert(h.start, {int(h.end - h.start), other});
+                } else {
+                    const int num = n.kids.size() - 1;
+                    calls.insert(h.text, calls.value(h.text, num) == num ? num : -1);
+                }
+            }
+        }
+        for (const auto &k: n.kids) {
+            find(k);
+        }
+    };
+    for (const auto &f: forms) {
+        find(f);
+    }
+
+    QString res = code;
+    const auto starts = renames.keys();
+    for (int i = starts.size() - 1; i >= 0; i--) {
+        res.replace(starts.at(i), renames.value(starts.at(i)).first, renames.value(starts.at(i)).second);
+    }
+    QString defs;
+    for (const auto &h: helpers) {
+        // Only when the calls fit the definition
+        if (calls.value(h.first) == h.second.section('(', 2, 2).section(')', 0, 0).split(' ').size()) {
+            defs += h.second + "\n";
+            if (added) {
+                added->append(h.first);
+            }
+        }
+    }
+    return defs.isEmpty() ? res : defs + "\n" + res;
 }
 
 bool LispAiCheck::needsContext(const QString &code, const QString &context)
@@ -1925,8 +2535,11 @@ QString LispAiCheck::repairRequest(const QList<Issue> &issues)
 {
     QString res = "I checked your code with the LispBM compiler and the VESC documentation and found these "
                   "problems:\n\n";
+    // Not the warnings and the notes about what VESC Tool changed itself, as a small model changes code for them too
     for (const auto &i: issues) {
-        res += "- " + i.text + "\n";
+        if (i.error) {
+            res += "- " + i.text + "\n";
+        }
     }
     res += "\nChange only what these problems need and give the complete corrected code in one ```lisp block. Do "
            "not use functions that are not in the reference or defined in the code. Do not explain.";
@@ -1956,8 +2569,10 @@ QString LispAiCheck::extractCode(const QString &answer, QString *raw)
 
 QString LispAiCheck::withCodeBlock(const QString &answer)
 {
-    // Or only the one that starts it
-    const bool ends = answer.count("```") == 1 && answer.trimmed().endsWith("\n```");
+    // Or only one, after the code, which then looks like the start of a block with nothing in it
+    static const QRegularExpression lastRx("\\n```[A-Za-z]*\\s*$");
+    const auto last = lastRx.match(answer);
+    const bool ends = answer.count("```") == 1 && last.hasMatch();
     if (answer.contains("```") && !ends) {
         return answer;
     }
@@ -1980,13 +2595,18 @@ QString LispAiCheck::withCodeBlock(const QString &answer)
     };
 
     // One piece of code, with text before and after it at most
-    QStringList lines = (ends ? answer.trimmed().chopped(3) : answer).split('\n');
+    QStringList lines = (ends ? answer.left(last.capturedStart()) : answer).split('\n');
     int first = -1;
-    int last = -1;
+    int end = -1;
     bool ended = false;
     for (int i = 0; i < lines.size(); i++) {
         const QString &l = lines.at(i);
-        if (l.trimmed().isEmpty() || (first >= 0 && !ended && l.at(0).isSpace())) {
+        if (l.trimmed().isEmpty()) {
+            continue;
+        }
+        // The lines of an expression that are indented belong to it
+        if (first >= 0 && !ended && l.at(0).isSpace()) {
+            end = i;
             continue;
         }
         if (QString("(){};").contains(l.at(0)) && isCode(l)) {
@@ -1996,7 +2616,7 @@ QString LispAiCheck::withCodeBlock(const QString &answer)
             if (first < 0) {
                 first = i;
             }
-            last = i;
+            end = i;
         } else {
             ended = first >= 0;
         }
@@ -2004,7 +2624,7 @@ QString LispAiCheck::withCodeBlock(const QString &answer)
     if (first < 0) {
         return answer;
     }
-    lines.insert(last + 1, "```");
+    lines.insert(end + 1, "```");
     lines.insert(first, "```lisp");
     return lines.join('\n');
 }
@@ -2022,22 +2642,69 @@ QString definedName(const Node &n)
     return n.type == Node::List && defs.contains(symbolAt(n, 0)) ? symbolAt(n, 1) : QString();
 }
 
-// Code after such a loop at the top level never runs
-bool isEndless(const Node &n)
+// A new global with a buffer, an array or a list, which cannot be changed when it is defined in a constant block
+bool isData(const Node &n)
 {
-    return n.type == Node::List && symbolAt(n, 0) == "loopwhile" && n.kids.size() > 1 &&
-            (n.kids.at(1).text == "t" || n.kids.at(1).text == "true" || n.kids.at(1).text == "1");
+    static const QSet<QString> makers = {"bufcreate", "array-create", "mkarray", "list", "range", "cons"};
+    const QString h = symbolAt(n, 0);
+    if (n.type != Node::List || (h != "def" && h != "define") || n.kids.size() < 3) {
+        return false;
+    }
+    const Node &value = n.kids.at(2);
+    return value.type == Node::Array || (value.type == Node::Quote && !value.kids.isEmpty() &&
+                                         value.kids.first().type == Node::List) || makers.contains(symbolAt(value, 0));
+}
+
+// If a new definition is made once, above the loop or the function that the code for it goes in. Functions are, and
+// globals that keep something from one round of a loop to the next, such as a counter, a buffer or the time of the
+// last print. A global that is what something is now, as in (def temp (get-temp-mot)), stays where it is used, as the
+// file can have what it is made from only there, and above a loop it would be read once.
+bool isMadeOnce(const Node &n, const QVector<Node> &code)
+{
+    static const QSet<QString> constants = {"nil", "t", "true", "false", "systime"};
+    const QString h = symbolAt(n, 0);
+    if ((h != "def" && h != "define") || n.kids.size() < 3) {
+        return true;
+    }
+    const Node &value = n.kids.at(2);
+    if (isData(n) || value.type == Node::Atom || value.type == Node::Quote || constants.contains(value.text) ||
+            (value.type == Node::List && value.kids.size() == 1 && constants.contains(symbolAt(value, 0)))) {
+        return true;
+    }
+
+    // Changed somewhere else, so this is only what it starts as
+    const QString name = symbolAt(n, 1);
+    std::function<bool(const Node&)> isSet = [&](const Node &k) {
+        return (k.type == Node::List && symbolAt(k, 0) == "setq" && symbolAt(k, 1) == name) ||
+                std::any_of(k.kids.begin(), k.kids.end(), isSet);
+    };
+    return std::any_of(code.begin(), code.end(), isSet);
 }
 
 // The expressions at the top level, or nothing when the brackets do not match or there is C in the file, as then the
 // places are not known
 QVector<Node> formsOf(const QString &file)
 {
-    if (!LispBytecode::compile(file, "assistant").error.isEmpty()) {
-        return QVector<Node>();
+    // The same few texts are asked for many times for one answer: the file, and the code of the model
+    static QVector<QPair<QString, QVector<Node>>> last;
+    for (const auto &l: last) {
+        if (l.first == file) {
+            return l.second;
+        }
     }
-    auto e = CToLisp::expandBlocks(file);
-    return e.error.isEmpty() && e.lisp == file ? Reader(file).readAll() : QVector<Node>();
+
+    QVector<Node> res;
+    if (LispBytecode::compile(file, "assistant").error.isEmpty()) {
+        auto e = CToLisp::expandBlocks(file);
+        if (e.error.isEmpty() && e.lisp == file) {
+            res = Reader(file).readAll();
+        }
+    }
+    last.prepend({file, res});
+    if (last.size() > 4) {
+        last.removeLast();
+    }
+    return res;
 }
 
 QString flat(const QString &code)

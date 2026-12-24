@@ -545,7 +545,24 @@ QString HelpSearch::excerpt(const QString &text, const QStringList &query, int m
     return res.join('\n');
 }
 
-QJsonArray HelpSearch::wordMessages(const QString &question)
+// The last questions with the start of their answers, or an empty string if there are none
+QString HelpSearch::conversation(const QVector<Turn> &earlier)
+{
+    // The numbers are those of other texts
+    static const QRegularExpression numbers("\\s*\\[\\d+(?:\\s*,\\s*\\d+)*\\]");
+
+    QString res;
+    for (int i = qMax(0, int(earlier.size()) - maxTurns);i < earlier.size();i++) {
+        QString answer = QString(earlier.at(i).answer).remove(numbers).trimmed();
+        if (answer.size() > maxTurnChars) {
+            answer = answer.left(maxTurnChars).section(' ', 0, -2) + " ...";
+        }
+        res += QString("Question: %1\nAnswer: %2\n\n").arg(earlier.at(i).question.trimmed(), answer);
+    }
+    return res;
+}
+
+QJsonArray HelpSearch::wordMessages(const QString &question, const QVector<Turn> &earlier)
 {
     const QString system =
             "You find search words for the help of VESC Tool, the program to configure VESC-based motor controllers. The "
@@ -553,22 +570,37 @@ QJsonArray HelpSearch::wordMessages(const QString &question)
             "plots.\n\n"
             "Reply with one line of 3 to 8 English search words for the question: the technical names that the help "
             "would use for its subject, such as the names of settings. No sentence and no explanation.";
+    QString user = question.trimmed();
+    if (!earlier.isEmpty()) {
+        user = "The conversation until now:\n\n" + conversation(earlier) + "The question to find words for: " + user;
+    }
     return QJsonArray({QJsonObject({{"role", "system"}, {"content", system}}),
-                       QJsonObject({{"role", "user"}, {"content", question.trimmed()}})});
+                       QJsonObject({{"role", "user"}, {"content", user}})});
 }
 
-// By the places in both lists, as the scores of two queries can not be compared
-QVector<HelpSearch::Item> HelpSearch::find(const QString &question, const QString &words, int num) const
+// By the places in the lists, as the scores of two queries can not be compared
+QVector<HelpSearch::Item> HelpSearch::find(const QString &question, const QString &words, int num,
+                                           const QVector<Turn> &earlier) const
 {
     QHash<const Item*, double> scores;
     QVector<const Item*> order;
-    for (const auto &query: {question, words}) {
+    // A question such as "and how do I turn it off?" does not say what it is about, so it is also searched with the last
+    // ones before it. Alone it counts less then, but enough for one about something else.
+    QVector<QPair<QString, double>> queries = {{question, earlier.isEmpty() ? 1.0 : 0.5}, {words, 1.0}};
+    if (!earlier.isEmpty()) {
+        QString together = question;
+        for (const auto &t: earlier.last(qMin(maxTurns, int(earlier.size())))) {
+            together += " " + t.question;
+        }
+        queries.append({together, 1.0});
+    }
+    for (const auto &[query, weight]: queries) {
         const auto hits = search(query, 3 * num);
         for (int i = 0;i < hits.size();i++) {
             if (!scores.contains(hits.at(i).item)) {
                 order.append(hits.at(i).item);
             }
-            scores[hits.at(i).item] += 1.0 / (3.0 + i);
+            scores[hits.at(i).item] += weight / (3.0 + i);
         }
     }
     std::stable_sort(order.begin(), order.end(), [&](const Item *a, const Item *b) {
@@ -589,7 +621,8 @@ QVector<HelpSearch::Item> HelpSearch::find(const QString &question, const QStrin
     return res;
 }
 
-QJsonArray HelpSearch::messages(const QString &question, const QVector<Item> &items, int budget)
+QJsonArray HelpSearch::messages(const QString &question, const QVector<Item> &items, int budget,
+                                const QVector<Turn> &earlier)
 {
     static const QRegularExpression link("\\[([^\\]]+)\\]\\([^)]*\\)");
 
@@ -607,7 +640,7 @@ QJsonArray HelpSearch::messages(const QString &question, const QVector<Item> &it
             "- Put the number of the text in brackets after what you take from it, such as [2].\n"
             "- Answer in the language of the question.";
 
-    const QStringList query = terms(question, true);
+    const QStringList query = terms(earlier.isEmpty() ? question : earlier.last().question + " " + question, true);
     QString user = "Texts from the help:\n\n";
     int left = budget;
     for (int i = 0;i < items.size();i++) {
@@ -625,6 +658,10 @@ QJsonArray HelpSearch::messages(const QString &question, const QVector<Item> &it
         if (left < 200) {
             break;
         }
+    }
+    if (!earlier.isEmpty()) {
+        user += "The conversation until now:\n\n" + conversation(earlier) + "The new question, which can be about the "
+                "last answer. Do not repeat what was answered already.\n";
     }
     user += "Question: " + question.trimmed();
 

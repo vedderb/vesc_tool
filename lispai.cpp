@@ -4897,6 +4897,18 @@ LispAiClient::LispAiClient(QObject *parent) : QObject(parent)
     connect(&mHealthTimer, &QTimer::timeout, this, &LispAiClient::checkHealth);
     connect(LispAiLocal::instance(), &LispAiLocal::changed, this, [this]() {
         mNoGpu = false;
+        if (mModelsReply) {
+            mModelsReply->abort();
+        }
+#ifndef Q_OS_IOS
+        if (isBusy() && mServer && mServer->state() != QProcess::NotRunning) {
+            // The request that runs would only say that the connection was closed
+            abort();
+            stopServer();
+            fail(tr("Stopped, as the language model was changed in the settings."));
+            return;
+        }
+#endif
         stopServer();
     });
 }

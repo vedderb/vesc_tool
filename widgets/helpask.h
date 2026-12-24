@@ -35,9 +35,13 @@ class HelpAsk : public QObject
 public:
     explicit HelpAsk(QObject *parent = nullptr);
     // The search is only used before this returns and when the words arrive, so it has to stay
-    void ask(const QString &question, const HelpSearch *search);
+    // earlier are the questions before it in the same conversation
+    void ask(const QString &question, const HelpSearch *search,
+             const QVector<HelpSearch::Turn> &earlier = QVector<HelpSearch::Turn>());
     void stop();
     bool isBusy() const { return mStep != Idle; }
+    // What the model searched for
+    QString words() const { return mWords; }
 
 signals:
     void status(QString text);
@@ -53,7 +57,9 @@ private:
     LispAiClient *mClient;
     const HelpSearch *mSearch = nullptr;
     QString mQuestion;
+    QVector<HelpSearch::Turn> mEarlier;
     QString mText;
+    QString mWords;
     Step mStep = Idle;
 
     void answer(const QString &words);

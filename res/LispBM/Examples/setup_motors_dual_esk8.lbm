@@ -38,13 +38,13 @@
         (var bw (/ 1.0 (* tc 1.0e-6)))
         (conf-set 'foc-current-kp (* (conf-get 'foc-motor-l) 1.0e-6 bw))
         (conf-set 'foc-current-ki (* (conf-get 'foc-motor-r) 1.0e-3 bw))
-        (conf-set 'foc-observer-gain (/ 1.0e-3 (* flux-linkage flux-linkage)))
 
         (var (flux-linkage flux-linkage-undriven undriven-samples enc-offset enc-ratio enc-inverted)
             (conf-detect-lambda-enc 30 0.25 2000 res ind)
         )
 
         (conf-set 'foc-motor-flux-linkage (* flux-linkage-undriven 1000.0)) ; (conf-get 'foc-motor-flux-linkage)
+        (conf-set 'foc-observer-gain (/ 1.0e-3 (* flux-linkage-undriven flux-linkage-undriven)))
 
         (var halls (conf-detect-hall 40))
         (if (eq halls nil)

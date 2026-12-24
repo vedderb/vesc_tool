@@ -277,7 +277,9 @@ public:
         rpm_out = rpm;
         rpm_motor_shaft = rpm * params.gearing;
         erpm = rpm_motor_shaft * pole_pairs;
-        torque_motor_shaft = torque / (params.gearing * params.motorNum * params.gearingEfficiency);
+        // When braking the power goes from the wheel to the motor, so what is lost in the gearing does not reach the motor
+        const double gear_eff = rpm * torque < 0.0 ? 1.0 / params.gearingEfficiency : params.gearingEfficiency;
+        torque_motor_shaft = torque / (params.gearing * params.motorNum * gear_eff);
 
         double rps_out = rpm * 2.0 * M_PI / 60.0;
         double rps_motor = rps_out * params.gearing;
@@ -399,15 +401,15 @@ public:
         }
 
         torque_motor_shaft = torque_motor_shaft_updated;
-        torque_out = torque_motor_shaft * params.gearing * params.motorNum * params.gearingEfficiency;
+        torque_out = torque_motor_shaft * params.gearing * params.motorNum * gear_eff;
 
         i_mag = sqrt(iq * iq + id * id);
         loss_motor_res = i_mag * i_mag * r * (3.0 / 2.0) * params.motorNum;
         loss_motor_other = rps_motor * t_nl * params.motorNum;
         loss_motor_tot = loss_motor_res + loss_motor_other;
-        loss_gearing = rps_motor * torque_motor_shaft * params.motorNum * (1.0 - params.gearingEfficiency);
+        loss_gearing = rps_motor * torque_motor_shaft * params.motorNum * (1.0 - gear_eff);
         loss_tot = loss_motor_tot + loss_gearing;
-        p_out = rps_motor * torque_motor_shaft * params.motorNum * params.gearingEfficiency;
+        p_out = rps_motor * torque_motor_shaft * params.motorNum * gear_eff;
         p_in = rps_motor * torque_motor_shaft * params.motorNum + loss_motor_tot;
 
         efficiency = fmin(fabs(p_out), fabs(p_in)) / fmax(fabs(p_out), fabs(p_in));

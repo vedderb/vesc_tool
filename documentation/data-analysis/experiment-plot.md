@@ -47,6 +47,8 @@ Some terminal commands plot here. `foc_plot_hfi_en` shows the signals of HFI. `h
 
 ## Export
 
+These buttons save the plot to a file:
+
 | Button | Gives |
 |---|---|
 | XML | A file that this page can open again with **Import** |

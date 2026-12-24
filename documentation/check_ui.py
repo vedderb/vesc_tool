@@ -321,7 +321,6 @@ the map does not show
 wh and distances are 0 in the statistics
 nothing runs
 losses in the controller
-gearing losses when braking
 heating
 eddy currents
 the plot is empty

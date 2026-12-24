@@ -78,7 +78,6 @@ If **VBus Min** is higher than the voltage of your battery under load, the motor
 
 - **Limits**: the current, power and temperature limits of the configuration are not used. The plot can show a torque that the controller would never give.
 - **Losses in the controller**.
-- **Gearing losses when braking**: with **Negative** they are added to the energy that comes back instead of taken from it. Set **Gear Eff** to 100 % to look at braking.
 - **Heating**: the motor does not get warmer during a sweep. A point that looks fine can still overheat the motor after some time.
 - **Eddy currents**: all losses except those in the resistance are taken as a constant torque. Very fast motors can lose more.
 

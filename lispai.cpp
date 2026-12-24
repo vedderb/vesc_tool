@@ -286,6 +286,15 @@ void LispAiIndex::add(Chunk c)
 
 void LispAiIndex::readDocs(const QStringList &paths)
 {
+    static const QRegularExpression hardwareRx("^---\\n(?:[^\\n]+\\n)*?hardware: *([^\\n]+)");
+    QHash<QString, QString> hardware;
+    for (const auto &path: paths) {
+        QFile f(path);
+        if (path.startsWith(":/documentation/") && f.open(QIODevice::ReadOnly)) {
+            hardware[path] = hardwareRx.match(QString::fromUtf8(f.readAll())).captured(1).trimmed();
+        }
+    }
+
     static const QRegularExpression platformRx("\\|\\s*Platforms\\s*\\|\\s*Firmware\\s*\\|\\s*\\n\\|[-|\\s]*\\|\\s*\\n"
                                                "\\|([^|\\n]*)\\|([^|\\n]*)\\|");
     static const QRegularExpression codeRx("```[A-Za-z]*\\n(.*?)```", QRegularExpression::DotMatchesEverythingOption);
@@ -296,6 +305,7 @@ void LispAiIndex::readDocs(const QStringList &paths)
         c.kind = Function;
         c.name = e.name;
         c.source = QFileInfo(e.path).fileName();
+        c.hardware = hardware.value(e.path);
 
         QString doc = e.doc;
         doc.replace(QRegularExpression("^#{1,4}\\s+[^\\n]*"), "### " + e.name);
@@ -377,6 +387,7 @@ void LispAiIndex::readDocs(const QStringList &paths)
             c.kind = Section;
             c.name = name;
             c.source = QFileInfo(path).fileName();
+            c.hardware = hardware.value(path);
             c.text = body;
             add(c);
         }
@@ -569,7 +580,8 @@ QStringList LispAiIndex::similar(const QString &name, int num, const QString &pl
     QVector<QPair<double, QString>> scores;
     for (auto it = mFunctions.constBegin(); it != mFunctions.constEnd(); ++it) {
         const QString &cand = it.key();
-        if (!isAvailable(mChunks.at(it.value()), platform, firmware)) {
+        const Chunk &chunk = mChunks.at(it.value());
+        if (!chunk.hardware.isEmpty() || !isAvailable(chunk, platform, firmware)) {
             continue;
         }
         int shared = 0;
@@ -601,8 +613,16 @@ QStringList LispAiIndex::similar(const QString &name, int num, const QString &pl
 }
 
 // BM25 over the terms of the chunks
+// If the text has the name of a controller as a word, or there is no name
+static bool isNamed(const QString &hardware, const QString &text)
+{
+    return hardware.isEmpty() || QRegularExpression("\\b" + QRegularExpression::escape(hardware) + "\\b",
+                                                    QRegularExpression::CaseInsensitiveOption).match(text).hasMatch();
+}
+
 QVector<LispAiIndex::Hit> LispAiIndex::search(const QString &query, const QSet<Kind> &kinds, int num,
-                                              const QString &platform, const QString &firmware) const
+                                              const QString &platform, const QString &firmware,
+                                              const QString &hardware) const
 {
     // Only symbols with a dash are taken as names of functions, as or, and and list are also words
     QStringList terms = words(query);
@@ -619,7 +639,7 @@ QVector<LispAiIndex::Hit> LispAiIndex::search(const QString &query, const QSet<K
 
     QVector<Hit> hits;
     for (const auto &c: mChunks) {
-        if (!kinds.contains(c.kind) || !isAvailable(c, platform, firmware)) {
+        if (!kinds.contains(c.kind) || !isAvailable(c, platform, firmware) || !isNamed(c.hardware, hardware)) {
             continue;
         }
 
@@ -3622,8 +3642,9 @@ namespace {
 class Reference
 {
 public:
-    Reference(int budget, QStringList *used, const QString &platform, const QString &firmware) :
-        mBudget(budget), mUsed(used), mPlatform(platform), mFirmware(firmware) {}
+    // hardware is text that can name the controller that the code is for
+    Reference(int budget, QStringList *used, const QString &platform, const QString &firmware, const QString &hardware) :
+        mBudget(budget), mUsed(used), mPlatform(platform), mFirmware(firmware), mHardware(hardware) {}
 
     QString text;
 
@@ -3657,6 +3678,23 @@ public:
         }
     }
 
+    // What only the controller has that the request or the file names, or the connected one when a function that only it
+    // has is among those that fit the request best
+    void addHardware(const QString &request, const QString &file) {
+        QString names = request + " " + file;
+        for (const auto &h: mIndex.search(request, {LispAiIndex::Function}, 3, mPlatform, mFirmware, mHardware)) {
+            names += " " + h.chunk->hardware;
+        }
+
+        for (const auto &h: mIndex.search(request, {LispAiIndex::Function, LispAiIndex::Section}, 1000, mPlatform,
+                                          mFirmware, names)) {
+            if (!h.chunk->hardware.isEmpty() && mHardwareNum < 4) {
+                add(h.chunk, 1000);
+                mHardwareNum++;
+            }
+        }
+    }
+
     // Interleaved, so that a small budget still gets some of each kind
     void search(const QString &query, int functions, int examples, bool texts = true) {
         // Functions for other devices and for GPS have names like those for the motor controller itself
@@ -3667,14 +3705,15 @@ public:
         bool other = otherRx.match(query).hasMatch();
         bool gps = gpsRx.match(query).hasMatch();
         QVector<LispAiIndex::Hit> f;
-        for (const auto &h: mIndex.search(query, {LispAiIndex::Function}, functions * 3, mPlatform, mFirmware)) {
+        for (const auto &h: mIndex.search(query, {LispAiIndex::Function}, functions * 3, mPlatform, mFirmware,
+                                          mHardware)) {
             const QString &n = h.chunk->name;
             if (f.size() < functions && (other || !(n.startsWith("canget-") || n.startsWith("canset-"))) &&
                     (gps || !n.startsWith("gnss-"))) {
                 f.append(h);
             }
         }
-        auto s = mIndex.search(query, {LispAiIndex::Section}, 1, mPlatform, mFirmware);
+        auto s = mIndex.search(query, {LispAiIndex::Section}, 1, mPlatform, mFirmware, mHardware);
         auto e = mIndex.search(query, {LispAiIndex::Example}, examples, mPlatform, mFirmware);
         auto g = mIndex.search(query, {LispAiIndex::Glossary}, 1, mPlatform, mFirmware);
         if (!texts) {
@@ -3704,6 +3743,8 @@ private:
     QStringList *mUsed;
     QString mPlatform;
     QString mFirmware;
+    QString mHardware;
+    int mHardwareNum = 0;
     QSet<const LispAiIndex::Chunk*> mHave;
 };
 
@@ -4149,7 +4190,8 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     QString file = edit.isAbout(request) ? edit.view(fileChars(), request) : QString();
     // The file takes a part of the room for the reference, so that the prompt does not grow with all of it
     Reference ref(budgetChars - (edit.isInside() ? qMin(int(file.size()), budgetChars / 3) : 0), usedDocs,
-                  docPlatform(platform, request, code + edit.file), firmware);
+                  docPlatform(platform, request, code + edit.file), firmware,
+                  target + " " + request + " " + code + edit.file);
 
     for (const auto &s: task.sections) {
         for (const auto &h: index.search(s, {LispAiIndex::Section}, 1)) {
@@ -4160,6 +4202,7 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
         ref.add(index.function(s), 700);
     }
 
+    ref.addHardware(request, code + edit.file);
     ref.addTopics(topicFunctions(request));
     const bool inFile = !file.isEmpty() && task.writesCode;
     const bool editing = inFile && edit.isInside();
@@ -4267,12 +4310,13 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
                                       bool withFile, const QString &platform, const QString &firmware, int budgetChars,
                                       QStringList *usedDocs, const QString &context, const QString &facts)
 {
-    Reference ref(budgetChars, usedDocs, docPlatform(platform, request, edit.file), firmware);
+    Reference ref(budgetChars, usedDocs, docPlatform(platform, request, edit.file), firmware, request + " " + edit.file);
     if (!task.writesCode) {
         for (const auto &s: LispAiIndex::symbols(request + " " + (withFile ? edit.selection() : QString()))) {
             ref.add(LispAiIndex::instance().function(s), 250);
         }
     }
+    ref.addHardware(request, edit.file);
     ref.addTopics(topicFunctions(request));
     ref.search(request + " " + edit.selection(), 4, 1);
 

@@ -8,6 +8,8 @@
         <file>can/setup.md</file>
         <file>can/status-messages.md</file>
         <file>can/troubleshooting.md</file>
+        <file>controllers/README.md</file>
+        <file>controllers/minim.md</file>
         <file>data-analysis/README.md</file>
         <file>data-analysis/bms-data.md</file>
         <file>data-analysis/experiment-plot.md</file>
@@ -16,5 +18,14 @@
         <file>data-analysis/motor-analysis.md</file>
         <file>data-analysis/realtime-data.md</file>
         <file>data-analysis/sampled-data.md</file>
+        <file>encoders/README.md</file>
+        <file>encoders/connections.md</file>
+        <file>encoders/setup.md</file>
+        <file>encoders/troubleshooting.md</file>
+        <file>faults/README.md</file>
+        <file>faults/current.md</file>
+        <file>faults/other.md</file>
+        <file>faults/temperature.md</file>
+        <file>faults/voltage.md</file>
     </qresource>
 </RCC>

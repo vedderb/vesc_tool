@@ -549,7 +549,8 @@ QJsonArray HelpSearch::wordMessages(const QString &question)
 {
     const QString system =
             "You find search words for the help of VESC Tool, the program to configure VESC-based motor controllers. The "
-            "help is in English and is about motor and app settings, faults, the CAN-bus, BMS and the data plots.\n\n"
+            "help is in English and is about motor and app settings, faults, encoders, the CAN-bus, BMS and the data "
+            "plots.\n\n"
             "Reply with one line of 3 to 8 English search words for the question: the technical names that the help "
             "would use for its subject, such as the names of settings. No sentence and no explanation.";
     return QJsonArray({QJsonObject({{"role", "system"}, {"content", system}}),

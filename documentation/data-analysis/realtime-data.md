@@ -35,7 +35,7 @@ The plots keep the latest 500 readings.
 
 The currents are averages since the previous reading, so a short peak looks smaller than it is or is not seen at all. Use [Sampled Data](sampled-data.md) for those.
 
-A fault can disappear before you see it. **Terminal > Print Faults** lists all faults since the controller started, with the values when they happened.
+A fault can disappear before you see it. **Terminal > Print Faults** lists the faults since the controller started, with the values when they happened. See [faults](../faults/README.md).
 
 ## The tabs
 
@@ -59,7 +59,7 @@ Choose what to plot. The controller sends it about 100 times per second, also wh
 | PID Error | Difference between the wanted and the real position | Tune the position controller |
 | Inductance | Position from signal injection. BLDC only, so it is not there with firmware 8. | |
 
-If **Obs vs Enc** goes round and round while the motor runs, the ratio or the direction of the encoder is wrong. If it stays at another angle than 0, the offset is wrong. Run the encoder detection again.
+If **Obs vs Enc** goes round and round while the motor runs, the ratio or the direction of the encoder is wrong. If it stays at another angle than 0, the offset is wrong. Run the [encoder detection](../encoders/setup.md) again.
 
 ## Recording a log
 

@@ -363,7 +363,9 @@ void QLispCompleter::showFullDoc(QTextBrowser *doc)
     }
 
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    doc->setHtml(Utility::md2html(resolveImages(QString::fromUtf8(file.readAll()), path)));
+    // Pages of the documentation of VESC Tool start with their title and keywords between lines with ---
+    static const QRegularExpression frontRx("^---\\n.*?\\n---\\n", QRegularExpression::DotMatchesEverythingOption);
+    doc->setHtml(Utility::md2html(resolveImages(QString::fromUtf8(file.readAll()).remove(frontRx), path)));
     QApplication::restoreOverrideCursor();
     doc->setWindowTitle(QFileInfo(path).fileName());
     doc->setProperty("docFull", true);

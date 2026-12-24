@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""Checks the pages about VESC Tool against its source code.
+"""Checks the pages about VESC Tool, faults and encoders against the source code.
 
 check_ui.py [folder of vesc_tool]
+
+The folder has to be next to bldc and vesc_pkg.
 
 - Every name in bold has to be a text in the user interface, a setting or a page.
 - Every menu path (A > B > C) has to exist part by part, and settings have to be in the group that the path says.
 - Every file and every function or name in the "sources" line has to exist.
-- Every link to another page has to work.
+- Every link to another page or heading has to work, also in the pages about CAN.
+- The faults and their numbers, the encoder types and the faults that each type gives have to be the ones in the firmware.
 - No page, also about CAN, calls a controller in general a VESC.
+- What the pages say about VESC Labs controllers has to be so for each of them in bldc/hwconf/vesc.
 - The numbers in FACTS have to be the ones in the code and stand in the page.
 """
 import glob, os, re, sys
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
-DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data-analysis")
+HERE = os.path.dirname(os.path.abspath(__file__))
+FOLDERS = ("controllers", "data-analysis", "faults", "encoders")
+DOC = os.path.join(HERE, "data-analysis")
 WS = os.path.dirname(ROOT)
 bad = checks = 0
 
@@ -73,9 +79,13 @@ def known(name):
     # Two of the sample buttons have a T or TN in the icon
     return n in texts or re.sub(r"^tn? ", "", n) in texts or n in SAID
 
-pages = sorted(glob.glob(DOC + "/*.md"))
+def anchors(path):
+    # As HelpSearch::anchor
+    return {re.sub(r"[^\w -]", "", h.strip().lower()).replace(" ", "-") for h in re.findall(r"^#+ (.*)$", read(path), re.M)}
+
+pages = [f for d in FOLDERS for f in sorted(glob.glob(os.path.join(HERE, d, "*.md")))]
 for f in pages:
-    page, body = os.path.basename(f), read(f)
+    page, body = os.path.relpath(f, HERE), read(f)
     head = body.split("---")[1]
     for key in ("title", "keywords", "sources"):
         check(re.search(r"^%s: \S" % key, head, re.M), "%s: no %s" % (page, key))
@@ -91,9 +101,6 @@ for f in pages:
                 any(w[:len(want) - 1] == want[:-1] for w in places.get(want[-1], ()))
             check(ok, "%s: no such place %s" % (page, bold))
 
-    for link in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", text):
-        check(os.path.exists(os.path.join(DOC, link)), "%s: the link %s is broken" % (page, link))
-
     files = ""
     for word in re.search(r"^sources: (.*)$", head, re.M).group(1).replace(",", " ").split():
         if "(" in word or ")" in word or re.match(r"^[\d.:]+$", word):
@@ -101,13 +108,100 @@ for f in pages:
         if word in ("vesc_tool", "bldc", "vesc_express", "vesc_pkg"):
             repo, files = os.path.join(WS, word) if word != "vesc_tool" else ROOT, ""
         elif re.search(r"\.(cpp|h|c|qml|xml)$", word) or word in ("res/config", "lispBM", "sampled_data", "logui"):
-            paths = [os.path.join(repo, word), os.path.join(os.path.dirname(conf), word)]
+            paths = [os.path.join(repo, word), os.path.join(ROOT, word), os.path.join(os.path.dirname(conf), word)]
             check(any(map(os.path.exists, paths)), "%s: the source %s does not exist" % (page, word))
             files += "".join(read(p) for p in paths if os.path.isfile(p))
             if word == "lispBM":
                 files += read(repo + "/lispBM/README.md")
         elif word != "README":
             check(word in files, "%s: %s is not in its source" % (page, word))
+
+for f in sorted(glob.glob(HERE + "/*/*.md")):
+    for link, heading in re.findall(r"\]\((?!http)([^)#]*)(?:#([^)]*))?\)", read(f)):
+        to = os.path.normpath(os.path.join(os.path.dirname(f), link)) if link else f
+        ok = os.path.exists(to) and (not heading or heading in anchors(to))
+        check(ok, "%s: the link %s#%s is broken" % (os.path.relpath(f, HERE), link, heading))
+
+# The faults, with their numbers
+BLDC = os.path.join(WS, "bldc")
+codes = re.findall(r"FAULT_CODE_(\w+)", read(BLDC + "/datatypes.h").split("FAULT_CODE_NONE = 0,")[1].split("}")[0])
+said = re.findall(r"^\| (\d+) \| `(\w+)` \|", read(HERE + "/faults/README.md"), re.M)
+check(said == [(str(i), n) for i, n in enumerate(["NONE"] + codes)], "faults/README.md: other faults than datatypes.h")
+
+# The encoder types, and the faults that the firmware gives for each of them
+def plain(s):
+    return re.sub(r"[^a-z0-9]+", "", re.sub(r"encoder|resolver", "", s.lower()))
+
+modes = re.findall(r"SENSOR_PORT_MODE_(\w+)", read(BLDC + "/datatypes.h").split("SENSOR_PORT_MODE_HALL = 0,")[1].split("}")[0])
+names = [e.text for e in ET.parse(conf).getroot().find(".//m_sensor_port_mode").iter("enumNames")][1:]
+check(len(modes) == len(names), "Sensor Port Mode has other types than datatypes.h")
+overview = plain(read(HERE + "/encoders/README.md").split("## Supported types")[1].split("## When")[0])
+for n in names:
+    # The variants are written together with the first one
+    first, variant = re.match(r"(.*?)(\((?:SSC HW|Multiturn)\))?$", n).groups()
+    check(plain(first) in overview and (not variant or plain(variant) in overview), "encoders/README.md: %s is missing" % n)
+
+code = read(BLDC + "/encoder/encoder.c").split("void encoder_check_faults(")[1].split("\n}")[0].split("switch (m_conf->m_sensor_port_mode)")[1]
+gives, now = {}, []
+for m in re.finditer(r"case SENSOR_PORT_MODE_(\w+):|FAULT_CODE_(\w+)|break;", code):
+    if m.group(1):
+        now.append(m.group(1))
+    elif m.group(2):
+        for n in now:
+            gives.setdefault(n, set()).add(m.group(2))
+    else:
+        now = []
+gives = {n: x - {"ENCODER_SLIP"} for n, x in gives.items()}
+# No hardware in bldc has the pin for the checks of the magnet
+if not any("define AS504x_MOSI_GPIO" in read(f) for f in glob.glob(BLDC + "/hwconf/**/*.h", recursive=True)):
+    gives["AS5047_SPI"] -= {"ENCODER_NO_MAGNET", "ENCODER_MAGNET_TOO_STRONG"}
+rows = read(HERE + "/encoders/troubleshooting.md").split("| Sensor Port Mode | Faults |")[1].split("\n\n")[0]
+said = {plain(a.split(" (SSC")[0]): set(re.findall(r"`(\w+)`", b)) for a, b in re.findall(r"^\| (.*?) \| (.*?) \|$", rows, re.M)}
+for mode, name in zip(modes, names):
+    key = plain(name.split(" (SSC")[0])
+    check(said.get(key, set()) == gives.get(mode, set()),
+          "encoders/troubleshooting.md: %s has %s and the firmware %s" % (name, said.get(key), gives.get(mode)))
+    first = plain(re.sub(r" \(Multiturn\)| Inverted", "", name.split(" (SSC")[0]))
+    check(first in plain(rows), "encoders/troubleshooting.md: %s is missing" % name)
+
+# The VESC Labs controllers
+labs = {os.path.basename(d): "".join(read(f) for f in sorted(glob.glob(d + "/hw_*_core.[hc]"))) for d in glob.glob(BLDC + "/hwconf/vesc/*")}
+# These are not sold, and the pages do not describe them
+for n in ("basic", "str365"):
+    labs.pop(n, None)
+has = lambda word: {n for n, t in labs.items() if re.search(r"^\s*#define %s\b" % word, t, re.M)}
+hall_adc = {"classic", "classicp", "maxim", "maximp", "pronto"}
+duets = {"duet", "duet_xs"}
+check(set(labs) == hall_adc | duets | {"minim"}, "other VESC Labs controllers than the pages know: %s" % sorted(labs))
+for n in sorted(hall_adc):
+    # The pins that are the pull-ups of the hall sensors, through the voltage dividers of the inputs, are the ones for sin/cos
+    pins = lambda mode: set(re.findall(r"palSetPadMode\(HW_ADC_(EXT\d)_GPIO, HW_ADC_EXT\d_PIN, PAL_MODE_%s\)" % mode, labs[n]))
+    used = set(re.findall(r"#define ENCODER_(?:SIN|COS)_VOLTS\s+ADC_VOLTS\(ADC_IND_(EXT\d)\)", labs[n]))
+    check(len(used) == 2 and used == pins("OUTPUT_PUSHPULL") == pins("INPUT_ANALOG"), "%s: sin/cos is not on hall sensor pins" % n)
+# Without pins of its own it is on ADC1 and ADC2, as on Minim
+check(has("ENCODER_SIN_VOLTS") == hall_adc, "sin/cos pins of the VESC Labs controllers")
+check(re.search(r"#define ENCODER_SIN_VOLTS\s+ADC_VOLTS\(ADC_IND_EXT\)[\s\S]*#define ENCODER_COS_VOLTS\s+ADC_VOLTS\(ADC_IND_EXT2\)", read(BLDC + "/hwconf/hw.h")), "sin/cos pins of VESC Minim")
+# Without a pin for SCK it is the pin of Hall 1, which SPI1 does not have, and neither does it have PB2
+sck = {n for n in labs if re.search(r"^#define HW_SPI_PIN_SCK\s+(3|5)\b", labs[n], re.M)}
+check(not sck, "encoders/connections.md: VESC Labs controllers with SPI clock are %s" % sorted(sck))
+check(has("HW_HAS_DUAL_MOTORS") == duets, "VESC Labs controllers with two motors")
+released = {n for n, t in labs.items() if "Prevent the uart-pins from interfering" in t}
+check(released == {"maxim", "maximp", "pronto"}, "encoders/connections.md: UART on the sensor pins is on %s" % sorted(released))
+check(not has("SENSOR_PORT_5V"), "encoders/connections.md: VESC Labs controllers that can switch the supply")
+check(has("IS_DRV_FAULT") == {"maxim", "maximp"}, "faults/current.md: DRV fault of VESC Labs controllers")
+for n in ("maxim", "maximp"):
+    check(re.search(r"#if defined\(HW\w+_PH\) \|\| defined\(HW\w+_PH\)\s*#define IS_DRV_FAULT", labs[n]), "faults/current.md: DRV fault is not only on the PH versions of " + n)
+check(has("HW_HAS_3_SHUNTS") == has("HW_HAS_PHASE_FILTERS") == set(labs), "faults/current.md: VESC Labs controllers without 3 shunts or phase filters")
+check(not has("HW_USE_BRK") | has("HW_HAS_GATE_DRIVER_SUPPLY_MONITOR") | has("IS_LV_OUTPUT_FAULT"), "faults: VESC Labs controllers with BRK, gate driver voltage or LV output faults")
+# The functions that only Minim has, each with an entry as in the reference of LispBM, and what they do
+page, code = read(HERE + "/controllers/minim.md"), labs["minim"]
+check(sorted(re.findall(r"^### ([a-z-]+)$", page, re.M)) == sorted(re.findall(r'lbm_add_extension\("([^"]+)"', code)), "controllers/minim.md: other functions than in the firmware")
+for n in re.findall(r'lbm_add_extension\("([^"]+)"', code):
+    check(not [o for o, t in labs.items() if o != "minim" and '"%s"' % n in t], "controllers/minim.md: %s is not only on Minim" % n)
+check(set(re.findall(r"\bcase (\d):\s*if \(state\)", code)) == {"1", "2", "3"}, "controllers/minim.md: outputs")
+check(not re.search(r"#define AUX2?_ON", code), "controllers/minim.md: set-aux does something")
+button = {n for n, t in labs.items() if "mc_interface_get_fault" in t}
+check(button == {"classic", "classicp", "duet", "duet_xs", "minim"}, "faults/README.md: fault on the power button is on %s" % sorted(button))
 
 # Numbers: page, words in the page, file, pattern in the code
 FACTS = [
@@ -139,15 +233,48 @@ FACTS = [
     ("log-analysis.md", "(Wh - Wh Charged) divided by Distance ABS", "pages/pageloganalysis.cpp", r"\(wh - whCharge\) / \(metersAbs / 1000\.0\)"),
     ("log-analysis.md", "Distance ABS divided by the total time", "pages/pageloganalysis.cpp", r"3\.6 \* metersAbs / \(double\(timeTotMs\)"),
     ("motor-analysis.md", "about 0.39 % per °C", "pages/pagemotorcomparison.h", r"r \* 0\.00386"),
+    ("faults/README.md", "which is 500 ms by default", "@conf", r"<m_fault_stop_time_ms>[\s\S]*?<valInt>500</valInt>"),
+    ("faults/README.md", "starts over after 20 faults", "../bldc/terminal.c", r"FAULT_VEC_LEN\s+20\b[\s\S]*fault_vec_write >= FAULT_VEC_LEN"),
+    ("faults/README.md", "blinks the code of the fault", "../bldc/main.c", r"for \(int i = 0;i < \(int\)fault;i\+\+\)"),
+    ("faults/voltage.md", "at 1000 and 1100 V", "@conf", r"<l_battery_regen_cut_start>[\s\S]*?<valDouble>1000</valDouble>[\s\S]*<l_battery_regen_cut_end>[\s\S]*?<valDouble>1100</valDouble>"),
+    ("faults/voltage.md", "fell below 2.9 V", "../bldc/irq_handlers.c", r"PWR_CR_PLS_LEV7 \| PWR_CR_PVDE; // level 7 = 2\.9V"),
+    ("faults/temperature.md", "85 °C as start, 100 °C as end and 0.15", "@conf", r"<l_temp_accel_dec>[\s\S]*?<valDouble>0\.15</valDouble>"),
+    ("faults/temperature.md", "| Below 76 °C |", "../bldc/motor/mc_interface.c", r"temp_fet_accel_start = utils_map\(conf->l_temp_accel_dec, 0\.0, 1\.0, conf->l_temp_fet_start, 25\.0\)"),
+    ("faults/temperature.md", "| 89 °C | No acceleration |", "../bldc/motor/mc_interface.c", r"temp_fet_accel_end = utils_map\(conf->l_temp_accel_dec, 0\.0, 1\.0, conf->l_temp_fet_end, 25\.0\)"),
+    ("faults/temperature.md", "shows as -100 °C", "../bldc/motor/mc_interface.c", r"temp_motor > 600\.0[\s\S]{0,80}temp_motor = -100\.0"),
+    ("faults/temperature.md", "to **Estimate**, and write", "@conf", r"<m_motor_temp_sens_type>[\s\S]*?<enumNames>Estimate<[\s\S]*?</m_motor_temp_sens_type>"),
+    ("faults/temperature.md", "never takes away the last 10 %", "../bldc/motor/mc_interface.c", r"temp_est_min = temp_est \? 0\.1 : 0\.0;[\s\S]*lo_motor_temp_accel = temp_est_min \* l_current_max_tmp"),
+    ("faults/temperature.md", "and there is no fault", "../bldc/motor/mc_interface.c", r"l_temp_motor_end - 0\.1\) && !temp_est\)"),
+    ("faults/temperature.md", "as cold as the controller", "../bldc/conf_general.c", r"TEMP_SENSOR_ESTIMATE[\s\S]{0,300}foc_temp_comp_base_temp = mc_interface_temp_fet_filtered\(\)"),
+    ("faults/temperature.md", "starts at that of the controller", "../bldc/motor/foc_temp.c", r"f->x\[X\] = f->x\[S\] = f->x\[A\] = air;"),
+    ("faults/temperature.md", "careful value on the low side", "../bldc/motor/foc_temp.c", r"f->winding = [^;]*- sqrtf\(fmaxf\(P\(X, X\), 0\.0f\)\)"),
+    ("faults/temperature.md", "After a new detection it starts over", "../bldc/motor/foc_temp.c", r"f->r != conf->foc_motor_r[\s\S]{0,120}f->init = false"),
+    ("faults/temperature.md", "let the wizard load the default configuration", "setupwizardmotor.cpp", r"load the default configuration from[\s\S]{0,500}getMcconfDefault\(\)"),
+    ("faults/current.md", "by more than 5 %", "../bldc/motor/mcpwm_foc.c", r"l_max_vin \* 0\.05f?[\s\S]{0,300}control_current_pf_fault\("),
+    ("faults/current.md", "about 30 % of the time", "../bldc/motor/mc_interface.c", r"MCCONF_MAX_CURRENT_UNBALANCE_RATE\)? *\)? *\{"),
+    ("faults/other.md", "unless three starts in a row crashed", "../bldc/lispBM/lispif.c", r"CRASH_STREAK_LIMIT\s+3\b"),
+    ("faults/other.md", "type `crash_diag` in the terminal", "../bldc/terminal.c", r'"crash_diag"'),
+    ("encoders/README.md", "5 % above that speed", "../bldc/motor/foc_math.c", r"p_sl_rad_hi = [^;]*1\.05"),
+    ("encoders/README.md", "and 5 % below", "../bldc/motor/foc_math.c", r"p_sl_rad_lo = [^;]*0\.95"),
+    ("encoders/connections.md", "3.3 V for AS5047, AS5X47U and MA782", "../bldc/encoder/encoder.c", r"(SENSOR_PORT_3V3\(\);[\s\S]*){3}"),
+    ("encoders/connections.md", "around 1.65 V that goes 1 V up and down", "@conf", r"<m_encoder_sin_amp>[\s\S]*?<valDouble>1</valDouble>[\s\S]*?<m_encoder_sin_offset>[\s\S]*?<valDouble>1\.65</valDouble>"),
+    ("encoders/setup.md", "`(get-adc 20)` for sin and `(get-adc 21)` for cos", "../bldc/lispBM/lispif_vesc_extensions.c", r"case 20: return lbm_enc_float\(ENCODER_SIN_VOLTS\);\s*case 21: return lbm_enc_float\(ENCODER_COS_VOLTS\);"),
+    ("encoders/setup.md", "stores the table with `appy-error-map` and turns it on", "res/LispBM/Examples/test_encoder.lbm", r"defun appy-error-map \(\)[\s\S]*?\(enc-corr-en 1\)\s*\(conf-store\)"),
+    ("controllers/minim.md", "less than 0.05 s after", "../bldc/hwconf/vesc/minim/hw_minim_core.c", r"if \(time > 0\.05\)"),
+    ("encoders/setup.md", "rounds the ratio to a whole number", "../bldc/motor/mcpwm_foc.c", r"\*ratio = roundf\("),
+    ("encoders/troubleshooting.md", "Below 0.7 and above 1.3", "../bldc/encoder/enc_sincos.c", r"SINCOS_MIN_AMPLITUDE\s+0\.7[\s\S]*SINCOS_MAX_AMPLITUDE\s+1\.3"),
+    ("encoders/troubleshooting.md", "more than 15 degrees for more than 0.5 s", "../bldc/encoder/encoder.c", r"gap > 15\.0[\s\S]{0,400}elapsed_ms > 500\)[\s\S]{0,120}FAULT_CODE_ENCODER_SLIP"),
+    ("encoders/troubleshooting.md", "between 0 and 200, and 255", "../bldc/motor/mcpwm_foc.c", r"ang \* 200\.0 / 360\.0\);[\s\S]*?= 255;"),
     ("motor-analysis.md", "with 5 % margin", "pages/pagemotorcomparison.h", r"vbus_min = .*/ 0\.95;"),
 ]
 for page, words, file, pattern in FACTS:
-    check(words in read(os.path.join(DOC, page)), "%s: does not say '%s'" % (page, words))
-    check(re.search(pattern, read(os.path.join(ROOT, file))), "%s: '%s' is not what %s has" % (page, words, file))
+    page = page if "/" in page else "data-analysis/" + page
+    check(words in read(os.path.join(HERE, page)), "%s: does not say '%s'" % (page, words))
+    check(re.search(pattern, read(conf if file == "@conf" else os.path.normpath(os.path.join(ROOT, file)))), "%s: '%s' is not what %s has" % (page, words, file))
 
 # VESC is a trademark, so controllers in general are not called that. Names such as VESC Tool and VESC ID are fine.
-for f in sorted(glob.glob(os.path.dirname(DOC) + "/*/*.md")):
-    for m in re.finditer(r"\b(?:an?|the|your|another|each|every|to|two|from|other) VESCs?\b(?!-based| (?:Tool|Express|ID|BMS|Labs|protocol|Dev)\b)|\bVESCs\b", read(f)):
+for f in sorted(glob.glob(HERE + "/*/*.md")):
+    for m in re.finditer(r"\b(?:an?|the|your|another|each|every|to|two|from|other) VESCs?\b(?!-based| (?:Tool|Express|ID|BMS|Labs|protocol|Dev|Classic|Duet|Maxim|Pronto|Minim)\b)|\bVESCs\b", read(f)):
         check(False, "%s: '%s' calls a controller VESC" % (os.path.basename(f), m.group(0)))
     checks += 1
 
@@ -158,9 +285,8 @@ said = set(re.findall(r"`(\w+)`", log))
 check(keys == said, "log-analysis.md: keys that differ from the code: %s" % (keys ^ said))
 
 # The pages are built into VESC Tool for the help panel
-here = os.path.dirname(os.path.abspath(__file__))
-listed = set(re.findall(r"<file>(.*?)</file>", read(os.path.join(here, "documentation.qrc"))))
-there = {os.path.relpath(f, here) for f in glob.glob(os.path.join(here, "*", "*.md"))}
+listed = set(re.findall(r"<file>(.*?)</file>", read(os.path.join(HERE, "documentation.qrc"))))
+there = {os.path.relpath(f, HERE) for f in glob.glob(os.path.join(HERE, "*", "*.md"))}
 for f in sorted(listed ^ there):
     check(False, "documentation.qrc: %s is %s" % (f, "not a page" if f in listed else "missing"))
 check(True, "documentation.qrc")
@@ -207,4 +333,64 @@ set fs first, or the frequencies are wrong.
 nothing happens after start or t fault
 sampling does not start with firmware 8
 another package stops working while sampling
+the power was cut.
+no commands.
+a limit.
+once after a firmware update or a restart from vesc tool it is normal
+scripts after the restart.
+uses the default settings instead
+do not raise the limits to get more power.
+without a working sensor the motor is not protected.
+the bms stops charging.
+the battery is full.
+there is no battery.
+a thin or long battery cable
+the battery is empty, weak or cold.
+the bms or a fuse disconnected the battery.
+a loose connector or a thin cable.
+the power supply limits its current.
+the setting is too high
+not for most vehicles.
+position control, robots and machines
+amt22
+as5047
+as5x47u
+connect the encoder
+set up the motor without the encoder first
+choose the type
+check the signal.
+detect.
+check the ratio.
+use it.
+test.
+abi
+biss-c
+the offset or ratio is wrong.
+the encoder or magnet has moved
+two motor wires were changed
+abi encoder counts is wrong.
+abi the index pulse is missing.
+"encoder support is not enabled"
+the ratio is 0
+another ratio each time
+no fault does not mean that the encoder is right.
+there is no fault for hall sensors.
+sin/cos
+vesc duet and duet xs
+vesc maxim, maxim+ and pronto
+vesc pronto shipped until 2026-03-15
+spi encoders for the comm port
+the voltage at the connector is higher and cannot be used for the settings
+correction table.
+abi on a vesc pronto with a green board
+sin/cos without a correction table
+write the motor configuration.
+sensor mode is not on encoder
+vesc minim
+vesc maxim and maxim+ with ph in the hardware name
+other controllers
+abi and as5047
+vesc classic and classic+
+vesc maxim and maxim+
+vesc pronto
 """

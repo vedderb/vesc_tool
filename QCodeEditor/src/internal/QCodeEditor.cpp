@@ -803,62 +803,7 @@ void QCodeEditor::keyPressEvent(QKeyEvent* e) {
 
         // Auto-indent selected line or block
         if (doSave || indentNext || (e->key() == Qt::Key_I && e->modifiers() == Qt::ControlModifier)) {
-            auto tc = textCursor();
-            tc.beginEditBlock();
-            int depth = 0;
-            bool inString = false;
-
-            for (auto block = document()->begin(); block.isValid(); block = block.next()) {
-                auto line = block.text();
-                bool startsInString = inString;
-                int depthStart = depth;
-
-                for (int i: codeBrackets(line, inString)) {
-                    if (m_indentStartStr.contains(line.at(i))) {
-                        depth++;
-                    } else if (m_indentEndStr.contains(line.at(i))) {
-                        depth--;
-                    }
-                }
-
-                // A closing ] that does not change the depth, as in ]) after a byte array, still leads
-                int leadingClose = 0;
-                for (auto c: line) {
-                    if (m_indentEndStr.contains(c)) {
-                        leadingClose++;
-                    } else if (!c.isSpace() && c != ']') {
-                        break;
-                    }
-                }
-
-                bool inRange = block.blockNumber() >= lineStart && block.blockNumber() <= lineEnd;
-                auto newLine = line;
-
-                // Trailing whitespace inside a multi-line string is part of the string
-                if (!inString && (doSave || inRange)) {
-                    while (!newLine.isEmpty() && newLine.back().isSpace()) {
-                        newLine.chop(1);
-                    }
-                }
-
-                // Empty lines are only indented where the cursor is, so that typing can continue there
-                if (!doSave && inRange && !startsInString && !m_indentStartStr.isEmpty() &&
-                        (!newLine.trimmed().isEmpty() || block == textCursor().block())) {
-                    int ws = 0;
-                    while (ws < newLine.size() && newLine.at(ws).isSpace()) {
-                        ws++;
-                    }
-                    newLine = m_tabReplace.repeated(qMax(0, depthStart - leadingClose)) + newLine.mid(ws);
-                }
-
-                if (newLine != line) {
-                    tc.setPosition(block.position());
-                    tc.setPosition(block.position() + line.size(), QTextCursor::KeepAnchor);
-                    tc.insertText(newLine);
-                }
-            }
-
-            tc.endEditBlock();
+            autoIndentLines(lineStart, lineEnd, doSave);
 
             if (doSave) {
                 emit saveTriggered();
@@ -958,6 +903,120 @@ void QCodeEditor::keyReleaseEvent(QKeyEvent *e)
     if (e->key() == Qt::Key_Control && m_highlightBlocks) {
         updateExtraSelection();
     }
+}
+
+// Indents the lines, or only removes the whitespace at the end of all lines
+void QCodeEditor::autoIndentLines(int firstLine, int lastLine, bool onlyTrailing)
+{
+    auto tc = textCursor();
+    tc.beginEditBlock();
+    int depth = 0;
+    bool inString = false;
+
+    for (auto block = document()->begin(); block.isValid(); block = block.next()) {
+        auto line = block.text();
+        bool startsInString = inString;
+        int depthStart = depth;
+
+        for (int i: codeBrackets(line, inString)) {
+            if (m_indentStartStr.contains(line.at(i))) {
+                depth++;
+            } else if (m_indentEndStr.contains(line.at(i))) {
+                depth--;
+            }
+        }
+
+        // A closing ] that does not change the depth, as in ]) after a byte array, still leads
+        int leadingClose = 0;
+        for (auto c: line) {
+            if (m_indentEndStr.contains(c)) {
+                leadingClose++;
+            } else if (!c.isSpace() && c != ']') {
+                break;
+            }
+        }
+
+        bool inRange = block.blockNumber() >= firstLine && block.blockNumber() <= lastLine;
+        auto newLine = line;
+
+        // Trailing whitespace inside a multi-line string is part of the string
+        if (!inString && (onlyTrailing || inRange)) {
+            while (!newLine.isEmpty() && newLine.back().isSpace()) {
+                newLine.chop(1);
+            }
+        }
+
+        // Empty lines are only indented where the cursor is, so that typing can continue there
+        if (!onlyTrailing && inRange && !startsInString && !m_indentStartStr.isEmpty() &&
+                (!newLine.trimmed().isEmpty() || block == textCursor().block())) {
+            int ws = 0;
+            while (ws < newLine.size() && newLine.at(ws).isSpace()) {
+                ws++;
+            }
+            newLine = m_tabReplace.repeated(qMax(0, depthStart - leadingClose)) + newLine.mid(ws);
+        }
+
+        if (newLine != line) {
+            tc.setPosition(block.position());
+            tc.setPosition(block.position() + line.size(), QTextCursor::KeepAnchor);
+            tc.insertText(newLine);
+        }
+    }
+
+    tc.endEditBlock();
+}
+
+// If the code is indented as autoIndentLines does it, with one level for each open bracket. Many indent by one level for
+// each line that opens brackets instead. Code where both are the same counts as if it is.
+bool QCodeEditor::isAutoIndented() const
+{
+    int depth = 0;
+    bool inString = false;
+    QVector<int> levels; // For each open bracket, how many lines above it opened some
+    int same = 0;
+    int other = 0;
+
+    for (auto block = document()->begin(); block.isValid(); block = block.next()) {
+        const auto line = block.text();
+        const bool startsInString = inString;
+        const int level = levels.isEmpty() ? 0 : levels.last();
+        int indent = 0;
+        for (auto c: line) {
+            if (c == '\t') {
+                indent += m_tabReplace.size();
+            } else if (c == ' ') {
+                indent++;
+            } else {
+                break;
+            }
+        }
+
+        // Lines that start with a closing bracket are left out, as people place those in more ways
+        const auto text = line.trimmed();
+        if (!startsInString && !text.isEmpty() && !m_indentEndStr.contains(text.front()) && depth > 0) {
+            if (indent != depth * m_tabReplace.size()) {
+                other++;
+            } else if (depth != level) {
+                same++;
+            }
+        }
+
+        const auto brackets = codeBrackets(line, inString);
+        for (int i: brackets) {
+            if (m_indentStartStr.contains(line.at(i))) {
+                depth++;
+                levels.append(level + 1);
+            } else if (m_indentEndStr.contains(line.at(i))) {
+                depth--;
+                if (!levels.isEmpty()) {
+                    levels.removeLast();
+                }
+            }
+        }
+        depth = qMax(0, depth);
+    }
+
+    return same >= other;
 }
 
 void QCodeEditor::setAutoIndentation(bool enabled)

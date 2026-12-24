@@ -74,11 +74,18 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
     mClearButton->setToolTip(tr("Start a new conversation"));
     mClearButton->setAutoRaise(true);
 
+    auto closeButton = new QToolButton;
+    closeButton->setIcon(Utility::getIcon("icons/Cancel-96.png"));
+    closeButton->setToolTip(tr("Close the assistant. The conversation is kept until VESC Tool is closed."));
+    closeButton->setAutoRaise(true);
+    connect(closeButton, &QToolButton::clicked, this, &LispAssistant::closeClicked);
+
     auto top = new QHBoxLayout;
     top->setContentsMargins(0, 0, 0, 0);
     top->addWidget(mTaskBox, 1);
     top->addWidget(mClearButton);
     top->addWidget(mSettingsButton);
+    top->addWidget(closeButton);
 
     mView = new QTextBrowser;
     mView->setOpenExternalLinks(true);
@@ -338,19 +345,12 @@ void LispAssistant::insert()
         return;
     }
 
+    auto code = editor->codeEditor();
     auto edit = editNow(editor);
     const auto parts = edit.parts(mLastCode);
-    auto cursor = editor->codeEditor()->textCursor();
-    int from = -1;
-    int size = 0;
-    int moved = 0;
-    for (const auto &p: parts) {
-        if (p.text.size() > size) {
-            from = p.from + moved;
-            size = p.text.size();
-        }
-        moved += p.text.size() - (p.to - p.from);
-    }
+    auto cursor = code->textCursor();
+    // The model indents by one level for each line that opens brackets, and auto-indent by one for each bracket
+    const bool autoIndent = code->isAutoIndented();
 
     cursor.beginEditBlock();
     for (int i = parts.size() - 1; i >= 0; i--) {
@@ -358,16 +358,70 @@ void LispAssistant::insert()
         cursor.setPosition(parts.at(i).to, QTextCursor::KeepAnchor);
         cursor.insertText(parts.at(i).text);
     }
+
+    // Positions as a line and the characters after its indentation, which indenting does not change
+    auto doc = code->document();
+    auto indentation = [](const QTextBlock &b) {
+        const QString text = b.text();
+        int num = 0;
+        while (num < text.size() && text.at(num).isSpace()) {
+            num++;
+        }
+        return num;
+    };
+    struct Place {
+        int line;
+        int column;
+    };
+    auto place = [&](int pos) {
+        auto b = doc->findBlock(pos);
+        return Place({b.blockNumber(), pos - b.position() - indentation(b)});
+    };
+    auto position = [&](const Place &p) {
+        auto b = doc->findBlockByNumber(p.line);
+        return b.position() + indentation(b) + p.column;
+    };
+
+    // The parts without the empty lines around them
+    QVector<QPair<Place, Place>> places;
+    int largest = -1;
+    int size = 0;
+    int moved = 0;
+    for (const auto &p: parts) {
+        int start = p.from + moved;
+        int end = start + p.text.size();
+        moved += p.text.size() - (p.to - p.from);
+        while (start < end && doc->characterAt(start).isSpace()) {
+            start++;
+        }
+        while (end > start && doc->characterAt(end - 1).isSpace()) {
+            end--;
+        }
+        if (start < end) {
+            if (end - start > size) {
+                size = end - start;
+                largest = places.size();
+            }
+            places.append({place(start), place(end)});
+        }
+    }
+
+    for (const auto &p: places) {
+        if (autoIndent) {
+            // A line that starts with code of the file stays as it is
+            code->autoIndentLines(p.first.line + (p.first.column > 0 ? 1 : 0), p.second.line);
+        }
+    }
     cursor.endEditBlock();
 
     // The new code is selected, so that it can be seen and the next request is about it
-    if (from >= 0) {
-        cursor.setPosition(from);
-        cursor.setPosition(from + size, QTextCursor::KeepAnchor);
+    if (largest >= 0) {
+        cursor.setPosition(position(places.at(largest).first));
+        cursor.setPosition(position(places.at(largest).second), QTextCursor::KeepAnchor);
     }
-    editor->codeEditor()->setTextCursor(cursor);
-    editor->codeEditor()->centerCursor();
-    editor->codeEditor()->setFocus();
+    code->setTextCursor(cursor);
+    code->centerCursor();
+    code->setFocus();
 }
 
 // Where the code of the last answer goes: in place of the selection that the request was about, also when that was

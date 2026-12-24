@@ -48,6 +48,7 @@ public:
 
 signals:
     void openInNewTab(QString code);
+    void closeClicked();
 
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override;

@@ -4017,6 +4017,7 @@ void LispAiConversation::clientFinished(const QString &text, const QString &erro
     mAnswer.code = LispAiCheck::extractCode(text, &raw);
     mAnswer.attempt = mFixAttempt;
     mAnswer.reviewed = mReviewed;
+    mTried = false;
     mAnswer.issues = mReview;
 
     if (!mAnswer.code.isEmpty() && mTask.writesCode) {
@@ -4057,6 +4058,7 @@ void LispAiConversation::clientFinished(const QString &text, const QString &erro
         bool errors = std::any_of(a.issues.begin(), a.issues.end(), [](const auto &i) { return i.error; });
         if (!errors && canTry(mInFile ? a.file : mDbcCode + a.code)) {
             emit status(tr("Trial run in the simulation..."));
+            mTried = true;
             startTrial();
             return;
         }
@@ -4089,5 +4091,9 @@ void LispAiConversation::finishAnswer()
         return;
     }
 
+    if (mTried) {
+        // In place of that of the trial run
+        emit status(tr("Done"));
+    }
     emit answered(a);
 }

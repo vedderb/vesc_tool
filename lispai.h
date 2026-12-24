@@ -351,6 +351,7 @@ private:
     // For explanations, what the check says about the code that the answer is about
     void review(const LispAiEdit &edit, const QString &context);
     bool mReviewed = false;
+    bool mTried = false;
     QList<LispAiCheck::Issue> mReview;
     enum TrialOf { NoTrial, FileTrial, AnswerTrial };
     TrialOf mTrialOf = NoTrial;

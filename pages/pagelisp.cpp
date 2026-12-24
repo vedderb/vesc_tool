@@ -165,21 +165,25 @@ PageLisp::PageLisp(QWidget *parent) :
     });
     connect(mAssistant, &LispAssistant::openInNewTab, this, [this](QString code) {
         createEditorTab("", code);
+        if (auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget())) {
+            e->codeEditor()->autoIndentLines(0, INT_MAX);
+        }
     });
     ui->splitter->insertWidget(1, mAssistant);
     ui->splitter->setCollapsible(1, false);
     mAssistant->setMinimumWidth(250);
     connect(ui->assistantButton, &QPushButton::toggled, this, [this](bool checked) {
         mAssistant->setVisible(checked);
-        QSettings().setValue("lispAi/visible", checked);
         auto sizes = ui->splitter->sizes();
         if (checked && sizes.size() == 3 && sizes.at(1) < 300) {
             int width = qMin(450, sizes.at(0) / 2);
             ui->splitter->setSizes(QList<int>({sizes.at(0) - width, width, sizes.at(2)}));
         }
     });
+    connect(mAssistant, &LispAssistant::closeClicked, this, [this]() {
+        ui->assistantButton->setChecked(false);
+    });
     mAssistant->setVisible(false);
-    ui->assistantButton->setChecked(QSettings().value("lispAi/visible", false).toBool());
 
     // The experiment plot gets at least half of the height when its tab is opened
     connect(ui->tabWidget, &QTabWidget::currentChanged, [this]() {

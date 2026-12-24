@@ -2877,6 +2877,25 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
         }
     }
 
+    // The start of the constant block that the place is in, or -1
+    int constStart = -1;
+    const int codePos = around >= 0 ? forms.at(around).start : (hasSelection() ? from : place().pos);
+    for (const auto &f: forms) {
+        if (f.start >= codePos) {
+            break;
+        }
+        if (f.type == Node::Symbol && f.text.startsWith("@const-")) {
+            constStart = f.text == "@const-start" ? f.start : -1;
+        }
+    }
+
+    // What the selected code defines, which its new version defines in the same place
+    QSet<QString> selected;
+    for (const auto &f: Reader(selection()).readAll()) {
+        selected.insert(definedName(f));
+    }
+    selected.remove(QString());
+
     // The code in pieces of one expression each, with the comments above it and after it in its line
     struct Piece {
         QString text;
@@ -2884,6 +2903,7 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
         int replaces = -1;
         bool drop = false;
         bool above = false;
+        bool aboveConst = false;
     };
     QVector<Piece> pieces;
     int start = 0;
@@ -2902,13 +2922,14 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
     for (int i = 0; i < pieces.size(); i++) {
         const Node &c = codeForms.at(i);
         const QString name = definedName(c);
-        const QString text = flat(code.mid(c.start, c.end - c.start));
+        const QString text = flat(textOf(code, c));
         int best = -1;
         double bestSim = 0.0;
         if (hasSelection() && name.isEmpty()) {
-            bestSim = similarity(code.mid(c.start, c.end - c.start), selection());
+            bestSim = similarity(textOf(code, c), selection());
         }
-        for (int k = 0; k < forms.size(); k++) {
+        // The selection can give a global a new value in a loop, which is not its definition at the top
+        for (int k = 0; k < forms.size() && !selected.contains(name); k++) {
             const Node &f = forms.at(k);
             // What is all in the selection is replaced with it
             if (replaced.contains(k) || (hasSelection() && from <= f.start && f.end <= to)) {
@@ -2916,8 +2937,7 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
             }
             if (name.isEmpty() ? (definedName(f).isEmpty() && c.type == Node::List && symbolAt(f, 0) == symbolAt(c, 0) &&
                                   symbolAt(f, 0) != "print") : name == definedName(f)) {
-                double sim = name.isEmpty() ? similarity(code.mid(c.start, c.end - c.start),
-                                                         file.mid(f.start, f.end - f.start)) : 1.0;
+                double sim = name.isEmpty() ? similarity(textOf(code, c), textOf(file, f)) : 1.0;
                 if (sim > bestSim) {
                     best = k;
                     bestSim = sim;
@@ -2928,9 +2948,10 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
             const Node &f = forms.at(best);
             replaced.insert(best);
             pieces[i].replaces = best;
-            pieces[i].drop = flat(file.mid(f.start, f.end - f.start)) == text;
-        } else {
-            pieces[i].above = around >= 0 && !name.isEmpty();
+            pieces[i].drop = flat(textOf(file, f)) == text;
+        } else if (!name.isEmpty() && !selected.contains(name)) {
+            pieces[i].aboveConst = constStart >= 0 && isData(c);
+            pieces[i].above = around >= 0 && !pieces[i].aboveConst && isMadeOnce(c, codeForms);
         }
     }
 
@@ -2939,21 +2960,33 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
     int restLine = 1;
     QString above;
     int aboveLine = 1;
+    QString below;
+    int belowLine = 1;
+    QString aboveConst;
+    int aboveConstLine = 1;
     bool split = false;
-    for (const auto &p: pieces) {
-        split = split || p.replaces >= 0 || p.above;
+    // The piece that is a new version of the expression around the place. The rest of the code then goes above and
+    // below that as it is in the code, so that a call of a function stays below it.
+    int aroundNew = -1;
+    for (int i = 0; i < pieces.size(); i++) {
+        const Piece &p = pieces.at(i);
+        split = split || p.replaces >= 0 || p.above || p.aboveConst;
+        if (around >= 0 && p.replaces == around && !p.drop) {
+            aroundNew = i;
+        }
     }
     if (!split) {
         rest = code;
     }
-    for (const auto &p: pieces) {
+    for (int i = 0; i < pieces.size(); i++) {
+        const Piece &p = pieces.at(i);
         if (p.replaces >= 0 && !p.drop) {
             const Node &f = forms.at(p.replaces);
             Part part{f.start, f.end, p.text, p.line};
             // The comments above it and in its line are in the new one again
-            if (p.text.startsWith(';')) {
-                int s = lineStart(file, f.start);
-                while (s > 0 && s == lineStart(file, part.from)) {
+            int s = lineStart(file, f.start);
+            if (p.text.startsWith(';') && file.mid(s, f.start - s).trimmed().isEmpty()) {
+                while (s > 0) {
                     int prev = lineStart(file, s - 1);
                     if (!file.mid(prev, s - prev).trimmed().startsWith(';')) {
                         break;
@@ -2969,26 +3002,18 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
             notes.append(name.isEmpty() ? QObject::tr("replaces the %1 at line %2").arg(symbolAt(f, 0)).arg(f.line) :
                                           QObject::tr("replaces %1 at line %2").arg(name).arg(f.line));
         } else if (split && p.replaces < 0) {
-            QString &to = p.above ? above : rest;
+            const bool isBelow = aroundNew >= 0 && i > aroundNew && !p.aboveConst;
+            const bool isAbove = !isBelow && !p.aboveConst && (p.above || aroundNew >= 0);
+            QString &to = p.aboveConst ? aboveConst : (isBelow ? below : (isAbove ? above : rest));
+            int &line = p.aboveConst ? aboveConstLine : (isBelow ? belowLine : (isAbove ? aboveLine : restLine));
             if (to.isEmpty()) {
-                (p.above ? aboveLine : restLine) = p.line;
+                line = p.line;
             } else {
                 // Empty lines keep the line numbers when the pieces were together
-                int lines = p.line - ((p.above ? aboveLine : restLine) + int(to.count('\n')));
-                to += QString(qBound(1, lines, 2), '\n');
+                to += QString(qBound(1, p.line - (line + int(to.count('\n'))), 2), '\n');
             }
             to += p.text;
         }
-    }
-
-    // The expression around the place is new, so the rest of the code can only go above it
-    bool aroundNew = around >= 0 && std::any_of(pieces.begin(), pieces.end(), [&](const Piece &p) {
-        return p.replaces == around && !p.drop;
-    });
-    if (aroundNew && !rest.isEmpty()) {
-        above += (above.isEmpty() ? "" : "\n") + rest;
-        aboveLine = qMin(aboveLine, restLine);
-        rest.clear();
     }
 
     if (!above.isEmpty()) {
@@ -3008,6 +3033,19 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
         }
         res.append({pos, pos, above + "\n\n", aboveLine});
         notes.append(QObject::tr("new globals and functions above line %1").arg(file.left(pos).count('\n') + 1));
+    }
+
+    if (!below.isEmpty()) {
+        int pos = lineEnd(file, forms.at(around).end);
+        res.append({pos, pos, "\n\n" + below, belowLine - 2});
+        notes.append(QObject::tr("the code after it below it"));
+    }
+
+    if (!aboveConst.isEmpty()) {
+        int pos = lineStart(file, constStart);
+        res.append({pos, pos, aboveConst + "\n\n", aboveConstLine});
+        notes.append(QObject::tr("new buffers and lists above @const-start at line %1, as they cannot be changed below it")
+                     .arg(file.left(pos).count('\n') + 1));
     }
 
     if (!rest.isEmpty()) {
@@ -3033,6 +3071,29 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
     std::stable_sort(res.begin(), res.end(), [](const Part &a, const Part &b) {
         return a.from != b.from ? a.from < b.from : a.to < b.to;
     });
+    // Parts are not in each other: new code that would go into a part goes above that, and a part that starts in
+    // another one starts after it
+    for (int i = 1; i < res.size(); i++) {
+        const Part prev = res.at(i - 1);
+        Part &p = res[i];
+        if (p.from >= prev.to) {
+            continue;
+        }
+        if (p.from == p.to) {
+            // On lines of its own
+            int empty = 0;
+            while (empty < p.text.size() && p.text.at(empty) == '\n') {
+                empty++;
+            }
+            p.text = p.text.trimmed() + "\n\n";
+            p.codeLine += empty;
+            p.from = p.to = prev.from;
+            std::swap(res[i - 1], res[i]);
+        } else {
+            p.from = prev.to;
+            p.to = qMax(p.to, prev.to);
+        }
+    }
     if (where) {
         *where = notes.isEmpty() ? QObject::tr("the file has all of this already") : notes.join(", ");
     }
@@ -3042,11 +3103,18 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
 QStringList LispAiEdit::changedGlobals(const QList<Part> &parts) const
 {
     QStringList res;
+    if (!hasSelection()) {
+        return res;
+    }
+    const auto forms = formsOf(file);
+    const auto used = LispAiIndex::symbols(selection());
     for (const auto &p: parts) {
-        for (const auto &f: formsOf(file)) {
-            QString name = definedName(f);
-            if (hasSelection() && p.from <= f.start && f.end <= p.to && !(from <= f.start && f.end <= to) &&
-                    symbolAt(f, 0) != "defun" && !LispAiIndex::symbols(selection()).contains(name)) {
+        for (const auto &f: forms) {
+            const QString name = definedName(f);
+            // Not the definition that the selection is in, as the new code can be all of that
+            const bool around = f.start <= from && to <= f.end;
+            if (!name.isEmpty() && !around && p.from <= f.start && f.end <= p.to && !(from <= f.start && f.end <= to) &&
+                    symbolAt(f, 0) != "defun" && !used.contains(name)) {
                 res.append(name);
             }
         }
@@ -3093,7 +3161,7 @@ QList<LispAiCheck::Issue> LispAiEdit::problems(const QString &context, const QSt
         while (same < qMin(name.size(), like.size()) && name.at(same) == like.at(same)) {
             same++;
         }
-        if (same * 10 >= qMax(name.size(), like.size()) * 6) {
+        if (same * 10 >= qMax(name.size(), like.size()) * 6 || i.text.endsWith(" instead.")) {
             res.append(i);
         } else if (!outside->contains("`" + name + "`")) {
             outside->append("`" + name + "`");
@@ -3109,7 +3177,8 @@ bool LispAiEdit::isInside() const
 
 bool LispAiEdit::isAbout(const QString &request) const
 {
-    if (isEmpty() || isInside()) {
+    // A short file costs little to show, and new code has to fit to what it has
+    if (isEmpty() || isInside() || file.size() < 1500) {
         return !isEmpty();
     }
 
@@ -3156,8 +3225,7 @@ bool LispAiEdit::isInLoop() const
     std::function<void(const Node&)> find = [&](const Node &n) {
         if (n.start < pos && pos < n.end) {
             const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
-            const QString cond = h == "loopwhile" ? symbolAt(n, 1) : (h == "loopwhile-thd" ? symbolAt(n, 2) : QString());
-            res = (res && h != "defun" && h != "fn") || cond == "t" || cond == "true";
+            res = (res && h != "defun" && h != "fn") || isEndless(n, true);
             for (const auto &k: n.kids) {
                 find(k);
             }
@@ -3187,7 +3255,7 @@ QString LispAiEdit::withThreads(const QString &code) const
     auto forms = formsOf(code);
     for (int i = forms.size() - 1; more && i >= 0; i--) {
         // A new version of the main loop of the file stays as it is
-        auto p = parts(code.mid(forms.at(i).start, forms.at(i).end - forms.at(i).start));
+        auto p = parts(textOf(code, forms.at(i)));
         if (isEndless(forms.at(i)) && p.size() == 1 && p.first().text.contains("loopwhile") &&
                 !(p.first().from < p.first().to && !hasSelection() && file.mid(p.first().from, 10) == "(loopwhile")) {
             const Node &cond = forms.at(i).kids.at(1);
@@ -3202,7 +3270,7 @@ QString LispAiEdit::enclosing() const
 {
     for (const auto &f: formsOf(file)) {
         if (f.start < from && from < f.end) {
-            return file.mid(f.start, f.end - f.start);
+            return textOf(file, f);
         }
     }
     return QString();
@@ -3238,7 +3306,8 @@ QString LispAiEdit::view(int maxChars, const QString &request) const
     int last = 0;
     for (const auto &f: forms) {
         int e = lineEnd(file, f.end);
-        if (e < last) {
+        // Not a second piece for a line that has two expressions
+        if (e <= last) {
             continue;
         }
         double score = 1.0 / (2.0 + qAbs(f.start - pos) / 1000.0);

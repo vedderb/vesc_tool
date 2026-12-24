@@ -187,7 +187,8 @@ public:
     // for something new, for which the model needs all of the reference.
     bool isInside() const;
     // If the model needs the file for the request. A small model does worse with a file that has nothing to do with it,
-    // so without a selection or a cursor in the code the request has to be about the file by its words.
+    // so without a selection or a cursor in the code the request has to be about the file by its words. A short file
+    // is always needed, as it costs little and the new code has to fit to it.
     bool isAbout(const QString &request) const;
     // If the place is in a loop that runs all the time
     bool isInLoop() const;

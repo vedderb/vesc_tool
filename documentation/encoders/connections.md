@@ -23,9 +23,9 @@ The supply is 5 V and GND from the same port.
 
 - **VESC Minim** differs from the others, see [below](#vesc-minim).
 - **VESC Duet and Duet XS** only support hall sensors. The ABI encoder of VESC Labs works there in hall sensor mode, for motors with at most 32 poles. The package **VL ABI Encoder Config** sets it up.
-- **VESC Maxim, Maxim+ and Pronto** share the sensor pins with the UART. From firmware 7.00 the UART pins are released by themselves when a sensor is used, and before that the UART app has to be turned off. The buttons for reverse and cruise control in the ADC app are on the same pins, so they cannot be used together with a sensor.
+- **VESC Maxim, Maxim+ and Pronto** share the sensor pins with the UART. From firmware 7.00 the UART pins are released by themselves when a sensor is used, and before that the UART app has to be turned off. For AMT22 and TLE5012 this works from firmware 8.00. The buttons for reverse and cruise control in the ADC app are on the same pins, so they cannot be used together with a sensor.
 - **VESC Pronto shipped until 2026-03-15**, with a green board: A and I of the ABI encoder are swapped on the board. Swap the two wires of the encoder. Later boards are black and correct.
-- **SPI encoders for the COMM port**, such as AS5X47U, MT6816, MT6835, MA782 and BiSS-C, do not work on VESC Labs controllers, as there is no SPI clock on a pin that the firmware can use for them. Use one of the types in the table.
+- **SPI encoders for the COMM port**, such as AS5X47U, MT6816, MT6835, MA782 and BiSS-C, do not work on VESC Labs controllers, as there is no SPI clock on a pin that the firmware can use for them. From firmware 8.00 they give the fault `ENCODER_SPI`. Use one of the types in the table.
 
 ## VESC Minim
 

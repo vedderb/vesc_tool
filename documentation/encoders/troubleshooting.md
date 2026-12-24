@@ -36,7 +36,7 @@ Noise from the motor wires reaches the encoder signals. If the error rate in `en
 
 - **"Encoder support is not enabled"**: **Sensor Port Mode** is on **Hall Sensors**, was not written to the controller, or needs pins that the controller does not have.
 - **Sensor Mode is not on Encoder**: many VESC Labs controllers only prepare the sensor pins for the encoder with that. Write the motor configuration after changing it.
-- **The ratio is 0**: a fault stopped the detection. Look in **Terminal > Print Faults**.
+- **A fault stopped the detection**: the message has the name of the fault, and **Terminal > Print Faults** has more about it. Firmware before 8.00 does not send the fault, and the ratio is 0 then. VESC Tool before 8.00 shows the message about encoder support instead.
 - **Another ratio each time**: the current is too low to turn the motor, the motor is loaded, or the encoder signal is bad.
 
 ## Which faults each type can give
@@ -45,7 +45,7 @@ Noise from the motor wires reaches the encoder signals. If the error rate in `en
 |---|---|
 | AS5047 Encoder | `ENCODER_SPI` |
 | AS5X47U Encoder (SPI) | `ENCODER_SPI`, `ENCODER_NO_MAGNET`, `ENCODER_MAGNET_TOO_STRONG`, `ENCODER_FAULT` |
-| MT6816 Encoder (SPI) | `ENCODER_NO_MAGNET` |
+| MT6816 Encoder (SPI) | `ENCODER_SPI`, `ENCODER_NO_MAGNET` |
 | MT6835 Encoder (SPI) | `ENCODER_SPI` |
 | AMT22 (SW SPI) | `ENCODER_SPI` |
 | TLE5012 Encoder (SSC SW), (SSC HW) | `ENCODER_FAULT` |
@@ -57,12 +57,14 @@ Noise from the motor wires reaches the encoder signals. If the error rate in `en
 
 - Most of them come when about 5 % of the readings are bad, so single errors do no harm.
 - They only come while the encoder is used, which is below **Sensorless ERPM**.
-- **No fault does not mean that the encoder is right.** With ABI and PWM a broken wire is not noticed. An AS5047 that is disconnected can read as a constant angle without a fault. In `encoder` the value is then always 0 or 65535.
+- **No fault does not mean that the encoder is right.** With ABI and PWM a broken wire is not noticed. Before firmware 8.00 an AS5047 that is disconnected can also read as a constant angle without a fault. In `encoder` the value is then always 0 or 65535.
 - **Encoder Slip** can be turned on for all types and finds many of these cases, see below.
 
 ## Encoder SPI
 
 The readings from the encoder are missing or damaged. Check the wires, the supply, that **Sensor Port Mode** is the right type, and that no app uses the same pins. If it comes with high current, see the part about noise.
+
+On VESC Labs controllers it also comes when **Sensor Port Mode** is set to a type for the COMM port, such as AS5X47U or BiSS-C. Those do not work there, see [connections](connections.md).
 
 ## No magnet and magnet too strong
 

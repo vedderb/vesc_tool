@@ -186,11 +186,10 @@ Item {
         target: mCommands
 
         function onEncoderParamReceived(res) {
-            if (res.offset > 1000.0) {
-                VescIf.emitStatusMessage("Encoder not enabled in firmware", false)
-                VescIf.emitMessageDialog("Error",
-                                         "Encoder support is not enabled. Enable it in the general settings.",
-                                         false, false)
+            var error = Utility.encoderDetectError(res.offset)
+            if (error !== "") {
+                VescIf.emitStatusMessage("Encoder Detection Failed", false)
+                VescIf.emitMessageDialog("Error", error, false, false)
             } else if (res.offset >= 0.0) {
                 // Flux linkage detection sends -1 when it found no valid encoder
                 VescIf.emitStatusMessage("Encoder Result Received", true)

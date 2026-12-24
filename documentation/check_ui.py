@@ -141,7 +141,12 @@ for n in names:
     first, variant = re.match(r"(.*?)(\((?:SSC HW|Multiturn)\))?$", n).groups()
     check(plain(first) in overview and (not variant or plain(variant) in overview), "encoders/README.md: %s is missing" % n)
 
-code = read(BLDC + "/encoder/encoder.c").split("void encoder_check_faults(")[1].split("\n}")[0].split("switch (m_conf->m_sensor_port_mode)")[1]
+code = read(BLDC + "/encoder/encoder.c").split("void encoder_check_faults(")[1].split("\n}")[0]
+# What hardware without SPI on the COMM port does with those types is described in the text
+no_spi = re.search(r"#ifndef HW_SPI_DEV\n(.*?)#endif", code, re.S)
+check(no_spi and set(re.findall(r"FAULT_CODE_(\w+)", no_spi.group(1))) == {"ENCODER_SPI"},
+      "encoders/connections.md: the fault without SPI on the COMM port")
+code = code.replace(no_spi.group(0) if no_spi else "", "").split("switch (m_conf->m_sensor_port_mode)")[1]
 gives, now = {}, []
 for m in re.finditer(r"case SENSOR_PORT_MODE_(\w+):|FAULT_CODE_(\w+)|break;", code):
     if m.group(1):
@@ -234,7 +239,7 @@ FACTS = [
     ("log-analysis.md", "Distance ABS divided by the total time", "pages/pageloganalysis.cpp", r"3\.6 \* metersAbs / \(double\(timeTotMs\)"),
     ("motor-analysis.md", "about 0.39 % per °C", "pages/pagemotorcomparison.h", r"r \* 0\.00386"),
     ("faults/README.md", "which is 500 ms by default", "@conf", r"<m_fault_stop_time_ms>[\s\S]*?<valInt>500</valInt>"),
-    ("faults/README.md", "starts over after 20 faults", "../bldc/terminal.c", r"FAULT_VEC_LEN\s+20\b[\s\S]*fault_vec_write >= FAULT_VEC_LEN"),
+    ("faults/README.md", "has the last 20 faults", "../bldc/terminal.c", r"FAULT_VEC_LEN\s+20\b[\s\S]*fault_vec\[fault_vec_write % FAULT_VEC_LEN\]"),
     ("faults/README.md", "blinks the code of the fault", "../bldc/main.c", r"for \(int i = 0;i < \(int\)fault;i\+\+\)"),
     ("faults/voltage.md", "at 1000 and 1100 V", "@conf", r"<l_battery_regen_cut_start>[\s\S]*?<valDouble>1000</valDouble>[\s\S]*<l_battery_regen_cut_end>[\s\S]*?<valDouble>1100</valDouble>"),
     ("faults/voltage.md", "fell below 2.9 V", "../bldc/irq_handlers.c", r"PWR_CR_PLS_LEV7 \| PWR_CR_PVDE; // level 7 = 2\.9V"),
@@ -371,7 +376,7 @@ two motor wires were changed
 abi encoder counts is wrong.
 abi the index pulse is missing.
 "encoder support is not enabled"
-the ratio is 0
+a fault stopped the detection
 another ratio each time
 no fault does not mean that the encoder is right.
 there is no fault for hall sensors.

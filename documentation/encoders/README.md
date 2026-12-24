@@ -38,7 +38,7 @@ Choose the type in **Motor Settings > General > Sensors > Sensor Port Mode**. Th
 | PWM + ABI, PWM + ABI Inverted | Yes, from the PWM signal | Then as fast as ABI. The PPM app has to be off. |
 | PWM | Yes | Simple, but slower than the others. The PPM app has to be off. |
 | AS5047 Encoder | Yes | The setup finds it by itself |
-| AMT22 (SW SPI), TLE5012 Encoder (SSC SW) | Yes | Turn off the UART app |
+| AMT22 (SW SPI), TLE5012 Encoder (SSC SW) | Yes | Before firmware 8.00, turn off the UART app on VESC Maxim, Maxim+ and Pronto |
 | Custom Encoder | Depends | The angle comes from a LispBM script with `set-encoder` or from a native library |
 
 These need pins on the COMM port that VESC Labs controllers do not have, see [connections](connections.md):

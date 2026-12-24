@@ -80,6 +80,7 @@
 * Faster BLE transfers with larger writes when the MTU allows it. On Android the connection priority is raised during transfers, with an option to keep it raised.
 * Faster QML loading on connect and when switching CAN device.
 * Mobile FOC detection shows Lq - Ld and the encoder result, and applies the encoder settings.
+* The encoder detection says which fault stopped it, with firmware 8.00.
 * IMU detection and direction setup work across firmware versions.
 * Fixed profiles being sent to the VESC Express instead of the motor controller.
 * Fixed LispBM upload in the mobile UI not erasing the old code first.

@@ -23,7 +23,7 @@ A fault stops the motor to protect the controller, the motor or the battery. The
 | Cycles running | Control cycles since the motor was started. A low number means that it stopped right at the start. |
 | Temperature | Temperature of the MOSFETs in °C |
 
-- The list starts over after 20 faults, so it can be short or empty although there were many.
+- The list has the last 20 faults. Before firmware 8.00 it starts over after 20, so it can be short or empty although there were many.
 - A new fault is not listed while another one is active. The first one is the one to look for.
 - [Realtime Data](../data-analysis/realtime-data.md) shows the fault while it is active.
 - To see the currents and voltages just before the fault, use **T Fault** in [Sampled Data](../data-analysis/sampled-data.md).

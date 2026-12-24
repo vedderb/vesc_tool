@@ -180,6 +180,7 @@ void LispAiIndex::update()
     mFunctions.clear();
     mKeywords.clear();
     mDocFreq.clear();
+    mHardwareKeywords.clear();
 
     initQCodeEditorResources();
     QFile fl(":/languages/lisp.xml");
@@ -228,6 +229,10 @@ void LispAiIndex::update()
             }
             if (!f->firmware.isEmpty() && (c.firmware.isEmpty() || compareVersions(f->firmware, c.firmware) > 0)) {
                 c.firmware = f->firmware;
+            }
+            // And on the controller that has them, when the others do not
+            if (!f->hardware.isEmpty()) {
+                c.hardware = f->hardware;
             }
         }
         if (esc != express) {
@@ -286,12 +291,21 @@ void LispAiIndex::add(Chunk c)
 
 void LispAiIndex::readDocs(const QStringList &paths)
 {
+    // A page about a controller also has the words that people search for what it has, such as lamp. Those that the
+    // other pages use often, such as load, say nothing about the controller and are left out below.
     static const QRegularExpression hardwareRx("^---\\n(?:[^\\n]+\\n)*?hardware: *([^\\n]+)");
+    static const QRegularExpression keywordsRx("^---\\n(?:[^\\n]+\\n)*?keywords: *([^\\n]+)");
     QHash<QString, QString> hardware;
     for (const auto &path: paths) {
         QFile f(path);
         if (path.startsWith(":/documentation/") && f.open(QIODevice::ReadOnly)) {
-            hardware[path] = hardwareRx.match(QString::fromUtf8(f.readAll())).captured(1).trimmed();
+            const QString page = QString::fromUtf8(f.readAll());
+            hardware[path] = hardwareRx.match(page).captured(1).trimmed();
+            if (!hardware[path].isEmpty()) {
+                for (const auto &k: keywordsRx.match(page).captured(1).split(',', Qt::SkipEmptyParts)) {
+                    mHardwareKeywords[hardware[path]].append(k.trimmed().toLower());
+                }
+            }
         }
     }
 
@@ -342,6 +356,7 @@ void LispAiIndex::readDocs(const QStringList &paths)
 
     // The text of chapters before their first heading, such as the introduction to plotting with an example.
     // Headings that are a single lowercase symbol are the functions above.
+    QString general;
     for (const auto &path: paths) {
         QFile f(path);
         if (!f.open(QIODevice::ReadOnly)) {
@@ -349,6 +364,9 @@ void LispAiIndex::readDocs(const QStringList &paths)
         }
 
         QString text = QString::fromUtf8(f.readAll());
+        if (hardware.value(path).isEmpty()) {
+            general += text + "\n";
+        }
         QList<QRegularExpressionMatch> heads;
         auto it = headingRx.globalMatch(text);
         while (it.hasNext()) {
@@ -391,6 +409,22 @@ void LispAiIndex::readDocs(const QStringList &paths)
             c.text = body;
             add(c);
         }
+    }
+
+    for (auto it = mHardwareKeywords.begin(); it != mHardwareKeywords.end(); ++it) {
+        QStringList own;
+        for (const auto &k: it.value()) {
+            auto uses = QRegularExpression("\\b" + QRegularExpression::escape(k) + "s?\\b",
+                                           QRegularExpression::CaseInsensitiveOption).globalMatch(general);
+            int num = 0;
+            for (; uses.hasNext() && num < 10; num++) {
+                uses.next();
+            }
+            if (num < 10) {
+                own.append(k);
+            }
+        }
+        it.value() = own;
     }
 }
 
@@ -618,6 +652,39 @@ static bool isNamed(const QString &hardware, const QString &text)
 {
     return hardware.isEmpty() || QRegularExpression("\\b" + QRegularExpression::escape(hardware) + "\\b",
                                                     QRegularExpression::CaseInsensitiveOption).match(text).hasMatch();
+}
+
+QString LispAiIndex::hardwareAbout(const QString &text, const QString &hardware) const
+{
+    QStringList res;
+    for (auto it = mHardwareKeywords.constBegin(); it != mHardwareKeywords.constEnd(); ++it) {
+        if (hardware.isEmpty() || !isNamed(it.key(), hardware)) {
+            continue;
+        }
+        for (const auto &k: it.value()) {
+            // Not its own name, which says nothing about the text
+            if (k.size() < 4 || k == it.key().toLower()) {
+                continue;
+            }
+            if (QRegularExpression("\\b" + QRegularExpression::escape(k) + "s?\\b",
+                                   QRegularExpression::CaseInsensitiveOption).match(text).hasMatch()) {
+                res.append(it.key());
+                break;
+            }
+        }
+    }
+    return res.join(' ');
+}
+
+QVector<const LispAiIndex::Chunk*> LispAiIndex::hardwareFunctions(const QString &text) const
+{
+    QVector<const Chunk*> res;
+    for (const auto &c: mChunks) {
+        if (c.kind == Function && !c.hardware.isEmpty() && isNamed(c.hardware, text)) {
+            res.append(&c);
+        }
+    }
+    return res;
 }
 
 QVector<LispAiIndex::Hit> LispAiIndex::search(const QString &query, const QSet<Kind> &kinds, int num,
@@ -3996,20 +4063,75 @@ public:
         }
     }
 
-    // What only the controller has that the request or the file names, or the connected one when a function that only it
-    // has is among those that fit the request best
+    // What only the controller has that the request or the file names, or the connected one when the request is about
+    // something that only it has
     void addHardware(const QString &request, const QString &file) {
         QString names = request + " " + file;
-        for (const auto &h: mIndex.search(request, {LispAiIndex::Function}, 3, mPlatform, mFirmware, mHardware)) {
+        // One of its functions in the request or the file names it too
+        for (const auto &name: LispAiIndex::symbols(request + " " + file)) {
+            auto f = mIndex.function(name);
+            if (f && !f->hardware.isEmpty()) {
+                names += " " + f->hardware;
+            }
+        }
+        // The connected one: the function that fits the request best is one that only it has, or the request has a
+        // word that its page is found by. Not when its function is among the three best, as that brought the wheel
+        // speed sensor to every tenth request that has nothing to do with it, for words such as second and turn.
+        for (const auto &h: mIndex.search(request, {LispAiIndex::Function}, 1, mPlatform, mFirmware, mHardware)) {
             names += " " + h.chunk->hardware;
         }
+        names += " " + mIndex.hardwareAbout(request, mHardware);
+        // The searches below only find what a controller has when it is named here
+        mNamed = names;
 
+        // Of its page what fits about as well as the best, so that a common word such as second does not bring
+        // everything, and two of its examples
+        QVector<const LispAiIndex::Chunk*> texts;
+        QVector<const LispAiIndex::Chunk*> examples;
+        double best = 0.0;
         for (const auto &h: mIndex.search(request, {LispAiIndex::Function, LispAiIndex::Section}, 1000, mPlatform,
                                           mFirmware, names)) {
-            if (!h.chunk->hardware.isEmpty() && mHardwareNum < 4) {
-                add(h.chunk, 1000);
-                mHardwareNum++;
+            if (!h.chunk->hardware.isEmpty() && texts.size() < 4 && h.score >= 0.5 * best) {
+                best = qMax(best, h.score);
+                texts.append(h.chunk);
             }
+        }
+        best = 0.0;
+        for (const auto &h: mIndex.search(request, {LispAiIndex::Example}, 1000, mPlatform, mFirmware, names)) {
+            if (!h.chunk->hardware.isEmpty() && examples.size() < 2 && h.score >= 0.5 * best) {
+                best = qMax(best, h.score);
+                examples.append(h.chunk);
+            }
+        }
+
+        // First the functions of the controller that those use, as code is of no use without what its functions take.
+        // Then its other functions, at most six in all: a controller has few of its own, and a word such as blinker
+        // tells that the request is about the controller but not which of them it needs.
+        QVector<const LispAiIndex::Chunk*> functions;
+        for (const auto &c: texts + examples) {
+            if (c->kind == LispAiIndex::Function) {
+                continue;
+            }
+            for (const auto &name: LispAiIndex::symbols(c->text)) {
+                auto f = mIndex.function(name);
+                if (f && !f->hardware.isEmpty() && !functions.contains(f)) {
+                    functions.append(f);
+                }
+            }
+        }
+        for (const auto &f: mIndex.hardwareFunctions(names)) {
+            if (!functions.contains(f)) {
+                functions.append(f);
+            }
+        }
+        for (const auto &f: functions.mid(0, 6)) {
+            add(f, 1000);
+        }
+        for (const auto &c: texts) {
+            add(c, 1000);
+        }
+        for (const auto &c: examples) {
+            add(c, 1400);
         }
     }
 
@@ -4024,14 +4146,14 @@ public:
         bool gps = gpsRx.match(query).hasMatch();
         QVector<LispAiIndex::Hit> f;
         for (const auto &h: mIndex.search(query, {LispAiIndex::Function}, functions * 3, mPlatform, mFirmware,
-                                          mHardware)) {
+                                          mNamed)) {
             const QString &n = h.chunk->name;
             if (f.size() < functions && (other || !(n.startsWith("canget-") || n.startsWith("canset-"))) &&
                     (gps || !n.startsWith("gnss-"))) {
                 f.append(h);
             }
         }
-        auto s = mIndex.search(query, {LispAiIndex::Section}, 1, mPlatform, mFirmware, mHardware);
+        auto s = mIndex.search(query, {LispAiIndex::Section}, 1, mPlatform, mFirmware, mNamed);
         auto e = mIndex.search(query, {LispAiIndex::Example}, examples, mPlatform, mFirmware);
         auto g = mIndex.search(query, {LispAiIndex::Glossary}, 1, mPlatform, mFirmware);
         if (!texts) {
@@ -4062,7 +4184,9 @@ private:
     QString mPlatform;
     QString mFirmware;
     QString mHardware;
-    int mHardwareNum = 0;
+    // The request, the file and the controllers that addHardware found the request to be about. Empty until then,
+    // which names none.
+    QString mNamed;
     QSet<const LispAiIndex::Chunk*> mHave;
 };
 
@@ -5588,9 +5712,20 @@ QList<LispAiCheck::Issue> LispAiConversation::checkCode(const QString &code)
     for (const auto &p: parts) {
         replaced += mEdit.file.mid(p.from, p.to - p.from) + "\n";
     }
+    // An output that the new code switches with a function that only the controller has, such as hw-set-out on the
+    // VESC Minim, is moved there and not lost
+    static const QRegularExpression outputRx("^(gpio-write|set-aux|pwm-set)");
+    bool movedOutput = false;
+    for (const auto &name: LispAiIndex::symbols(code)) {
+        auto f = LispAiIndex::instance().function(name);
+        if (f && !f->hardware.isEmpty() && calls(code, name) > 0 && calls(replaced, name) == 0) {
+            movedOutput = true;
+        }
+    }
     QStringList lost;
     for (const auto &name: LispAiIndex::symbols(replaced)) {
-        if (name.contains(commandRx) && !mRequest.contains(name) && LispAiIndex::instance().function(name)) {
+        if (name.contains(commandRx) && !mRequest.contains(name) && LispAiIndex::instance().function(name) &&
+                !(movedOutput && name.contains(outputRx))) {
             const int before = calls(replaced, name);
             const int now = calls(code, name);
             if (now == 0) {

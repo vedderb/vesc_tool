@@ -78,6 +78,11 @@ public:
     // What only one controller has is left out, unless hardware names that controller
     QVector<Hit> search(const QString &query, const QSet<Kind> &kinds, int num, const QString &platform = QString(),
                         const QString &firmware = QString(), const QString &hardware = QString()) const;
+    // The controllers that hardware names and that have something for what the text is about, by the search words
+    // of their pages that the other pages seldom use, such as lamp for the outputs of one
+    QString hardwareAbout(const QString &text, const QString &hardware) const;
+    // The functions that only the controllers have that the text names
+    QVector<const Chunk*> hardwareFunctions(const QString &text) const;
     QString render(const Chunk *chunk, int maxChars) const;
     int size() const { return mChunks.size(); }
 
@@ -89,6 +94,8 @@ private:
     QHash<QString, int> mFunctions;
     QSet<QString> mKeywords;
     QHash<QString, int> mDocFreq;
+    // Of each controller with a page, what people search for that the page is about
+    QHash<QString, QStringList> mHardwareKeywords;
     double mAvgLength = 1.0;
     QString mKey;
 

@@ -307,7 +307,7 @@ static void showHelp()
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
     qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
     qDebug() << "--helpAsk [question] : Ask the language model as the help panel does, and print the texts that it got and the answer as JSON.";
-    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS, LISPAI_FIX_ATTEMPTS and LISPAI_C override the settings, and LISPAI_THINK lets the model think.";
+    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS, LISPAI_FIX_ATTEMPTS and LISPAI_C override the settings, LISPAI_HARDWARE names the controller that is connected, such as Minim, and LISPAI_THINK lets the model think.";
 }
 
 #ifdef Q_OS_LINUX
@@ -1165,7 +1165,8 @@ int main(int argc, char *argv[])
             out << index.size() << " pieces\n";
             const QStringList kinds = {"function", "section", "example", "glossary"};
             for (int k = 0; k < kinds.size(); k++) {
-                for (const auto &h: index.search(lispAiSearchQuery, {LispAiIndex::Kind(k)}, 6, platform, firmware)) {
+                for (const auto &h: index.search(lispAiSearchQuery, {LispAiIndex::Kind(k)}, 6, platform, firmware,
+                                                  qEnvironmentVariable("LISPAI_HARDWARE"))) {
                     out << kinds.at(k) << "\t" << QString::number(h.score, 'f', 2) << "\t" << h.chunk->source
                         << "\t" << h.chunk->name << "\n";
                 }
@@ -1309,7 +1310,10 @@ int main(int argc, char *argv[])
             const QString dir = QFileInfo(p.value(2)).absolutePath();
             QString target;
             if (!platform.isEmpty()) {
+                // As the panel names the controller that is connected, such as hardware Minim
+                const QString hardware = qEnvironmentVariable("LISPAI_HARDWARE");
                 target = (platform == "ESC" ? QString("VESC motor controller (ESC)") : "VESC " + platform) +
+                         (hardware.isEmpty() ? QString() : ", hardware " + hardware) +
                          (firmware.isEmpty() ? QString() : ", firmware " + firmware);
             }
 
@@ -1416,7 +1420,9 @@ int main(int argc, char *argv[])
                 QString request = readFile(p.value(1));
                 auto t = LispAiPrompt::taskFor(task, request, edit);
                 qDebug() << "Task:" << t.id;
-                QString user = LispAiPrompt::userMessage(t, request, code, edit, QString(), platform,
+                const QString hardware = qEnvironmentVariable("LISPAI_HARDWARE");
+                QString user = LispAiPrompt::userMessage(t, request, code, edit,
+                                                         hardware.isEmpty() ? QString() : "hardware " + hardware, platform,
                                                          firmware,
                                                          LispAiConversation::budget(), &docs,
                                                          LispAiCheck::importedCode(code + edit.file,

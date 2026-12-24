@@ -52,6 +52,7 @@ HEADERS += \
     $$PWD/adcmap.h \
     $$PWD/nrfpair.h \
     $$PWD/scripteditor.h \
+    $$PWD/lispaimodels.h \
     $$PWD/lispassistant.h \
     $$PWD/vtextbrowser.h \
     $$PWD/parameditstring.h \
@@ -96,6 +97,7 @@ SOURCES += \
     $$PWD/adcmap.cpp \
     $$PWD/nrfpair.cpp \
     $$PWD/scripteditor.cpp \
+    $$PWD/lispaimodels.cpp \
     $$PWD/lispassistant.cpp \
     $$PWD/vtextbrowser.cpp \
     $$PWD/parameditstring.cpp \

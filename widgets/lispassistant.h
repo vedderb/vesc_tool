@@ -90,6 +90,7 @@ private:
     void render();
     void clear();
     void showSettings();
+    void showModels();
     void setBusy(bool busy);
     bool codeFromDbc(QString *code);
 };

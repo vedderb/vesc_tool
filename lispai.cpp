@@ -18,6 +18,7 @@
     */
 
 #include "lispai.h"
+#include "lispailocal.h"
 #include "codeloader.h"
 #include "lispbytecode.h"
 #include "ctolisp.h"
@@ -37,6 +38,10 @@
 #include <algorithm>
 #include <functional>
 #include <cmath>
+
+#ifndef Q_OS_IOS
+#include <QProcess>
+#endif
 
 // Major and minor only, as a device reports no patch version
 static int compareVersions(const QString &a, const QString &b)
@@ -3465,6 +3470,10 @@ LispAiClient::LispAiClient(QObject *parent) : QObject(parent)
 {
     mHealthTimer.setInterval(500);
     connect(&mHealthTimer, &QTimer::timeout, this, &LispAiClient::checkHealth);
+    connect(LispAiLocal::instance(), &LispAiLocal::changed, this, [this]() {
+        mNoGpu = false;
+        stopServer();
+    });
 }
 
 void LispAiClient::checkHealth()
@@ -3490,8 +3499,12 @@ void LispAiClient::checkHealth()
             mWaitingForServer = false;
             mHealthTimer.stop();
             send();
-        } else if (!mServer || mServer->state() == QProcess::NotRunning) {
-            startServerAndSend();
+        } else {
+#ifndef Q_OS_IOS
+            if (!mServer || mServer->state() == QProcess::NotRunning) {
+                startServerAndSend();
+            }
+#endif
         }
     });
 }
@@ -3503,6 +3516,10 @@ LispAiClient::~LispAiClient()
 
 QString LispAiClient::settingUrl()
 {
+    if (!LispAiLocal::used().id.isEmpty()) {
+        return LispAiLocal::url();
+    }
+
     // The environment can override the settings, for running evaluations from the command line
     QString url = qEnvironmentVariable("LISPAI_URL", QSettings().value("lispAi/url", "http://127.0.0.1:8080")
                                        .toString()).trimmed();
@@ -3517,7 +3534,8 @@ QString LispAiClient::settingUrl()
 
 bool LispAiClient::settingStartServer()
 {
-    return !qEnvironmentVariableIsSet("LISPAI_URL") && QSettings().value("lispAi/startServer", false).toBool();
+    return !LispAiLocal::used().id.isEmpty() ||
+            (!qEnvironmentVariableIsSet("LISPAI_URL") && QSettings().value("lispAi/startServer", false).toBool());
 }
 
 void LispAiClient::chat(const QJsonArray &messages, double temperature, double frequencyPenalty)
@@ -3551,11 +3569,14 @@ void LispAiClient::chat(const QJsonArray &messages, double temperature, double f
 
 void LispAiClient::startServerAndSend()
 {
+#ifndef Q_OS_IOS
     QSettings s;
-    QString program = s.value("lispAi/serverPath", "llama-server").toString().trimmed();
+    const bool local = !LispAiLocal::used().id.isEmpty();
+    QString program = local ? LispAiLocal::program() :
+                              s.value("lispAi/serverPath", "llama-server").toString().trimmed();
     QString model = s.value("lispAi/modelPath").toString().trimmed();
 
-    if (model.isEmpty()) {
+    if (model.isEmpty() && !local) {
         fail(tr("No model file is set for starting llama-server. Choose a GGUF file in the settings."));
         return;
     }
@@ -3576,6 +3597,17 @@ void LispAiClient::startServerAndSend()
         });
         connect(mServer, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
                 [this](int code, QProcess::ExitStatus) {
+            if (mWaitingForServer && !mNoGpu && LispAiLocal::useGpu() && !LispAiLocal::used().id.isEmpty()) {
+                // Too little memory or a problem of the driver, which the processor does not have
+                mNoGpu = true;
+                emit status(tr("The model did not start on the graphics card. Trying the processor..."));
+                QTimer::singleShot(0, this, [this]() {
+                    if (mWaitingForServer) {
+                        startServerAndSend();
+                    }
+                });
+                return;
+            }
             if (mWaitingForServer) {
                 fail(tr("llama-server stopped with code %1.\n\n%2").arg(code).arg(mServerLog.right(2000)));
             }
@@ -3589,21 +3621,35 @@ void LispAiClient::startServerAndSend()
     QUrl url(settingUrl());
     QStringList args = {"-m", model, "--host", "127.0.0.1", "--port", QString::number(url.port(8080))};
     args += QProcess::splitCommand(s.value("lispAi/serverArgs", "-c 8192").toString());
+    if (local) {
+        args = LispAiLocal::arguments(LispAiLocal::useGpu() && !mNoGpu);
+    }
+    mServer->setProcessEnvironment(local ? LispAiLocal::environment() : QProcessEnvironment::systemEnvironment());
 
     mServerLog.clear();
-    emit status(tr("Starting llama-server and loading the model..."));
+    if (!mNoGpu) {
+        emit status(tr("Starting llama-server and loading the model..."));
+    }
     mServer->start(program, args);
+#endif
 }
 
 void LispAiClient::stopServer()
 {
+#ifndef Q_OS_IOS
     if (mServer && mServer->state() != QProcess::NotRunning) {
+#ifdef Q_OS_WIN
+        // Programs without a window do not get the request to close there
+        mServer->kill();
+#else
         mServer->terminate();
+#endif
         if (!mServer->waitForFinished(3000)) {
             mServer->kill();
             mServer->waitForFinished(1000);
         }
     }
+#endif
 }
 
 void LispAiClient::send()
@@ -3619,8 +3665,9 @@ void LispAiClient::send()
     body["max_tokens"] = qEnvironmentVariableIsSet("LISPAI_MAX_TOKENS") ?
                 qEnvironmentVariableIntValue("LISPAI_MAX_TOKENS") : s.value("lispAi/maxTokens", 1500).toInt();
 
+    const bool local = !LispAiLocal::used().id.isEmpty();
     QString model = qEnvironmentVariable("LISPAI_MODEL", s.value("lispAi/model").toString()).trimmed();
-    if (!model.isEmpty()) {
+    if (!model.isEmpty() && !local) {
         body["model"] = model;
     }
 
@@ -3630,7 +3677,8 @@ void LispAiClient::send()
 
     QNetworkRequest req(QUrl(settingUrl() + "/v1/chat/completions"));
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    QString key = qEnvironmentVariable("LISPAI_KEY", s.value("lispAi/apiKey").toString()).trimmed();
+    QString key = local ? LispAiLocal::key() :
+                          qEnvironmentVariable("LISPAI_KEY", s.value("lispAi/apiKey").toString()).trimmed();
     if (!key.isEmpty()) {
         req.setRawHeader("Authorization", "Bearer " + key.toUtf8());
     }

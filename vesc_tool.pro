@@ -196,6 +196,7 @@ SOURCES += main.cpp\
     codeloader.cpp \
     lispbytecode.cpp \
     lispai.cpp \
+    lispailocal.cpp \
     lispaitrial.cpp \
     ctolisp.cpp \
     datatypes.cpp \
@@ -230,6 +231,7 @@ HEADERS  += mainwindow.h \
     codeloader.h \
     lispbytecode.h \
     lispai.h \
+    lispailocal.h \
     lispaitrial.h \
     ctolisp.h \
     boardsetupwindow.h \

@@ -28,7 +28,6 @@
 #include <QSet>
 #include <QJsonArray>
 #include <QPointer>
-#include <QProcess>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QElapsedTimer>
@@ -197,6 +196,8 @@ private:
     Place place() const;
 };
 
+class QProcess;
+
 struct LispAiTask
 {
     QString id;
@@ -274,6 +275,8 @@ private:
     double mTemperature = -1.0;
     double mFrequencyPenalty = 0.0;
     bool mWaitingForServer = false;
+    // The local model did not start on the graphics card
+    bool mNoGpu = false;
     QTimer mHealthTimer;
     QElapsedTimer mServerStarted;
     QElapsedTimer mRequestTime;

@@ -1081,6 +1081,7 @@
      <string>Tools</string>
     </property>
     <addaction name="actionMotorCalculator"/>
+    <addaction name="actionLocalLanguageModel"/>
    </widget>
    <widget class="QMenu" name="menuTools_2">
     <property name="title">
@@ -1511,6 +1512,14 @@ p, li { white-space: pre-wrap; }
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actionLocalLanguageModel">
+   <property name="text">
+    <string>Local Language Model...</string>
+   </property>
+   <property name="toolTip">
+    <string>Download a language model to this computer for the Lisp Assistant</string>
    </property>
   </action>
   <action name="actionMotorCalculator">

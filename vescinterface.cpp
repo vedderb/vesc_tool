@@ -35,6 +35,7 @@
 #include <cmath>
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
+#include "lispailocal.h"
 #include "utility.h"
 #include "heatshrink/heatshrinkif.h"
 
@@ -4790,6 +4791,7 @@ static QString cachedFileDescription(const QString &name)
         {"conf_cache", QObject::tr("Motor and app configurations of devices")},
         {"osm_tiles", QObject::tr("Map tiles")},
         {"img", QObject::tr("Images in package descriptions")},
+        {"llm", QObject::tr("Language model of the Lisp Assistant")},
     };
 
     if (names.contains(name)) {
@@ -4810,6 +4812,11 @@ QVariantList VescInterface::cachedFiles()
     QFileInfo img(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/img");
     if (img.exists()) {
         files.append(img);
+    }
+    // In another place than the rest on Windows
+    QFileInfo llm(LispAiLocal::dir());
+    if (llm.exists() && llm.absolutePath() != QFileInfo(dataDir).absoluteFilePath()) {
+        files.append(llm);
     }
 
     QVariantList res;
@@ -4847,7 +4854,9 @@ bool VescInterface::removeCachedFile(QString path)
         QResource::unregisterResource(path);
     }
 
-    bool res = fi.isDir() ? QDir(path).removeRecursively() : QFile::remove(path);
+    // The server that runs the language model has to stop first
+    bool res = fi.fileName() == "llm" ? LispAiLocal::instance()->removeAll() :
+                                        fi.isDir() ? QDir(path).removeRecursively() : QFile::remove(path);
 
     if (fi.fileName() == "res_config.rcc") {
         Utility::configLoadLatest(this);

@@ -1,5 +1,5 @@
 ; Send values on the CAN-bus
-; when: \b(send|transmit|broadcast)\w*\b.*\b(can\b|(standard|extended) id\b)|\bcan\b.*\bsend
+; when: \b(send|transmit|broadcast)(ing)?\b.*\b(can\b|(standard|extended) id\b)|\bcan\b.*\bsend(ing)?\b
 
 (def tx (bufcreate 8))
 

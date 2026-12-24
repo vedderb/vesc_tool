@@ -231,6 +231,7 @@ void LispAssistant::send()
     if (mConv->isBusy()) {
         mConv->stop();
         failed(mAnswer, tr("Stopped."));
+        mStatus->setText(tr("Stopped"));
         return;
     }
 
@@ -268,10 +269,8 @@ void LispAssistant::send()
                                       tr(" *(with the file, cursor at line %1)*")).arg(edit.line());
     };
 
-    if (!mConv->isEmpty() && t.id == mConv->taskId() && t.id != "dbc") {
-        if (request.isEmpty()) {
-            return;
-        }
+    // Without a request it is a new explanation, of the code as it is selected now
+    if (!mConv->isEmpty() && t.id == mConv->taskId() && t.id != "dbc" && !request.isEmpty()) {
         mTranscript += "**" + tr("You") + ":** " + request.toHtmlEscaped() +
                        (edit.hasSelection() ? place() : QString()) + "\n\n";
         mInput->clear();
@@ -301,11 +300,7 @@ void LispAssistant::send()
             auto issues = LispAiCheck::check(code, file, platform, firmware);
             mTranscript += "```lisp\n" + code + "\n```\n\n";
             if (!issues.isEmpty()) {
-                mTranscript += "**" + tr("Check") + ":**\n\n";
-                for (const auto &i: issues) {
-                    mTranscript += "- " + i.text + "\n";
-                }
-                mTranscript += "\n";
+                mTranscript += "**" + tr("Check") + ":**" + issueList(issues);
             }
             setCode(code);
             render();
@@ -433,17 +428,27 @@ LispAiEdit LispAssistant::editNow(ScriptEditor *editor) const
 {
     auto cursor = editor->codeEditor()->textCursor();
     const QString file = editor->codeEditor()->toPlainText();
-    if (mEdit.hasSelection()) {
-        if (file == mEdit.file) {
-            return mEdit;
+    if (mCodeEdit.hasSelection()) {
+        if (file == mCodeEdit.file) {
+            return mCodeEdit;
         }
-        const QString old = mEdit.selection();
+        const QString old = mCodeEdit.selection();
         int pos = file.indexOf(old);
         if (pos >= 0 && file.indexOf(old, pos + 1) < 0) {
             return LispAiEdit(file, pos, pos + old.size());
         }
     }
     return LispAiEdit(file, cursor.selectionStart(), cursor.selectionEnd());
+}
+
+// The issues of a check as a list in markdown, which follows its heading
+QString LispAssistant::issueList(const QList<LispAiCheck::Issue> &issues)
+{
+    QString res = "\n\n";
+    for (const auto &i: issues) {
+        res += "- " + QString(i.error ? "" : tr("(warning) ")) + i.text + "\n";
+    }
+    return res + "\n";
 }
 
 void LispAssistant::answered(const LispAiConversation::Answer &answer)
@@ -459,11 +464,7 @@ void LispAssistant::answered(const LispAiConversation::Answer &answer)
                            tr("the code compiles and only uses functions that are documented or defined.") +
                            (answer.tried ? " " + tr("It ran in the simulation without errors.") : QString()) + "\n\n";
         } else {
-            mTranscript += "**" + tr("Check") + ":**\n\n";
-            for (const auto &i: issues) {
-                mTranscript += "- " + QString(i.error ? "" : tr("(warning) ")) + i.text + "\n";
-            }
-            mTranscript += "\n";
+            mTranscript += "**" + tr("Check") + ":**" + issueList(issues);
         }
         if (!answer.where.isEmpty() && !answer.fixing) {
             mTranscript += "**" + tr("Insert") + ":** " + answer.where.toHtmlEscaped() + "\n\n";
@@ -477,11 +478,7 @@ void LispAssistant::answered(const LispAiConversation::Answer &answer)
             mTranscript += " " + tr("no problems found. The code compiles, all functions that it calls exist and every "
                                     "endless loop sleeps.") + "\n\n";
         } else {
-            mTranscript += "\n\n";
-            for (const auto &i: issues) {
-                mTranscript += "- " + QString(i.error ? "" : tr("(warning) ")) + i.text + "\n";
-            }
-            mTranscript += "\n";
+            mTranscript += issueList(issues);
         }
     }
 
@@ -512,6 +509,8 @@ void LispAssistant::failed(const QString &text, const QString &error)
 void LispAssistant::setCode(const QString &code)
 {
     mLastCode = code;
+    // Of the request that the code answers, as a later request can be about another place and get no code
+    mCodeEdit = mEdit;
     mInsertButton->setEnabled(!code.isEmpty());
     mNewTabButton->setEnabled(!code.isEmpty());
     mCopyButton->setEnabled(!code.isEmpty());
@@ -770,7 +769,8 @@ void LispAssistant::showSettings()
     bool serverChanged = s.value("lispAi/modelPath").toString() != modelPath->text().trimmed() ||
                          s.value("lispAi/serverArgs").toString() != serverArgs->text().trimmed() ||
                          s.value("lispAi/serverPath").toString() != server->text().trimmed() ||
-                         s.value("lispAi/url").toString() != url->text().trimmed();
+                         s.value("lispAi/url").toString() != url->text().trimmed() ||
+                         s.value("lispAi/startServer", false).toBool() != start->isChecked();
 
     s.setValue("lispAi/url", url->text().trimmed());
     s.setValue("lispAi/model", model->text().trimmed());
@@ -785,8 +785,13 @@ void LispAssistant::showSettings()
     s.setValue("lispAi/fixAttempts", fixes->value());
     s.setValue("lispAi/noThinking", noThinking->isChecked());
 
-    // A server that VESC Tool started is started again with the new model or arguments
-    if (serverChanged && !mConv->isBusy()) {
+    // A server that VESC Tool started is started again with the new model or arguments, or not at all
+    if (serverChanged) {
+        if (mConv->isBusy()) {
+            // The request that runs is to the server as it was
+            mConv->stop();
+            failed(mAnswer, tr("Stopped, as the server was changed in the settings."));
+        }
         mConv->client()->stopServer();
     }
     render();

@@ -83,6 +83,29 @@
         <file>res/LispBM/doc/images/ttf-img5.png</file>
         <file>res/LispBM/Assistant/can_receive.lisp</file>
         <file>res/LispBM/Assistant/can_send.lisp</file>
+        <file>res/LispBM/Assistant/can_timeout.lisp</file>
+        <file>res/LispBM/Assistant/adc_override.lisp</file>
+        <file>res/LispBM/Assistant/bms_cells.lisp</file>
+        <file>res/LispBM/Assistant/button_clicks.lisp</file>
+        <file>res/LispBM/Assistant/can_other_esc.lisp</file>
+        <file>res/LispBM/Assistant/eeprom_count.lisp</file>
+        <file>res/LispBM/Assistant/imu_angles.lisp</file>
+        <file>res/LispBM/Assistant/log_values.lisp</file>
+        <file>res/LispBM/Assistant/map_voltage.lisp</file>
+        <file>res/LispBM/Assistant/play_tones.lisp</file>
+        <file>res/LispBM/Assistant/qml_data.lisp</file>
+        <file>res/LispBM/Assistant/ride_modes.lisp</file>
+        <file>res/LispBM/Assistant/uart_frames.lisp</file>
+        <file>res/LispBM/Assistant/util_angle.lisp</file>
+        <file>res/LispBM/Assistant/util_checksum.lisp</file>
+        <file>res/LispBM/Assistant/util_clamp.lisp</file>
+        <file>res/LispBM/Assistant/util_deadband.lisp</file>
+        <file>res/LispBM/Assistant/util_interpolate.lisp</file>
+        <file>res/LispBM/Assistant/util_lowpass.lisp</file>
+        <file>res/LispBM/Assistant/util_map_range.lisp</file>
+        <file>res/LispBM/Assistant/util_middle_of_3.lisp</file>
+        <file>res/LispBM/Assistant/util_speed.lisp</file>
+        <file>res/LispBM/Assistant/util_step_towards.lisp</file>
         <file>res/LispBM/Assistant/eeprom.lisp</file>
         <file>res/LispBM/Assistant/gpio_button.lisp</file>
         <file>res/LispBM/Assistant/gpio_output.lisp</file>

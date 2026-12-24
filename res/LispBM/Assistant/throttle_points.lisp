@@ -1,5 +1,5 @@
 ; Throttle curve through points, with straight lines between them
-; when: throttle|points?|table|interpolat
+; when: throttle|(?<![-\w])points?\b|\btable\b|\binterpolat\w*
 
 ; Input and output of each point, from 0.0 to 1.0
 (def points '((0.0 0.0) (0.4 0.1) (0.7 0.4) (1.0 1.0)))

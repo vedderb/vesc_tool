@@ -1,5 +1,5 @@
 ; Average and median of the last samples
-; when: filter|median|average|mean|moving|last \d+
+; when: \bfilter\w*\b(?!.*\b(frames?|messages?|ids?)\b)|\bmedian\b|\baverag\w*\b|\bmean\b|\b(moving|running|rolling) (average|mean|window)\b|\blast \d+\b
 (def window nil)
 
 (defun add-sample (x num)
@@ -14,7 +14,7 @@
     (ix (sort < lst) (/ (length lst) 2))
 )
 
-(loopwhile-thd 100 t { ; Takes samples at 100 Hz
+(loopwhile-thd 150 t { ; Takes samples at 100 Hz
     (add-sample (get-temp-fet) 7)
     (sleep 0.01)
 })

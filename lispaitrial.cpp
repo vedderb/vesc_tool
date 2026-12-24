@@ -18,6 +18,7 @@
     */
 
 #include "lispaitrial.h"
+#include "ctolisp.h"
 #include <QRegularExpression>
 #include <QSet>
 #include <cmath>
@@ -111,18 +112,30 @@ QStringList LispAiTrial::problems(const Result &r, const QString &taskId)
         auto ev = e.toArray();
         QString what = ev.at(1).toString();
         double value = ev.at(3).toDouble();
+        // An argument of a call that is only recorded
+        auto arg = [&ev](int ind) {
+            return ev.at(4).toString().section(' ', ind, ind).remove(QRegularExpression("[a-z].*$")).toDouble();
+        };
         if (what.startsWith("set-handbrake")) {
-            value = ev.at(4).toString().section(' ', 0, 0).remove(QRegularExpression("[a-z].*$")).toDouble();
+            value = arg(0);
         }
         last = ev.at(0).toDouble();
 
-        bool scale = what.startsWith("conf-set ") && what.endsWith("-scale");
-        if ((relative.contains(what) || scale) && fabs(value) > 1.001 && !seen.contains(what)) {
+        if (what == "foc-beep" && arg(2) > 20.0 && !seen.contains(what)) {
+            seen.insert(what);
+            res.append(QObject::tr("`foc-beep` got %1 V. Its third argument is how strong the beep is, which is a few volts "
+                                   "such as 5.0, and not the voltage of the battery.").arg(arg(2), 0, 'f', 1));
+        }
+
+        // The simulation gives the names of parameters as they are in C
+        bool scale = what.startsWith("conf-set ") && what.endsWith("_scale");
+        // A little more than 1 is from a ramp or a filter that goes past its end, which does no harm
+        if ((relative.contains(what) || scale) && fabs(value) > 1.05 && !seen.contains(what)) {
             seen.insert(what);
             res.append(QObject::tr("`%1` got %2, but it goes from %3 to 1.0. Divide percent by 100.0. If the code does that "
                                    "already, the number has smaller steps than percent, so divide it by more.")
-                       .arg(scale ? QString(what).replace("conf-set ", "conf-set '") : relative.value(what))
-                       .arg(value, 0, 'f', 1).arg(scale ? "0.0" : "-1.0"));
+                       .arg(scale ? QString(what).replace('_', '-').replace("conf-set ", "conf-set '") : relative.value(what))
+                       .arg(value, 0, 'f', fabs(value) < 10.0 ? 2 : 1).arg(scale ? "0.0" : "-1.0"));
         }
         static const QSet<QString> motor = {"current-rel", "current", "duty", "rpm", "brake", "brake-rel",
                                             "set-handbrake", "set-handbrake-rel"};
@@ -136,6 +149,13 @@ QStringList LispAiTrial::problems(const Result &r, const QString &taskId)
         if (what == "eeprom-store") {
             stores[ev.at(2).toInt()]++;
         }
+    }
+
+    // As many as are recorded at most
+    if (r.events.size() >= 20000 && last < 2.0) {
+        res.append(QObject::tr("The code gave %1 commands in the first %2 seconds, so its loop runs without a pause. "
+                               "`(sleep 0)` does not pause, and a division of whole numbers such as `(/ 1 50)` is 0. "
+                               "Use for example `(sleep 0.02)`.").arg(r.events.size()).arg(last, 0, 'f', 2));
     }
 
     for (auto it = stores.constBegin(); it != stores.constEnd(); ++it) {
@@ -171,7 +191,9 @@ bool LispAiTrial::start(const QString &code, const QJsonObject &scenario)
 
     static const QRegularExpression throttleRx("\\(get-(adc|adc-decoded|ppm)\\b");
     mReadsThrottle = code.contains(throttleRx);
-    mCode = code.toUtf8();
+    // C blocks run as the LispBM that the upload makes of them, which is on the same lines
+    auto expanded = CToLisp::expandBlocks(code);
+    mCode = (expanded.error.isEmpty() ? expanded.lisp : code).toUtf8();
     mCode.append('\0');
     mScenario = scenario;
     mResult = Result();
@@ -252,9 +274,11 @@ void LispAiTrial::end()
         auto ev = e.toArray();
         QString what = ev.at(1).toString();
         double t = ev.at(0).toDouble();
-        mResult.drivesAtRest = mResult.drivesAtRest || (mReadsThrottle && t > 0.05 && t < 0.28 &&
-                                                        (what == "current-rel" || what == "duty") &&
-                                                        fabs(ev.at(3).toDouble()) > 0.3);
+        // A third of what the motor can do, or 3 A and 300 ERPM for the commands in those units
+        const double limit = what == "current-rel" || what == "duty" ? 0.3 : (what == "current" ? 3.0 :
+                                                                             (what == "rpm" ? 300.0 : -1.0));
+        mResult.drivesAtRest = mResult.drivesAtRest || (mReadsThrottle && t > 0.05 && t < 0.28 && limit > 0.0 &&
+                                                        fabs(ev.at(3).toDouble()) > limit);
     }
 
     emit finished(mResult);
@@ -311,7 +335,7 @@ void LispAiTrial::step()
     strcpy(s.fault_name, "FAULT_CODE_NONE");
     vl5_api.mock(&s);
 
-    auto frames = mScenario["frames"].toArray();
+    auto frames = mScenario.value("frames").toArray();
     for (int i = 0; i < frames.size() && mThread; i++) {
         auto f = frames.at(i).toObject();
         if (t >= mNextFrame.at(i) && t <= f["to"].toDouble()) {
@@ -324,7 +348,7 @@ void LispAiTrial::step()
     }
 #endif
 
-    if (mThread && t >= mScenario["seconds"].toDouble(2.5)) {
+    if (mThread && t >= mScenario.value("seconds").toDouble(2.5)) {
         end();
     }
 }
@@ -353,7 +377,7 @@ void LispAiTrial::hostSend(void *host, const char *what, int id, int arg, const 
     Q_UNUSED(arg)
     QByteArray d(reinterpret_cast<const char*>(data), len);
     QString w(what);
-    bool bytes = w == "send-data" || w.startsWith("can");
+    bool bytes = w == "send-data" || w == "uart-write" || w.startsWith("can");
     static_cast<LispAiTrial*>(host)->record(w, id, 0.0, bytes ? QString(d.toHex()) : QString::fromUtf8(d));
 }
 
@@ -376,9 +400,20 @@ double LispAiTrial::hostGet(void *host, const char *what, int id)
         return round(t->signal(w, t->mTime.elapsed() / 1000.0, 1.0));
     } else if (w == "can-msg-age" || w == "bms-msg-age") {
         return 0.01;
+    } else if (w.startsWith("stat-")) {
+        // Of a short ride, so that code can calculate with them
+        static const QHash<QString, double> stats = {
+            {"stat-speed-avg", 5.0}, {"stat-speed-max", 8.0}, {"stat-power-avg", 300.0}, {"stat-power-max", 900.0},
+            {"stat-current-avg", 10.0}, {"stat-current-max", 30.0}, {"stat-temp-mosfet-avg", 35.0},
+            {"stat-temp-mosfet-max", 40.0}, {"stat-temp-motor-avg", 40.0}, {"stat-temp-motor-max", 45.0}};
+        return w == "stat-count-time" ? t->mTime.elapsed() / 1000.0 : stats.value(w, NAN);
     }
+    // A battery of 12 cells that is half full
+    static const QHash<QString, double> bms = {{"bms-cell-num", 12.0}, {"bms-v-cell", 3.9}, {"bms-v-tot", 46.8},
+                                               {"bms-temp-adc-num", 4.0}, {"bms-temps-adc", 25.0}, {"bms-temp-ic", 30.0},
+                                               {"bms-temp-cell-max", 26.0}, {"bms-i-in", 2.0}, {"bms-i-in-ic", 2.0}};
     // Values of other devices, which are the same as those of this one
-    return w.startsWith("bms-") ? 0.5 : t->signal(w, t->mTime.elapsed() / 1000.0, 0.0);
+    return w.startsWith("bms-") ? bms.value(w, 0.5) : t->signal(w, t->mTime.elapsed() / 1000.0, 0.0);
 }
 
 void LispAiTrial::hostSet(void *host, const char *what, int id, double value)

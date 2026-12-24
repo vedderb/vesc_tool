@@ -21,6 +21,7 @@
 #define LISPAI_H
 
 #include <QObject>
+#include <functional>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -104,6 +105,9 @@ public:
         QString text;
         bool error = true;
     };
+    // If the code could not be read, which is then the only issue, and if anything in the list is an error
+    static bool isSyntaxError(const QList<Issue> &issues);
+    static bool hasErrors(const QList<Issue> &issues);
 
     // context is other code that is in scope, such as the rest of the file. platform is ESC or Express and
     // firmware the version of the connected device, both empty when not known.
@@ -118,7 +122,18 @@ public:
     static QString fixBrackets(const QString &code);
     // Functions, let and loops only run the first expression of their body, without an error. Puts several of them
     // in a block, which is what other Lisps do and what models mean. Returns the code as it is without such.
-    static QString fixBodies(const QString &code);
+    // Also takes away a sleep after recv in a loop, which makes events wait. sleeps tells if there was one.
+    static QString fixBodies(const QString &code, bool *sleeps = nullptr);
+    // LispBM does not let code define t or the name of a function that it or the device has, which models do with a
+    // variable for a time or a throttle, or a parameter for a list. Gives those another name. renamed gets the names as
+    // they were.
+    static QString fixNames(const QString &code, const QString &platform, const QString &firmware,
+                            QStringList *renamed = nullptr);
+    // Calls of functions that LispBM has under another name get that name, such as to-float for float, and min, max and
+    // clamp, which it does not have, get a definition in front of the code. So do the helper functions of the examples
+    // that are in shown, the prompt that the model got. added gets the names of those.
+    static QString fixCalls(const QString &code, const QString &context, QStringList *added = nullptr,
+                            const QString &shown = QString());
     // If code needs something that only context defines
     static bool needsContext(const QString &code, const QString &context);
     // The issues as a request to the model to fix them
@@ -174,7 +189,8 @@ public:
     // for something new, for which the model needs all of the reference.
     bool isInside() const;
     // If the model needs the file for the request. A small model does worse with a file that has nothing to do with it,
-    // so without a selection or a cursor in the code the request has to be about the file by its words.
+    // so without a selection or a cursor in the code the request has to be about the file by its words. A short file
+    // is always needed, as it costs little and the new code has to fit to it.
     bool isAbout(const QString &request) const;
     // If the place is in a loop that runs all the time
     bool isInLoop() const;
@@ -223,15 +239,17 @@ public:
     // edit is for a change of something in a file and explain for tasks that write no code
     static QString systemPrompt(bool edit = false, bool explain = false);
     // The first message of a conversation: the reference, the code and the request. context is other code that is in
-    // scope, such as that of the imports.
+    // scope, such as that of the imports. facts is what VESC Tool found in the file, as text that ends with an empty
+    // line.
     static QString userMessage(const LispAiTask &task, const QString &request, const QString &code,
                                const LispAiEdit &edit, const QString &target, const QString &platform,
                                const QString &firmware, int budgetChars, QStringList *usedDocs = nullptr,
-                               const QString &context = QString());
+                               const QString &context = QString(), const QString &facts = QString());
     // A later message of a conversation, with reference that the earlier ones did not have
     static QString followUpMessage(const LispAiTask &task, const QString &request, const LispAiEdit &edit, bool withFile,
                                    const QString &platform, const QString &firmware, int budgetChars,
-                                   QStringList *usedDocs, const QString &context = QString());
+                                   QStringList *usedDocs, const QString &context = QString(),
+                                   const QString &facts = QString());
 };
 
 // A client for the chat completions of an OpenAI-compatible server, such as llama-server of llama.cpp,
@@ -250,7 +268,6 @@ public:
     void abort();
     bool isBusy() const { return !mReply.isNull() || mWaitingForServer; }
     void stopServer();
-    QString serverLog() const { return mServerLog; }
 
     static QString settingUrl();
     static bool settingStartServer();
@@ -263,9 +280,11 @@ signals:
 private:
     QNetworkAccessManager mNet;
     QPointer<QNetworkReply> mReply;
+    QPointer<QNetworkReply> mHealthReply;
     QProcess *mServer = nullptr;
     QString mServerLog;
     QByteArray mBuffer;
+    QByteArray mOther;
     QString mText;
     bool mInThink = false;
     bool mThought = false;
@@ -280,7 +299,6 @@ private:
     QTimer mHealthTimer;
     QElapsedTimer mServerStarted;
     QElapsedTimer mRequestTime;
-    int mTokens = 0;
     QString mStats;
 
     void send();
@@ -301,7 +319,7 @@ public:
 
     LispAiClient *client() const { return mClient; }
     bool isEmpty() const { return mMessages.isEmpty(); }
-    bool isBusy() const { return mClient->isBusy() || mTrialOf == AnswerTrial || mTrialWaits; }
+    bool isBusy() const { return mClient->isBusy() || mTrialOf == AnswerTrial || mTrialWaits || mSend; }
     // As it was started, without the more specific one that was chosen from the request
     QString taskId() const { return mTaskId; }
 
@@ -358,7 +376,21 @@ private:
     LispAiEdit mEdit;
     QString mRequest;
     bool mInFile = false;
+    // The model got the file in one of the messages
+    bool mFileShown = false;
+    // What the check and the trial run say about the file as it is, and the versions of the file that they are of
     QSet<QString> mOldProblems;
+    QSet<QString> mOldTrialProblems;
+    QStringList mFileFacts;
+    QString mCheckedFile;
+    QString mTriedFile;
+    // The request is about something that does not work. The model then gets what is known about the file, and the
+    // problems of the file count for its code too.
+    bool mFixesFile = false;
+    // Sends the request, which waits for the trial run of the file when it is about something that does not work
+    std::function<void()> mSend;
+    // The attempt in which the model was asked about commands of the file that its code leaves out, or -1
+    int mLostAttempt = -1;
     // For explanations, what the check says about the code that the answer is about
     void review(const LispAiEdit &edit, const QString &context);
     bool mReviewed = false;
@@ -369,8 +401,12 @@ private:
     bool mTrialWaits = false;
 
     void setEdit(const LispAiEdit &edit, const QString &context);
+    void tryFile(const QString &file);
+    void send(const QString &file);
+    QString fileFacts(const QString &file) const;
     QList<LispAiCheck::Issue> checkCode(const QString &code);
     bool canTry(const QString &code) const;
+    QString runCode() const;
     void startTrial();
     void trialFinished(const LispAiTrial::Result &r);
     static QString problemKey(const QString &text);

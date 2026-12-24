@@ -4121,6 +4121,25 @@ QString editInstruction(const LispAiEdit &edit)
 
 }
 
+// If a request asks for no more than an explanation of the code, as "Explain this code." or "What does it do?". Such a
+// request has no word that tells what it is about. One that names a part, as "What does this function do?", is a
+// question about that part.
+static bool asksOnlyToExplain(const QString &request)
+{
+    static const QSet<QString> plain = {"please", "can", "could", "you", "explain", "describe", "summarize", "summarise",
+                                        "what", "how", "does", "do", "is", "this", "that", "the", "my", "it", "code",
+                                        "script", "file", "program", "work", "works", "doing", "for", "me", "to",
+                                        "here", "lisp", "lispbm"};
+    static const QRegularExpression wordRx("[\\w'\\-]+");
+    auto words = wordRx.globalMatch(request);
+    while (words.hasNext()) {
+        if (!plain.contains(words.next().captured(0).toLower())) {
+            return false;
+        }
+    }
+    return true;
+}
+
 QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request, const QString &code,
                                   const LispAiEdit &edit, const QString &target, const QString &platform,
                                   const QString &firmware, int budgetChars, QStringList *usedDocs,
@@ -4203,7 +4222,7 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     }
     msg += facts;
 
-    if (!task.writesCode && !request.trimmed().isEmpty()) {
+    if (!task.writesCode && !asksOnlyToExplain(request)) {
         // How to explain a whole file does not apply to a question, and makes the answer long
         msg += "Task: Answer the request about the code in a few sentences. Take numbers and units from the code, and "
                "leave out what the request does not ask about.\n\n";

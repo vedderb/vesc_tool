@@ -1,0 +1,51 @@
+---
+title: CAN setup and frame format
+keywords: can bus, can id, vesc id, controller id, extended id, 29 bit, baud rate, bitrate, 500k, broadcast, 255, uavcan, dronecan, comm bridge, wiring, termination, dual motor
+sources: bldc comm/comm_can.c decode_msg comm_can_transmit_eid_replace cancom_process_thread, bldc util/utils_sys.c utils_second_motor_id, vesc_express main/comm_can.c
+---
+
+# CAN setup and frame format
+
+## Settings
+
+These are in VESC Tool under **App Settings > General**.
+
+| Setting | Default | Notes |
+|---|---|---|
+| VESC ID | Different for each controller | Every device on the bus needs its own ID. 255 means all devices, so do not use it as an ID. |
+| CAN Baud Rate | 500 kbit/s | Must be the same on all devices. 10, 20, 50, 75, 100, 125, 250, 500 and 1000 kbit/s can be used. |
+| CAN Mode | VESC | See below. |
+| Can Messages Rate 1 and 2 | None selected | No [status messages](status-messages.md) are sent until some are selected here. |
+
+| CAN mode | What it does |
+|---|---|
+| VESC | The protocol described here. Needed for reaching other devices from VESC Tool over CAN. |
+| UAVCAN | UAVCAN (DroneCAN) for ESCs. The VESC protocol is off. |
+| Comm Bridge | Received frames are passed on to VESC Tool, which makes the controller a general CAN interface. The VESC protocol is off. |
+| Unused | The firmware does nothing with the frames. LispBM scripts and custom applications still get them. |
+| UAVCAN and VESC | Experimental. Frames that are not UAVCAN are handled as VESC commands. The controller does not send status messages by itself in this mode. |
+
+The bus itself follows the CAN standard: CAN-H, CAN-L and ground between all devices, and a 120 Ohm resistor at each of the two ends of the bus.
+
+## Frame format
+
+All frames have **29-bit extended IDs**. Frames with 11-bit standard IDs are not part of this protocol, but LispBM scripts can receive them.
+
+| Bits of the CAN ID | Content |
+|---|---|
+| 28 - 16 | Always 0. A command with any of these bits set is not recognized. |
+| 15 - 8 | Command ID |
+| 7 - 0 | Device ID |
+
+So `CAN ID = (command << 8) | device ID`. For command 1 and device 23 it is `0x0117`.
+
+The device ID means different things depending on the message:
+
+- **Commands** have the ID of the device that should **receive** them. 255 sends to all devices.
+- **Status messages** (motor, BMS, GNSS, IO boards) have the ID of the device that **sends** them, and every device can listen.
+
+Numbers with more than one byte are **big endian**, so the highest byte comes first. Most values are integers with a scale: the sender multiplies by the scale and the receiver divides by it. With scale 1000, 51 A is sent as 51000, which is `00 00 C7 38`. Negative numbers are two's complement.
+
+## Two motors on one controller
+
+Controllers with two motors use two IDs: the configured VESC ID for the first motor and the next number for the second one. With VESC ID 10, the second motor is 11, so no other device can use 11.

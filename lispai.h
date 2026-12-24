@@ -319,7 +319,7 @@ public:
 
     LispAiClient *client() const { return mClient; }
     bool isEmpty() const { return mMessages.isEmpty(); }
-    bool isBusy() const { return mClient->isBusy() || mTrialOf == AnswerTrial || mTrialWaits; }
+    bool isBusy() const { return mClient->isBusy() || mTrialOf == AnswerTrial || mTrialWaits || mSend; }
     // As it was started, without the more specific one that was chosen from the request
     QString taskId() const { return mTaskId; }
 
@@ -376,7 +376,21 @@ private:
     LispAiEdit mEdit;
     QString mRequest;
     bool mInFile = false;
+    // The model got the file in one of the messages
+    bool mFileShown = false;
+    // What the check and the trial run say about the file as it is, and the versions of the file that they are of
     QSet<QString> mOldProblems;
+    QSet<QString> mOldTrialProblems;
+    QStringList mFileFacts;
+    QString mCheckedFile;
+    QString mTriedFile;
+    // The request is about something that does not work. The model then gets what is known about the file, and the
+    // problems of the file count for its code too.
+    bool mFixesFile = false;
+    // Sends the request, which waits for the trial run of the file when it is about something that does not work
+    std::function<void()> mSend;
+    // The attempt in which the model was asked about commands of the file that its code leaves out, or -1
+    int mLostAttempt = -1;
     // For explanations, what the check says about the code that the answer is about
     void review(const LispAiEdit &edit, const QString &context);
     bool mReviewed = false;
@@ -387,8 +401,12 @@ private:
     bool mTrialWaits = false;
 
     void setEdit(const LispAiEdit &edit, const QString &context);
+    void tryFile(const QString &file);
+    void send(const QString &file);
+    QString fileFacts(const QString &file) const;
     QList<LispAiCheck::Issue> checkCode(const QString &code);
     bool canTry(const QString &code) const;
+    QString runCode() const;
     void startTrial();
     void trialFinished(const LispAiTrial::Result &r);
     static QString problemKey(const QString &text);

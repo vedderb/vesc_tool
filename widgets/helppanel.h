@@ -60,6 +60,16 @@ protected:
     void showEvent(QShowEvent *event) override;
 
 private:
+    // A question to the language model, and its answer from the sources
+    struct Answer {
+        QString question;
+        QString text;
+        QString status;
+        QString error;
+        bool isDone = false;
+        QVector<HelpSearch::Item> sources;
+    };
+
     struct Page {
         QString title;
         QString name;
@@ -70,12 +80,9 @@ private:
         bool markdown = false;
         // The list of what there is to read, in text the query that searches it
         bool generated = false;
-        // A question to the language model has a number. text is its answer, from the sources.
+        // A conversation with the language model has the number of its last question
         int question = 0;
-        QString status;
-        QString error;
-        bool isDone = false;
-        QVector<HelpSearch::Item> sources;
+        QVector<Answer> answers;
     };
 
     void push(const Page &page);
@@ -89,7 +96,10 @@ private:
     void ask(const QString &question);
     void updateAsk();
     Page *questionPage();
+    Answer *lastAnswer();
+    bool canFollowUp() const;
     QString answerText(const Page &page) const;
+    int lastQuestionTop(const Page &page) const;
     const HelpSearch &index();
     void showRelated(const Page &page, const QString &text);
     void fitRelated();
@@ -104,6 +114,8 @@ private:
     HelpAsk *mAsk;
     LispAiClient *mModel;
     int mQuestion = 0;
+    // The last question stays in view while its answer gets longer, until the user scrolls
+    bool mFollowAnswer = false;
     // An answer that is written is drawn a few times per second
     QTimer *mAnswerTimer;
     QWidget *mContent;
@@ -123,6 +135,7 @@ private:
     // The field is set by the panel and not typed in
     bool mSettingSearch = false;
     QPushButton *mAskButton;
+    QPushButton *mNewButton;
     QLabel *mModelLabel;
     // What is in the list, so that it is as it was when going back to it
     QString mListed;

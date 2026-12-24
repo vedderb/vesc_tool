@@ -136,6 +136,8 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mForward = new QToolButton;
     mSearch = new QPlainTextEdit;
     mAskButton = new QPushButton(tr("Ask"));
+    mNewButton = new QPushButton(tr("New"));
+    mNewButton->setToolTip(tr("Search or ask about something else, without this conversation"));
     mModelLabel = new QLabel;
     mAsk = new HelpAsk(this);
     mModel = new LispAiClient(this);
@@ -189,6 +191,7 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     // As in the Lisp Assistant
     auto askBar = new QHBoxLayout;
     askBar->addWidget(mModelLabel, 1);
+    askBar->addWidget(mNewButton);
     askBar->addWidget(mAskButton);
     auto layout = new QVBoxLayout;
     layout->addLayout(bar);
@@ -266,16 +269,23 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
             mModel->checkAvailable();
         }
         updateAsk();
-        if (!mSettingSearch) {
+        // The answer stays on screen while the next question about it is written
+        if (!mSettingSearch && !canFollowUp()) {
             showKnowledgeBase(mSearch->toPlainText());
         }
     });
+    connect(mNewButton, &QPushButton::clicked, this, [this]() {
+        setSearch(QString());
+        showKnowledgeBase();
+        mSearch->setFocus();
+    });
+    connect(mBrowser->verticalScrollBar(), &QScrollBar::actionTriggered, this, [this]() { mFollowAnswer = false; });
     connect(mAskButton, &QPushButton::clicked, this, [this]() {
         if (mAsk->isBusy()) {
             mAsk->stop();
-            if (auto p = questionPage()) {
-                p->isDone = true;
-                p->error = tr("Stopped");
+            if (auto a = lastAnswer()) {
+                a->isDone = true;
+                a->error = tr("Stopped");
             }
             updateAsk();
             render(true);
@@ -306,32 +316,32 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
         }
     });
     connect(mAsk, &HelpAsk::status, this, [this](const QString &status) {
-        if (auto p = questionPage()) {
-            p->status = status;
+        if (auto a = lastAnswer()) {
+            a->status = status;
             mAnswerTimer->start();
         }
     });
     connect(mAsk, &HelpAsk::sources, this, [this](const QVector<HelpSearch::Item> &items) {
-        if (auto p = questionPage()) {
-            p->sources = items;
+        if (auto a = lastAnswer()) {
+            a->sources = items;
             mAnswerTimer->start();
         }
     });
     connect(mAsk, &HelpAsk::text, this, [this](const QString &text) {
-        if (auto p = questionPage()) {
-            p->text = text;
+        if (auto a = lastAnswer()) {
+            a->text = text;
             if (!mAnswerTimer->isActive()) {
                 mAnswerTimer->start();
             }
         }
     });
     connect(mAsk, &HelpAsk::finished, this, [this](const QString &text, const QString &error) {
-        if (auto p = questionPage()) {
+        if (auto a = lastAnswer()) {
             if (!text.isEmpty()) {
-                p->text = text;
+                a->text = text;
             }
-            p->error = error;
-            p->isDone = true;
+            a->error = error;
+            a->isDone = true;
             mAnswerTimer->start();
         }
         updateAsk();
@@ -562,18 +572,19 @@ void HelpPanel::render(bool keepScroll)
     }
 
     // The entries and pages of the knowledge base already link to the others they mention
+    const auto items = p.question ? p.answers.last().sources : QVector<HelpSearch::Item>();
     QString sources;
-    for (const auto &item: p.sources) {
+    for (const auto &item: items) {
         sources += item.link + "\n";
     }
     if (sources.isEmpty() || sources != mShownSources) {
         mShownSources = sources;
         mRelated->clear();
-        if (!p.sources.isEmpty()) {
+        if (!items.isEmpty()) {
             addHeader(mRelated, tr("From the Help"));
         }
-        for (int i = 0;i < p.sources.size();i++) {
-            const auto &item = p.sources.at(i);
+        for (int i = 0;i < items.size();i++) {
+            const auto &item = items.at(i);
             addEntry(mRelated, QString("%1. %2").arg(i + 1).arg(item.title), item.link,
                      item.place.isEmpty() ? item.section : item.place);
         }
@@ -588,7 +599,13 @@ void HelpPanel::render(bool keepScroll)
     if (p.markdown || p.question) {
         setHeadings();
     }
-    mBrowser->verticalScrollBar()->setValue(keepScroll ? scroll : 0);
+    if (p.answers.size() > 1 && (mFollowAnswer || !keepScroll)) {
+        scroll = lastQuestionTop(p);
+    } else if (!keepScroll) {
+        scroll = 0;
+    }
+    mBrowser->verticalScrollBar()->setValue(scroll);
+    updateAsk();
 }
 
 void HelpPanel::openUrl(const QUrl &link)
@@ -596,8 +613,9 @@ void HelpPanel::openUrl(const QUrl &link)
     const Page *now = mPos >= 0 ? &mHistory.at(mPos) : nullptr;
     QUrl url = link;
     if (url.scheme() == "source" && now) {
-        // The number of a source in an answer
-        url = QUrl(now->sources.value(url.path().toInt() - 1).link);
+        // The number of an answer in the conversation, and that of a source in it
+        const auto answer = now->answers.value(url.path().section('/', 0, 0).toInt());
+        url = QUrl(answer.sources.value(url.path().section('/', 1).toInt() - 1).link);
     } else if (url.isRelative() && url.path().isEmpty()) {
         if (now && now->markdown) {
             scrollToHeading(url.fragment());
@@ -747,18 +765,36 @@ void HelpPanel::searchEntered()
 void HelpPanel::ask(const QString &question)
 {
     // One question at a time, as a computer without a large graphics card is busy with one
-    if (auto p = questionPage(); p && !p->isDone) {
-        p->isDone = true;
-        p->error = tr("Stopped");
+    if (auto a = lastAnswer(); a && !a->isDone) {
+        a->isDone = true;
+        a->error = tr("Stopped");
     }
 
-    Page p;
-    // A long question would take the place of the answer, so the rest of it is in the tool tip
-    p.name = question.simplified();
-    p.title = (p.name.size() > 140 ? p.name.left(140).trimmed() + "..." : p.name).toHtmlEscaped();
-    p.question = ++mQuestion;
-    push(p);
-    mAsk->ask(question, &index());
+    Answer answer;
+    answer.question = question.simplified();
+    QVector<HelpSearch::Turn> earlier;
+    if (canFollowUp()) {
+        // It goes on below the answers that are on screen
+        Page &p = mHistory[mPos];
+        for (const auto &a: p.answers) {
+            if (!a.text.isEmpty()) {
+                earlier.append({a.question, a.text});
+            }
+        }
+        p.answers.append(answer);
+        p.question = ++mQuestion;
+        mFollowAnswer = true;
+        render();
+    } else {
+        Page p;
+        // A long question would take the place of the answer, so the rest of it is in the tool tip
+        p.name = answer.question;
+        p.title = (p.name.size() > 140 ? p.name.left(140).trimmed() + "..." : p.name).toHtmlEscaped();
+        p.answers.append(answer);
+        p.question = ++mQuestion;
+        push(p);
+    }
+    mAsk->ask(question, &index(), earlier);
 
     setSearch(QString());
     updateAsk();
@@ -787,12 +823,25 @@ HelpPanel::Page *HelpPanel::questionPage()
     return nullptr;
 }
 
+HelpPanel::Answer *HelpPanel::lastAnswer()
+{
+    auto p = questionPage();
+    return p ? &p->answers.last() : nullptr;
+}
+
+// If there is an answer on screen, and a model to ask more about it
+bool HelpPanel::canFollowUp() const
+{
+    return mPos >= 0 && mHistory.at(mPos).question && !mModelLabel->text().isEmpty();
+}
+
 void HelpPanel::updateAsk()
 {
     const bool available = !mModelLabel->text().isEmpty();
     const bool busy = mAsk->isBusy();
     mModelLabel->setVisible(available);
     mAskButton->setVisible(available || busy);
+    mNewButton->setVisible(canFollowUp());
     mAskButton->setText(busy ? tr("Stop") : tr("Ask"));
     mAskButton->setToolTip(busy ? tr("Stop the answer") :
                                       tr("Answer the question from the help with the language model"));
@@ -800,40 +849,62 @@ void HelpPanel::updateAsk()
     // A question can be long, and a search is only some words
     mSearch->setFixedHeight(available ? mSearch->fontMetrics().lineSpacing() * 5 :
                                         mSearch->fontMetrics().lineSpacing() * 2);
-    mSearch->setPlaceholderText(available ? tr("Search or ask a question") : tr("Search the help"));
+    mSearch->setPlaceholderText(canFollowUp() ? tr("Ask more about this") :
+                                available ? tr("Search or ask a question") : tr("Search the help"));
 }
 
-// The numbers in brackets become links to the sources
+// Where the last question of a conversation is in the text
+int HelpPanel::lastQuestionTop(const Page &page) const
+{
+    mStack->currentWidget()->layout()->activate();
+    for (auto b = mBrowser->document()->lastBlock();b.isValid();b = b.previous()) {
+        if (b.blockFormat().headingLevel() > 0 && b.text() == page.answers.last().question) {
+            return int(mBrowser->document()->documentLayout()->blockBoundingRect(b).top());
+        }
+    }
+    return 0;
+}
+
+// The whole conversation. The numbers in brackets become links to the sources of their answer.
 QString HelpPanel::answerText(const Page &page) const
 {
+    static const QRegularExpression rxMarkdown("([\\\\`*_{}\\[\\]<>()#+.!|~&-])");
     static const QRegularExpression rxLink("!?\\[([^\\]]*)\\]\\([^)]*\\)");
     static const QRegularExpression rxNumbers("\\[(\\d+(?:\\s*,\\s*\\d+)*)\\]");
 
-    // Links of the model itself are made up
-    QString text = page.text;
-    text.replace(rxLink, "\\1").replace('<', "&lt;");
-
     QString res;
-    qsizetype last = 0;
-    for (const auto &m: rxNumbers.globalMatch(text)) {
-        res += text.mid(last, m.capturedStart() - last);
-        for (const auto &n: m.captured(1).split(',')) {
-            const int i = n.trimmed().toInt();
-            if (i > 0 && i <= page.sources.size()) {
-                res += QString("[\\[%1\\]](source:%1)").arg(i);
-            }
+    for (int num = 0;num < page.answers.size();num++) {
+        const Answer &answer = page.answers.at(num);
+        // The first question is the title of the page
+        if (num > 0) {
+            res += "\n\n## " + QString(answer.question).replace(rxMarkdown, "\\\\1") + "\n\n";
         }
-        last = m.capturedEnd();
-    }
-    res += text.mid(last);
 
-    if (!page.error.isEmpty()) {
-        res += "\n\n*" + QString(page.error).replace('*', ' ').replace('<', "&lt;").trimmed() + "*";
-    } else if (page.isDone) {
-        res += "\n\n*" + tr("Written by a language model, which can be wrong. The numbers are the parts of the help "
-                            "that it is from.") + "*";
-    } else if (page.text.isEmpty()) {
-        res = "*" + (page.status.isEmpty() ? tr("Waiting for the model...") : page.status) + "*";
+        // Links of the model itself are made up
+        QString text = answer.text;
+        text.replace(rxLink, "\\1").replace('<', "&lt;");
+
+        qsizetype last = 0;
+        for (const auto &m: rxNumbers.globalMatch(text)) {
+            res += text.mid(last, m.capturedStart() - last);
+            for (const auto &n: m.captured(1).split(',')) {
+                const int i = n.trimmed().toInt();
+                if (i > 0 && i <= answer.sources.size()) {
+                    res += QString("[\\[%1\\]](source:%2/%1)").arg(i).arg(num);
+                }
+            }
+            last = m.capturedEnd();
+        }
+        res += text.mid(last);
+
+        if (!answer.error.isEmpty()) {
+            res += "\n\n*" + QString(answer.error).replace('*', ' ').replace('<', "&lt;").trimmed() + "*";
+        } else if (answer.isDone && num == page.answers.size() - 1) {
+            res += "\n\n*" + tr("Written by a language model, which can be wrong. The numbers are the parts of the help "
+                                "that it is from.") + "*";
+        } else if (!answer.isDone && text.isEmpty()) {
+            res += "*" + (answer.status.isEmpty() ? tr("Waiting for the model...") : answer.status) + "*";
+        }
     }
     return res;
 }

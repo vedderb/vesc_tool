@@ -40,19 +40,20 @@ HelpAsk::HelpAsk(QObject *parent) : QObject(parent)
     });
 }
 
-void HelpAsk::ask(const QString &question, const HelpSearch *search)
+void HelpAsk::ask(const QString &question, const HelpSearch *search, const QVector<HelpSearch::Turn> &earlier)
 {
     stop();
     mQuestion = question.trimmed();
+    mEarlier = earlier;
     mSearch = search;
     mText.clear();
-    emit sources(mSearch->find(mQuestion, QString(), HelpSearch::maxTexts));
+    emit sources(mSearch->find(mQuestion, QString(), HelpSearch::maxTexts, mEarlier));
 
     if (qEnvironmentVariableIsSet("HELPASK_NO_WORDS")) {
         answer(QString());
     } else {
         mStep = Words;
-        mClient->chat(HelpSearch::wordMessages(mQuestion), 0.0);
+        mClient->chat(HelpSearch::wordMessages(mQuestion, mEarlier), 0.0);
     }
 }
 
@@ -64,8 +65,9 @@ void HelpAsk::stop()
 
 void HelpAsk::answer(const QString &words)
 {
-    const auto items = mSearch->find(mQuestion, words.left(300), HelpSearch::maxTexts);
+    mWords = words.left(300);
+    const auto items = mSearch->find(mQuestion, mWords, HelpSearch::maxTexts, mEarlier);
     emit sources(items);
     mStep = Answer;
-    mClient->chat(HelpSearch::messages(mQuestion, items, HelpSearch::maxChars), 0.1);
+    mClient->chat(HelpSearch::messages(mQuestion, items, HelpSearch::maxChars, mEarlier), 0.1);
 }

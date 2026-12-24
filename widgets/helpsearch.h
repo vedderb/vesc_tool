@@ -60,9 +60,18 @@ public:
         double score;
     };
 
+    // A question before this one in the same conversation, and what the model answered
+    struct Turn {
+        QString question;
+        QString answer;
+    };
+
     // For a question: how many texts the model gets and how long they are, which is what a laptop reads in 20 seconds
     static const int maxTexts = 6;
     static const int maxChars = 6000;
+    // How much of the conversation it gets, so that the prompt does not grow with every question
+    static const int maxTurns = 2;
+    static const int maxTurnChars = 600;
 
     bool isEmpty() const { return mItems.isEmpty(); }
     // vesc can be null, and the settings are left out then
@@ -77,10 +86,12 @@ public:
 
     // The messages for a language model, with as much of the items as fits in budget characters. The numbers that the
     // model puts in its answer are those of the items, from 1.
-    static QJsonArray messages(const QString &question, const QVector<Item> &items, int budget);
+    static QJsonArray messages(const QString &question, const QVector<Item> &items, int budget,
+                               const QVector<Turn> &earlier = QVector<Turn>());
     // For the words that a question is searched with, and what those and the question find together
-    static QJsonArray wordMessages(const QString &question);
-    QVector<Item> find(const QString &question, const QString &words, int num) const;
+    static QJsonArray wordMessages(const QString &question, const QVector<Turn> &earlier = QVector<Turn>());
+    QVector<Item> find(const QString &question, const QString &words, int num,
+                       const QVector<Turn> &earlier = QVector<Turn>()) const;
     // The name of a heading in a link
     static QString anchor(const QString &heading);
 
@@ -99,6 +110,7 @@ private:
     double idf(int items) const;
     QHash<QString, double> expand(const QString &term, bool prefix) const;
     static QStringList terms(const QString &text, bool query = false);
+    static QString conversation(const QVector<Turn> &earlier);
     static QString excerpt(const QString &text, const QStringList &query, int maxChars);
 };
 

@@ -306,7 +306,7 @@ static void showHelp()
     qDebug() << "--lispAiPrompt [task:requestFile:optCodeFile] : Print the chat messages of the Lisp assistant for a task and request as JSON.";
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
     qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
-    qDebug() << "--helpAsk [question] : Ask the language model as the help panel does, and print the texts that it got and the answer as JSON.";
+    qDebug() << "--helpAsk [question] : Ask the language model as the help panel does, and print the texts that it got and the answer as JSON. More lines are more questions in the same conversation, and a line that starts with > is the answer to the one before it.";
     qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS and LISPAI_FIX_ATTEMPTS override the settings, and LISPAI_THINK lets the model think.";
 }
 
@@ -1108,8 +1108,15 @@ int main(int argc, char *argv[])
                     out << "# " << query << "\n";
                 }
                 if (query.startsWith("find:")) {
-                    // find:question|words is what the model gets for a question
-                    for (const auto &i: search.find(query.section('|', 0, 0).mid(5), query.section('|', 1), HelpSearch::maxTexts)) {
+                    // find:question|words|questions before it is what the model gets for a question
+                    QVector<HelpSearch::Turn> earlier;
+                    if (query.count('|') > 1) {
+                        earlier.append({query.section('|', 2, 2), QString()});
+                        if (query.count('|') > 2) {
+                            earlier.append({query.section('|', 3), QString()});
+                        }
+                    }
+                    for (const auto &i: search.find(query.section('|', 0, 0).mid(5), query.section('|', 1, 1), HelpSearch::maxTexts, earlier)) {
                         out << i.section << "\t" << i.title << "\t" << i.link << "\n";
                     }
                     continue;
@@ -1135,8 +1142,19 @@ int main(int argc, char *argv[])
             return 0;
         }
 
+        // The answers that are given are not asked for
         HelpAsk ask;
         QJsonArray sources;
+        QVector<HelpSearch::Turn> conversation;
+        QStringList questions = helpAskQuestion.split('\n', Qt::SkipEmptyParts);
+        while (questions.size() > 1 && questions.at(1).startsWith('>')) {
+            conversation.append({questions.at(0), questions.at(1).mid(1).trimmed()});
+            questions.remove(0, 2);
+        }
+        if (questions.isEmpty()) {
+            qCritical() << "No question";
+            return 1;
+        }
         QObject::connect(&ask, &HelpAsk::sources, &appTmp, [&](const QVector<HelpSearch::Item> &items) {
             sources = QJsonArray();
             for (const auto &i: items) {
@@ -1144,11 +1162,19 @@ int main(int argc, char *argv[])
             }
         });
         QObject::connect(&ask, &HelpAsk::finished, &appTmp, [&](QString text, QString error) {
-            out << QJsonDocument(QJsonObject({{"question", helpAskQuestion}, {"sources", sources}, {"answer", text},
-                                              {"error", error}})).toJson(QJsonDocument::Compact) << "\n";
-            QTimer::singleShot(0, &appTmp, &QCoreApplication::quit);
+            out << QJsonDocument(QJsonObject({{"question", questions.first()}, {"sources", sources}, {"answer", text},
+                                              {"words", ask.words()}, {"error", error}})).toJson(QJsonDocument::Compact) << "\n";
+            out.flush();
+            conversation.append({questions.takeFirst(), text});
+            QTimer::singleShot(0, &appTmp, [&]() {
+                if (questions.isEmpty()) {
+                    appTmp.quit();
+                } else {
+                    ask.ask(questions.first(), &search, conversation);
+                }
+            });
         });
-        ask.ask(helpAskQuestion, &search);
+        ask.ask(questions.first(), &search, conversation);
         return appTmp.exec();
     }
 

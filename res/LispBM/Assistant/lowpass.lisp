@@ -6,7 +6,7 @@
 (def alpha (/ dt (+ dt (/ 1.0 (* 2.0 3.14159 fc)))))
 (def filtered (get-vin))
 
-(loopwhile-thd 100 t {
+(loopwhile-thd 150 t {
     (setq filtered (+ filtered (* alpha (- (get-vin) filtered))))
     (sleep dt)
 })

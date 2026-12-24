@@ -1535,7 +1535,7 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
             }
             if (h == "loopwhile-thd" && a.type == Node::Atom && !a.text.isEmpty() && a.text.toDouble() < 20.0) {
                 c.issue(n.line, "thd stack " + QString::number(n.start),
-                        QString("Line %1: the first argument of `loopwhile-thd` is the size of the stack, such as 100, "
+                        QString("Line %1: the first argument of `loopwhile-thd` is the size of the stack, such as 150, "
                                 "not a time. The time goes to `sleep` in the loop.").arg(n.line), true);
             }
 
@@ -2519,7 +2519,7 @@ QString LispAiEdit::withThreads(const QString &code) const
         if (isEndless(forms.at(i)) && p.size() == 1 && p.first().text.contains("loopwhile") &&
                 !(p.first().from < p.first().to && !hasSelection() && file.mid(p.first().from, 10) == "(loopwhile")) {
             const Node &cond = forms.at(i).kids.at(1);
-            res.replace(cond.start, cond.end - cond.start, "100 t");
+            res.replace(cond.start, cond.end - cond.start, "150 t");
             res.insert(forms.at(i).kids.first().end, "-thd");
         }
     }
@@ -2810,7 +2810,7 @@ QString LispAiPrompt::systemPrompt(bool edit, bool explain)
            "with (var name value). There is also (let ((a 1) (b 2)) body).\n"
            "- if takes one condition, one then-expression and one else-expression. Use { } for more.\n"
            "- Loops: (loopwhile cond body), (looprange i 0 10 body), (loopforeach x lst body). A loop in its "
-           "own thread: (loopwhile-thd 100 t body). Every endless loop must sleep. sleep takes seconds: "
+           "own thread: (loopwhile-thd 150 t body). Every endless loop must sleep. sleep takes seconds: "
            "(sleep 1.0) runs the loop once per second and (sleep 0.01) at 100 Hz. sleep only pauses the "
            "script, the motor control continues.\n"
 
@@ -3303,7 +3303,7 @@ QString editInstruction(const LispAiEdit &edit)
     return QString("\n\nGive only the new code for the place marked with <new code goes here>.") +
             (loop ? " That place is inside a loop that runs all the time, so write what one iteration of it does, "
                     "without a loop. New globals can come first, with def." :
-                    " Code that runs all the time needs its own (loopwhile-thd 100 t { ... (sleep x) }), as the file has "
+                    " Code that runs all the time needs its own (loopwhile-thd 150 t { ... (sleep x) }), as the file has "
                     "its own loops.") +
             " To change something that is in the file already, give the complete new version of that function, global or "
             "loop instead, which replaces the old one.";

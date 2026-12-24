@@ -14,7 +14,7 @@
     (ix (sort < lst) (/ (length lst) 2))
 )
 
-(loopwhile-thd 100 t { ; Takes samples at 100 Hz
+(loopwhile-thd 150 t { ; Takes samples at 100 Hz
     (add-sample (get-temp-fet) 7)
     (sleep 0.01)
 })

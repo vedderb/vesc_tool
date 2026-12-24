@@ -330,7 +330,7 @@ Item {
         ProgressBar {
             Layout.fillWidth: true
             Material.accent: Utility.getAppHexColor("lightAccent")
-            indeterminate: scanning
+            indeterminate: scanning && opened
             opacity: scanning ? 1 : 0
         }
 

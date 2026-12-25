@@ -38,8 +38,8 @@ class QStackedWidget;
 class LispAiSpeed;
 
 // All settings of the language model for the Lisp Assistant and the help: downloads a model to this computer, chooses
-// between it and a server, and how the model answers. A choice is used at once. A download goes on when the window is
-// closed.
+// between it and a server, how the model answers, and the log of what it is asked. A choice is used at once. A
+// download goes on when the window is closed.
 class LispAiModels : public QDialog
 {
     Q_OBJECT
@@ -98,10 +98,17 @@ private:
     QCheckBox *mNoThinking;
     QCheckBox *mCFunctions;
 
+    // On the page with the log
+    QCheckBox *mLog;
+    QLabel *mLogText;
+    QPushButton *mLogExport;
+    QPushButton *mLogClear;
+
     QVBoxLayout *addPage(const QString &name);
     QVBoxLayout *addCard(QVBoxLayout *layout, QRadioButton *use, QLabel *badge, QPushButton *button, QLabel *info);
     QWidget *serverSettings();
     QWidget *moreSettings();
+    QWidget *logSettings();
     void save();
     void fit();
     void scrollTo(QWidget *widget);
@@ -110,6 +117,7 @@ private:
     void clicked(const QString &id);
     void chooseFile();
     void showSpeed();
+    void showLog();
 };
 
 #endif // LISPAIMODELS_H

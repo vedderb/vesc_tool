@@ -23,6 +23,7 @@
 #include "utility.h"
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QDate>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -49,6 +50,7 @@
 #include <QSettings>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStandardPaths>
 #include <QStyle>
 #include <QTabBar>
 #include <QTimer>
@@ -174,6 +176,23 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
         layout->addWidget(folder);
     }
     layout->addStretch();
+
+    layout = addPage(tr("Log"));
+    layout->addWidget(logSettings());
+    auto logFolder = newLabel("muted");
+    logFolder->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    logFolder->setText(tr("Folder of the log: %1").arg(QDir::toNativeSeparators(LispAiLog::dir())));
+    layout->addWidget(logFolder);
+    layout->addStretch();
+    // Requests are made while the window is open
+    connect(mTabs, &QTabBar::currentChanged, this, &LispAiModels::showLog);
+    auto logTimer = new QTimer(this);
+    connect(logTimer, &QTimer::timeout, this, [this]() {
+        if (mLogText->isVisible()) {
+            showLog();
+        }
+    });
+    logTimer->start(2000);
 
     mStatus = newLabel("muted");
     mStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -489,6 +508,85 @@ QWidget *LispAiModels::moreSettings()
     form->addRow(tr("Reference for code"), mContext);
     form->addRow(tr("Attempts to fix code"), mFixes);
     return card;
+}
+
+// If a log is kept of what the model is asked and what it answers, how much there is of it, and what removes it or
+// writes it to a file that can be sent to someone
+QWidget *LispAiModels::logSettings()
+{
+    mLog = new QCheckBox(tr("Keep a log of what the language model is asked and what it answers"));
+    mLog->setChecked(LispAiLog::enabled());
+    // LISPAI_LOG decides for the run that has it
+    mLog->setEnabled(!qEnvironmentVariableIsSet("LISPAI_LOG"));
+    connect(mLog, &QCheckBox::clicked, this, [](bool checked) { LispAiLog::setEnabled(checked); });
+
+    auto info = newLabel("muted");
+    info->setContentsMargins(kIndent, 0, 0, 0);
+    info->setText(tr("For finding out why an answer was not good. The log has your requests and questions, the code "
+                     "and documentation that went with them, and the answers. The key of a server is never in it. "
+                     "It stays on this computer, and the oldest files are removed when it is larger than 200 MB."));
+
+    mLogText = new QLabel;
+    mLogExport = new QPushButton(tr("Export as Zip..."));
+    mLogExport->setAutoDefault(false);
+    mLogClear = new QPushButton(tr("Clear"));
+    mLogClear->setAutoDefault(false);
+    connect(mLogExport, &QPushButton::clicked, this, [this]() {
+        const QString name = "vesc_tool_log_" + QDate::currentDate().toString("yyyy-MM-dd") + ".zip";
+        QString path = QFileDialog::getSaveFileName(this, tr("Export Log"),
+                QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(name),
+                tr("Zip files (*.zip)"));
+        if (path.isEmpty()) {
+            return;
+        }
+        if (!path.endsWith(".zip", Qt::CaseInsensitive)) {
+            path += ".zip";
+        }
+        if (LispAiLog::exportZip(path)) {
+            mStatus->setText(tr("The log is in %1").arg(QDir::toNativeSeparators(path)));
+            fit();
+        } else {
+            showError(tr("Could not write %1").arg(QDir::toNativeSeparators(path)));
+        }
+    });
+    connect(mLogClear, &QPushButton::clicked, this, [this]() {
+        if (QMessageBox::question(this, tr("Clear Log"), tr("Remove all files of the log from this computer?")) ==
+                QMessageBox::Yes) {
+            LispAiLog::clear();
+            mStatus->clear();
+            showLog();
+        }
+    });
+
+    auto files = new QHBoxLayout;
+    files->setContentsMargins(kIndent, 6, 0, 0);
+    files->addWidget(mLogText, 1);
+    files->addWidget(mLogExport);
+    files->addWidget(mLogClear);
+
+    auto card = new QFrame;
+    card->setProperty("card", true);
+    auto layout = new QVBoxLayout(card);
+    layout->setContentsMargins(14, 8, 10, 10);
+    layout->setSpacing(1);
+    layout->addWidget(mLog);
+    layout->addWidget(info);
+    layout->addLayout(files);
+    showLog();
+    return card;
+}
+
+void LispAiModels::showLog()
+{
+    qint64 bytes = 0;
+    const int num = LispAiLog::count(&bytes);
+    // A log is small next to a model
+    const QString size = bytes < 1000000 ? QString::number((bytes + 500) / 1000) + " kB" :
+                                           QLocale().toString(bytes / 1.0e6, 'f', 1) + " MB";
+    mLogText->setText(num == 0 ? tr("No files") : num == 1 ? tr("1 file with %1").arg(size) :
+                                                             tr("%1 files with %2").arg(num).arg(size));
+    mLogExport->setEnabled(num > 0);
+    mLogClear->setEnabled(num > 0);
 }
 
 // Only what is different, so that the defaults can change and an empty choice stays one

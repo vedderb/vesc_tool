@@ -6183,7 +6183,7 @@ int LispAiConversation::maxFixAttempts()
 bool LispAiConversation::cPrograms()
 {
     return qEnvironmentVariableIsSet("LISPAI_CPROG") ? qEnvironmentVariableIntValue("LISPAI_CPROG") > 0 :
-                                                       QSettings().value("lispAi/cPrograms", false).toBool();
+                                                       QSettings().value("lispAi/cPrograms", true).toBool();
 }
 
 bool LispAiConversation::cFunctions()
@@ -6196,6 +6196,37 @@ void LispAiConversation::start(const LispAiTask &task, const QString &request, c
                                const LispAiEdit &edit, const QString &context, const QString &target,
                                const QString &platform, const QString &firmware)
 {
+    mTriedC = false;
+    mTriedLisp = false;
+    mCFailed = false;
+    mLastInC = false;
+    mAgain = [this, task, request, code, edit, context, target, platform, firmware]
+            (Way way, const QString &hint) {
+        begin(task, request, code, edit, context, target, platform, firmware, way, hint);
+    };
+    mAgain(AsSet, QString());
+}
+
+// What the user says about an answer that was not right goes after the request that is asked again
+static QString withHint(const QString &message, const QString &hint)
+{
+    return hint.trimmed().isEmpty() ? message : message + "\n\nAn earlier answer to this request was not right. The "
+                                                          "user says about it: " + hint.trimmed();
+}
+
+void LispAiConversation::retry(const QString &hint)
+{
+    if (canRetry()) {
+        // A new program the other way than the answer that the user has, unless C gave no program that could be
+        // used for this request
+        mAgain(mLastInC || mCFailed ? InLisp : InC, hint);
+    }
+}
+
+void LispAiConversation::begin(const LispAiTask &task, const QString &request, const QString &code,
+                               const LispAiEdit &edit, const QString &context, const QString &target,
+                               const QString &platform, const QString &firmware, Way way, const QString &hint)
+{
     // Until the request is sent, which can wait for a trial run of the file
     mMessages = QJsonArray();
     mTask = LispAiPrompt::taskFor(task, request, edit);
@@ -6207,9 +6238,11 @@ void LispAiConversation::start(const LispAiTask &task, const QString &request, c
     mRequest = request.trimmed();
     mFileShown = !task.writesCode || (!edit.isEmpty() && edit.isAbout(request));
     LispAiLog::add("request", {{"task", mTask.id}, {"request", mRequest}, {"target", target}, {"platform", platform},
-                               {"firmware", firmware}, {"inFile", !edit.isEmpty()}});
+                               {"firmware", firmware}, {"inFile", !edit.isEmpty()}, {"again", way != AsSet},
+                               {"hint", hint}});
     setEdit(edit, context);
-    mCProgram = cPrograms() && LispAiPrompt::asksForCProgram(mTask, request, code, edit);
+    mCProgram = (way == InC || (way == AsSet && cPrograms())) &&
+            LispAiPrompt::asksForCProgram(mTask, request, code, edit);
     mAsksC = !mCProgram && cFunctions() && LispAiPrompt::asksForFunction(mTask, request, edit);
     mInC = false;
     mFromC = false;
@@ -6220,24 +6253,46 @@ void LispAiConversation::start(const LispAiTask &task, const QString &request, c
         mEdit = LispAiEdit(code, 0, 0);
     }
 
-    mSend = [this, task, request, code, edit, context, target]() {
-        QString user = LispAiPrompt::userMessage(mTask, request, code, edit, target, mPlatform, mFirmware, budget(),
-                                                 &mUsedDocs, context, fileFacts(mEdit.file), &mCProgram);
+    mSend = [this, task, request, code, edit, context, target, hint]() {
+        QString user = withHint(LispAiPrompt::userMessage(mTask, request, code, edit, target, mPlatform, mFirmware,
+                                                          budget(), &mUsedDocs, context, fileFacts(mEdit.file),
+                                                          &mCProgram), hint);
         review(mEdit, context);
         QString system = mCProgram ? LispAiPrompt::cProgramSystemPrompt() :
                                      LispAiPrompt::systemPrompt(mInFile && edit.isInside(), !task.writesCode);
         if (mCProgram) {
-            mLispUser = LispAiPrompt::userMessage(mTask, request, code, edit, target, mPlatform, mFirmware, budget(),
-                                                  nullptr, context, fileFacts(mEdit.file));
+            mLispUser = withHint(LispAiPrompt::userMessage(mTask, request, code, edit, target, mPlatform, mFirmware,
+                                                           budget(), nullptr, context, fileFacts(mEdit.file)), hint);
         }
+        // Asked the same way as before, the answer has to vary more to be another one
+        const bool vary = mCProgram ? mTriedC : mTriedLisp;
+        (mCProgram ? mTriedC : mTriedLisp) = true;
         mMessages = QJsonArray({QJsonObject({{"role", "system"}, {"content", system}}),
                                 QJsonObject({{"role", "user"}, {"content", user}})});
-        mClient->chat(mMessages, -1.0, mTask.writesCode ? 0.0 : 0.5);
+        mClient->chat(mMessages, vary ? 0.7 : -1.0, mTask.writesCode ? 0.0 : 0.5);
     };
     send(mEdit.file);
 }
 
 void LispAiConversation::followUp(const QString &request, const LispAiEdit &edit, const QString &context)
+{
+    // Asked again it starts from the conversation as it is now
+    const QJsonArray messages = mMessages;
+    const QStringList docs = mUsedDocs;
+    const LispAiTask task = mTask;
+    const bool shown = mFileShown;
+    mAgain = [this, messages, docs, task, shown, request, edit, context](Way, const QString &hint) {
+        mMessages = messages;
+        mUsedDocs = docs;
+        mTask = task;
+        mFileShown = shown;
+        follow(request, edit, context, true, hint);
+    };
+    follow(request, edit, context, false, QString());
+}
+
+void LispAiConversation::follow(const QString &request, const LispAiEdit &edit, const QString &context, bool again,
+                                const QString &hint)
 {
     // The model has seen the file, but not what changed in it since. For code it also needs the place as it is now,
     // and the file when this request is the first that is about it.
@@ -6255,15 +6310,15 @@ void LispAiConversation::followUp(const QString &request, const LispAiEdit &edit
         }
     }
     LispAiLog::add("request", {{"task", mTask.id}, {"request", mRequest}, {"followUp", true},
-                               {"inFile", !edit.isEmpty()}});
+                               {"inFile", !edit.isEmpty()}, {"again", again}, {"hint", hint}});
     setEdit(edit, context);
 
-    mSend = [this, request, edit, context, withFile]() {
+    mSend = [this, request, edit, context, withFile, again, hint]() {
         QString user = LispAiPrompt::followUpMessage(mTask, request, edit, withFile, mPlatform, mFirmware, budget() / 2,
                                                      &mUsedDocs, context, fileFacts(edit.file));
         review(withFile ? edit : LispAiEdit(), context);
-        mMessages.append(QJsonObject({{"role", "user"}, {"content", user}}));
-        mClient->chat(mMessages, -1.0, mTask.writesCode ? 0.0 : 0.5);
+        mMessages.append(QJsonObject({{"role", "user"}, {"content", withHint(user, hint)}}));
+        mClient->chat(mMessages, again ? 0.7 : -1.0, mTask.writesCode ? 0.0 : 0.5);
     };
     send(edit.file);
 }
@@ -6695,6 +6750,7 @@ void LispAiConversation::stop()
 void LispAiConversation::clear()
 {
     stop();
+    mAgain = nullptr;
     mMessages = QJsonArray();
     mTask = LispAiTask();
     mTaskId.clear();
@@ -6746,6 +6802,11 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
     }
     mAsksC = false;
 
+    if (mCProgram && bad && mClient->cutOff()) {
+        // A program in C that the model did not end
+        askInLisp("The answer was cut off");
+        return;
+    }
     if (mCProgram && !bad && mFixAttempt == 0 && !reply.contains("```") && !reply.contains("main(")) {
         // An answer without code, as to a question, is shown as it is. What follows is asked as if the request
         // had been answered in LispBM.
@@ -6769,10 +6830,7 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
             return;
         }
         if (lisp.isEmpty()) {
-            mCProgram = false;
-            mMessages.append(QJsonObject({{"role", "assistant"}, {"content", reply}}));
-            emit failed(reply, tr("The model wrote the program in C, which VESC Tool could not translate to LispBM. %1")
-                        .arg(reason));
+            askInLisp(reason);
             return;
         }
         mFromC = true;
@@ -6950,6 +7008,25 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
     finishAnswer();
 }
 
+// The request again in LispBM, when the program in C could not be translated or still has errors after the repairs.
+// It starts over without the C, which the model would otherwise keep repairing. Needed for a few requests in a
+// hundred.
+void LispAiConversation::askInLisp(const QString &why)
+{
+    LispAiLog::add("inLisp", {{"why", why}});
+    mCProgram = false;
+    mCFailed = true;
+    mTriedLisp = true;
+    mFixAttempt = 0;
+    mLostAttempt = -1;
+    mFailedCode.clear();
+    mMessages = QJsonArray({QJsonObject({{"role", "system"}, {"content", LispAiPrompt::systemPrompt()}}),
+                            QJsonObject({{"role", "user"}, {"content", mLispUser}})});
+    emit discarded();
+    emit status(tr("The program in C did not work, asking for it in LispBM..."));
+    mClient->chat(mMessages, -1.0, 0.0);
+}
+
 void LispAiConversation::finishAnswer()
 {
     mMessages.append(QJsonObject({{"role", "assistant"}, {"content", mCProgram ? mCReply : mAnswer.text}}));
@@ -6979,6 +7056,14 @@ void LispAiConversation::finishAnswer()
         return;
     }
 
+    if (mCProgram && mTask.writesCode && LispAiCheck::hasErrors(a.issues)) {
+        a.fixing = true;
+        emit answered(a);
+        askInLisp("Errors after the repairs");
+        return;
+    }
+
+    mLastInC = mCProgram;
     if (mCProgram) {
         // What follows is about the code in LispBM that the user has, so the conversation goes on as if it had
         // been in LispBM

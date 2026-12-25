@@ -328,6 +328,8 @@ public:
     // LispBM, which is what is checked, tried and shown. The first message then has its examples in C, and the system
     // prompt is the one for a program in C. Not a change of code that is there, a single function or a request that
     // is about what only LispBM has, such as lists.
+    // When the program in C cannot be translated or still has errors after the repairs, the request is asked once
+    // more in LispBM.
     static bool asksForCProgram(const LispAiTask &task, const QString &request, const QString &code,
                                 const LispAiEdit &edit);
     static QString cProgramSystemPrompt();
@@ -365,6 +367,8 @@ public:
     void chat(const QJsonArray &messages, double temperature = -1.0, double frequencyPenalty = 0.0);
     void abort();
     bool isBusy() const { return !mReply.isNull() || mWaitingForServer; }
+    // If the last answer ended at the longest answer of the settings or at the end of the context
+    bool cutOff() const { return mCutOff; }
     void stopServer();
 
     static QString settingUrl();
@@ -434,6 +438,15 @@ public:
     void start(const LispAiTask &task, const QString &request, const QString &code, const LispAiEdit &edit,
                const QString &context, const QString &target, const QString &platform, const QString &firmware);
     void followUp(const QString &request, const LispAiEdit &edit, const QString &context);
+    // Asks the last request again, for a button that the user presses when the answer is not what was asked for.
+    // The model does not get the answer that was wrong, which a small model would repeat. A request for a new
+    // program is asked the other way each time: in LispBM when the answer came from a program in C and in C when
+    // it did not, unless C gave no program that could be used. Everything else is asked the same way, and a way
+    // that was asked before gets more variation. hint is what the user says is wrong with the answer, or empty.
+    // Code of the answer that went in a file has to be taken out before, as the request is about the file as it
+    // was then.
+    bool canRetry() const { return mAgain && !isBusy(); }
+    void retry(const QString &hint = QString());
     void stop();
     void clear();
 
@@ -442,8 +455,8 @@ public:
     // If functions that only calculate are asked for in C too, which they are unless the setting lispAi/cFunctions
     // or LISPAI_C=0 turns it off
     static bool cFunctions();
-    // If new programs are asked for in C, which they are when the setting lispAi/cPrograms is on or LISPAI_CPROG
-    // is 1
+    // If new programs are asked for in C first, which they are unless the setting lispAi/cPrograms or
+    // LISPAI_CPROG=0 turns it off
     static bool cPrograms();
 
     struct Answer {
@@ -516,6 +529,14 @@ private:
     bool mCProgram = false;
     QString mCReply;
     QString mLispUser;
+    // How the last request is asked again, which start and followUp set. For a new program: if the answer that the
+    // user has came from C, which ways were asked for the request, and if C gave no program that could be used.
+    enum Way { AsSet, InLisp, InC };
+    std::function<void(Way way, const QString &hint)> mAgain;
+    bool mLastInC = false;
+    bool mTriedC = false;
+    bool mTriedLisp = false;
+    bool mCFailed = false;
     bool mAsksC = false;
     bool mInC = false;
     bool mFromC = false;
@@ -544,7 +565,13 @@ private:
     void startTrial();
     void trialFinished(const LispAiTrial::Result &r);
     static QString problemKey(const QString &text);
+    void begin(const LispAiTask &task, const QString &request, const QString &code, const LispAiEdit &edit,
+               const QString &context, const QString &target, const QString &platform, const QString &firmware,
+               Way way, const QString &hint);
+    void follow(const QString &request, const LispAiEdit &edit, const QString &context, bool again,
+                const QString &hint);
     void clientFinished(const QString &reply, const QString &error);
+    void askInLisp(const QString &why);
     void finishAnswer();
 };
 

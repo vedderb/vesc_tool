@@ -307,7 +307,7 @@ static void showHelp()
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
     qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
     qDebug() << "--helpAsk [question] : Ask the language model as the help panel does, and print the texts that it got and the answer as JSON. More lines are more questions in the same conversation, and a line that starts with > is the answer to the one before it.";
-    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS, LISPAI_FIX_ATTEMPTS and LISPAI_C override the settings, where LISPAI_C=0 turns off that a function that only calculates is asked for in C too, LISPAI_HARDWARE names the controller that is connected, such as Minim, and LISPAI_THINK lets the model think.";
+    qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS, LISPAI_FIX_ATTEMPTS, LISPAI_C and LISPAI_CPROG override the settings, where LISPAI_C=0 turns off that a function that only calculates is asked for in C too and LISPAI_CPROG=0 that a new program is asked for in C first, LISPAI_LOG names a file for the log of requests and answers, LISPAI_HARDWARE names the controller that is connected, such as Minim, and LISPAI_THINK lets the model think.";
 }
 
 #ifdef Q_OS_LINUX
@@ -1315,7 +1315,8 @@ int main(int argc, char *argv[])
             // The request file can hold a conversation, with each further request below a line that starts with ---.
             // After the dashes can be what the user did before that request: insert for the Insert button, which
             // puts the code of the last answer in the file and selects it, or the path of the file as it is then,
-            // with the place marked.
+            // with the place marked. retry asks the request before again, with the text below it as what the user
+            // says is wrong with the answer.
             QStringList requests = {QString()};
             QStringList steps = {QString()};
             for (const auto &line: readFile(p.value(1)).split('\n')) {
@@ -1385,6 +1386,10 @@ int main(int argc, char *argv[])
                     }
 
                     const QString step = steps.at(requestNow);
+                    if (step == "retry") {
+                        conv.retry(requests.at(requestNow).trimmed());
+                        return;
+                    }
                     if (step == "insert" && !c.isEmpty()) {
                         // As the panel does it, with the largest part of the new code selected
                         const auto parts = here.parts(c);

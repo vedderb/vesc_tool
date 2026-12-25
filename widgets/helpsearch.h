@@ -81,6 +81,7 @@ public:
     static const int maxTurnChars = 600;
 
     bool isEmpty() const { return mItems.isEmpty(); }
+    const QVector<Item> &items() const { return mItems; }
     // vesc can be null, and the settings are left out then
     void build(const KnowledgeBase &kb, VescInterface *vesc);
     // The best first. Words that are not in the help also find those that start with them or are spelled almost like

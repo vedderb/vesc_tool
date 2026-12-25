@@ -57,6 +57,8 @@ public:
     QString localImages(const QString &html, int maxWidth, qreal pixelRatio = 1.0);
     // Only the drawings that are built in, and those in the help texts of the settings
     static QString drawings(const QString &html, int maxWidth, qreal pixelRatio);
+    // The drawing in the data URI of an image in a help text, or nothing when it is something else
+    static QByteArray svgFromUri(const QString &uri);
     void read();
     void refresh();
     void clear();

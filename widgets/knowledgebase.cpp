@@ -67,10 +67,11 @@ const KnowledgeBase::Entry *KnowledgeBase::entryByLink(const QUrl &url) const
     return nullptr;
 }
 
-// The drawing in a help text of a setting, which is a compressed SVG. Qt can only uncompress data that ends with the checksum
-// of zlib, so draw_images.py puts that where a gzip file has its time.
-static QByteArray uncompressSvg(const QByteArray &gz)
+// The drawing is compressed. Qt can only uncompress data that ends with the checksum of zlib, so draw_images.py puts that
+// where a gzip file has its time.
+QByteArray KnowledgeBase::svgFromUri(const QString &uri)
 {
+    const QByteArray gz = QByteArray::fromBase64(uri.section("data:image/svg+xml;base64,", 1).toLatin1());
     const auto reversed = [&gz](qsizetype pos) {
         QByteArray res = gz.mid(pos, 4);
         std::reverse(res.begin(), res.end());
@@ -122,13 +123,13 @@ static QString drawing(QByteArray svg, int maxWidth, qreal pixelRatio)
 
 QString KnowledgeBase::drawings(const QString &html, int maxWidth, qreal pixelRatio)
 {
-    static const QRegularExpression rx("<img\\b[^>]*?\\bsrc=\"(?:(:/documentation/[^\"]+)|data:image/svg\\+xml;base64,([^\"]+))\"[^>]*>");
+    static const QRegularExpression rx("<img\\b[^>]*?\\bsrc=\"(?:(:/documentation/[^\"]+)|(data:image/svg\\+xml;base64,[^\"]+))\"[^>]*>");
     QString res;
     qsizetype last = 0;
 
     for (const auto &m: rx.globalMatch(html)) {
         const QString path = m.captured(1);
-        const QString pic = drawing(path.isEmpty() ? uncompressSvg(QByteArray::fromBase64(m.captured(2).toLatin1())) :
+        const QString pic = drawing(path.isEmpty() ? svgFromUri(m.captured(2)) :
                                                      Utility::readAllFromFile(path), maxWidth, pixelRatio);
         // Qt shows other pictures in help texts by itself, only not in the colors of the theme
         res += html.mid(last, m.capturedStart() - last) + (pic.isEmpty() && path.isEmpty() ? m.captured() : pic);

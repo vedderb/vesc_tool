@@ -41,6 +41,7 @@ HEADERS += \
     $$PWD/helpsearch.h \
     $$PWD/helpask.h \
     $$PWD/helpreport.h \
+    $$PWD/helpserver.h \
     $$PWD/mrichtextedit.h \
     $$PWD/mtextedit.h \
     $$PWD/pagelistitem.h \
@@ -87,6 +88,7 @@ SOURCES += \
     $$PWD/helpsearch.cpp \
     $$PWD/helpask.cpp \
     $$PWD/helpreport.cpp \
+    $$PWD/helpserver.cpp \
     $$PWD/mrichtextedit.cpp \
     $$PWD/mtextedit.cpp \
     $$PWD/pagelistitem.cpp \

@@ -1745,7 +1745,8 @@ E Translator::call(Node *n)
     static const QHash<QString, QString> math = {
         {"sin", "sin"}, {"cos", "cos"}, {"tan", "tan"}, {"asin", "asin"}, {"acos", "acos"}, {"atan", "atan"},
         {"atan2", "atan2"}, {"pow", "pow"}, {"exp", "exp"}, {"sqrt", "sqrt"}, {"log", "log"},
-        {"log10", "log10"}, {"floor", "floor"}, {"ceil", "ceil"}, {"round", "round"}, {"fabs", "abs"}
+        {"log10", "log10"}, {"floor", "floor"}, {"ceil", "ceil"}, {"round", "round"}, {"fabs", "abs"},
+        {"fmod", "mod"}
     };
 
     if (n->op == "printf") {

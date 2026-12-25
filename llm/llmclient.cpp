@@ -39,16 +39,23 @@
 // Log
 // ---------------------------------------------------------------------------------------------------------------
 
+bool LlmLog::mIgnoreSetting = false;
+
 bool LlmLog::enabled()
 {
     // LISPAI_LOG without a value turns it off for a run
     return qEnvironmentVariableIsSet("LISPAI_LOG") ? !qEnvironmentVariable("LISPAI_LOG").isEmpty() :
-                                                     QSettings().value("lispAi/log", false).toBool();
+                !mIgnoreSetting && QSettings().value("lispAi/log", false).toBool();
 }
 
 void LlmLog::setEnabled(bool on)
 {
     QSettings().setValue("lispAi/log", on);
+}
+
+void LlmLog::ignoreSetting()
+{
+    mIgnoreSetting = true;
 }
 
 QString LlmLog::dir()

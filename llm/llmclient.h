@@ -49,6 +49,8 @@ class LlmLog
 public:
     static bool enabled();
     static void setEnabled(bool on);
+    // For a run that only LISPAI_LOG turns the log on for, as the options that scripts use are not what the user asked
+    static void ignoreSetting();
     // The folder of the files. The oldest are removed when it has more than 200 MB.
     static QString dir();
     // The file of this run, which starts a new one at 20 MB
@@ -59,6 +61,9 @@ public:
     static int count(qint64 *bytes = nullptr);
     static void clear();
     static bool exportZip(const QString &path);
+
+private:
+    static bool mIgnoreSetting;
 };
 
 // A client for the chat completions of an OpenAI-compatible server, such as llama-server of llama.cpp,

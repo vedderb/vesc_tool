@@ -55,6 +55,8 @@ public:
     bool isDownloaded() const { return mEntries.size() > mDocs.size(); }
     const Entry *entryByLink(const QUrl &url) const;
     QString localImages(const QString &html, int maxWidth, qreal pixelRatio = 1.0);
+    // Only the drawings that are built in
+    static QString drawings(const QString &html, int maxWidth, qreal pixelRatio);
     void read();
     void refresh();
     void clear();

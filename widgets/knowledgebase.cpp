@@ -108,21 +108,31 @@ static QString drawing(const QString &path, int maxWidth, qreal pixelRatio)
            arg(QString::fromLatin1(png.toBase64())).arg(width).arg(height);
 }
 
+QString KnowledgeBase::drawings(const QString &html, int maxWidth, qreal pixelRatio)
+{
+    static const QRegularExpression rx("<img\\b[^>]*?\\bsrc=\"(:/documentation/[^\"]+)\"[^>]*>");
+    QString res;
+    qsizetype last = 0;
+
+    for (const auto &m: rx.globalMatch(html)) {
+        res += html.mid(last, m.capturedStart() - last) + drawing(m.captured(1), maxWidth, pixelRatio);
+        last = m.capturedEnd();
+    }
+
+    return res + html.mid(last);
+}
+
 // Points the images of the site to their copies on disk, as QTextBrowser does not download images. The ones
 // not downloaded yet are left out until imageReady.
 QString KnowledgeBase::localImages(const QString &html, int maxWidth, qreal pixelRatio)
 {
-    static const QRegularExpression rx("<img\\b[^>]*?\\bsrc=\"(https?://[^\"]+|:/documentation/[^\"]+)\"[^>]*>");
+    static const QRegularExpression rx("<img\\b[^>]*?\\bsrc=\"(https?://[^\"]+)\"[^>]*>");
     QString res;
     qsizetype last = 0;
 
     for (const auto &m: rx.globalMatch(html)) {
         res += html.mid(last, m.capturedStart() - last);
         last = m.capturedEnd();
-        if (m.captured(1).startsWith(':')) {
-            res += drawing(m.captured(1), maxWidth, pixelRatio);
-            continue;
-        }
 
         QUrl url(m.captured(1));
         QString path = imagePath(url);
@@ -135,7 +145,7 @@ QString KnowledgeBase::localImages(const QString &html, int maxWidth, qreal pixe
         }
     }
 
-    return res + html.mid(last);
+    return drawings(res + html.mid(last), maxWidth, pixelRatio);
 }
 
 // The pages in the resources, with those of each folder in the order that its overview links to them

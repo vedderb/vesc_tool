@@ -54,7 +54,7 @@ public:
             QString imgPath = match.captured(2);
 
             if (!QFileInfo::exists(imgPath)) {
-                if (QUrl(imgPath).isValid()) {
+                if (QUrl(imgPath).scheme().startsWith("http")) {
                     QString cacheLoc = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
                     QString cachePath = imgPath;
 

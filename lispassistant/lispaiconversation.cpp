@@ -384,12 +384,13 @@ void LispAiConversation::startTrial()
     }
 }
 
-// A function of VESC that the simulation does not have stops the trial run there, which says nothing about the code
+// A function of VESC that the simulation does not have stops the trial run there, which says nothing about the code.
+// Those of the libraries among the packages are in their code, so without one the library is not loaded.
 static bool isMissingInSimulation(const QString &error)
 {
     static const QRegularExpression rx("^variable_not_bound, In: ([^,\\s]+)");
-    auto m = rx.match(error);
-    return m.hasMatch() && LispIndex::instance().function(m.captured(1));
+    auto f = LispIndex::instance().function(rx.match(error).captured(1));
+    return f && !f->library;
 }
 
 // What the errors of LispBM usually come from
@@ -860,6 +861,12 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
         if (!imports.isEmpty()) {
             setCode(imports + "\n" + a.code);
             notes.append({0, tr("The lines that import the library were added, as the code uses its functions."), false});
+        }
+        fixed = mInFile || syntaxError() ? a.code : LispAiFix::fixImports(a.code);
+        if (fixed != a.code) {
+            setCode(fixed);
+            notes.append({0, tr("The lines that import the library were moved to the start, as the code used its "
+                                "functions before them."), false});
         }
 
         QStringList added;

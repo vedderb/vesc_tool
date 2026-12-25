@@ -429,6 +429,38 @@ QString LispAiFix::fixCalls(const QString &code, const QString &context, QString
     return defs.isEmpty() ? res : defs + "\n" + res;
 }
 
+QString LispAiFix::fixImports(const QString &code)
+{
+    // The import of a library and what loads it, such as (read-eval-program io-39p)
+    QVector<Node> lines;
+    QSet<QString> names;
+    // What runs before all of them have run. A function that is only defined there can use the library later.
+    QString before, skipped;
+    for (const auto &f: hasCBlock(code) ? QVector<Node>() : Reader(code).readAll()) {
+        const QString head = symbolAt(f, 0);
+        const bool import = head == "import" && textOf(code, f).contains("/vesc_packages/lib_");
+        if (import || (names.contains(symbolAt(f, 1)) && head != "def" && head != "setq")) {
+            names.insert(symbolAt(f, import ? 2 : 1));
+            lines.append(f);
+            before += skipped;
+            skipped.clear();
+        } else if (head != "defun") {
+            skipped += textOf(code, f) + "\n";
+        }
+    }
+    if (before.isEmpty() || LispIndex::instance().libraryImports(before).isEmpty()) {
+        return code;
+    }
+
+    QString imports, rest = code;
+    for (int i = lines.size() - 1; i >= 0; i--) {
+        imports.prepend(textOf(code, lines.at(i)) + "\n");
+        const bool own = lines.at(i).end < code.size() && code.at(lines.at(i).end) == '\n';
+        rest.remove(lines.at(i).start, lines.at(i).end - lines.at(i).start + (own ? 1 : 0));
+    }
+    return imports + "\n" + rest.trimmed() + "\n";
+}
+
 QString LispAiFix::repairRequest(const QList<LispCheck::Issue> &issues)
 {
     QString res = "I checked your code with the LispBM compiler and the VESC documentation and found these "

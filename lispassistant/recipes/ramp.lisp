@@ -1,5 +1,5 @@
 ; Ramp the motor current or another command to a new value in a given time and hold it
-; when: \b(ramp(s|ed|ing)?|gradual\w*|slowly|soft[- ]start|(over|during) (about |the (first|next) )?(\d+(\.\d+)?|an?|one|two|three|four|five|ten) ?(s|secs?|seconds?))\b
+; when: \b(ramp(s|ed|ing)?|fad(e|es|ing) (in|out)|gradual\w*|slowly|soft[- ]start|(over|during) (about |the (first|next) )?(\d+(\.\d+)?|an?|one|two|three|four|five|ten) ?(s|secs?|seconds?))\b
 
 ; In a line between two values in secs seconds, and then it stays at the second one
 (defun ramp (time from to secs)

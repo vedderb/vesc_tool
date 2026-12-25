@@ -673,7 +673,10 @@ QString timingOf(const QString &request)
     static const auto opt = QRegularExpression::CaseInsensitiveOption;
     static const QRegularExpression perSecond("\\b" + number + "(?:\\s+times)?\\s+(?:per|a|every|each)\\s+second\\b", opt);
     static const QRegularExpression hz("\\b(\\d+(?:\\.\\d+)?)\\s*hz\\b", opt);
-    static const QRegularExpression every("\\b(?:every|each)\\s+(?:" + number + "\\s*)?(ms|milliseconds?|s|seconds?|minutes?)\\b", opt);
+    static const QString unit = "(ms|milliseconds?|s|seconds?|minutes?)";
+    static const QRegularExpression every("\\b(?:every|each)\\s+(?:" + number + "\\s*)?" + unit + "\\b", opt);
+    static const QRegularExpression cycle("\\b" + number + "\\s*" + unit + "\\s+(?:for|per)\\s+(?:(?:each|every|one|a)\\s+)?"
+                                          "(?:cycle|period|breath|pulse|round)\\b", opt);
     static const QRegularExpression blink("\\b(blink|flash|toggl)", opt);
     static const QRegularExpression fade("\\b(fad(e|es|ing)|dim|breath|puls(e|es|ing) (the|an?) (led|light|lamp)|sweep|up and down)", opt);
     static const QRegularExpression filter("\\b(low|high|band)[- ]?pass\\b|\\bcut-?off", opt);
@@ -713,17 +716,19 @@ QString timingOf(const QString &request)
     };
 
     QString rest = request;
-    auto m = every.match(rest);
-    // Every second is the same as once per second, which is found below when there is a number of times
-    while (m.hasMatch()) {
-        if (!perSecond.match(request).hasMatch() || !m.captured(1).isEmpty()) {
-            QString unit = m.captured(2).toLower();
-            double f = unit.startsWith("ms") || unit.startsWith("milli") ? 0.001 : (unit.startsWith("min") ? 60.0 : 1.0);
-            add(m, value(m.captured(1)) * f);
+    for (const auto &rx: {every, cycle}) {
+        auto m = rx.match(rest);
+        // Every second is the same as once per second, which is found below when there is a number of times
+        while (m.hasMatch()) {
+            if (!perSecond.match(request).hasMatch() || !m.captured(1).isEmpty()) {
+                QString u = m.captured(2).toLower();
+                double f = u.startsWith("ms") || u.startsWith("milli") ? 0.001 : (u.startsWith("min") ? 60.0 : 1.0);
+                add(m, value(m.captured(1)) * f);
+            }
+            m = rx.match(rest, m.capturedEnd());
         }
-        m = every.match(rest, m.capturedEnd());
     }
-    m = perSecond.match(rest);
+    auto m = perSecond.match(rest);
     while (m.hasMatch()) {
         if (value(m.captured(1)) > 0.0) {
             add(m, 1.0 / value(m.captured(1)));
@@ -753,6 +758,59 @@ QString timingOf(const QString &request)
                    "remainder of the time, (mod time period)");
     }
     return res.isEmpty() ? QString() : "Timing: " + res.join("; ") + ".";
+}
+
+// Outputs 1 to 4 of the 39-pin connector
+const QStringList outputs = {"18", "19", "31", "32"};
+
+// The outputs of the 39-pin connector that the request is about, as the numbers of their pins. have is all that can
+// name a controller with that connector. In a script on the Express of those the outputs have other numbers.
+QStringList outputPins(const QString &request, const QString &have, const QString &platform)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression connector("(?<![a-z0-9])(pronto|maximp?|39[- ]?p(in)?)(?![a-z0-9])", opt);
+    static const QRegularExpression rx("\\b(pin|output)s? ?#?(\\d+)(?:(?:,| and| &) ?(\\d+))?\\b", opt);
+    QStringList res;
+    auto it = rx.globalMatch(platform == "Express" || !connector.match(have).hasMatch() ? QString() : request);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        for (const QString &num: {m.captured(2), m.captured(3)}) {
+            const bool output = m.captured(1).toLower() == "output" && num.toInt() >= 1 && num.toInt() <= 4;
+            const QString pin = output ? outputs.at(num.toInt() - 1) : num;
+            if (outputs.contains(pin) && !res.contains(pin)) {
+                res.append(pin);
+            }
+        }
+    }
+    return res;
+}
+
+// The examples for the servo pin, a pin of the processor and the motor current with that output. file is what can
+// import the library already.
+QString forOutput(QString examples, const QString &pin, const QString &file)
+{
+    static const QRegularExpression pwmRx("\\(pwm-start 500[^\\n]*\\n");
+    static const QRegularExpression currentRx("; From 2 A to 10 A[^\\n]*(\\n\\s*)\\(set-current \\(ramp [^()]*(\\([^()]*\\))[^\\n]*");
+    const QString imports = LispIndex::instance().libraryImports(file + " (io-init)");
+    const QString setup = imports.isEmpty() ? QString() : imports + "\n(io-init 2)\n\n";
+    return examples.remove(pwmRx)
+            .replace("(gpio-configure 'pin-rx 'pin-mode-out)\n\n", setup)
+            .replace("(def start (systime))", setup + "(def start (systime))")
+            .replace("(pwm-set-duty duty)", "(io-pwm " + pin + " 500 duty)")
+            .replace("(gpio-write 'pin-rx", "(io-write " + pin)
+            .replace(currentRx, "; From 0 % to 100 % in 3 seconds\\1(io-pwm " + pin + " 500 (ramp \\2 0.0 1.0 3.0))");
+}
+
+// Small models take the pin of the documentation or one of the processor, so this has the one of the request
+QString outputsOf(const QStringList &pins)
+{
+    QStringList res;
+    for (const auto &p: pins) {
+        res.append(QString("output %1 is pin %2 of the connector, which (io-write %2 1) turns on, (io-write %2 0) turns "
+                           "off and (io-pwm %2 500 duty) dims with a duty from 0.0 to 1.0")
+                   .arg(outputs.indexOf(p) + 1).arg(p));
+    }
+    return res.isEmpty() ? QString() : "Outputs: " + res.join("; ") + ".";
 }
 
 // Without a device the code is for an ESC, unless the request is about what only Express has
@@ -939,6 +997,12 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
         ref.add(index.function(s), 700);
     }
 
+    const QString have = QStringList({target, request, code, edit.file}).join(' ');
+    const QStringList pins = task.writesCode ? outputPins(request, have, platform) : QStringList();
+    if (!pins.isEmpty()) {
+        ref.addTopics({"#io-init", "#io-write", "#io-pwm"});
+        ref.lispOnly = true;
+    }
     ref.addHardware(request, code + edit.file);
     ref.addLibraries(request);
     ref.addTopics(topicFunctions(request));
@@ -969,6 +1033,9 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     // Selected code is the example for its new version.
     QString examples = task.writesCode && !edit.hasSelection() ?
                 recipesFor(request, task.id, editing ? 1 : 2, platform, asC, usedDocs) : QString();
+    if (!pins.isEmpty()) {
+        examples = forOutput(examples, pins.first(), code + edit.file);
+    }
     if (!task.writesCode) {
         // Only for what the request asks about, as examples from other files end up in the explanation
         if (!request.trimmed().isEmpty()) {
@@ -1028,6 +1095,9 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
         QString units = task.writesCode ? unitsOf(request, edit.selection()) : QString();
         if (!units.isEmpty()) {
             msg += "\n" + (asC ? proseInC(units) : units);
+        }
+        if (!pins.isEmpty()) {
+            msg += "\n" + outputsOf(pins);
         }
     }
 
@@ -1204,6 +1274,10 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
             ref.add(LispIndex::instance().function(s), 250);
         }
     }
+    const QStringList pins = task.writesCode ? outputPins(request, request + " " + edit.file, platform) : QStringList();
+    if (!pins.isEmpty()) {
+        ref.addTopics({"#io-init", "#io-write", "#io-pwm"});
+    }
     ref.addHardware(request, edit.file);
     ref.addTopics(topicFunctions(request));
     ref.search(request + " " + edit.selection(), 4, 1);
@@ -1215,6 +1289,9 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
     // For something new that the request asks for. What is selected is the example for its new version.
     QString example = task.writesCode && !edit.hasSelection() ? recipesFor(request, QString(), 1, platform, false,
                                                                            usedDocs) : QString();
+    if (!pins.isEmpty()) {
+        example = forOutput(example, pins.first(), edit.file);
+    }
     if (!example.isEmpty()) {
         msg += "An example that works. Follow its way of doing things, with the values, pins and outputs of the "
                "conversation:\n\n" + example;

@@ -47,6 +47,9 @@ public:
     // that are in shown, the prompt that the model got. added gets the names of those.
     static QString fixCalls(const QString &code, const QString &context, QStringList *added = nullptr,
                             const QString &shown = QString());
+    // The lines that import a library among the packages go to the start when the code calls a function of it before
+    // them, which small models do with its init function
+    static QString fixImports(const QString &code);
     // The issues as a request to the model to fix them
     static QString repairRequest(const QList<LispCheck::Issue> &issues);
     // The code of the longest code block of a markdown answer. raw is the code as it is in the answer.

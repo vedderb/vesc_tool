@@ -512,6 +512,41 @@ QString LispCheck::loadingCode(const QString &fileName, int depth)
     return res;
 }
 
+// If an expression can give something else than 0 and 1, such as a duty cycle. A variable has what the code sets it to
+// anywhere, and a function of the code gives its last expression.
+static bool isLevel(const Node &n, const QVector<Node> &forms, int depth = 5)
+{
+    static const QSet<QString> calculates = {"+", "-", "*", "/", "to-i", "to-i32", "to-float", "to-double", "round"};
+    static const QSet<QString> sets = {"var", "def", "setq", "define"};
+    if (n.type == Node::Quote || n.type == Node::Array || depth == 0) {
+        return false;
+    }
+    if (n.type == Node::Block) {
+        return !n.kids.isEmpty() && isLevel(n.kids.last(), forms, depth);
+    }
+
+    bool isNum = false;
+    const double value = n.text.toDouble(&isNum);
+    if (n.kids.isEmpty() && isNum) {
+        return value != 0.0 && value != 1.0;
+    }
+
+    const QString name = n.type == Node::List ? symbolAt(n, 0) : n.text;
+    if (n.type == Node::List && (name == "if" || calculates.contains(name))) {
+        return std::any_of(n.kids.begin() + qMin(name == "if" ? 2 : 1, int(n.kids.size())), n.kids.end(),
+                           [&](const Node &k) { return isLevel(k, forms, depth); });
+    }
+    std::function<bool(const Node&)> given = [&](const Node &f) {
+        if (f.type == Node::List && symbolAt(f, 1) == name && f.kids.size() > 2 &&
+                (n.type == Node::List ? symbolAt(f, 0) == "defun" : sets.contains(symbolAt(f, 0))) &&
+                isLevel(f.kids.last(), forms, depth - 1)) {
+            return true;
+        }
+        return std::any_of(f.kids.begin(), f.kids.end(), given);
+    };
+    return !name.isEmpty() && std::any_of(forms.begin(), forms.end(), given);
+}
+
 QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &contextIn,
                                              const QString &platform, const QString &firmware)
 {
@@ -726,7 +761,12 @@ QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &c
         return (n.type == Node::Symbol && times.contains(n.text)) || (n.type == Node::List && (symbolAt(n, 0) == "systime" ||
                 (symbolAt(n, 0) == "to-float" && n.kids.size() == 2 && isTime(n.kids.at(1)))));
     };
+    // The difference of two times, or a variable that only ever has one
+    QSet<QString> diffs, noDiffs;
     auto isTimeDiff = [&](const Node &n) {
+        if (n.type == Node::Symbol) {
+            return diffs.contains(n.text) && !noDiffs.contains(n.text);
+        }
         const Node &d = n.type == Node::List && n.kids.size() == 2 && symbolAt(n, 0) == "to-float" ? n.kids.at(1) : n;
         return d.type == Node::List && d.kids.size() == 3 && symbolAt(d, 0) == "-" && isTime(d.kids.at(1)) && isTime(d.kids.at(2));
     };
@@ -734,12 +774,15 @@ QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &c
         const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
         if (n.kids.size() == 3 && (h == "def" || h == "var" || h == "setq") && isTime(n.kids.at(2))) {
             times.insert(n.kids.at(1).text);
+        } else if (n.kids.size() == 3 && (h == "def" || h == "var" || h == "setq")) {
+            (isTimeDiff(n.kids.at(2)) ? diffs : noDiffs).insert(n.kids.at(1).text);
         }
         for (const auto &k: n.kids) {
             findTimes(k);
         }
     };
     for (int i = 0; i < 2; i++) {
+        noDiffs.clear();
         for (const auto &f: forms) {
             findTimes(f);
         }
@@ -753,8 +796,8 @@ QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &c
         if (n.type == Node::List && n.kids.size() > 1) {
             const QString &h = n.kids.first().text;
             const Node &a = n.kids.at(1);
-            // The difference of two times compared with a small number, which is meant as seconds
-            if ((h == "<" || h == ">" || h == "<=" || h == ">=") && n.kids.size() == 3) {
+            // The difference of two times compared with a small number, or its remainder, which is meant as seconds
+            if ((h == "<" || h == ">" || h == "<=" || h == ">=" || h == "mod") && n.kids.size() == 3) {
                 for (int i = 1; i <= 2; i++) {
                     const Node &d = n.kids.at(i);
                     const Node &num = n.kids.at(3 - i);
@@ -1210,19 +1253,31 @@ QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &c
                         .arg(n.line).arg(textOf(code, n.kids.at(1))), true);
             }
         }
-        // A pin of a motor controller is one of a few names, and a made-up one stops the code with an error. On
-        // VESC Express a pin is its number.
+        // A pin of a motor controller is one of a few names, and a number or a made-up one stops the code with an
+        // error. On VESC Express a pin is its number.
         if (n.type == Node::List && n.kids.size() >= 2 && c.platform != "Express" &&
                 QStringList({"gpio-configure", "gpio-write", "gpio-read"}).contains(symbolAt(n, 0))) {
             const Node &pin = n.kids.at(1);
             const QString name = pin.type == Node::Quote && pin.text == "'" && pin.kids.size() == 1 &&
                     pin.kids.first().type == Node::Symbol ? pin.kids.first().text : QString();
-            if (!name.isEmpty() && !LispIndex::instance().isPin(name)) {
-                c.issue(n.line, "pin " + name,
-                        QString("Line %1: `'%2` is not a pin. The pins of a VESC motor controller are 'pin-rx, 'pin-tx, "
+            bool isNum = false;
+            pin.text.toInt(&isNum);
+            const bool number = isNum && pin.kids.isEmpty() && c.platform == "ESC";
+            if (number || (!name.isEmpty() && !LispIndex::instance().isPin(name))) {
+                c.issue(n.line, "pin " + textOf(code, pin),
+                        QString("Line %1: `%2` is not a pin. The pins of a VESC motor controller are 'pin-rx, 'pin-tx, "
                                 "'pin-swdio, 'pin-swclk, 'pin-hall1, 'pin-hall2, 'pin-hall3, 'pin-adc1, 'pin-adc2 and "
-                                "'pin-ppm.").arg(n.line).arg(name), true);
+                                "'pin-ppm.").arg(n.line).arg(textOf(code, pin)), true);
             }
+        }
+        // io-write of the library for the 39-pin connector turns an output fully on for all that is above 0, so a
+        // calculated brightness is lost in it
+        if (n.type == Node::List && symbolAt(n, 0) == "io-write" && n.kids.size() == 3 &&
+                (code + context).contains("lib_io_39p") && isLevel(n.kids.at(2), forms)) {
+            c.issue(n.line, "io-write " + QString::number(n.start),
+                    QString("Line %1: `io-write` only turns a pin on or off, and all above 0 is fully on. For a part of "
+                            "the power use `(io-pwm %2 500 duty)` with a duty cycle from 0.0 to 1.0.")
+                    .arg(n.line).arg(textOf(code, n.kids.at(1))), true);
         }
         for (const auto &k: n.kids) {
             divisions(k);

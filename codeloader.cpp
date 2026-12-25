@@ -1253,6 +1253,8 @@ static const QList<QPair<QString, QString>> lispDocs = {
     {"express_ble.md", "https://raw.githubusercontent.com/vedderb/vesc_express/main/main/ble/README.md"},
 };
 
+int CodeLoader::mPackageArchiveLoads = 0;
+
 bool CodeLoader::loadPackageArchiveResource()
 {
     bool res = false;
@@ -1268,6 +1270,7 @@ bool CodeLoader::loadPackageArchiveResource()
     if (file.exists()) {
         QResource::unregisterResource(path);
         res = QResource::registerResource(path);
+        mPackageArchiveLoads++;
     }
 
     return res;

@@ -172,6 +172,8 @@ void LispAiIndex::update()
                                                    appData + "/knowledge_base/data.json"})) {
         key += path + QFileInfo(path).lastModified().toString(Qt::ISODateWithMs) + "\n";
     }
+    // The archive can be replaced on disk before VESC Tool loads the new one
+    key += QString::number(CodeLoader::packageArchiveLoads());
 
     if (key == mKey) {
         return;

@@ -1117,7 +1117,7 @@ int main(int argc, char *argv[])
             qCritical().noquote() << "Could not install package archive:" << error;
             return 1;
         }
-        qDebug().noquote() << "Installed package archive with" << packages << "packages. Restart VESC Tool if it is open.";
+        qDebug().noquote() << "Installed package archive with" << packages << "packages. If VESC Tool is open, press Refresh on the VESC Packages page.";
         return 0;
     }
 

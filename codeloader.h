@@ -69,6 +69,8 @@ public:
     Q_INVOKABLE bool installVescPackageFromPath(QString path);
 
     Q_INVOKABLE static bool loadPackageArchiveResource();
+    // How many times the local archive was loaded, for what keeps something of its packages
+    static int packageArchiveLoads() { return mPackageArchiveLoads; }
     Q_INVOKABLE QVariantList reloadPackageArchive();
     Q_INVOKABLE bool downloadPackageArchive(bool withLispDocs = true);
     QString installPackageArchive(QString path, int *packages = nullptr);
@@ -88,6 +90,8 @@ signals:
     void pkgInstallProgress(qint64 bytes, qint64 bytesTotal);
 
 private:
+    static int mPackageArchiveLoads;
+
     void downloadLispDocs(QString docDir);
     VescInterface *mVesc;
     bool mAbortDownloadUpload;

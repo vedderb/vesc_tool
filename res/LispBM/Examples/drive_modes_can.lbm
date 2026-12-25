@@ -1,0 +1,54 @@
+; Drive modes that a display or another device sets over the CAN-bus, as in
+; the VL Bike package: reverse, neutral and three modes for driving, each
+; with a part of the motor current and a top speed.
+; The mode is byte 0 of the CAN frame with ID 201. The script
+; drive_modes_express_39pin.lbm sends it from switches.
+; The ADC app reads the throttle. In neutral it does nothing. In reverse the
+; script presses the reverse button of the ADC app, so use a control mode
+; with a reverse button there, and the speed is at most 10 km/h.
+
+(def mode -1) ; No mode yet
+
+(defun set-mode (num) {
+    (setq mode num)
+    (match num
+        (0 { ; Reverse
+            (conf-set 'l-current-max-scale 0.4)
+            (conf-set 'min-speed (/ -10.0 3.6)) ; In m/s, negative is backwards
+        })
+        (2 { ; Eco
+            (conf-set 'l-current-max-scale 0.5)
+            (conf-set 'max-speed (/ 26.0 3.6))
+        })
+        (3 { ; Normal
+            (conf-set 'l-current-max-scale 0.6)
+            (conf-set 'max-speed (/ 46.0 3.6))
+        })
+        (4 { ; Sport
+            (conf-set 'l-current-max-scale 1.0)
+            (conf-set 'max-speed (/ 200.0 3.6))
+        })
+        (_ nil) ; Neutral, which is 1, has no limits of its own
+    )
+    (app-adc-override 2 (if (= num 0) 1.0 0.0)) ; The reverse button
+    ; No output from the apps in neutral: -1 is until 0 enables it again
+    (app-disable-output (if (= num 1) -1 0))
+    (print (str-merge "Mode " (str-from-n num)))
+})
+
+(defun proc-sid (id data)
+    (if (and (= id 201) (!= (bufget-u8 data 0) mode))
+        (set-mode (bufget-u8 data 0))
+))
+
+(defun event-handler ()
+    (loopwhile t
+        (recv
+            ((event-can-sid . ((? id) . (? data))) (proc-sid id data))
+            (_ nil)
+)))
+
+(app-adc-detach 2 1) ; The buttons of the ADC app are set by the script
+(set-mode 1)         ; Neutral until a mode arrives
+(event-register-handler (spawn 150 event-handler))
+(event-enable 'event-can-sid)

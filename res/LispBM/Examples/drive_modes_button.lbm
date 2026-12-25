@@ -1,0 +1,36 @@
+; Drive modes that a button steps through: eco, normal and sport, each with a
+; part of the motor current and a top speed. Only the limits change, so the
+; throttle works as before in every mode.
+; The button connects ADC2 to 3.3 V while it is pressed, so ADC2 cannot be the
+; brake of the ADC app at the same time. The script starts in the first mode,
+; which is the slowest.
+
+; Name, part of the motor current and top speed in km/h
+(def modes '(
+    ("eco" 0.5 25.0)
+    ("normal" 0.7 45.0)
+    ("sport" 1.0 200.0)
+))
+
+(def mode 0)
+
+(defun set-mode (num) {
+    (setq mode num)
+    (var m (ix modes mode))
+    (conf-set 'l-current-max-scale (ix m 1))
+    (conf-set 'max-speed (/ (ix m 2) 3.6)) ; In m/s
+    (print (str-merge "Mode " (ix m 0)))
+})
+
+(set-mode 0)
+
+(def pressed-last nil)
+
+(loopwhile-thd 150 t {
+    (var pressed (> (get-adc 1) 1.5)) ; ADC2 in V
+    (if (and pressed (not pressed-last))
+        (set-mode (mod (+ mode 1) (length modes)))
+    )
+    (setq pressed-last pressed)
+    (sleep 0.02) ; Also debounces the button
+})

@@ -107,7 +107,7 @@ A switch connects its pin to 12 V or to GND. Both work on all nine switch inputs
 
 - The inputs take at most 12 V, for example from pins 17 and 30 of the connector.
 - There is almost always noise on the wires. The Express samples the inputs all the time and uses what at least two of the last three samples say, so a script does not have to filter. With `(io-stream 50)` a change is seen after about 22 ms on average and 40 ms at most, and with `(io-stream 200)` after 16 ms and 25 ms.
-- If a lamp or something else is on the same wire as the switch, an open switch can look closed. Then tell which side counts: `(io-read 13 'high)` is only 1 with 12 V on the pin, and `(io-read 13 'low)` only with GND.
+- If the switch also powers a lamp, `io-read` can be 1 with the switch open. For a switch to 12 V, the lamp then connects the pin to GND, which also counts as closed. Write which side the switch goes to, and only that side counts: `(io-read 13 'high)` for a switch to 12 V and `(io-read 13 'low)` for a switch to GND.
 
 ### Example: no throttle while the sidestand is down
 

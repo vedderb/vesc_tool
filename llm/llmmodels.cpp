@@ -215,7 +215,8 @@ LlmModels::LlmModels(QWidget *parent) : QDialog(parent)
     layout->addWidget(logSettings());
     auto logFolder = newLabel("muted");
     logFolder->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    logFolder->setText(tr("Folder of the log: %1").arg(QDir::toNativeSeparators(LlmLog::dir())));
+    logFolder->setText(tr("The files stay on this computer, in %1. The oldest are removed when there is more than 200 MB.")
+                       .arg(QDir::toNativeSeparators(LlmLog::dir())));
     layout->addWidget(logFolder);
     layout->addStretch();
     // Requests are made while the window is open
@@ -544,8 +545,8 @@ QWidget *LlmModels::moreSettings()
     return card;
 }
 
-// If a log is kept of what the model is asked and what it answers, how much there is of it, and what removes it or
-// writes it to a file that can be sent to someone
+// If a log is kept of what the model is asked and what it answers. Below that is how much there is of it and of the
+// reports, which need no model, and what removes them or writes them to a file that can be sent to someone.
 QWidget *LlmModels::logSettings()
 {
     mLog = new QCheckBox(tr("Keep a log of what the language model is asked and what it answers"));
@@ -557,31 +558,35 @@ QWidget *LlmModels::logSettings()
     auto info = newLabel("muted");
     info->setContentsMargins(kIndent, 0, 0, 0);
     info->setText(tr("For finding out why an answer was not good. The log has your requests and questions, the code "
-                     "and documentation that went with them, and the answers. The key of a server is never in it. "
-                     "It stays on this computer, and the oldest files are removed when it is larger than 200 MB.\n\n"
-                     "Code has what the Lisp Assistant was asked. Help has the questions to the help, and what you "
-                     "reported as incorrect in it, which is kept also when the log is off. Its export is a text with "
-                     "only the reports, the questions and the answers."));
+                     "and documentation that went with them, and the answers. The key of a server is never in it."));
 
+    auto filesTitle = new QLabel(tr("Saved files"));
+    filesTitle->setProperty("cardTitle", true);
+    auto filesInfo = newLabel("muted");
+    filesInfo->setText(tr("What you report with \"This is incorrect\" in the help is always saved, also without a "
+                          "language model and when the log is off. It is in Help, with the questions to the help. Code "
+                          "has what the Lisp Assistant was asked."));
     auto files = new QGridLayout;
-    files->setContentsMargins(kIndent, 8, 0, 0);
+    files->setContentsMargins(0, 8, 0, 0);
     files->setHorizontalSpacing(12);
+    files->setVerticalSpacing(8);
     files->setColumnStretch(1, 1);
-    auto addFiles = [files](const QString &name, const QString &button, QLabel **text, QPushButton **save) {
+    auto addFiles = [files](const QString &name, const QString &button, QLabel **text, QPushButton **save,
+                            QPushButton **clear) {
         *text = new QLabel;
         *save = new QPushButton(button);
         (*save)->setAutoDefault(false);
+        *clear = new QPushButton(tr("Clear"));
+        (*clear)->setAutoDefault(false);
         const int row = files->rowCount();
         files->addWidget(new QLabel(name), row, 0);
         files->addWidget(*text, row, 1);
         files->addWidget(*save, row, 2);
+        files->addWidget(*clear, row, 3);
     };
-    addFiles(tr("Code"), tr("Export as Zip..."), &mLogCodeText, &mLogCodeExport);
-    addFiles(tr("Help"), tr("Export as Text..."), &mLogHelpText, &mLogHelpExport);
-    addFiles(tr("All"), tr("Export as Zip..."), &mLogText, &mLogExport);
-    mLogClear = new QPushButton(tr("Clear"));
-    mLogClear->setAutoDefault(false);
-    files->addWidget(mLogClear, files->rowCount() - 1, 3);
+    addFiles(tr("Code"), tr("Export as Zip..."), &mLogCodeText, &mLogCodeExport, &mLogCodeClear);
+    addFiles(tr("Help"), tr("Export as Text..."), &mLogHelpText, &mLogHelpExport, &mLogHelpClear);
+    addFiles(tr("All"), tr("Export as Zip..."), &mLogText, &mLogExport, &mLogClear);
 
     auto exportZip = [this](const QString &title, const QString &name, const QStringList &names) {
         const QString path = askForFile(this, title, name, ".zip", tr("Zip files (*.zip)"));
@@ -610,35 +615,58 @@ QWidget *LlmModels::logSettings()
             fit();
         }
     });
-    connect(mLogClear, &QPushButton::clicked, this, [this]() {
-        int questions = 0, reports = 0;
-        LlmHelpLog::count(&questions, &reports);
-        QString text = tr("Remove all files of the log from this computer?");
-        if (reports > 0) {
-            text += "\n\n" + tr("What you reported as incorrect in the help is in them too.");
-        }
-        if (QMessageBox::question(this, tr("Clear Log"), text) == QMessageBox::Yes) {
-            LlmLog::clear();
-            mStatus->clear();
-            showLog();
-        }
-    });
 
-    auto card = new QFrame;
-    card->setProperty("card", true);
-    auto layout = new QVBoxLayout(card);
-    layout->setContentsMargins(14, 8, 10, 10);
-    layout->setSpacing(1);
+    // The files are listed after the question, as a request can add one while it is open
+    auto addClear = [this](QPushButton *button, const QString &title, const QString &question, bool hasReports,
+                           QStringList (*names)()) {
+        connect(button, &QPushButton::clicked, this, [=]() {
+            int questions = 0, reports = 0;
+            LlmHelpLog::count(&questions, &reports);
+            QString text = question;
+            if (hasReports && reports > 0) {
+                text += "\n\n" + tr("What you reported as incorrect in the help is removed too.");
+            }
+            if (QMessageBox::question(this, title, text) == QMessageBox::Yes) {
+                LlmLog::clear(names());
+                mStatus->clear();
+                showLog();
+            }
+        });
+    };
+    addClear(mLogCodeClear, tr("Clear Code Questions"), tr("Remove the code questions from the log?"), false,
+             []() { return LlmLog::files(LlmLog::Code); });
+    addClear(mLogHelpClear, tr("Clear Help Questions"), tr("Remove the help questions from the log?"), true,
+             []() { return LlmLog::files(LlmLog::Help); });
+    addClear(mLogClear, tr("Clear Log"), tr("Remove all files of the log from this computer?"), true,
+             []() { return LlmLog::files(); });
+
+    auto page = new QWidget;
+    auto cards = new QVBoxLayout(page);
+    cards->setContentsMargins(0, 0, 0, 0);
+    cards->setSpacing(8);
+    auto newCard = [cards]() {
+        auto card = new QFrame;
+        card->setProperty("card", true);
+        auto layout = new QVBoxLayout(card);
+        layout->setContentsMargins(14, 8, 10, 10);
+        layout->setSpacing(1);
+        cards->addWidget(card);
+        return layout;
+    };
+    auto layout = newCard();
     layout->addWidget(mLog);
     layout->addWidget(info);
+    layout = newCard();
+    layout->addWidget(filesTitle);
+    layout->addWidget(filesInfo);
     layout->addLayout(files);
     showLog();
-    return card;
+    return page;
 }
 
 void LlmModels::showLog()
 {
-    auto show = [](const QStringList &names, QLabel *text, QPushButton *save) {
+    auto show = [](const QStringList &names, QLabel *text, QPushButton *save, QPushButton *clear) {
         qint64 bytes = 0;
         const int num = LlmLog::count(&bytes, names);
         // A log is small next to a model
@@ -647,11 +675,11 @@ void LlmModels::showLog()
         text->setText(num == 0 ? tr("No files") : num == 1 ? tr("1 file with %1").arg(size) :
                                                              tr("%1 files with %2").arg(num).arg(size));
         save->setEnabled(num > 0);
+        clear->setEnabled(num > 0);
     };
-    show(LlmLog::files(LlmLog::Code), mLogCodeText, mLogCodeExport);
-    show(LlmLog::files(LlmLog::Help), mLogHelpText, mLogHelpExport);
-    show(LlmLog::files(), mLogText, mLogExport);
-    mLogClear->setEnabled(mLogExport->isEnabled());
+    show(LlmLog::files(LlmLog::Code), mLogCodeText, mLogCodeExport, mLogCodeClear);
+    show(LlmLog::files(LlmLog::Help), mLogHelpText, mLogHelpExport, mLogHelpClear);
+    show(LlmLog::files(), mLogText, mLogExport, mLogClear);
 }
 
 // Only what is different, so that the defaults can change and an empty choice stays one

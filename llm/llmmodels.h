@@ -106,8 +106,10 @@ private:
     // The files with code questions, those with help questions, and all of them
     QLabel *mLogCodeText;
     QPushButton *mLogCodeExport;
+    QPushButton *mLogCodeClear;
     QLabel *mLogHelpText;
     QPushButton *mLogHelpExport;
+    QPushButton *mLogHelpClear;
     QLabel *mLogText;
     QPushButton *mLogExport;
     QPushButton *mLogClear;

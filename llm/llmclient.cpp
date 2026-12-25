@@ -140,9 +140,9 @@ int LlmLog::count(qint64 *bytes, const QStringList &names)
     return names.size();
 }
 
-void LlmLog::clear()
+void LlmLog::clear(const QStringList &names)
 {
-    for (const auto &name: files()) {
+    for (const auto &name: names) {
         QFile::remove(dir() + "/" + name);
     }
 }

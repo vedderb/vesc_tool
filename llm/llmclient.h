@@ -64,10 +64,10 @@ public:
     // The names of all files, and of those of a type, with the oldest first
     static QStringList files();
     static QStringList files(Type type);
-    // For the settings: how many files there are and how large they are together, removing them all, and writing
-    // them to a zip file, which is false when that failed
+    // For the settings: how many files there are and how large they are together, removing them, and writing them to a
+    // zip file, which is false when that failed
     static int count(qint64 *bytes = nullptr, const QStringList &names = files());
-    static void clear();
+    static void clear(const QStringList &names = files());
     static bool exportZip(const QString &path, const QStringList &names = files());
 
 private:

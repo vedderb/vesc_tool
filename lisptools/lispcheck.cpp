@@ -418,6 +418,898 @@ public:
     }
 };
 
+// f for a node and all that is in it, from the outside in
+template <typename F> void each(const Node &n, const F &f)
+{
+    f(n);
+    for (const auto &k: n.kids) {
+        each(k, f);
+    }
+}
+
+// The same for what runs, which is not what is quoted
+template <typename F> void eachRun(const Node &n, const F &f)
+{
+    if (n.type == Node::Quote) {
+        return;
+    }
+    f(n);
+    for (const auto &k: n.kids) {
+        eachRun(k, f);
+    }
+}
+
+// If a function with the name is called in n
+bool has(const Node &n, const QString &name)
+{
+    return symbolAt(n, 0) == name ||
+            std::any_of(n.kids.begin(), n.kids.end(), [&name](const Node &k) { return has(k, name); });
+}
+
+// If an expression can give something else than 0 and 1, such as a duty cycle. A variable has what the code sets it to
+// anywhere, and a function of the code gives its last expression.
+bool isLevel(const Node &n, const QVector<Node> &forms, int depth = 5)
+{
+    static const QSet<QString> calculates = {"+", "-", "*", "/", "to-i", "to-i32", "to-float", "to-double", "round"};
+    static const QSet<QString> sets = {"var", "def", "setq", "define"};
+    if (n.type == Node::Quote || n.type == Node::Array || depth == 0) {
+        return false;
+    }
+    if (n.type == Node::Block) {
+        return !n.kids.isEmpty() && isLevel(n.kids.last(), forms, depth);
+    }
+
+    bool isNum = false;
+    const double value = n.text.toDouble(&isNum);
+    if (n.kids.isEmpty() && isNum) {
+        return value != 0.0 && value != 1.0;
+    }
+
+    const QString name = n.type == Node::List ? symbolAt(n, 0) : n.text;
+    if (n.type == Node::List && (name == "if" || calculates.contains(name))) {
+        return std::any_of(n.kids.begin() + qMin(name == "if" ? 2 : 1, int(n.kids.size())), n.kids.end(),
+                           [&](const Node &k) { return isLevel(k, forms, depth); });
+    }
+    std::function<bool(const Node&)> given = [&](const Node &f) {
+        if (f.type == Node::List && symbolAt(f, 1) == name && f.kids.size() > 2 &&
+                (n.type == Node::List ? symbolAt(f, 0) == "defun" : sets.contains(symbolAt(f, 0))) &&
+                isLevel(f.kids.last(), forms, depth - 1)) {
+            return true;
+        }
+        return std::any_of(f.kids.begin(), f.kids.end(), given);
+    };
+    return !name.isEmpty() && std::any_of(forms.begin(), forms.end(), given);
+}
+
+// The mistakes that are not about a single name or the arguments of a call, which Checker looks at. There is a function
+// for each kind. Those that get a node only look at that one, except when they call themselves for what is in it.
+class Rules {
+public:
+    Rules(Checker &checker, const QString &code, const QString &context, const QVector<Node> &forms,
+          const QVector<Node> &contextForms);
+    // The order matters, as of two problems in the same line the first one that is found is shown first
+    void check();
+
+private:
+    Checker &c;
+    const QString &code;
+    const QString &context;
+    const QVector<Node> &forms;
+    const QVector<Node> &contextForms;
+    QVector<Binding> bindings;
+    QHash<QString, int> changed; // The globals that setq changes, and in which line
+
+    // What comes from the packages
+    void font();
+    void display();
+    void packageFiles();
+    void libraryInit();
+
+    // Loops and variables
+    void varPlaces(const Node &n, bool ok);
+    void loops(const Node &n, bool in);
+    void belowLoop();
+    void neverSet();
+    void overwritten();
+    void reserved();
+    void scopes();
+    void flash();
+
+    // Results that nothing uses
+    bool isPure(const Node &n);
+    void unused(const Node &n, bool used);
+
+    // Mistakes that run, but never do what was meant
+    QSet<QString> zeros; // The variables that start as 0
+    QSet<QString> times; // Those that hold a time from systime, which counts ticks
+    QSet<QString> diffs, noDiffs; // Those that get the difference of two times, and those that get something else
+    void findZeros();
+    void findTimes();
+    bool isTime(const Node &n);
+    bool isTimeDiff(const Node &n);
+    void ticks(const Node &n);
+    void wrongArguments(const Node &n);
+    void conditions(const Node &n);
+
+    // Numbers, text and pins
+    QHash<QString, qint64> whole; // The globals that have one whole number all the time
+    void findWhole();
+    void division(const Node &n);
+    void textMerge(const Node &n);
+    void messageAge(const Node &n);
+    void gpioPin(const Node &n);
+    void pwmPin(const Node &n);
+    void connectorOutput(const Node &n);
+};
+
+Rules::Rules(Checker &checker, const QString &code, const QString &context, const QVector<Node> &forms,
+             const QVector<Node> &contextForms) :
+    c(checker), code(code), context(context), forms(forms), contextForms(contextForms)
+{
+    for (const auto &f: forms) {
+        findBindings(f, nullptr, bindings);
+    }
+    for (const auto &f: forms) {
+        each(f, [this](const Node &n) {
+            if (n.type == Node::List && symbolAt(n, 0) == "setq" && !changed.contains(symbolAt(n, 1))) {
+                changed.insert(symbolAt(n, 1), n.line);
+            }
+        });
+    }
+    changed.remove(QString());
+    // Not what is also the name of a local variable, as then it is not known which of them is set
+    for (const auto &b: bindings) {
+        if (b.from != 0 || b.to != INT_MAX) {
+            changed.remove(b.name);
+        }
+    }
+}
+
+void Rules::check()
+{
+    font();
+    display();
+    packageFiles();
+    libraryInit();
+    for (const auto &f: forms) {
+        varPlaces(f, false);
+    }
+    for (const auto &f: forms) {
+        loops(f, false);
+    }
+
+    findZeros();
+    findTimes();
+    for (const auto &f: forms) {
+        eachRun(f, [this](const Node &n) {
+            if (n.type == Node::List && n.kids.size() > 1) {
+                ticks(n);
+                wrongArguments(n);
+                conditions(n);
+            }
+        });
+    }
+
+    neverSet();
+    overwritten();
+    reserved();
+    scopes();
+    for (const auto &f: forms) {
+        // Nothing takes the value of a loop at the top level
+        unused(f, !symbolAt(f, 0).startsWith("loop"));
+    }
+    flash();
+    belowLoop();
+
+    findWhole();
+    for (const auto &f: forms) {
+        eachRun(f, [this](const Node &n) {
+            if (n.type == Node::List) {
+                division(n);
+                textMerge(n);
+                messageAge(n);
+                gpioPin(n);
+                pwmPin(n);
+                connectorOutput(n);
+            }
+        });
+    }
+}
+
+// A number or a symbol as the font of a text, for which the code has to import a font
+void Rules::font()
+{
+    static const QRegularExpression fontRx("\\(img-text(?:\\s+[^\\s()\"']+|\\s+\\((?:[^()]|\\([^()]*\\))*\\)){5}\\s+"
+                                           "(-?\\d[\\w.]*|'[\\w-]+|nil)[\\s)]");
+    const auto font = fontRx.match(code);
+    if (font.hasMatch()) {
+        c.issue(code.left(font.capturedStart()).count('\n') + 1, "img-text-font",
+                QString("Line %1: `%2` is not a font for `img-text`. The file library has one that is imported at the "
+                        "start of the code and then given by its name: `(import \"pkg::font_16_26@://vesc_packages/"
+                        "lib_files/files.vescpkg\" 'font)`. Each of its characters is 16 wide and 26 high.")
+                .arg(code.left(font.capturedStart()).count('\n') + 1).arg(font.captured(1)), true);
+    }
+}
+
+// A display that the code loads is not started without disp-reset
+void Rules::display()
+{
+    static const QRegularExpression loadRx("\\((disp-load-[\\w-]+)");
+    const auto load = loadRx.match(code);
+    if (load.hasMatch() && !code.contains("(disp-reset")) {
+        const int line = code.left(load.capturedStart()).count('\n') + 1;
+        c.issue(line, "disp-reset", QString("Line %1: the display is not started. Call `(disp-reset)` once after `%2`.")
+                .arg(line).arg(load.captured(1)), true);
+    }
+}
+
+// A file that a package of VESC Tool does not have, such as a font in another size. The upload stops at it, and so does a
+// trial run.
+void Rules::packageFiles()
+{
+    static const QRegularExpression pkgRx("\\(import\\s+\"pkg::([^@\"]+)@(://vesc_packages/[^\"]+)\"");
+    auto pkgs = pkgRx.globalMatch(code);
+    while (pkgs.hasNext()) {
+        const auto m = pkgs.next();
+        CodeLoader loader; // Before the file is opened, as it loads the packages
+        QFile file(QFileInfo(m.captured(2)).absoluteFilePath());
+        QStringList has;
+        for (const auto &i: loader.lispUnpackImports(file.open(QIODevice::ReadOnly) ?
+                                                     loader.unpackVescPackage(file.readAll()).lispData :
+                                                     QByteArray()).second) {
+            has.append(i.first);
+        }
+        if (!has.isEmpty() && !has.contains(m.captured(1))) {
+            const int line = code.left(m.capturedStart()).count('\n') + 1;
+            c.issue(line, "import " + m.captured(1),
+                    QString("Line %1: the package has no file `%2` to import. It has `%3`.")
+                    .arg(line).arg(m.captured(1), has.join("`, `")), true);
+        }
+    }
+}
+
+// A library among the packages that is used but never started
+void Rules::libraryInit()
+{
+    const QString init = c.index.libraryInit(code, context);
+    if (!init.isEmpty()) {
+        c.issue(0, "init " + init,
+                QString("The code uses a library without calling `%1`, which the library needs once at the start, "
+                        "before its other functions. Its arguments are in the documentation of the library.").arg(init),
+                true);
+    }
+}
+
+// var only works in a block, with more expressions after it. ok is if n is in such a place.
+void Rules::varPlaces(const Node &n, bool ok)
+{
+    if (n.type == Node::Quote || n.type == Node::Symbol || n.type == Node::Atom || n.kids.isEmpty()) {
+        return;
+    }
+
+    const QString h = n.type == Node::List ? n.kids.first().text : QString();
+    const int num = n.kids.size();
+    if (h == "var" && !ok) {
+        c.issue(n.line, "var place " + QString::number(n.start),
+                QString("Line %1: `var` only works inside `{ }` with more expressions after it. Use `def` for a "
+                        "global variable.").arg(n.line), true);
+    }
+
+    if (n.type == Node::Block || h == "progn" || h == "atomic") {
+        for (int i = 0; i < num; i++) {
+            varPlaces(n.kids.at(i), i < num - 1 || (ok && h != "atomic"));
+        }
+    } else if (h == "if") {
+        for (int i = 1; i < num; i++) {
+            varPlaces(n.kids.at(i), ok && i > 1);
+        }
+    } else if (h == "cond" || h == "match" || h == "recv" || h == "recv-to" || h == "let") {
+        for (int i = 1; i < num; i++) {
+            const Node &k = n.kids.at(i);
+            if (h == "let" ? i == 1 : (k.type == Node::List && (h == "cond" || i > 1 || h == "recv"))) {
+                for (const auto &kk: k.kids) {
+                    // The bindings of let, or the parts of a clause
+                    varPlaces(kk, ok && h != "let" && &kk != &k.kids.first());
+                }
+            } else {
+                varPlaces(k, ok);
+            }
+        }
+    } else if (h != "defmacro" && h != "macro") {
+        for (const auto &k: n.kids) {
+            varPlaces(k, false);
+        }
+    }
+}
+
+// An endless loop in an endless loop, which then never goes on, or that starts threads all the time
+void Rules::loops(const Node &n, bool in)
+{
+    const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
+    if (n.type == Node::Quote || h == "fn" || h == "lambda" || h == "defun" || h == "spawn" || h == "spawn-trap" ||
+            h == "trap") {
+        in = false;
+    }
+    bool thread = h == "loopwhile-thd";
+    bool endless = isEndless(n, true);
+    if (in && endless && !has(n, "break") && !has(n, "return") && !has(n, "exit-ok")) {
+        c.issue(n.line, "loop in loop " + QString::number(n.start),
+                QString(thread ? "Line %1: this starts a new thread in every iteration of the endless loop around it. "
+                                 "Put it outside of that loop." :
+                                 "Line %1: this endless loop is inside another endless loop, which then never "
+                                 "continues. Write only what one iteration of the outer loop does, without a loop.")
+                .arg(n.line), true);
+    }
+    // A loop that starts the PWM again each time and then sets its duty. With other values each time, or when it is
+    // stopped in between, it can be meant.
+    if (endless && has(n, "pwm-set-duty") && !has(n, "pwm-stop")) {
+        for (const auto &k: n.kids.last().type == Node::Block ? n.kids.last().kids : n.kids) {
+            if (symbolAt(k, 0) == "pwm-start" && std::all_of(k.kids.begin() + 1, k.kids.end(), [](const Node &a) {
+                                                             return a.type == Node::Atom; })) {
+                c.issue(k.line, "pwm-start " + QString::number(k.start),
+                        QString("Line %1: `pwm-start` runs in every iteration of the loop, which sets the output "
+                                "up again each time. Call it once before the loop, and only `pwm-set-duty` in the "
+                                "loop.")
+                        .arg(k.line), true);
+            }
+        }
+    }
+    for (const auto &k: n.kids) {
+        // Something decides if and when it is started when it is in an if
+        loops(k, (in || endless) && h != "if" && h != "cond" && h != "match" && h != "recv");
+    }
+}
+
+// The variables that start as 0, except when another one with the same name in another function does not
+void Rules::findZeros()
+{
+    QSet<QString> others;
+    for (const auto &f: forms) {
+        each(f, [&](const Node &n) {
+            if (n.type == Node::List && n.kids.size() == 3 &&
+                    (n.kids.first().text == "def" || n.kids.first().text == "var")) {
+                (n.kids.at(2).text == "0" ? zeros : others).insert(n.kids.at(1).text);
+            }
+        });
+    }
+    zeros.subtract(others);
+}
+
+bool Rules::isTime(const Node &n)
+{
+    return (n.type == Node::Symbol && times.contains(n.text)) || (n.type == Node::List && (symbolAt(n, 0) == "systime" ||
+            (symbolAt(n, 0) == "to-float" && n.kids.size() == 2 && isTime(n.kids.at(1)))));
+}
+
+// The difference of two times, or a variable that only ever has one
+bool Rules::isTimeDiff(const Node &n)
+{
+    if (n.type == Node::Symbol) {
+        return diffs.contains(n.text) && !noDiffs.contains(n.text);
+    }
+    const Node &d = n.type == Node::List && n.kids.size() == 2 && symbolAt(n, 0) == "to-float" ? n.kids.at(1) : n;
+    return d.type == Node::List && d.kids.size() == 3 && symbolAt(d, 0) == "-" && isTime(d.kids.at(1)) && isTime(d.kids.at(2));
+}
+
+void Rules::findTimes()
+{
+    // Twice, for those that get it from another variable
+    for (int i = 0; i < 2; i++) {
+        noDiffs.clear();
+        for (const auto &f: forms) {
+            each(f, [this](const Node &n) {
+                const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
+                if (n.kids.size() == 3 && (h == "def" || h == "var" || h == "setq") && isTime(n.kids.at(2))) {
+                    times.insert(n.kids.at(1).text);
+                } else if (n.kids.size() == 3 && (h == "def" || h == "var" || h == "setq")) {
+                    (isTimeDiff(n.kids.at(2)) ? diffs : noDiffs).insert(n.kids.at(1).text);
+                }
+            });
+        }
+    }
+    times.remove(QString());
+}
+
+// Ticks of systime that are taken for seconds or microseconds
+void Rules::ticks(const Node &n)
+{
+    const QString &h = n.kids.first().text;
+    const Node &a = n.kids.at(1);
+    // The difference of two times compared with a small number, or its remainder, which is meant as seconds
+    if ((h == "<" || h == ">" || h == "<=" || h == ">=" || h == "mod") && n.kids.size() == 3) {
+        for (int i = 1; i <= 2; i++) {
+            const Node &d = n.kids.at(i);
+            const Node &num = n.kids.at(3 - i);
+            bool isNum = false;
+            const double limit = num.text.toDouble(&isNum);
+            if (isTimeDiff(d) && num.type == Node::Atom && isNum && limit > 0.0 && limit < 100.0) {
+                c.issue(n.line, "ticks " + QString::number(n.start),
+                        QString("Line %1: `%2` is in the ticks of systime and not in seconds. "
+                                "Use `(secs-since start)`, where start is the earlier time from `(systime)`.")
+                        .arg(n.line).arg(textOf(code, d).simplified()), true);
+            }
+        }
+    }
+    // The same as if it was in microseconds, which it is on no device
+    if (h == "/" && n.kids.size() == 3 && (isTime(a) || isTimeDiff(a)) && n.kids.at(2).text.toDouble() >= 1.0e5) {
+        c.issue(n.line, "ticks " + QString::number(n.start),
+                QString("Line %1: `%2` is not in microseconds. Use `(secs-since start)`, which is in seconds, where "
+                        "start is from `(systime)` once before the loop.")
+                .arg(n.line).arg(textOf(code, a).simplified()), true);
+    }
+}
+
+// Arguments that a function takes, but not in the way that they are meant
+void Rules::wrongArguments(const Node &n)
+{
+    const QString &h = n.kids.first().text;
+    const Node &a = n.kids.at(1);
+    for (int i = 2; h == "if" && i < n.kids.size(); i++) {
+        const Node &k = n.kids.at(i);
+        if (k.type == Node::List && !k.kids.isEmpty() && k.kids.first().text == "t") {
+            c.issue(k.line, "call t " + QString::number(k.start),
+                    QString("Line %1: `(t ...)` calls t as a function. Only `cond` has clauses like this, `if` "
+                            "takes the else-expression directly.").arg(k.line), true);
+        }
+    }
+    if (h == "setq" && a.type == Node::List) {
+        c.issue(n.line, "setq list " + QString::number(n.start),
+                QString("Line %1: the first argument of `setq` is the name of a variable. To only call a "
+                        "function, leave out `setq`.").arg(n.line), true);
+    }
+    if (h == "setq" && n.kids.size() == 3 && a.type == Node::Symbol && n.kids.at(2).type == Node::Symbol &&
+            a.text == n.kids.at(2).text) {
+        c.issue(n.line, "setq self " + a.text,
+                QString("Line %1: `%2` is set to itself. Two different values need two names, such as `%2` and "
+                        "`%2-last`.").arg(n.line).arg(a.text), true);
+    }
+    if (h == "secs-since" && symbolAt(a, 0) == "systime") {
+        c.issue(n.line, "since now " + QString::number(n.start),
+                QString("Line %1: `(secs-since (systime))` is the time since now, which is always 0. Set a "
+                        "variable to `(systime)` once before the loop, and give that to `secs-since`.")
+                .arg(n.line), true);
+    }
+    bool isSize = false;
+    if (h == "loopwhile-thd" && a.type == Node::Atom && a.text.toDouble(&isSize) < 20.0 && isSize) {
+        c.issue(n.line, "thd stack " + QString::number(n.start),
+                QString("Line %1: the first argument of `loopwhile-thd` is the size of the stack, such as 150, "
+                        "not a time. The time goes to `sleep` in the loop.").arg(n.line), true);
+    }
+}
+
+// Conditions that are always or never true
+void Rules::conditions(const Node &n)
+{
+    const QString &h = n.kids.first().text;
+    QSet<QString> used;
+    QSet<QString> negated;
+    for (int i = 1; i < n.kids.size(); i++) {
+        const Node &k = n.kids.at(i);
+        if (k.type == Node::Symbol) {
+            used.insert(k.text);
+        } else if (k.type == Node::List && k.kids.size() == 2 && k.kids.first().text == "not") {
+            negated.insert(k.kids.at(1).text);
+        }
+    }
+    if (h == "and" && used.intersects(negated)) {
+        QString v = *(used & negated).constBegin();
+        c.issue(n.line, "and not " + v,
+                QString("Line %1: `%2` and `(not %2)` are never true at the same time. Two different values "
+                        "need two names, such as `%2` and `%2-last`.").arg(n.line).arg(v), true);
+    }
+
+    bool condition = h == "not" || h == "and" || h == "or" || h == "if";
+    for (int i = 1; condition && i < (h == "if" ? 2 : n.kids.size()); i++) {
+        const Node &k = n.kids.at(i);
+        if (k.type == Node::Symbol && zeros.contains(k.text)) {
+            c.issue(n.line, "zero " + k.text,
+                    QString("Line %1: `%2` starts as 0, which counts as true here. Only nil is false, so use nil "
+                            "and t for flags.").arg(n.line).arg(k.text), true);
+        }
+    }
+}
+
+// Flags that start as nil and are cleared, but never set to anything else. Those that are only nil can be settings that
+// are changed by hand.
+void Rules::neverSet()
+{
+    QSet<QString> cleared;
+    QHash<QString, int> flags; // Name and line
+    QSet<QString> set;
+    for (const auto &f: forms) {
+        each(f, [&](const Node &n) {
+            if ((n.type == Node::List || n.type == Node::Quote) && n.kids.size() > 0) {
+                const QString h = n.type == Node::List ? n.kids.first().text : QString();
+                if ((h == "def" || h == "var" || h == "setq" || h == "define") && n.kids.size() > 2) {
+                    const QString &name = n.kids.at(1).text;
+                    if (n.kids.at(2).text != "nil") {
+                        set.insert(name);
+                    } else if (h == "setq") {
+                        cleared.insert(name);
+                    } else if (!flags.contains(name)) {
+                        flags.insert(name, n.line);
+                    }
+                } else if (n.type == Node::Quote || h == "let" || h == "defun" || h == "fn" || h == "lambda" ||
+                           h == "loopforeach" || h == "looprange" || h == "loopfor" || h == "match" || h == "recv" ||
+                           h == "recv-to" || h == "defmacro" || h == "macro") {
+                    // Names that get a value in another way
+                    auto names = [&](const Node &m) {
+                        if (m.type == Node::Symbol && (n.type == Node::Quote || m.start < n.kids.last().start)) {
+                            set.insert(m.text);
+                        }
+                    };
+                    if (n.type == Node::Quote) {
+                        each(n, names);
+                    } else {
+                        // Only the parts before the body
+                        for (int i = 1; i < qMin(3, int(n.kids.size())); i++) {
+                            if (n.kids.at(i).type == Node::List || n.kids.at(i).type == Node::Symbol) {
+                                if (i + 1 < n.kids.size()) {
+                                    each(n.kids.at(i), names);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    for (const auto &f: forms) {
+        eachRun(f, [&](const Node &n) {
+            if (n.type == Node::List && n.kids.size() > 1) {
+                const QString &h = n.kids.first().text;
+                bool condition = h == "not" || h == "and" || h == "or" || h == "if";
+                for (int i = 1; condition && i < (h == "if" ? 2 : n.kids.size()); i++) {
+                    const Node &k = n.kids.at(i);
+                    if (k.type == Node::Symbol && flags.contains(k.text) && cleared.contains(k.text) &&
+                            !set.contains(k.text)) {
+                        c.issue(n.line, "never set " + k.text,
+                                QString("Line %1: `%2` is always nil here, as nothing sets it to t. Set it with "
+                                        "`(setq %2 t)` where that happens.").arg(n.line).arg(k.text), true);
+                    }
+                }
+            }
+        });
+    }
+}
+
+// Functions are variables too, so assigning to one with the same name removes the function
+void Rules::overwritten()
+{
+    QSet<QString> functions;
+    for (const auto &f: forms) {
+        if (f.type == Node::List && f.kids.size() > 1 && f.kids.first().text == "defun") {
+            functions.insert(f.kids.at(1).text);
+        }
+    }
+    // Not those that also are the name of a local variable
+    for (const auto &f: forms) {
+        each(f, [&](const Node &n) {
+            if (n.type == Node::List && n.kids.size() > 1 && n.kids.first().text == "var") {
+                functions.remove(n.kids.at(1).text);
+            }
+        });
+    }
+    for (const auto &f: forms) {
+        each(f, [&](const Node &n) {
+            if (n.type == Node::List && n.kids.size() > 1 && functions.contains(n.kids.at(1).text)) {
+                const QString &h = n.kids.first().text;
+                if (h == "def" || h == "define" || h == "setq" || h == "set") {
+                    c.issue(n.line, "overwrite " + n.kids.at(1).text,
+                            QString("Line %1: `%2` is also the name of a function, which this overwrites. Give the "
+                                    "variable another name.").arg(n.line).arg(n.kids.at(1).text), true);
+                }
+            }
+        });
+    }
+}
+
+// Names of LispBM, which cannot be given to anything else
+void Rules::reserved()
+{
+    for (const auto &b: bindings) {
+        if (c.index.isReserved(b.name, c.platform, c.firmware) && !(b.function && b.guarded)) {
+            c.issue(b.line, "reserved " + b.name,
+                    QString("Line %1: `%2` is %3, so it cannot be the name of a %4. Use another name, such as `%2-value`.")
+                    .arg(b.line).arg(b.name, b.name == "t" ? "true in LispBM" : (b.name == "nil" ? "false in LispBM" :
+                                                                                         "a function of LispBM"),
+                                     b.function ? "function" : "variable"), true);
+        }
+    }
+}
+
+// A local variable that is used where it does not exist, such as that of another function or of a let that has
+// ended. Not with macros, which can give names in ways that are not known here.
+void Rules::scopes()
+{
+    QSet<QString> elsewhere;
+    bool native = false;
+    for (const auto &f: contextForms) {
+        collectNames(f, elsewhere, native);
+    }
+    QHash<QString, int> localLines; // Name and the line that makes it
+    for (const auto &b: bindings) {
+        if (!b.assigns && !localLines.contains(b.name) && !elsewhere.contains(b.name) && !c.index.isKnown(b.name)) {
+            localLines.insert(b.name, b.line);
+        }
+    }
+    for (const auto &b: bindings) {
+        if (!b.assigns && b.from == 0 && b.to == INT_MAX) {
+            localLines.remove(b.name);
+        }
+    }
+    bool macros = false;
+    for (const auto &f: forms + contextForms) {
+        macros = macros || has(f, "defmacro") || has(f, "macro");
+    }
+    const Node *top = nullptr;
+    std::function<void(const Node&)> look = [&](const Node &n) {
+        const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
+        // What is not known can be a macro of another file that gives names, such as (with-file (f name) ...)
+        if (n.type == Node::Quote || (!h.isEmpty() && !c.isBound(h))) {
+            return;
+        }
+        const int clauses = h == "recv" ? 1 : (h == "match" || h == "recv-to" ? 2 : INT_MAX);
+        for (int i = 0; i < n.kids.size(); i++) {
+            const Node &k = n.kids.at(i);
+            if (k.type == Node::Symbol && !(n.type == Node::List && i == 0) && localLines.contains(k.text) &&
+                    !c.listed.contains(k.text) &&
+                    std::none_of(bindings.begin(), bindings.end(), [&k](const Binding &b) {
+                                 return !b.assigns && b.name == k.text && b.from <= k.start && k.start < b.to; })) {
+                // In another function it can also be a global of a file that loads this one, which is not known here
+                const Binding *same = nullptr;
+                for (const auto &b: bindings) {
+                    if (!same && !b.assigns && b.name == k.text && top->start <= b.start && b.start < top->end) {
+                        same = &b;
+                    }
+                }
+                c.issue(k.line, "scope " + k.text,
+                        QString("Line %1: `%2` is a local variable of line %3, which does not exist here. Use what this "
+                                "place has, or make it a global with `def`.").arg(k.line).arg(k.text)
+                        .arg(same ? same->line : localLines.value(k.text)), same);
+            } else if (i >= clauses && k.type == Node::List) {
+                // The pattern of a clause is not evaluated
+                for (int j = 1; j < k.kids.size(); j++) {
+                    look(k.kids.at(j));
+                }
+            } else {
+                look(k);
+            }
+        }
+    };
+    for (const auto &f: forms) {
+        top = &f;
+        if (!macros) {
+            look(f);
+        }
+    }
+}
+
+// If n only calculates something
+bool Rules::isPure(const Node &n)
+{
+    static const QSet<QString> ops = {"+", "-", "*", "/", "mod", "<", ">", "<=", ">=", "=", "!=", "eq", "not-eq",
+                                      "not", "and", "or", "abs", "min", "max", "sqrt", "pow", "floor", "ceil",
+                                      "round", "to-i", "to-i32", "to-u32", "to-float", "to-byte"};
+    return n.type == Node::Atom || n.type == Node::Symbol ||
+            (n.type == Node::List && ops.contains(symbolAt(n, 0)) && !c.defined.contains(symbolAt(n, 0)) &&
+             std::all_of(n.kids.begin() + 1, n.kids.end(), [this](const Node &k) { return isPure(k); }));
+}
+
+// Arithmetic with a result that nothing uses, as in (if (> x 180) (- x 360)), which was meant to change x.
+// used is if something takes the value of n.
+void Rules::unused(const Node &n, bool used)
+{
+    if (n.type == Node::Quote || n.kids.isEmpty()) {
+        return;
+    }
+
+    const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
+    const int num = n.kids.size();
+    if (n.type == Node::List && !used && isPure(n)) {
+        const QString text = textOf(code, n).simplified();
+        const Node &a = n.kids.value(1);
+        const bool changes = (h == "+" || h == "-" || h == "*" || h == "/") && a.type == Node::Symbol;
+        c.issue(n.line, "unused " + QString::number(n.start),
+                QString("Line %1: nothing uses the result of `%2`, so this does nothing.").arg(n.line).arg(text) +
+                (changes ? QString(" To change `%1`, write `(setq %1 %2)`.").arg(a.text, text) : QString()), true);
+        return;
+    }
+
+    // The index of the first expression of a body, of which only the last one gives the value
+    int body = bodyIndex(n);
+    if (n.type == Node::Block) {
+        body = 0;
+    } else if (h == "progn" || h == "atomic") {
+        body = 1;
+    } else if (body == 0) {
+        body = INT_MAX;
+    }
+    for (int i = 0; i < num; i++) {
+        const Node &k = n.kids.at(i);
+        if (h == "cond" && i > 0 && k.type == Node::List) {
+            for (int j = 0; j < k.kids.size(); j++) {
+                unused(k.kids.at(j), j == 0 || (used && j == k.kids.size() - 1));
+            }
+        } else if (h == "if" && i > 1) {
+            unused(k, used);
+        } else {
+            // What a function gives is used where it is called. A loop gives what its last round gave.
+            unused(k, i < body || (i == num - 1 && (used || h == "defun" || h == "defunret" || h == "fn" ||
+                                                    h == "lambda")));
+        }
+    }
+}
+
+// A value that is moved to the flash memory to keep it without power, which that does not do
+void Rules::flash()
+{
+    for (const auto &f: forms) {
+        eachRun(f, [this](const Node &n) {
+            for (int i = 1; n.type == Node::List && symbolAt(n, 0) == "move-to-flash" && i < n.kids.size(); i++) {
+                const QString name = symbolAt(n, i);
+                if (changed.contains(name)) {
+                    c.issue(n.line, "flash " + name,
+                            QString("Line %1: `move-to-flash` does not keep `%2` while the power is off. It only moves the "
+                                    "value that `%2` has then out of the heap, and line %3 gives it a new one. To keep a "
+                                    "value, store it with `(eeprom-store-i 0 %2)` when it changes and read it at the start "
+                                    "with `(eeprom-read-i 0)`, which gives nil when nothing was stored.")
+                            .arg(n.line).arg(name).arg(changed.value(name)), true);
+                }
+            }
+        });
+    }
+}
+
+// Code below an endless loop at the top level never runs, as the file is run from its top
+void Rules::belowLoop()
+{
+    for (int i = 0; i + 1 < forms.size(); i++) {
+        const Node &f = forms.at(i);
+        if (isEndless(f) && !has(f, "break") && !has(f, "return") && !has(f, "exit-ok")) {
+            c.issue(forms.at(i + 1).line, "after loop " + QString::number(f.line),
+                    QString("Line %1: this and all below it never runs, as the loop at line %2 above it never ends. Move it "
+                            "above that loop, or run that loop in a thread of its own with `(loopwhile-thd 150 t ...`.")
+                    .arg(forms.at(i + 1).line).arg(f.line), true);
+            break;
+        }
+    }
+}
+
+// Not those that change or that have the same name as something else
+void Rules::findWhole()
+{
+    for (const auto &f: forms) {
+        const QString name = symbolAt(f, 1);
+        bool isInt = false;
+        const qint64 value = f.kids.size() == 3 ? f.kids.at(2).text.toLongLong(&isInt) : 0;
+        const auto named = std::count_if(bindings.begin(), bindings.end(), [&name](const Binding &b) {
+            return b.name == name; });
+        if ((symbolAt(f, 0) == "def" || symbolAt(f, 0) == "define") && isInt && named == 1 && !changed.contains(name)) {
+            whole.insert(name, value);
+        }
+    }
+}
+
+// A division of two whole numbers leaves out what is after the point, so (/ 1 50) is 0, which is not meant. Other
+// results can be, such as a number of pixels.
+void Rules::division(const Node &n)
+{
+    if (n.kids.size() == 3 && symbolAt(n, 0) == "/") {
+        qint64 v[2] = {0, 0};
+        bool isInt[2] = {false, false};
+        for (int i = 0; i < 2; i++) {
+            const Node &k = n.kids.at(i + 1);
+            v[i] = k.kids.isEmpty() ? k.text.toLongLong(&isInt[i]) : 0;
+            if (!isInt[i] && whole.contains(k.text)) {
+                v[i] = whole.value(k.text);
+                isInt[i] = true;
+            }
+        }
+        if (isInt[0] && isInt[1] && v[0] != 0 && v[1] != 0 && v[0] / v[1] == 0) {
+            const QString a = n.kids.at(1).text;
+            const QString b = n.kids.at(2).text;
+            c.issue(n.line, "division " + QString::number(n.start),
+                    QString("Line %1: `(/ %2 %3)` divides two whole numbers, which gives 0 in LispBM and not %4. "
+                            "Write `%5`.")
+                    .arg(n.line).arg(a, b).arg(double(v[0]) / double(v[1]), 0, 'g', 3)
+                    .arg(whole.contains(a) ? (whole.contains(b) ? QString("(/ (to-float %1) %2)").arg(a, b) :
+                                                                 QString("(/ %1 %2.0)").arg(a, b)) :
+                                             QString("(/ %1.0 %2)").arg(a, b)), true);
+        }
+    }
+}
+
+// Text that is merged with a number, which stops the code with a type error
+void Rules::textMerge(const Node &n)
+{
+    static const QSet<QString> math = {"+", "-", "*", "/", "mod", "abs", "sqrt", "to-i", "to-i32", "to-u", "to-u32",
+                                       "to-float", "round", "floor", "ceil", "secs-since", "systime", "length"};
+    for (int i = 1; symbolAt(n, 0) == "str-merge" && i < n.kids.size(); i++) {
+        const Node &k = n.kids.at(i);
+        const QString h = k.type == Node::List ? symbolAt(k, 0) : QString();
+        bool isNum = false;
+        k.text.toDouble(&isNum);
+        if ((k.kids.isEmpty() && isNum) || math.contains(h) ||
+                ((h.startsWith("get-") || h.startsWith("canget-")) && LispIndex::instance().function(h))) {
+            const QString arg = textOf(code, k).simplified();
+            c.issue(k.line, "merge " + QString::number(k.start),
+                    QString("Line %1: `str-merge` only takes text, and `%2` is a number. Write `(to-str %2)`, or "
+                            "`(str-from-n %2 \"%.1f\")` for one decimal.").arg(k.line).arg(arg), true);
+        }
+    }
+}
+
+// The status messages have the numbers 1 to 6, and another one stops the code with an error
+void Rules::messageAge(const Node &n)
+{
+    if (symbolAt(n, 0) == "can-msg-age" && n.kids.size() == 3) {
+        bool isNum = false;
+        const int msg = n.kids.at(2).text.toInt(&isNum);
+        if (n.kids.at(2).kids.isEmpty() && isNum && (msg < 1 || msg > 6)) {
+            c.issue(n.line, "msg age " + QString::number(n.start),
+                    QString("Line %1: the second argument of `can-msg-age` is the number of the status message, "
+                            "which is 1 to 6. Message 1 has the RPM, the current and the duty cycle, so write "
+                            "`(can-msg-age %2 1)`.")
+                    .arg(n.line).arg(textOf(code, n.kids.at(1))), true);
+        }
+    }
+}
+
+// A pin of a motor controller is one of a few names, and a number or a made-up one stops the code with an error. On VESC
+// Express a pin is its number.
+void Rules::gpioPin(const Node &n)
+{
+    if (n.kids.size() >= 2 && c.platform != "Express" &&
+            QStringList({"gpio-configure", "gpio-write", "gpio-read"}).contains(symbolAt(n, 0))) {
+        const Node &pin = n.kids.at(1);
+        const QString name = pin.type == Node::Quote && pin.text == "'" && pin.kids.size() == 1 &&
+                pin.kids.first().type == Node::Symbol ? pin.kids.first().text : QString();
+        bool isNum = false;
+        pin.text.toInt(&isNum);
+        const bool number = isNum && pin.kids.isEmpty() && c.platform == "ESC";
+        if (number || (!name.isEmpty() && !LispIndex::instance().isPin(name))) {
+            c.issue(n.line, "pin " + textOf(code, pin),
+                    QString("Line %1: `%2` is not a pin. The pins of a VESC motor controller are 'pin-rx, 'pin-tx, "
+                            "'pin-swdio, 'pin-swclk, 'pin-hall1, 'pin-hall2, 'pin-hall3, 'pin-adc1, 'pin-adc2 and "
+                            "'pin-ppm.").arg(n.line).arg(textOf(code, pin)), true);
+        }
+    }
+}
+
+// A PWM output on the pin that an ADC input reads. Not on all boards, so not as an error.
+void Rules::pwmPin(const Node &n)
+{
+    if (symbolAt(n, 0) == "pwm-start" && n.kids.size() > 4 && c.platform == "Express") {
+        QString pin = n.kids.at(4).text;
+        for (const auto &f: forms) {
+            if (f.kids.size() == 3 && symbolAt(f, 0).startsWith("def") && symbolAt(f, 1) == pin) {
+                pin = f.kids.at(2).text;
+                break;
+            }
+        }
+        if (!pin.isEmpty() && code.contains("(get-adc " + pin + ")")) {
+            c.issue(n.line, "pwm pin " + pin,
+                    QString("Line %1: this output is on GPIO %2, which on many boards is the pin that `(get-adc %2)` "
+                            "reads. Use another pin if it is like that on yours.").arg(n.line).arg(pin), false);
+        }
+    }
+}
+
+// io-write of the library for the 39-pin connector turns an output fully on for all that is above 0, so a calculated
+// brightness is lost in it
+void Rules::connectorOutput(const Node &n)
+{
+    if (symbolAt(n, 0) == "io-write" && n.kids.size() == 3 &&
+            (code + context).contains("lib_io_39p") && isLevel(n.kids.at(2), forms)) {
+        c.issue(n.line, "io-write " + QString::number(n.start),
+                QString("Line %1: `io-write` only turns a pin on or off, and all above 0 is fully on. For a part of "
+                        "the power use `(io-pwm %2 500 duty)` with a duty cycle from 0.0 to 1.0.")
+                .arg(n.line).arg(textOf(code, n.kids.at(1))), true);
+    }
+}
+
 } // namespace
 
 QString LispCheck::importedCode(const QString &code, const QString &dir, int depth, bool *missing)
@@ -515,41 +1407,6 @@ QString LispCheck::loadingCode(const QString &fileName, int depth)
     return res;
 }
 
-// If an expression can give something else than 0 and 1, such as a duty cycle. A variable has what the code sets it to
-// anywhere, and a function of the code gives its last expression.
-static bool isLevel(const Node &n, const QVector<Node> &forms, int depth = 5)
-{
-    static const QSet<QString> calculates = {"+", "-", "*", "/", "to-i", "to-i32", "to-float", "to-double", "round"};
-    static const QSet<QString> sets = {"var", "def", "setq", "define"};
-    if (n.type == Node::Quote || n.type == Node::Array || depth == 0) {
-        return false;
-    }
-    if (n.type == Node::Block) {
-        return !n.kids.isEmpty() && isLevel(n.kids.last(), forms, depth);
-    }
-
-    bool isNum = false;
-    const double value = n.text.toDouble(&isNum);
-    if (n.kids.isEmpty() && isNum) {
-        return value != 0.0 && value != 1.0;
-    }
-
-    const QString name = n.type == Node::List ? symbolAt(n, 0) : n.text;
-    if (n.type == Node::List && (name == "if" || calculates.contains(name))) {
-        return std::any_of(n.kids.begin() + qMin(name == "if" ? 2 : 1, int(n.kids.size())), n.kids.end(),
-                           [&](const Node &k) { return isLevel(k, forms, depth); });
-    }
-    std::function<bool(const Node&)> given = [&](const Node &f) {
-        if (f.type == Node::List && symbolAt(f, 1) == name && f.kids.size() > 2 &&
-                (n.type == Node::List ? symbolAt(f, 0) == "defun" : sets.contains(symbolAt(f, 0))) &&
-                isLevel(f.kids.last(), forms, depth - 1)) {
-            return true;
-        }
-        return std::any_of(f.kids.begin(), f.kids.end(), given);
-    };
-    return !name.isEmpty() && std::any_of(forms.begin(), forms.end(), given);
-}
-
 QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &contextIn,
                                              const QString &platform, const QString &firmware)
 {
@@ -613,711 +1470,7 @@ QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &c
     for (const auto &f: forms) {
         c.expr(f);
     }
-
-    // A number or a symbol as the font of a text, for which the code has to import a font
-    static const QRegularExpression fontRx("\\(img-text(?:\\s+[^\\s()\"']+|\\s+\\((?:[^()]|\\([^()]*\\))*\\)){5}\\s+"
-                                           "(-?\\d[\\w.]*|'[\\w-]+|nil)[\\s)]");
-    const auto font = fontRx.match(code);
-    if (font.hasMatch()) {
-        c.issue(code.left(font.capturedStart()).count('\n') + 1, "img-text-font",
-                QString("Line %1: `%2` is not a font for `img-text`. The file library has one that is imported at the "
-                        "start of the code and then given by its name: `(import \"pkg::font_16_26@://vesc_packages/"
-                        "lib_files/files.vescpkg\" 'font)`. Each of its characters is 16 wide and 26 high.")
-                .arg(code.left(font.capturedStart()).count('\n') + 1).arg(font.captured(1)), true);
-    }
-
-    // A display that the code loads is not started without disp-reset
-    static const QRegularExpression loadRx("\\((disp-load-[\\w-]+)");
-    const auto load = loadRx.match(code);
-    if (load.hasMatch() && !code.contains("(disp-reset")) {
-        const int line = code.left(load.capturedStart()).count('\n') + 1;
-        c.issue(line, "disp-reset", QString("Line %1: the display is not started. Call `(disp-reset)` once after `%2`.")
-                .arg(line).arg(load.captured(1)), true);
-    }
-
-    // A file that a package of VESC Tool does not have, such as a font in another size. The upload
-    // stops at it, and so does a trial run.
-    static const QRegularExpression pkgRx("\\(import\\s+\"pkg::([^@\"]+)@(://vesc_packages/[^\"]+)\"");
-    auto pkgs = pkgRx.globalMatch(code);
-    while (pkgs.hasNext()) {
-        const auto m = pkgs.next();
-        CodeLoader loader; // Before the file is opened, as it loads the packages
-        QFile file(QFileInfo(m.captured(2)).absoluteFilePath());
-        QStringList has;
-        for (const auto &i: loader.lispUnpackImports(file.open(QIODevice::ReadOnly) ?
-                                                     loader.unpackVescPackage(file.readAll()).lispData :
-                                                     QByteArray()).second) {
-            has.append(i.first);
-        }
-        if (!has.isEmpty() && !has.contains(m.captured(1))) {
-            const int line = code.left(m.capturedStart()).count('\n') + 1;
-            c.issue(line, "import " + m.captured(1),
-                    QString("Line %1: the package has no file `%2` to import. It has `%3`.")
-                    .arg(line).arg(m.captured(1), has.join("`, `")), true);
-        }
-    }
-
-    // A library among the packages that is used but never started
-    const QString init = c.index.libraryInit(code, context);
-    if (!init.isEmpty()) {
-        c.issue(0, "init " + init,
-                QString("The code uses a library without calling `%1`, which the library needs once at the start, "
-                        "before its other functions. Its arguments are in the documentation of the library.").arg(init),
-                true);
-    }
-
-    // var only works in a block, with more expressions after it. ok is if n is in such a place.
-    std::function<void(const Node&, bool)> vars = [&](const Node &n, bool ok) {
-        if (n.type == Node::Quote || n.type == Node::Symbol || n.type == Node::Atom || n.kids.isEmpty()) {
-            return;
-        }
-
-        const QString h = n.type == Node::List ? n.kids.first().text : QString();
-        const int num = n.kids.size();
-        if (h == "var" && !ok) {
-            c.issue(n.line, "var place " + QString::number(n.start),
-                    QString("Line %1: `var` only works inside `{ }` with more expressions after it. Use `def` for a "
-                            "global variable.").arg(n.line), true);
-        }
-
-        if (n.type == Node::Block || h == "progn" || h == "atomic") {
-            for (int i = 0; i < num; i++) {
-                vars(n.kids.at(i), i < num - 1 || (ok && h != "atomic"));
-            }
-        } else if (h == "if") {
-            for (int i = 1; i < num; i++) {
-                vars(n.kids.at(i), ok && i > 1);
-            }
-        } else if (h == "cond" || h == "match" || h == "recv" || h == "recv-to" || h == "let") {
-            for (int i = 1; i < num; i++) {
-                const Node &k = n.kids.at(i);
-                if (h == "let" ? i == 1 : (k.type == Node::List && (h == "cond" || i > 1 || h == "recv"))) {
-                    for (const auto &kk: k.kids) {
-                        // The bindings of let, or the parts of a clause
-                        vars(kk, ok && h != "let" && &kk != &k.kids.first());
-                    }
-                } else {
-                    vars(k, ok);
-                }
-            }
-        } else if (h != "defmacro" && h != "macro") {
-            for (const auto &k: n.kids) {
-                vars(k, false);
-            }
-        }
-    };
-    for (const auto &f: forms) {
-        vars(f, false);
-    }
-
-    // Mistakes that run, but never do what was meant
-    QSet<QString> zeros;
-    QSet<QString> others;
-    std::function<void(const Node&)> findZeros = [&](const Node &n) {
-        if (n.type == Node::List && n.kids.size() == 3 &&
-                (n.kids.first().text == "def" || n.kids.first().text == "var")) {
-            // Another variable can have the same name in another function
-            (n.kids.at(2).text == "0" ? zeros : others).insert(n.kids.at(1).text);
-        }
-        for (const auto &k: n.kids) {
-            findZeros(k);
-        }
-    };
-    for (const auto &f: forms) {
-        findZeros(f);
-    }
-    zeros.subtract(others);
-
-    // An endless loop in an endless loop, which then never goes on, or that starts threads all the time
-    std::function<bool(const Node&, const QString&)> has = [&](const Node &n, const QString &name) {
-        return symbolAt(n, 0) == name || std::any_of(n.kids.begin(), n.kids.end(), [&](const Node &k) {
-            return has(k, name); });
-    };
-    std::function<void(const Node&, bool)> loops = [&](const Node &n, bool in) {
-        const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
-        if (n.type == Node::Quote || h == "fn" || h == "lambda" || h == "defun" || h == "spawn" || h == "spawn-trap" ||
-                h == "trap") {
-            in = false;
-        }
-        bool thread = h == "loopwhile-thd";
-        bool endless = isEndless(n, true);
-        if (in && endless && !has(n, "break") && !has(n, "return") && !has(n, "exit-ok")) {
-            c.issue(n.line, "loop in loop " + QString::number(n.start),
-                    QString(thread ? "Line %1: this starts a new thread in every iteration of the endless loop around it. "
-                                     "Put it outside of that loop." :
-                                     "Line %1: this endless loop is inside another endless loop, which then never "
-                                     "continues. Write only what one iteration of the outer loop does, without a loop.")
-                    .arg(n.line), true);
-        }
-        // A loop that starts the PWM again each time and then sets its duty. With other values each time, or when it is
-        // stopped in between, it can be meant.
-        if (endless && has(n, "pwm-set-duty") && !has(n, "pwm-stop")) {
-            for (const auto &k: n.kids.last().type == Node::Block ? n.kids.last().kids : n.kids) {
-                if (symbolAt(k, 0) == "pwm-start" && std::all_of(k.kids.begin() + 1, k.kids.end(), [](const Node &a) {
-                                                                 return a.type == Node::Atom; })) {
-                    c.issue(k.line, "pwm-start " + QString::number(k.start),
-                            QString("Line %1: `pwm-start` runs in every iteration of the loop, which sets the output "
-                                    "up again each time. Call it once before the loop, and only `pwm-set-duty` in the "
-                                    "loop.")
-                            .arg(k.line), true);
-                }
-            }
-        }
-        for (const auto &k: n.kids) {
-            // Something decides if and when it is started when it is in an if
-            loops(k, (in || endless) && h != "if" && h != "cond" && h != "match" && h != "recv");
-        }
-    };
-    for (const auto &f: forms) {
-        loops(f, false);
-    }
-
-    // What holds a time from systime, which counts ticks. Twice, for those that get it from another variable.
-    QSet<QString> times;
-    std::function<bool(const Node&)> isTime = [&](const Node &n) {
-        return (n.type == Node::Symbol && times.contains(n.text)) || (n.type == Node::List && (symbolAt(n, 0) == "systime" ||
-                (symbolAt(n, 0) == "to-float" && n.kids.size() == 2 && isTime(n.kids.at(1)))));
-    };
-    // The difference of two times, or a variable that only ever has one
-    QSet<QString> diffs, noDiffs;
-    auto isTimeDiff = [&](const Node &n) {
-        if (n.type == Node::Symbol) {
-            return diffs.contains(n.text) && !noDiffs.contains(n.text);
-        }
-        const Node &d = n.type == Node::List && n.kids.size() == 2 && symbolAt(n, 0) == "to-float" ? n.kids.at(1) : n;
-        return d.type == Node::List && d.kids.size() == 3 && symbolAt(d, 0) == "-" && isTime(d.kids.at(1)) && isTime(d.kids.at(2));
-    };
-    std::function<void(const Node&)> findTimes = [&](const Node &n) {
-        const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
-        if (n.kids.size() == 3 && (h == "def" || h == "var" || h == "setq") && isTime(n.kids.at(2))) {
-            times.insert(n.kids.at(1).text);
-        } else if (n.kids.size() == 3 && (h == "def" || h == "var" || h == "setq")) {
-            (isTimeDiff(n.kids.at(2)) ? diffs : noDiffs).insert(n.kids.at(1).text);
-        }
-        for (const auto &k: n.kids) {
-            findTimes(k);
-        }
-    };
-    for (int i = 0; i < 2; i++) {
-        noDiffs.clear();
-        for (const auto &f: forms) {
-            findTimes(f);
-        }
-    }
-    times.remove(QString());
-
-    std::function<void(const Node&)> meant = [&](const Node &n) {
-        if (n.type == Node::Quote) {
-            return;
-        }
-        if (n.type == Node::List && n.kids.size() > 1) {
-            const QString &h = n.kids.first().text;
-            const Node &a = n.kids.at(1);
-            // The difference of two times compared with a small number, or its remainder, which is meant as seconds
-            if ((h == "<" || h == ">" || h == "<=" || h == ">=" || h == "mod") && n.kids.size() == 3) {
-                for (int i = 1; i <= 2; i++) {
-                    const Node &d = n.kids.at(i);
-                    const Node &num = n.kids.at(3 - i);
-                    bool isNum = false;
-                    const double limit = num.text.toDouble(&isNum);
-                    if (isTimeDiff(d) && num.type == Node::Atom && isNum && limit > 0.0 && limit < 100.0) {
-                        c.issue(n.line, "ticks " + QString::number(n.start),
-                                QString("Line %1: `%2` is in the ticks of systime and not in seconds. "
-                                        "Use `(secs-since start)`, where start is the earlier time from `(systime)`.")
-                                .arg(n.line).arg(textOf(code, d).simplified()), true);
-                    }
-                }
-            }
-            // The same as if it was in microseconds, which it is on no device
-            if (h == "/" && n.kids.size() == 3 && (isTime(a) || isTimeDiff(a)) && n.kids.at(2).text.toDouble() >= 1.0e5) {
-                c.issue(n.line, "ticks " + QString::number(n.start),
-                        QString("Line %1: `%2` is not in microseconds. Use `(secs-since start)`, which is in seconds, where "
-                                "start is from `(systime)` once before the loop.")
-                        .arg(n.line).arg(textOf(code, a).simplified()), true);
-            }
-            for (int i = 2; h == "if" && i < n.kids.size(); i++) {
-                const Node &k = n.kids.at(i);
-                if (k.type == Node::List && !k.kids.isEmpty() && k.kids.first().text == "t") {
-                    c.issue(k.line, "call t " + QString::number(k.start),
-                            QString("Line %1: `(t ...)` calls t as a function. Only `cond` has clauses like this, `if` "
-                                    "takes the else-expression directly.").arg(k.line), true);
-                }
-            }
-            if (h == "setq" && a.type == Node::List) {
-                c.issue(n.line, "setq list " + QString::number(n.start),
-                        QString("Line %1: the first argument of `setq` is the name of a variable. To only call a "
-                                "function, leave out `setq`.").arg(n.line), true);
-            }
-            if (h == "setq" && n.kids.size() == 3 && a.type == Node::Symbol && n.kids.at(2).type == Node::Symbol &&
-                    a.text == n.kids.at(2).text) {
-                c.issue(n.line, "setq self " + a.text,
-                        QString("Line %1: `%2` is set to itself. Two different values need two names, such as `%2` and "
-                                "`%2-last`.").arg(n.line).arg(a.text), true);
-            }
-            if (h == "secs-since" && symbolAt(a, 0) == "systime") {
-                c.issue(n.line, "since now " + QString::number(n.start),
-                        QString("Line %1: `(secs-since (systime))` is the time since now, which is always 0. Set a "
-                                "variable to `(systime)` once before the loop, and give that to `secs-since`.")
-                        .arg(n.line), true);
-            }
-            bool isSize = false;
-            if (h == "loopwhile-thd" && a.type == Node::Atom && a.text.toDouble(&isSize) < 20.0 && isSize) {
-                c.issue(n.line, "thd stack " + QString::number(n.start),
-                        QString("Line %1: the first argument of `loopwhile-thd` is the size of the stack, such as 150, "
-                                "not a time. The time goes to `sleep` in the loop.").arg(n.line), true);
-            }
-
-            QSet<QString> used;
-            QSet<QString> negated;
-            for (int i = 1; i < n.kids.size(); i++) {
-                const Node &k = n.kids.at(i);
-                if (k.type == Node::Symbol) {
-                    used.insert(k.text);
-                } else if (k.type == Node::List && k.kids.size() == 2 && k.kids.first().text == "not") {
-                    negated.insert(k.kids.at(1).text);
-                }
-            }
-            if (h == "and" && used.intersects(negated)) {
-                QString v = *(used & negated).constBegin();
-                c.issue(n.line, "and not " + v,
-                        QString("Line %1: `%2` and `(not %2)` are never true at the same time. Two different values "
-                                "need two names, such as `%2` and `%2-last`.").arg(n.line).arg(v), true);
-            }
-
-            bool condition = h == "not" || h == "and" || h == "or" || h == "if";
-            for (int i = 1; condition && i < (h == "if" ? 2 : n.kids.size()); i++) {
-                const Node &k = n.kids.at(i);
-                if (k.type == Node::Symbol && zeros.contains(k.text)) {
-                    c.issue(n.line, "zero " + k.text,
-                            QString("Line %1: `%2` starts as 0, which counts as true here. Only nil is false, so use nil "
-                                    "and t for flags.").arg(n.line).arg(k.text), true);
-                }
-            }
-        }
-        for (const auto &k: n.kids) {
-            meant(k);
-        }
-    };
-    for (const auto &f: forms) {
-        meant(f);
-    }
-
-    // Flags that start as nil and are cleared, but never set to anything else. Those that are only nil can be
-    // settings that are changed by hand.
-    QSet<QString> cleared;
-    QHash<QString, int> flags; // Name and line
-    QSet<QString> set;
-    std::function<void(const Node&)> findFlags = [&](const Node &n) {
-        if ((n.type == Node::List || n.type == Node::Quote) && n.kids.size() > 0) {
-            const QString h = n.type == Node::List ? n.kids.first().text : QString();
-            if ((h == "def" || h == "var" || h == "setq" || h == "define") && n.kids.size() > 2) {
-                const QString &name = n.kids.at(1).text;
-                if (n.kids.at(2).text != "nil") {
-                    set.insert(name);
-                } else if (h == "setq") {
-                    cleared.insert(name);
-                } else if (!flags.contains(name)) {
-                    flags.insert(name, n.line);
-                }
-            } else if (n.type == Node::Quote || h == "let" || h == "defun" || h == "fn" || h == "lambda" ||
-                       h == "loopforeach" || h == "looprange" || h == "loopfor" || h == "match" || h == "recv" ||
-                       h == "recv-to" || h == "defmacro" || h == "macro") {
-                // Names that get a value in another way
-                std::function<void(const Node&)> names = [&](const Node &m) {
-                    if (m.type == Node::Symbol && (n.type == Node::Quote || m.start < n.kids.last().start)) {
-                        set.insert(m.text);
-                    }
-                    for (const auto &k: m.kids) {
-                        names(k);
-                    }
-                };
-                if (n.type == Node::Quote) {
-                    names(n);
-                } else {
-                    // Only the parts before the body
-                    for (int i = 1; i < qMin(3, int(n.kids.size())); i++) {
-                        if (n.kids.at(i).type == Node::List || n.kids.at(i).type == Node::Symbol) {
-                            if (i + 1 < n.kids.size()) {
-                                names(n.kids.at(i));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        for (const auto &k: n.kids) {
-            findFlags(k);
-        }
-    };
-    for (const auto &f: forms) {
-        findFlags(f);
-    }
-    std::function<void(const Node&)> useFlags = [&](const Node &n) {
-        if (n.type == Node::Quote) {
-            return;
-        }
-        if (n.type == Node::List && n.kids.size() > 1) {
-            const QString &h = n.kids.first().text;
-            bool condition = h == "not" || h == "and" || h == "or" || h == "if";
-            for (int i = 1; condition && i < (h == "if" ? 2 : n.kids.size()); i++) {
-                const Node &k = n.kids.at(i);
-                if (k.type == Node::Symbol && flags.contains(k.text) && cleared.contains(k.text) &&
-                        !set.contains(k.text)) {
-                    c.issue(n.line, "never set " + k.text,
-                            QString("Line %1: `%2` is always nil here, as nothing sets it to t. Set it with "
-                                    "`(setq %2 t)` where that happens.").arg(n.line).arg(k.text), true);
-                }
-            }
-        }
-        for (const auto &k: n.kids) {
-            useFlags(k);
-        }
-    };
-    for (const auto &f: forms) {
-        useFlags(f);
-    }
-
-    // Functions are variables too, so assigning to one with the same name removes the function
-    QSet<QString> functions;
-    for (const auto &f: forms) {
-        if (f.type == Node::List && f.kids.size() > 1 && f.kids.first().text == "defun") {
-            functions.insert(f.kids.at(1).text);
-        }
-    }
-    // Not those that also are the name of a local variable
-    std::function<void(const Node&)> locals = [&](const Node &n) {
-        if (n.type == Node::List && n.kids.size() > 1 && n.kids.first().text == "var") {
-            functions.remove(n.kids.at(1).text);
-        }
-        for (const auto &k: n.kids) {
-            locals(k);
-        }
-    };
-    for (const auto &f: forms) {
-        locals(f);
-    }
-    std::function<void(const Node&)> assigned = [&](const Node &n) {
-        if (n.type == Node::List && n.kids.size() > 1 && functions.contains(n.kids.at(1).text)) {
-            const QString &h = n.kids.first().text;
-            if (h == "def" || h == "define" || h == "setq" || h == "set") {
-                c.issue(n.line, "overwrite " + n.kids.at(1).text,
-                        QString("Line %1: `%2` is also the name of a function, which this overwrites. Give the "
-                                "variable another name.").arg(n.line).arg(n.kids.at(1).text), true);
-            }
-        }
-        for (const auto &k: n.kids) {
-            assigned(k);
-        }
-    };
-    for (const auto &f: forms) {
-        assigned(f);
-    }
-
-    QVector<Binding> bindings;
-    for (const auto &f: forms) {
-        findBindings(f, nullptr, bindings);
-    }
-    for (const auto &b: bindings) {
-        if (c.index.isReserved(b.name, platform, firmware) && !(b.function && b.guarded)) {
-            c.issue(b.line, "reserved " + b.name,
-                    QString("Line %1: `%2` is %3, so it cannot be the name of a %4. Use another name, such as `%2-value`.")
-                    .arg(b.line).arg(b.name, b.name == "t" ? "true in LispBM" : (b.name == "nil" ? "false in LispBM" :
-                                                                                         "a function of LispBM"),
-                                     b.function ? "function" : "variable"), true);
-        }
-    }
-
-    // A local variable that is used where it does not exist, such as that of another function or of a let that has
-    // ended. Not with macros, which can give names in ways that are not known here.
-    QSet<QString> elsewhere;
-    bool native = false;
-    for (const auto &f: contextForms) {
-        collectNames(f, elsewhere, native);
-    }
-    QHash<QString, int> localLines; // Name and the line that makes it
-    for (const auto &b: bindings) {
-        if (!b.assigns && !localLines.contains(b.name) && !elsewhere.contains(b.name) && !c.index.isKnown(b.name)) {
-            localLines.insert(b.name, b.line);
-        }
-    }
-    for (const auto &b: bindings) {
-        if (!b.assigns && b.from == 0 && b.to == INT_MAX) {
-            localLines.remove(b.name);
-        }
-    }
-    bool macros = false;
-    for (const auto &f: forms + contextForms) {
-        macros = macros || has(f, "defmacro") || has(f, "macro");
-    }
-    const Node *top = nullptr;
-    std::function<void(const Node&)> scopes = [&](const Node &n) {
-        const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
-        // What is not known can be a macro of another file that gives names, such as (with-file (f name) ...)
-        if (n.type == Node::Quote || (!h.isEmpty() && !c.isBound(h))) {
-            return;
-        }
-        const int clauses = h == "recv" ? 1 : (h == "match" || h == "recv-to" ? 2 : INT_MAX);
-        for (int i = 0; i < n.kids.size(); i++) {
-            const Node &k = n.kids.at(i);
-            if (k.type == Node::Symbol && !(n.type == Node::List && i == 0) && localLines.contains(k.text) &&
-                    !c.listed.contains(k.text) &&
-                    std::none_of(bindings.begin(), bindings.end(), [&k](const Binding &b) {
-                                 return !b.assigns && b.name == k.text && b.from <= k.start && k.start < b.to; })) {
-                // In another function it can also be a global of a file that loads this one, which is not known here
-                const Binding *same = nullptr;
-                for (const auto &b: bindings) {
-                    if (!same && !b.assigns && b.name == k.text && top->start <= b.start && b.start < top->end) {
-                        same = &b;
-                    }
-                }
-                c.issue(k.line, "scope " + k.text,
-                        QString("Line %1: `%2` is a local variable of line %3, which does not exist here. Use what this "
-                                "place has, or make it a global with `def`.").arg(k.line).arg(k.text)
-                        .arg(same ? same->line : localLines.value(k.text)), same);
-            } else if (i >= clauses && k.type == Node::List) {
-                // The pattern of a clause is not evaluated
-                for (int j = 1; j < k.kids.size(); j++) {
-                    scopes(k.kids.at(j));
-                }
-            } else {
-                scopes(k);
-            }
-        }
-    };
-    for (const auto &f: forms) {
-        top = &f;
-        if (!macros) {
-            scopes(f);
-        }
-    }
-
-    // Arithmetic with a result that nothing uses, as in (if (> x 180) (- x 360)), which was meant to change x
-    std::function<bool(const Node&)> isPure = [&](const Node &n) {
-        static const QSet<QString> ops = {"+", "-", "*", "/", "mod", "<", ">", "<=", ">=", "=", "!=", "eq", "not-eq",
-                                          "not", "and", "or", "abs", "min", "max", "sqrt", "pow", "floor", "ceil",
-                                          "round", "to-i", "to-i32", "to-u32", "to-float", "to-byte"};
-        return n.type == Node::Atom || n.type == Node::Symbol ||
-                (n.type == Node::List && ops.contains(symbolAt(n, 0)) && !c.defined.contains(symbolAt(n, 0)) &&
-                 std::all_of(n.kids.begin() + 1, n.kids.end(), isPure));
-    };
-    // used is if something takes the value of n
-    std::function<void(const Node&, bool)> values = [&](const Node &n, bool used) {
-        if (n.type == Node::Quote || n.kids.isEmpty()) {
-            return;
-        }
-
-        const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
-        const int num = n.kids.size();
-        if (n.type == Node::List && !used && isPure(n)) {
-            const QString text = textOf(code, n).simplified();
-            const Node &a = n.kids.value(1);
-            const bool changes = (h == "+" || h == "-" || h == "*" || h == "/") && a.type == Node::Symbol;
-            c.issue(n.line, "unused " + QString::number(n.start),
-                    QString("Line %1: nothing uses the result of `%2`, so this does nothing.").arg(n.line).arg(text) +
-                    (changes ? QString(" To change `%1`, write `(setq %1 %2)`.").arg(a.text, text) : QString()), true);
-            return;
-        }
-
-        // The index of the first expression of a body, of which only the last one gives the value
-        int body = bodyIndex(n);
-        if (n.type == Node::Block) {
-            body = 0;
-        } else if (h == "progn" || h == "atomic") {
-            body = 1;
-        } else if (body == 0) {
-            body = INT_MAX;
-        }
-        for (int i = 0; i < num; i++) {
-            const Node &k = n.kids.at(i);
-            if (h == "cond" && i > 0 && k.type == Node::List) {
-                for (int j = 0; j < k.kids.size(); j++) {
-                    values(k.kids.at(j), j == 0 || (used && j == k.kids.size() - 1));
-                }
-            } else if (h == "if" && i > 1) {
-                values(k, used);
-            } else {
-                // What a function gives is used where it is called. A loop gives what its last round gave.
-                values(k, i < body || (i == num - 1 && (used || h == "defun" || h == "defunret" || h == "fn" ||
-                                                        h == "lambda")));
-            }
-        }
-    };
-    for (const auto &f: forms) {
-        // Nothing takes the value of a loop at the top level
-        values(f, !symbolAt(f, 0).startsWith("loop"));
-    }
-
-    // A value that is moved to the flash memory to keep it without power, which that does not do
-    QHash<QString, int> changed; // Name and line
-    std::function<void(const Node&)> findChanged = [&](const Node &n) {
-        if (n.type == Node::List && symbolAt(n, 0) == "setq" && !changed.contains(symbolAt(n, 1))) {
-            changed.insert(symbolAt(n, 1), n.line);
-        }
-        for (const auto &k: n.kids) {
-            findChanged(k);
-        }
-    };
-    std::function<void(const Node&)> constants = [&](const Node &n) {
-        if (n.type == Node::Quote) {
-            return;
-        }
-        for (int i = 1; n.type == Node::List && symbolAt(n, 0) == "move-to-flash" && i < n.kids.size(); i++) {
-            const QString name = symbolAt(n, i);
-            if (changed.contains(name)) {
-                c.issue(n.line, "flash " + name,
-                        QString("Line %1: `move-to-flash` does not keep `%2` while the power is off. It only moves the "
-                                "value that `%2` has then out of the heap, and line %3 gives it a new one. To keep a "
-                                "value, store it with `(eeprom-store-i 0 %2)` when it changes and read it at the start "
-                                "with `(eeprom-read-i 0)`, which gives nil when nothing was stored.")
-                        .arg(n.line).arg(name).arg(changed.value(name)), true);
-            }
-        }
-        for (const auto &k: n.kids) {
-            constants(k);
-        }
-    };
-    for (const auto &f: forms) {
-        findChanged(f);
-    }
-    changed.remove(QString());
-    // Not what is also the name of a local variable, as then it is not known which of them is set
-    for (const auto &b: bindings) {
-        if (b.from != 0 || b.to != INT_MAX) {
-            changed.remove(b.name);
-        }
-    }
-    for (const auto &f: forms) {
-        constants(f);
-    }
-
-    // Code below an endless loop at the top level never runs, as the file is run from its top
-    for (int i = 0; i + 1 < forms.size(); i++) {
-        const Node &f = forms.at(i);
-        if (isEndless(f) && !has(f, "break") && !has(f, "return") && !has(f, "exit-ok")) {
-            c.issue(forms.at(i + 1).line, "after loop " + QString::number(f.line),
-                    QString("Line %1: this and all below it never runs, as the loop at line %2 above it never ends. Move it "
-                            "above that loop, or run that loop in a thread of its own with `(loopwhile-thd 150 t ...`.")
-                    .arg(forms.at(i + 1).line).arg(f.line), true);
-            break;
-        }
-    }
-
-    // A division of two whole numbers leaves out what is after the point, so (/ 1 50) is 0, which is not meant. Other
-    // results can be, such as a number of pixels. Globals count when they have one whole number all the time.
-    QHash<QString, qint64> whole;
-    for (const auto &f: forms) {
-        const QString name = symbolAt(f, 1);
-        bool isInt = false;
-        const qint64 value = f.kids.size() == 3 ? f.kids.at(2).text.toLongLong(&isInt) : 0;
-        const auto named = std::count_if(bindings.begin(), bindings.end(), [&name](const Binding &b) {
-            return b.name == name; });
-        if ((symbolAt(f, 0) == "def" || symbolAt(f, 0) == "define") && isInt && named == 1 && !changed.contains(name)) {
-            whole.insert(name, value);
-        }
-    }
-    std::function<void(const Node&)> divisions = [&](const Node &n) {
-        if (n.type == Node::Quote) {
-            return;
-        }
-        if (n.type == Node::List && n.kids.size() == 3 && symbolAt(n, 0) == "/") {
-            qint64 v[2] = {0, 0};
-            bool isInt[2] = {false, false};
-            for (int i = 0; i < 2; i++) {
-                const Node &k = n.kids.at(i + 1);
-                v[i] = k.kids.isEmpty() ? k.text.toLongLong(&isInt[i]) : 0;
-                if (!isInt[i] && whole.contains(k.text)) {
-                    v[i] = whole.value(k.text);
-                    isInt[i] = true;
-                }
-            }
-            if (isInt[0] && isInt[1] && v[0] != 0 && v[1] != 0 && v[0] / v[1] == 0) {
-                const QString a = n.kids.at(1).text;
-                const QString b = n.kids.at(2).text;
-                c.issue(n.line, "division " + QString::number(n.start),
-                        QString("Line %1: `(/ %2 %3)` divides two whole numbers, which gives 0 in LispBM and not %4. "
-                                "Write `%5`.")
-                        .arg(n.line).arg(a, b).arg(double(v[0]) / double(v[1]), 0, 'g', 3)
-                        .arg(whole.contains(a) ? (whole.contains(b) ? QString("(/ (to-float %1) %2)").arg(a, b) :
-                                                                     QString("(/ %1 %2.0)").arg(a, b)) :
-                                                 QString("(/ %1.0 %2)").arg(a, b)), true);
-            }
-        }
-        // Text that is merged with a number, which stops the code with a type error
-        static const QSet<QString> math = {"+", "-", "*", "/", "mod", "abs", "sqrt", "to-i", "to-i32", "to-u", "to-u32",
-                                           "to-float", "round", "floor", "ceil", "secs-since", "systime", "length"};
-        for (int i = 1; n.type == Node::List && symbolAt(n, 0) == "str-merge" && i < n.kids.size(); i++) {
-            const Node &k = n.kids.at(i);
-            const QString h = k.type == Node::List ? symbolAt(k, 0) : QString();
-            bool isNum = false;
-            k.text.toDouble(&isNum);
-            if ((k.kids.isEmpty() && isNum) || math.contains(h) ||
-                    ((h.startsWith("get-") || h.startsWith("canget-")) && LispIndex::instance().function(h))) {
-                const QString arg = textOf(code, k).simplified();
-                c.issue(k.line, "merge " + QString::number(k.start),
-                        QString("Line %1: `str-merge` only takes text, and `%2` is a number. Write `(to-str %2)`, or "
-                                "`(str-from-n %2 \"%.1f\")` for one decimal.").arg(k.line).arg(arg), true);
-            }
-        }
-        // The status messages have the numbers 1 to 6, and another one stops the code with an error
-        if (n.type == Node::List && symbolAt(n, 0) == "can-msg-age" && n.kids.size() == 3) {
-            bool isNum = false;
-            const int msg = n.kids.at(2).text.toInt(&isNum);
-            if (n.kids.at(2).kids.isEmpty() && isNum && (msg < 1 || msg > 6)) {
-                c.issue(n.line, "msg age " + QString::number(n.start),
-                        QString("Line %1: the second argument of `can-msg-age` is the number of the status message, "
-                                "which is 1 to 6. Message 1 has the RPM, the current and the duty cycle, so write "
-                                "`(can-msg-age %2 1)`.")
-                        .arg(n.line).arg(textOf(code, n.kids.at(1))), true);
-            }
-        }
-        // A pin of a motor controller is one of a few names, and a number or a made-up one stops the code with an
-        // error. On VESC Express a pin is its number.
-        if (n.type == Node::List && n.kids.size() >= 2 && c.platform != "Express" &&
-                QStringList({"gpio-configure", "gpio-write", "gpio-read"}).contains(symbolAt(n, 0))) {
-            const Node &pin = n.kids.at(1);
-            const QString name = pin.type == Node::Quote && pin.text == "'" && pin.kids.size() == 1 &&
-                    pin.kids.first().type == Node::Symbol ? pin.kids.first().text : QString();
-            bool isNum = false;
-            pin.text.toInt(&isNum);
-            const bool number = isNum && pin.kids.isEmpty() && c.platform == "ESC";
-            if (number || (!name.isEmpty() && !LispIndex::instance().isPin(name))) {
-                c.issue(n.line, "pin " + textOf(code, pin),
-                        QString("Line %1: `%2` is not a pin. The pins of a VESC motor controller are 'pin-rx, 'pin-tx, "
-                                "'pin-swdio, 'pin-swclk, 'pin-hall1, 'pin-hall2, 'pin-hall3, 'pin-adc1, 'pin-adc2 and "
-                                "'pin-ppm.").arg(n.line).arg(textOf(code, pin)), true);
-            }
-        }
-        // Not on all boards, so not as an error
-        if (n.type == Node::List && symbolAt(n, 0) == "pwm-start" && n.kids.size() > 4 && c.platform == "Express") {
-            QString pin = n.kids.at(4).text;
-            for (const auto &f: forms) {
-                if (f.kids.size() == 3 && symbolAt(f, 0).startsWith("def") && symbolAt(f, 1) == pin) {
-                    pin = f.kids.at(2).text;
-                    break;
-                }
-            }
-            if (!pin.isEmpty() && code.contains("(get-adc " + pin + ")")) {
-                c.issue(n.line, "pwm pin " + pin,
-                        QString("Line %1: this output is on GPIO %2, which on many boards is the pin that `(get-adc %2)` "
-                                "reads. Use another pin if it is like that on yours.").arg(n.line).arg(pin), false);
-            }
-        }
-        // io-write of the library for the 39-pin connector turns an output fully on for all that is above 0, so a
-        // calculated brightness is lost in it
-        if (n.type == Node::List && symbolAt(n, 0) == "io-write" && n.kids.size() == 3 &&
-                (code + context).contains("lib_io_39p") && isLevel(n.kids.at(2), forms)) {
-            c.issue(n.line, "io-write " + QString::number(n.start),
-                    QString("Line %1: `io-write` only turns a pin on or off, and all above 0 is fully on. For a part of "
-                            "the power use `(io-pwm %2 500 duty)` with a duty cycle from 0.0 to 1.0.")
-                    .arg(n.line).arg(textOf(code, n.kids.at(1))), true);
-        }
-        for (const auto &k: n.kids) {
-            divisions(k);
-        }
-    };
-    for (const auto &f: forms) {
-        divisions(f);
-    }
+    Rules(c, code, context, forms, contextForms).check();
 
     std::stable_sort(c.issues.begin(), c.issues.end(), [](const Issue &a, const Issue &b) {
         return a.error > b.error || (a.error == b.error && a.line < b.line);

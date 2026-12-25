@@ -24,6 +24,7 @@
 #include "ctolisp.h"
 #include <QLispCompleter>
 #include <QLanguage>
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
@@ -5608,11 +5609,44 @@ bool LispAiLog::enabled()
                                                      QSettings().value("lispAi/log", false).toBool();
 }
 
+void LispAiLog::setEnabled(bool on)
+{
+    QSettings().setValue("lispAi/log", on);
+}
+
+QString LispAiLog::dir()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/lispai_logs";
+}
+
+// Their names start with the time, so the oldest is first
+static QStringList logFiles()
+{
+    return QDir(LispAiLog::dir()).entryList({"*.jsonl"}, QDir::Files, QDir::Name);
+}
+
 QString LispAiLog::file()
 {
     const QString env = qEnvironmentVariable("LISPAI_LOG");
-    return !env.isEmpty() ? env : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
-                                  "/lispai_log.jsonl";
+    if (!env.isEmpty()) {
+        return env;
+    }
+
+    static QString path;
+    if (path.isEmpty() || QFileInfo(path).size() > 20 * 1024 * 1024) {
+        path = dir() + "/" + QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss") + "_" +
+               QString::number(QCoreApplication::applicationPid()) + ".jsonl";
+        // The oldest ones go when there is more than 200 MB of them
+        QStringList files = logFiles();
+        qint64 bytes = 0;
+        count(&bytes);
+        while (bytes > 200 * 1024 * 1024 && !files.isEmpty()) {
+            const QString oldest = dir() + "/" + files.takeFirst();
+            bytes -= QFileInfo(oldest).size();
+            QFile::remove(oldest);
+        }
+    }
+    return path;
 }
 
 void LispAiLog::add(const QString &kind, QJsonObject entry)
@@ -5622,10 +5656,6 @@ void LispAiLog::add(const QString &kind, QJsonObject entry)
     }
     const QString path = file();
     QDir().mkpath(QFileInfo(path).absolutePath());
-    if (QFileInfo(path).size() > 20 * 1024 * 1024) {
-        QFile::remove(path + ".old");
-        QFile::rename(path, path + ".old");
-    }
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Append)) {
         return;
@@ -5633,6 +5663,124 @@ void LispAiLog::add(const QString &kind, QJsonObject entry)
     entry.insert("time", QDateTime::currentDateTime().toString(Qt::ISODate));
     entry.insert("kind", kind);
     f.write(QJsonDocument(entry).toJson(QJsonDocument::Compact) + "\n");
+}
+
+int LispAiLog::count(qint64 *bytes)
+{
+    const QFileInfoList files = QDir(dir()).entryInfoList({"*.jsonl"}, QDir::Files);
+    if (bytes) {
+        *bytes = 0;
+        for (const auto &f: files) {
+            *bytes += f.size();
+        }
+    }
+    return files.size();
+}
+
+void LispAiLog::clear()
+{
+    for (const auto &name: logFiles()) {
+        QFile::remove(dir() + "/" + name);
+    }
+}
+
+// The checksum that zip files have for each file in them
+static quint32 zipCrc(const QByteArray &data)
+{
+    static quint32 table[256];
+    if (table[1] == 0) {
+        for (quint32 i = 0; i < 256; i++) {
+            quint32 c = i;
+            for (int k = 0; k < 8; k++) {
+                c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            }
+            table[i] = c;
+        }
+    }
+    quint32 crc = 0xFFFFFFFFu;
+    for (const char ch: data) {
+        crc = table[(crc ^ quint8(ch)) & 0xFF] ^ (crc >> 8);
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+// Qt has no class for writing zip files that a program may use, and what a zip file with a few files needs is
+// little: for each file a header and its data, compressed as qCompress does it, then the list of the files.
+bool LispAiLog::exportZip(const QString &path)
+{
+    QFile zip(path);
+    if (!zip.open(QIODevice::WriteOnly)) {
+        return false;
+    }
+
+    // Numbers are written with the low byte first
+    auto put = [](QByteArray &to, quint32 value, int bytes) {
+        for (int i = 0; i < bytes; i++) {
+            to.append(char((value >> (8 * i)) & 0xFF));
+        }
+    };
+
+    QByteArray list;
+    int num = 0;
+    for (const auto &name: logFiles()) {
+        QFile f(dir() + "/" + name);
+        if (!f.open(QIODevice::ReadOnly)) {
+            continue;
+        }
+        const QByteArray data = f.readAll();
+        if (data.isEmpty()) {
+            continue;
+        }
+        // What qCompress gives has the size in 4 bytes and a header of 2 bytes before the compressed data, and a
+        // checksum of 4 bytes after it, which a zip file does not have
+        const QByteArray packed = qCompress(data, 9);
+        const QByteArray compressed = packed.mid(6, packed.size() - 10);
+        const QDateTime changed = QFileInfo(f).lastModified();
+        const QByteArray nameBytes = name.toUtf8();
+
+        // The part that the header before the data and the entry in the list share: version 2.0, a name in UTF-8,
+        // compressed with deflate, the time and date as MS-DOS had them, checksum, sizes and length of the name
+        QByteArray about;
+        put(about, 20, 2);
+        put(about, 0x0800, 2);
+        put(about, 8, 2);
+        put(about, (changed.time().hour() << 11) | (changed.time().minute() << 5) | (changed.time().second() / 2), 2);
+        put(about, ((changed.date().year() - 1980) << 9) | (changed.date().month() << 5) | changed.date().day(), 2);
+        put(about, zipCrc(data), 4);
+        put(about, compressed.size(), 4);
+        put(about, data.size(), 4);
+        put(about, nameBytes.size(), 2);
+        put(about, 0, 2);
+
+        // In the list also: no comment, the first disk, no attributes, and where the header of the file is
+        put(list, 0x02014b50, 4);
+        put(list, 20, 2);
+        list += about;
+        put(list, 0, 2);
+        put(list, 0, 2);
+        put(list, 0, 2);
+        put(list, 0, 4);
+        put(list, zip.pos(), 4);
+        list += nameBytes;
+
+        QByteArray header;
+        put(header, 0x04034b50, 4);
+        zip.write(header + about + nameBytes + compressed);
+        num++;
+    }
+
+    // The end says how many files there are, and how long the list is and where it starts
+    QByteArray end;
+    put(end, 0x06054b50, 4);
+    put(end, 0, 2);
+    put(end, 0, 2);
+    put(end, num, 2);
+    put(end, num, 2);
+    put(end, list.size(), 4);
+    put(end, zip.pos(), 4);
+    put(end, 0, 2);
+    zip.write(list + end);
+    return zip.error() == QFile::NoError && zip.flush();
 }
 
 // ---------------------------------------------------------------------------------------------------------------

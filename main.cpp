@@ -305,6 +305,7 @@ static void showHelp()
     qDebug() << "--lispAiCheck [file:optPlatform:optFirmware] : Check a LispBM file as the Lisp assistant checks the code of the model, one line per problem. The platform is ESC or Express.";
     qDebug() << "--lispAiPrompt [task:requestFile:optCodeFile] : Print the chat messages of the Lisp assistant for a task and request as JSON.";
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
+    qDebug() << "--lispAiLog [on|off|status|clear|zip:file] : Turn the log of what the language model is asked and answers on or off, print how many log files there are, remove them, or write them to a zip file.";
     qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
     qDebug() << "--helpAsk [question] : Ask the language model as the help panel does, and print the texts that it got and the answer as JSON. More lines are more questions in the same conversation, and a line that starts with > is the answer to the one before it.";
     qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS, LISPAI_FIX_ATTEMPTS, LISPAI_C and LISPAI_CPROG override the settings, where LISPAI_C=0 turns off that a function that only calculates is asked for in C too and LISPAI_CPROG=0 that a new program is asked for in C first, LISPAI_LOG names a file for the log of requests and answers, LISPAI_HARDWARE names the controller that is connected, such as Minim, and LISPAI_THINK lets the model think.";
@@ -638,6 +639,7 @@ int main(int argc, char *argv[])
     QString lispAiPromptArgs = "";
     QString lispAiSearchQuery = "";
     QString lispAiRunArgs = "";
+    QString lispAiLogArg = "";
     QString helpSearchQuery = "";
     QString helpAskQuestion = "";
 
@@ -1051,13 +1053,14 @@ int main(int argc, char *argv[])
         }
 
         if (str == "--lispAiCheck" || str == "--lispAiPrompt" || str == "--lispAiSearch" || str == "--lispAiRun" ||
-                str == "--helpSearch" || str == "--helpAsk") {
+                str == "--lispAiLog" || str == "--helpSearch" || str == "--helpAsk") {
             if ((i + 1) < args.size()) {
                 i++;
                 QMap<QString, QString*> targets = {{"--lispAiCheck", &lispAiCheckPath},
                                                    {"--lispAiPrompt", &lispAiPromptArgs},
                                                    {"--lispAiSearch", &lispAiSearchQuery},
                                                    {"--lispAiRun", &lispAiRunArgs},
+                                                   {"--lispAiLog", &lispAiLogArg},
                                                    {"--helpSearch", &helpSearchQuery},
                                                    {"--helpAsk", &helpAskQuestion}};
                 *targets.value(str) = args.at(i);
@@ -1087,6 +1090,29 @@ int main(int argc, char *argv[])
         qDebug() << "Downloading package archive...";
         loader.downloadPackageArchive();
         qDebug() << "Package archive downloaded!";
+    }
+
+    if (!lispAiLogArg.isEmpty()) {
+        QCoreApplication appTmp(argc, argv);
+        QTextStream out(stdout);
+        if (lispAiLogArg == "on" || lispAiLogArg == "off") {
+            LispAiLog::setEnabled(lispAiLogArg == "on");
+        } else if (lispAiLogArg == "clear") {
+            LispAiLog::clear();
+        } else if (lispAiLogArg.startsWith("zip:")) {
+            if (!LispAiLog::exportZip(lispAiLogArg.mid(4))) {
+                qCritical() << "Could not write" << lispAiLogArg.mid(4);
+                return 1;
+            }
+        } else if (lispAiLogArg != "status") {
+            qCritical() << "Unknown argument" << lispAiLogArg;
+            return 1;
+        }
+        qint64 bytes = 0;
+        const int num = LispAiLog::count(&bytes);
+        out << "The log is " << (LispAiLog::enabled() ? "on" : "off") << ". " << num << " files with "
+            << QString::number(double(bytes) / (1024.0 * 1024.0), 'f', 2) << " MB in " << LispAiLog::dir() << "\n";
+        return 0;
     }
 
     if (!helpSearchQuery.isEmpty() || !helpAskQuestion.isEmpty()) {

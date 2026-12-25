@@ -338,18 +338,30 @@ public:
     static QString cMessage(const QString &request, const QString &name, const QStringList &params);
 };
 
-// A file with what the assistant is asked and what it answers, for finding out why an answer was not good. It is
-// only written when the setting lispAi/log is on or LISPAI_LOG names a file. Each line is a JSON object with the
-// time and a kind: request is what the user asked, model is one request to the model with all its messages and
-// what came back, answer is what the user got with the result of the check and the trial run, and failed is an
-// error in place of an answer. The messages have the code of the user in them, and never the key of the server.
+// Files with what the assistant is asked and what it answers, for finding out why an answer was not good. They are
+// only written when the setting lispAi/log is on. Each run of VESC Tool that asks something writes a file of its
+// own in a folder of the data of VESC Tool, and LISPAI_LOG names one file in place of that, or turns it off when
+// it is empty. Each line is a JSON object with the time and a kind: request is what the user asked, model is one
+// request to the model with all its messages and what came back, answer is what the user got with the result of
+// the check and the trial run, inLisp is that a program in C could not be used and is asked for in LispBM, and
+// failed is an error in place of an answer. The questions of the help panel are
+// in it too, as requests to the model. The messages have the code of the user in them, and never the key of the
+// server.
 class LispAiLog
 {
 public:
     static bool enabled();
-    // Where it is written when it is on. At 20 MB it starts over, and the file before stays next to it as .old
+    static void setEnabled(bool on);
+    // The folder of the files. The oldest are removed when it has more than 200 MB.
+    static QString dir();
+    // The file of this run, which starts a new one at 20 MB
     static QString file();
     static void add(const QString &kind, QJsonObject entry);
+    // For the settings: how many files there are and how large they are together, removing them all, and writing
+    // them all to a zip file, which is false when that failed
+    static int count(qint64 *bytes = nullptr);
+    static void clear();
+    static bool exportZip(const QString &path);
 };
 
 // A client for the chat completions of an OpenAI-compatible server, such as llama-server of llama.cpp,

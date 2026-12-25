@@ -11,7 +11,7 @@ The Maxim, Maxim+ and Pronto have one 39-pin connector for everything but the ba
 
 Two processors share the pins. One is the motor controller. The other is a VESC Express that is built in, which VESC Tool shows as a device of its own on the CAN-bus with the hardware name STR365 IO. Each runs its own LispBM script, and a script only reaches the pins of the processor that it runs on. The two talk over the CAN-bus.
 
-The datasheet of the controller shows where pin 1 is and what each pin can take. The pin numbers on this page are those of the Maxim.
+The datasheet of the controller shows where pin 1 is and what each pin can take. Every signal is on the same pin on the Maxim, Maxim+ and Pronto.
 
 ## Pins in order
 

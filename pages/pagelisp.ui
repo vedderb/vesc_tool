@@ -332,6 +332,16 @@
                  </widget>
                 </item>
                 <item>
+                 <widget class="QCheckBox" name="simulateBox">
+                  <property name="toolTip">
+                   <string>Run what is typed here in a simulation, with what the file in the editor defines, and not on the connected device</string>
+                  </property>
+                  <property name="text">
+                   <string>Simulate</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
                  <widget class="QPushButton" name="replHelpButton">
                   <property name="sizePolicy">
                    <sizepolicy hsizetype="Fixed" vsizetype="Fixed">

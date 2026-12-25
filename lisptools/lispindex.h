@@ -79,6 +79,10 @@ public:
     bool isPin(const QString &name) const { return mPins.contains(name); }
     // Only what the platform and firmware have, when they are given
     static bool isAvailable(const Chunk &chunk, const QString &platform, const QString &firmware);
+    // How many letters to change to get from one name to the other
+    static int editDistance(const QString &a, const QString &b);
+    // The documented name or the one among others that is closest to a name when that is only spelled wrong, or nothing
+    QString misspelled(const QString &name, const QSet<QString> &others) const;
     // The only function that is one letter from the name, or nothing
     QString oneLetterFrom(const QString &name, const QString &platform, const QString &firmware) const;
     QStringList similar(const QString &name, int num, const QString &platform = QString(),

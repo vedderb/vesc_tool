@@ -905,6 +905,52 @@
             </property>
            </widget>
           </item>
+          <item row="6" column="0">
+           <widget class="QCheckBox" name="checkLispBox">
+            <property name="text">
+             <string>Check LispBM while Typing</string>
+            </property>
+           </widget>
+          </item>
+          <item row="7" column="0" colspan="2">
+           <widget class="QLabel" name="label_checkLisp">
+            <property name="text">
+             <string>Underline mistakes that can be found without running the code, such as functions that do not exist and brackets that do not match. The explanation is shown when hovering over them.</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="indent">
+             <number>24</number>
+            </property>
+            <property name="hint" stdset="0">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item row="8" column="0">
+           <widget class="QCheckBox" name="runButtonBox">
+            <property name="text">
+             <string>Show Run Button in the LispBM Editor</string>
+            </property>
+           </widget>
+          </item>
+          <item row="9" column="0" colspan="2">
+           <widget class="QLabel" name="label_runButton">
+            <property name="text">
+             <string>Show a button next to the expression or function at the cursor that runs it in a simulation. Ctrl + Enter does the same.</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="indent">
+             <number>24</number>
+            </property>
+            <property name="hint" stdset="0">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>

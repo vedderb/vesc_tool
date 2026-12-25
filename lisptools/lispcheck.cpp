@@ -23,6 +23,7 @@
 #include "ctolisp.h"
 #include "lispindex.h"
 #include "lispparser.h"
+#include "lisptrial.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -42,6 +43,8 @@ public:
     int inUnknown = 0; // Inside the arguments of something that can be a macro
     QList<LispCheck::Issue> issues;
     QSet<QString> defined;
+    // The names in lists of data, such as a list of settings, which the code can define with eval
+    QSet<QString> listed;
     // How many arguments the functions of the code take, -1 for one that is defined more than once, and their forms
     QHash<QString, int> params;
     QHash<QString, QString> forms;
@@ -51,21 +54,31 @@ public:
     const LispIndex &index = LispIndex::instance();
     QSet<QString> reported;
 
-    void issue(int line, const QString &key, const QString &text, bool error) {
+    void issue(int line, const QString &key, const QString &text, bool error, bool unknown = false) {
         if (reported.contains(key)) {
             return;
         }
         reported.insert(key);
-        issues.append({line, text, error});
+        issues.append({line, text, error, unknown});
     }
 
     bool isBound(const QString &s) const {
         static const QSet<QString> constants = {"t", "nil", "true", "false", "_", "."};
-        return defined.contains(s) || index.isKnown(s) || constants.contains(s) || s.startsWith('?') ||
-               s.startsWith('@') || (nativeLib && s.startsWith("ext-"));
+        return defined.contains(s) || listed.contains(s) || index.isKnown(s) || LispTrial::functions().contains(s) ||
+               constants.contains(s) || s.startsWith('?') || s.startsWith('@') || (nativeLib && s.startsWith("ext-"));
+    }
+
+    // If a name that is not found is one that exists with a mistake in it, or one from another language
+    bool isMistake(const QString &name) const {
+        return !LispIndex::otherName(name).isEmpty() || !index.misspelled(name, defined + LispTrial::functions()).isEmpty();
     }
 
     QString suggestions(const QString &name) {
+        const QString own = index.misspelled(name, defined);
+        if (defined.contains(own)) {
+            return " Did you mean `" + own + "`?";
+        }
+
         // Of a function of a library among the packages, how the library is imported
         const QString import = index.libraryImports("(" + name + ")").trimmed();
         if (!import.isEmpty()) {
@@ -86,7 +99,8 @@ public:
             if (!isBound(n.text)) {
                 issue(n.line, "var " + n.text,
                       QString("Line %1: `%2` is used but is not defined in the code or the documentation.")
-                      .arg(n.line).arg(n.text), false);
+                      .arg(n.line).arg(n.text) + (defined.contains(index.misspelled(n.text, defined)) ?
+                                                      suggestions(n.text) : QString()), false, !isMistake(n.text));
             }
             break;
         case Node::Quote:
@@ -337,7 +351,8 @@ public:
             issue(head.line, "call " + name,
                   QString("Line %1: `%2` is not a LispBM or VESC function and it is not defined in the code.%3")
                   .arg(head.line).arg(name, LispIndex::otherName(name).isEmpty() ? suggestions(name) :
-                                            QString(" Use %1 instead.").arg(LispIndex::otherName(name))), platform != "BMS");
+                                            QString(" Use %1 instead.").arg(LispIndex::otherName(name))),
+                  platform != "BMS", !isMistake(name));
             return;
         }
 
@@ -375,7 +390,10 @@ public:
         }
 
         // Only simple signatures: optional arguments start with opt, and those that only VESC Express has with express
-        if (!f->signature.isEmpty()) {
+        // A function that differs between the platforms can be any of them when the platform is not known, and break
+        // does not need its argument.
+        const bool other = platform.isEmpty() && index.function(name, "ESC") != index.function(name, "Express");
+        if (!f->signature.isEmpty() && !other && name != "break") {
             static const QRegularExpression special("[\\[\\]|.&]|rest");
             QStringList params = f->signature.mid(1, f->signature.size() - 2).split(' ', Qt::SkipEmptyParts).mid(1);
             // Arguments after ... or a rest marker are not counted
@@ -399,7 +417,7 @@ public:
 
 } // namespace
 
-QString LispCheck::importedCode(const QString &code, const QString &dir, int depth)
+QString LispCheck::importedCode(const QString &code, const QString &dir, int depth, bool *missing)
 {
     static const QRegularExpression importRx("\\(\\s*import\\s+\"([^\"]+)\"");
     QString res;
@@ -421,8 +439,11 @@ QString LispCheck::importedCode(const QString &code, const QString &dir, int dep
                 continue;
             }
             QString tag = path.startsWith("pkg::") ? path.mid(5, at - 5) : QString();
-            QFile f(path.mid(at + 1));
+            QFile f(QDir(dir).filePath(path.mid(at + 1)));
             if (!f.open(QIODevice::ReadOnly)) {
+                if (missing) {
+                    *missing = true;
+                }
                 continue;
             }
             auto pkg = loader.unpackVescPackage(f.readAll());
@@ -438,6 +459,9 @@ QString LispCheck::importedCode(const QString &code, const QString &dir, int dep
             }
         } else {
             QFileInfo fi(QDir(dir), path);
+            if (missing && !fi.exists()) {
+                *missing = true;
+            }
             // Only regular LispBM files, as a device such as /dev/zero would never end
             if (!fi.isFile() || !QStringList({"lbm", "lisp"}).contains(fi.suffix(), Qt::CaseInsensitive)) {
                 continue;
@@ -452,10 +476,39 @@ QString LispCheck::importedCode(const QString &code, const QString &dir, int dep
 
         if (!text.isEmpty()) {
             res += "\n" + fileMark() + QFileInfo(path.section('@', -1)).fileName() + "\n" + text + "\n" +
-                    importedCode(text, subDir, depth - 1);
+                    importedCode(text, subDir, depth - 1, missing);
         }
     }
 
+    return res;
+}
+
+QString LispCheck::loadingCode(const QString &fileName, int depth)
+{
+    const QFileInfo fi(fileName);
+    QString res;
+    if (depth <= 0 || !fi.isFile()) {
+        return res;
+    }
+
+    QDir up = fi.dir();
+    const QStringList dirs = up.cdUp() ? QStringList({fi.path(), up.path()}) : QStringList(fi.path());
+    const QRegularExpression importRx("\\(\\s*import\\s+\"([^\"]*" + QRegularExpression::escape(fi.fileName()) + ")\"");
+    for (const auto &d: dirs) {
+        const auto files = QDir(d).entryInfoList({"*.lisp", "*.lbm"}, QDir::Files | QDir::Readable);
+        // A folder with a lot of scripts is not one program
+        for (int i = 0; i < qMin(200, int(files.size())); i++) {
+            QFile f(files.at(i).absoluteFilePath());
+            if (files.at(i) == fi || files.at(i).size() > 1000000 || !f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+            const QString code = QString::fromUtf8(f.readAll());
+            const auto m = importRx.match(code);
+            if (m.hasMatch() && QFileInfo(QDir(d), m.captured(1)) == fi) {
+                res += code + "\n" + importedCode(code, d) + "\n" + loadingCode(files.at(i).absoluteFilePath(), depth - 1);
+            }
+        }
+    }
     return res;
 }
 
@@ -504,6 +557,20 @@ QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &c
         }
     }
     c.defined.remove(QString());
+
+    if (code.contains("(eval ")) {
+        std::function<void(const Node&, bool)> collect = [&](const Node &n, bool quoted) {
+            if (quoted && n.type == Node::List && n.kids.size() > 1) {
+                c.listed.insert(symbolAt(n, 0));
+            }
+            for (const auto &k: n.kids) {
+                collect(k, quoted || n.type == Node::Quote);
+            }
+        };
+        for (const auto &f: forms) {
+            collect(f, false);
+        }
+    }
 
     for (const auto &f: forms) {
         c.expr(f);
@@ -933,6 +1000,7 @@ QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &c
         for (int i = 0; i < n.kids.size(); i++) {
             const Node &k = n.kids.at(i);
             if (k.type == Node::Symbol && !(n.type == Node::List && i == 0) && localLines.contains(k.text) &&
+                    !c.listed.contains(k.text) &&
                     std::none_of(bindings.begin(), bindings.end(), [&k](const Binding &b) {
                                  return !b.assigns && b.name == k.text && b.from <= k.start && k.start < b.to; })) {
                 // In another function it can also be a global of a file that loads this one, which is not known here
@@ -1168,6 +1236,19 @@ QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &c
         return a.error > b.error || (a.error == b.error && a.line < b.line);
     });
     return c.issues;
+}
+
+QString LispCheck::platform(const FW_RX_PARAMS &device)
+{
+    if (device.major <= 0) {
+        return QString();
+    }
+    return device.hwType == HW_TYPE_VESC ? "ESC" : (device.hwType == HW_TYPE_VESC_BMS ? "BMS" : "Express");
+}
+
+QString LispCheck::firmware(const FW_RX_PARAMS &device)
+{
+    return device.major > 0 ? QString("%1.%2").arg(device.major).arg(device.minor, 2, 10, QChar('0')) : QString();
 }
 
 bool LispCheck::isSyntaxError(const QList<Issue> &issues)

@@ -26,6 +26,8 @@
 #include "utility.h"
 #include "widgets/helpdialog.h"
 #include "lispbytecode.h"
+#include "lisptools/lispcheck.h"
+#include "lisptools/lispparser.h"
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFontDatabase>
@@ -33,7 +35,9 @@
 #include <QPlainTextEdit>
 #include <QSplitter>
 #include <QPointer>
+#include <QTextDocument>
 #include <QTreeWidget>
+#include <climits>
 #include <QScrollBar>
 #include <QStyledItemDelegate>
 
@@ -107,6 +111,14 @@ PageLisp::PageLisp(QWidget *parent) :
     connect(plusButton, &QPushButton::clicked, [this]() {
         createEditorTab("", "");
     });
+
+    ui->simulateBox->setVisible(LispTrial::isAvailable());
+    mSimulation = new LispTrial(this);
+    connect(mSimulation, &LispTrial::printed, this, [this](QString text) {
+        // A device sends its lines without the end too
+        ui->debugEdit->queueConsoleText((text.endsWith('\n') ? text.chopped(1) : text) + "\n");
+    });
+    connect(mSimulation, &LispTrial::finished, this, &PageLisp::showSimulated);
 
     QSettings set;
     {
@@ -280,6 +292,14 @@ void PageLisp::setVesc(VescInterface *vesc)
 #endif
     ui->experimentPlot->setVesc(vesc);
 
+    auto target = [this]() {
+        for (int i = 0;i < ui->fileTabs->count();i++) {
+            updateTarget(qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i)));
+        }
+    };
+    connect(mVesc, &VescInterface::fwRxChanged, this, target);
+    target();
+
     connect(mVesc->commands(), &Commands::lispPrintReceived, this, [this](QString str) {
         ui->debugEdit->queueConsoleText(str + "\n");
     });
@@ -409,6 +429,15 @@ bool PageLisp::openFileTab(QString fileName)
     return false;
 }
 
+// What the connected device is, as it decides which functions the check of the code finds
+void PageLisp::updateTarget(ScriptEditor *editor)
+{
+    const auto device = mVesc && mVesc->isPortConnected() ? mVesc->getLastFwRxParams() : FW_RX_PARAMS();
+    if (editor) {
+        editor->setLispTarget(LispCheck::platform(device), LispCheck::firmware(device));
+    }
+}
+
 void PageLisp::updateRecentList()
 {
     ui->recentList->clear();
@@ -421,6 +450,21 @@ void PageLisp::updateRecentList()
 
 void PageLisp::makeEditorConnections(ScriptEditor *editor)
 {
+    updateTarget(editor);
+    connect(editor, &ScriptEditor::runPartTriggered, this, [this](const LispPart &part) {
+        if (!part.example) {
+            simulate(part.code, part.setupEnd);
+            return;
+        }
+
+        // The arguments are only a suggestion, so the call goes to the REPL with them selected
+        ui->tabWidget->setCurrentWidget(ui->tab);
+        ui->simulateBox->setChecked(true);
+        ui->replEdit->setText(part.code);
+        ui->replEdit->setFocus();
+        const auto args = part.code.indexOf(' ') + 1;
+        ui->replEdit->setSelection(args, part.code.size() - 1 - args);
+    });
     // Not textChanged, as the highlighter also emits it when it colors the text again
     connect(editor->codeEditor()->document(), &QTextDocument::modificationChanged, [editor, this](bool modified) {
         if (modified) {
@@ -920,8 +964,77 @@ void PageLisp::on_docButton_clicked()
 
 void PageLisp::on_replEdit_returnPressed()
 {
+    if (ui->simulateBox->isChecked()) {
+        simulate(ui->replEdit->text(), INT_MAX);
+        ui->replEdit->clear();
+        return;
+    }
+
     mVesc->commands()->lispSendReplCmd(ui->replEdit->text());
     ui->replEdit->clear();
+}
+
+void PageLisp::on_simulateBox_toggled(bool checked)
+{
+    ui->replPromptLabel->setText(checked ? "sim>" : ">");
+    ui->replEdit->setPlaceholderText(checked ? tr("Type an expression for the simulation · ↑ ↓ history") :
+                                               tr("Type an expression · ↑ ↓ history"));
+}
+
+void PageLisp::printNote(const QString &text)
+{
+    ui->debugEdit->queueConsoleText(QString("<span style=\"color:%1;\">%2</span><br>")
+                                    .arg(Utility::getAppHexColor("infoText"), text.toHtmlEscaped()), true);
+}
+
+// Runs an expression in a simulation, after what the file in the editor defines and prepares until setupEnd
+void PageLisp::simulate(const QString &expression, int setupEnd)
+{
+    if (expression.trimmed().isEmpty()) {
+        return;
+    }
+
+    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+    const QString file = e ? e->codeEditor()->toPlainText() : QString();
+    const QFileInfo fi(e ? e->fileNow() : QString());
+
+    ui->tabWidget->setCurrentWidget(ui->tab);
+    printNote(tr("Simulation: %1").arg(expression.simplified()));
+    if (LispParser::formsOf(expression).size() != 1) {
+        printNote(tr("This is not one expression. Do the brackets match?"));
+        return;
+    }
+    const QString setup = LispPart::setup(file, setupEnd);
+    if (setup.isEmpty() && !file.trimmed().isEmpty()) {
+        printNote(tr("The brackets of the file do not match, so it runs without what the file defines."));
+    }
+
+    mSimulation->stop();
+    if (!mSimulation->start(setup, {{"seconds", 5.0}}, expression, fi.exists() ? fi.path() : QDir::currentPath())) {
+        printNote(tr("The simulation could not start. Either an import was not found or the assistant uses it."));
+    }
+}
+
+void PageLisp::showSimulated(const LispTrial::Result &res)
+{
+    for (const auto &c: LispTrial::commands(res, 10)) {
+        printNote(tr("Sent: %1").arg(c));
+    }
+
+    if (!res.screen.isNull()) {
+        // Each picture needs a name of its own, as the console keeps the earlier ones
+        static int num = 0;
+        const QString name = "simulation:" + QString::number(num++);
+        ui->debugEdit->document()->addResource(QTextDocument::ImageResource, QUrl(name), res.screen);
+        ui->debugEdit->queueConsoleText("<img src=\"" + name + "\"><br>", true);
+    }
+
+    if (!res.ended) {
+        printNote(tr("Stopped after 5 seconds."));
+    }
+    if (res.incomplete) {
+        printNote(tr("The code uses functions that the simulation does not have, so a device can give another result."));
+    }
 }
 
 void PageLisp::on_replHelpButton_clicked()

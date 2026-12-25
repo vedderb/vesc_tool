@@ -27,7 +27,9 @@
 #include <QTimer>
 #include <QLabel>
 #include <QLispCompleter>
+#include <QToolButton>
 #include "ctolisp.h"
+#include "lisptools/lisppart.h"
 
 namespace Ui {
 class ScriptEditor;
@@ -51,6 +53,8 @@ public:
     bool hasUnsavedContent();
     bool gotoDefinition(QString symbol);
     void jumpTo(int start, int end);
+    // ESC or Express and the firmware version for the check of the code, empty without a connected device
+    void setLispTarget(const QString &platform, const QString &firmware);
 
     bool isDirty = false;
 
@@ -64,6 +68,7 @@ public slots:
 
 protected:
     void keyPressEvent(QKeyEvent *event);
+    void showEvent(QShowEvent *event) override;
     bool eventFilter(QObject *obj, QEvent *event) override;
 
 signals:
@@ -73,6 +78,7 @@ signals:
     void fileNameChanged(QString newName);
     void gotoDefinitionInFile(QString fileName, QString symbol);
     void navigatedFrom(int position);
+    void runPartTriggered(const LispPart &part);
 
 private slots:
     void on_searchEdit_textChanged(const QString &arg1);
@@ -92,7 +98,13 @@ private:
     QFileSystemWatcher mFsWatcher;
     QTimer mDefinitionTimer;
     QTimer mCompileLispTimer;
-    bool mCompileLisp = true;
+    QString mMarkerSettings;
+    QString mPlatform;
+    QString mFirmware;
+    QList<QTextEdit::ExtraSelection> mMarkers;
+    QToolButton *mRunButton = nullptr;
+    QTimer mRunTimer;
+    LispPart mRunPart;
     QList<LispDoc> mFileDefinitions;
     QList<LispDoc> mLocalDefinitions;
     QList<CToLisp::Block> mCBlocks;
@@ -102,7 +114,13 @@ private:
 
     QStringList importedLispFiles();
     QString localScopeCode(int *start);
-    void updateBytecodeMarkers();
+    static QString markerSettings();
+    void updateMarkers();
+    void addBytecodeMarkers(const QString &code, QList<QTextEdit::ExtraSelection> &markers);
+    void addCheckMarkers(const QString &code, QList<QTextEdit::ExtraSelection> &markers);
+    void showMarkers();
+    void updateRunButton();
+    void placeRunButton();
     void showCBlockLisp(const QString &lisp);
     int cBlockAt(const QPoint &pos);
 

@@ -25,6 +25,7 @@
 #include "vescinterface.h"
 #include "widgets/scripteditor.h"
 #include "codeloader.h"
+#include "lisptools/lisptrial.h"
 #ifdef HAS_LISP_ASSISTANT
 #include "lispassistant/lispassistant.h"
 #endif
@@ -66,6 +67,7 @@ private slots:
     void on_docButton_clicked();
     void on_replEdit_returnPressed();
     void on_replHelpButton_clicked();
+    void on_simulateBox_toggled(bool checked);
     void on_streamButton_clicked();
     void on_recentFilterEdit_textChanged(const QString &arg1);
     void on_exampleFilterEdit_textChanged(const QString &arg1);
@@ -80,6 +82,7 @@ private:
     QTimer mPollTimer;
     QMap<QString, QVector<QPair<qint64, double> > > mBindingData;
     CodeLoader mLoader;
+    LispTrial *mSimulation;
 #ifdef HAS_LISP_ASSISTANT
     LispAssistant *mAssistant;
 #endif
@@ -99,6 +102,10 @@ private:
     void openRecentList();
     bool eraseCode(int size);
     void navigate(NavHistory &from, NavHistory &to);
+    void updateTarget(ScriptEditor *editor);
+    void simulate(const QString &expression, int setupEnd);
+    void showSimulated(const LispTrial::Result &res);
+    void printNote(const QString &text);
 
 };
 

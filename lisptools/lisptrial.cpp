@@ -29,6 +29,8 @@
 #include "lispBM/vl_api.h"
 #endif
 
+std::atomic<bool> LispTrial::sBusy{false};
+
 LispTrial::LispTrial(QObject *parent) : QObject(parent)
 {
     mTimer.setInterval(20);
@@ -47,6 +49,21 @@ bool LispTrial::isAvailable()
 #else
     return false;
 #endif
+}
+
+const QSet<QString> &LispTrial::functions()
+{
+    static QSet<QString> names;
+#ifdef HAS_LISPBM
+    if (names.isEmpty() && !sBusy.exchange(true)) {
+        LispTrial t;
+        if (t.initRuntime()) {
+            vl5_api.names(&names, [](void *res, const char *name) { static_cast<QSet<QString>*>(res)->insert(name); });
+        }
+        sBusy = false;
+    }
+#endif
+    return names;
 }
 
 QJsonObject LispTrial::defaultScenario(const QString &code, const QString &taskId)
@@ -182,11 +199,43 @@ QStringList LispTrial::problems(const Result &r, const QString &taskId)
     return res;
 }
 
-bool LispTrial::start(const QString &code, const QJsonObject &scenario)
+QStringList LispTrial::commands(const Result &r, int num)
 {
-    // There is one runtime for all trials
-    static std::atomic<bool> busy{false};
-    if (mThread || busy.exchange(true)) {
+    QStringList res;
+    for (int i = r.firstEvent; i < r.events.size(); i++) {
+        const auto ev = r.events.at(i).toArray();
+        const QString what = ev.at(1).toString();
+        const int id = ev.at(2).toInt();
+        const QString text = ev.at(4).toString();
+        if (what == "print" || what == "display" || what == "timeout-reset") {
+            continue;
+        }
+
+        // The setters are recorded with only the last part of their name, and what is sent with its name and text
+        QString line;
+        if (what == "eeprom-store") {
+            line = QString("%1 %2 %3").arg(what).arg(id).arg(ev.at(3).toDouble());
+        } else if (what == "send-data" || what == "uart-write" || what.startsWith("can") || !text.isEmpty()) {
+            line = what + (id >= 0 ? " " + QString::number(id) : QString()) + " " + text;
+        } else {
+            const bool own = what.contains(' ') || what.contains("set-") || what == "reboot";
+            line = QString("%1%2 %3").arg(own ? QString() : QString(id >= 0 ? "canset-" : "set-"),
+                                          what + (id >= 0 ? " " + QString::number(id) : QString())).arg(ev.at(3).toDouble());
+        }
+        if (!res.contains(line)) {
+            if (res.size() == num) {
+                res.append("...");
+                break;
+            }
+            res.append(line);
+        }
+    }
+    return res;
+}
+
+bool LispTrial::start(const QString &code, const QJsonObject &scenario, const QString &expression, const QString &dir)
+{
+    if (mThread || sBusy.exchange(true)) {
         return false;
     }
 
@@ -198,13 +247,19 @@ bool LispTrial::start(const QString &code, const QJsonObject &scenario)
     mCode.append('\0');
     if (code.contains("(import ")) {
         // As the upload packs it, without the two bytes of flags at the start
-        mCode = CodeLoader().lispPackImports(code).mid(2);
+        mCode = CodeLoader().lispPackImports(code, dir).mid(2);
         if (mCode.isEmpty()) {
-            busy = false;
+            sBusy = false;
             return false;
         }
     }
     mScenario = scenario;
+    mExpression = expression;
+    mIdle = 0;
+    mThreads = 0;
+    mPrinted = 0;
+    // An expression is mostly done at once
+    mTimer.setInterval(expression.isEmpty() ? 20 : 5);
     mResult = Result();
     mEeprom.clear();
     mWheelTime = 0.0;
@@ -227,13 +282,12 @@ bool LispTrial::start(const QString &code, const QJsonObject &scenario)
     }
 
 #ifdef HAS_LISPBM
-    static const vl_host_t fns = {hostPrint, hostSend, hostGet, hostSet, hostConf, hostEeprom, hostDisplay};
-    if (vl5_api.init(&fns, this)) {
+    if (initRuntime()) {
         mKeep = true;
         mTime.start();
         step();
         mThread = QThread::create(vl5_api.run);
-        connect(mThread, &QThread::destroyed, []() { busy = false; });
+        connect(mThread, &QThread::destroyed, []() { sBusy = false; });
         mThread->start();
         mResult.ran = vl5_api.load(mCode.constData(), mCode.size());
         mTimer.start();
@@ -241,8 +295,18 @@ bool LispTrial::start(const QString &code, const QJsonObject &scenario)
     }
 #endif
 
-    busy = false;
+    sBusy = false;
     return false;
+}
+
+bool LispTrial::initRuntime()
+{
+#ifdef HAS_LISPBM
+    static const vl_host_t fns = {hostPrint, hostSend, hostGet, hostSet, hostConf, hostEeprom, hostDisplay};
+    return vl5_api.init(&fns, this);
+#else
+    return false;
+#endif
 }
 
 void LispTrial::stop()
@@ -262,6 +326,7 @@ void LispTrial::stop()
 void LispTrial::end()
 {
     stop();
+    showPrints();
     saveScreens(1e9);
     mResult.screen = mScreen;
 
@@ -386,8 +451,56 @@ void LispTrial::step()
     }
 #endif
 
+    showPrints();
     if (mThread && t >= mScenario.value("seconds").toDouble(2.5)) {
         end();
+    } else if (mThread && !mExpression.isNull()) {
+        stepExpression();
+    }
+}
+
+// Runs the expression when the code is done, and ends the trial when the expression is
+void LispTrial::stepExpression()
+{
+#ifdef HAS_LISPBM
+    bool done = false;
+    const int threads = vl5_api.threads(&done);
+    const bool started = mExpression.isEmpty(); // It is taken away when it runs
+    mIdle = done && (!started || threads <= mThreads) ? mIdle + 1 : 0;
+    // A thread that is about to run is not counted for a moment
+    if (!started) {
+        mThreads = mIdle > 1 ? qMax(mThreads, threads) : threads;
+    }
+    // The thread of a library can be what sends something for the expression
+    if (mIdle < (started && mThreads > 0 ? 60 : 4)) {
+        return;
+    }
+    mIdle = 0;
+    if (started) {
+        mResult.ended = true;
+        end();
+        return;
+    }
+    {
+        QMutexLocker locker(&mLock);
+        mResult.firstEvent = mResult.events.size();
+    }
+    if (vl5_api.eval(mExpression.toUtf8().constData(), false)) {
+        mExpression = "";
+    }
+#endif
+}
+
+void LispTrial::showPrints()
+{
+    QStringList prints;
+    {
+        QMutexLocker locker(&mLock);
+        prints = mResult.prints.mid(mPrinted);
+        mPrinted = mResult.prints.size();
+    }
+    for (const auto &p: prints) {
+        emit printed(p);
     }
 }
 
@@ -548,6 +661,9 @@ void LispTrial::hostDisplay(void *host, int x, int y, int w, int h, const uint32
         }
     }
     for (int j = 0; j < h; j++) {
-        memcpy(t->mScreen.scanLine(y + j) + 4 * x, rgb + j * w, 4 * size_t(w));
+        auto line = reinterpret_cast<QRgb*>(t->mScreen.scanLine(y + j)) + x;
+        for (int i = 0; i < w; i++) {
+            line[i] = 0xFF000000 | rgb[j * w + i];
+        }
     }
 }

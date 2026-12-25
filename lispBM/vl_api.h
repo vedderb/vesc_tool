@@ -56,6 +56,10 @@ typedef struct {
     void (*mock)(const vesc_mock_state_t *state);
     // data-rx, can-sid, can-eid and rmsg
     void (*event)(const char *what, int id, int arg, const uint8_t *data, int len);
+    // How many threads run, sleep or wait. done is if the code of load and the expression of eval are not among them.
+    int (*threads)(bool *done);
+    // The names of the extensions, after init
+    void (*names)(void *h, void (*name)(void *h, const char *name));
 } vl_api_t;
 
 extern const vl_api_t vl0_api, vl1_api, vl2_api, vl3_api, vl4_api, vl5_api;

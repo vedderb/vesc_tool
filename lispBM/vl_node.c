@@ -137,7 +137,7 @@ static lbm_extension_t vl_extensions[EXT_MAX];
 static lbm_string_channel_state_t tok_state, repl_state, stream_state;
 static lbm_char_channel_t tok, repl_tok, stream_tok;
 static char *repl_buf, *stream_buf;
-static volatile lbm_cid repl_cid = -1;
+static volatile lbm_cid repl_cid = -1, main_cid = -1;
 
 // canmsg-recv, the start and timeout tell late replies apart
 static lbm_mutex_t rmsg_mutex;
@@ -171,10 +171,12 @@ static int print_cb(const char *fmt, ...) {
 
 static void done_cb(eval_context_t *ctx) {
     if (ctx->id == repl_cid) {
-        char out[128];
+        char out[380];
         lbm_print_value(out, sizeof(out), ctx->r);
         print_cb("> %s", out);
         repl_cid = -1;
+    } else if (ctx->id == main_cid) {
+        main_cid = -1;
     }
 }
 
@@ -806,7 +808,7 @@ static bool vl_init(const vl_host_t *f, void *h) {
     free(repl_buf);
     free(stream_buf);
     repl_buf = stream_buf = NULL;
-    repl_cid = -1;
+    repl_cid = main_cid = -1;
     uart_started = false;
     bms_val_num = 0;
     sym_can_sid = sym_can_eid = sym_data_rx = 0;
@@ -973,7 +975,8 @@ static bool vl_load(const char *code, int len) {
     }
 
     lbm_create_string_char_channel(&tok_state, &tok, (char*)code);
-    bool ok = lbm_load_and_eval_program_incremental(&tok, "main-u") > 0;
+    main_cid = lbm_load_and_eval_program_incremental(&tok, "main-u");
+    bool ok = main_cid > 0;
     lbm_continue_eval();
     return ok;
 }
@@ -1024,6 +1027,24 @@ static void vl_stats(float *heapUse, float *memUse, void *h, void (*global)(void
         }
     }
     lbm_continue_eval();
+}
+
+static void count_ctx(eval_context_t *ctx, void *num, void *unused) {
+    (void)ctx; (void)unused;
+    (*(int*)num)++;
+}
+
+static void vl_names(void *h, void (*name)(void *h, const char *name)) {
+    for (lbm_uint i = 0;i < lbm_get_num_extensions();i++) {
+        name(h, vl_extensions[i].name);
+    }
+}
+
+static int vl_threads(bool *done) {
+    int num = 0;
+    *done = main_cid < 0 && repl_cid < 0;
+    lbm_all_ctxs_iterator(count_ctx, &num, NULL);
+    return num;
 }
 
 static void vl_mock(const vesc_mock_state_t *state) {
@@ -1077,4 +1098,4 @@ static void vl_event(const char *what, int id, int arg, const uint8_t *data, int
     }
 }
 
-const vl_api_t VL_NAME(api) = {vl_init, vl_run, vl_kill, vl_load, vl_eval, vl_stats, vl_mock, vl_event};
+const vl_api_t VL_NAME(api) = {vl_init, vl_run, vl_kill, vl_load, vl_eval, vl_stats, vl_mock, vl_event, vl_threads, vl_names};

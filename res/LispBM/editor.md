@@ -7,6 +7,7 @@ This editor is for writing LispBM scripts that run on the VESC. LispBM is a smal
 - **Run** and **Stop** start and stop the evaluator, **Read** reads the code back from the device and **Erase** removes it.
 - The **Console** shows what the script prints and the **REPL** runs expressions on the device. **Print available commands** lists what the REPL can do.
 - The **Binding Plot** polls and plots the global variables of the running script, and the **Experiment Plot** shows what the script sends with `plot-send-points`.
+- When the typing stops, a run button appears after the expression or function at the cursor, or after a selection. It runs that part in a simulation, with what the rest of the file defines, and shows the result in the Console. No device is needed, and a connected one is not touched. See [Running Parts of the Code](#running-parts-of-the-code).
 - **Examples** and **Recent** in the side panel open example scripts and recently used files.
 - **Info** shows the size of the code and **Bytecode** shows what the functions compile to.
 - While typing, auto-complete suggests symbols with their documentation. F1 or the documentation button shows the documentation of the symbol at the cursor.
@@ -27,6 +28,7 @@ This editor is for writing LispBM scripts that run on the VESC. LispBM is a smal
 | **Ctrl + D** | Clear console |
 | **Ctrl + S** | Save file |
 | **Ctrl + R** | Run selected block in REPL |
+| **Ctrl + Enter** | Run the expression, function or selection at the cursor in a simulation |
 | **Ctrl + Shift + D** | Duplicate current line |
 | **F1** | Show documentation for symbol |
 | **F2 or Ctrl + click** | Go to definition of symbol |
@@ -40,6 +42,18 @@ For documentation, go to
 
 You can also join the unofficial VESC Discord server and ask questions in the lisp-and-qml-scripting chat at
 [https://discord.gg/JgvV5NwYts](https://discord.gg/JgvV5NwYts)
+
+## Running Parts of the Code
+
+The run button and Ctrl + Enter run the smallest expression at the cursor that does not need local variables from around it. Hover over the button to see which one that is. When there is none, or when the cursor is on the name of a function, it is the function that runs. If the function has parameters, a call with example arguments is put in the REPL, where they can be changed before pressing Enter.
+
+Before that, the simulation gets the imports and definitions of the file and the calls above the expression, such as the one that starts a library. Loops, threads and output of the file are left out, so the main loop does not run. It ends after 5 seconds if the code has not ended before. Besides what is printed and the result, the Console shows what the code would have sent to the motor, the outputs or other devices, and what it has drawn on a display.
+
+The sensors have fixed values in the simulation, such as an input voltage of 50.4 V and a speed of 0. With **Simulate** checked, all that is typed in the REPL runs in the simulation. Uncheck it to use the REPL with the connected device again.
+
+## Checking the Code
+
+Mistakes that can be found without running the code are underlined, with an explanation when hovering over them: brackets that do not match, functions that do not exist or that the connected device does not have, missing arguments and code that never runs. Red is for mistakes and orange for what may be one. In a file that is part of a larger program, names that are not found are only marked when they look like a misspelled one, as other files can define them. What stops a function from being compiled to bytecode is also orange. The check and the run button can be turned off in the preferences.
 
 ## Bytecode
 

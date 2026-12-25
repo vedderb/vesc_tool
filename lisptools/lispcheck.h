@@ -20,6 +20,7 @@
 #ifndef LISPCHECK_H
 #define LISPCHECK_H
 
+#include "datatypes.h"
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -32,10 +33,17 @@ public:
         int line = 0;
         QString text;
         bool error = true;
+        // A name that is not found and that does not look like another one. It can also be in a part of the program that
+        // is not known here.
+        bool unknown = false;
     };
     // If the code could not be read, which is then the only issue, and if anything in the list is an error
     static bool isSyntaxError(const QList<Issue> &issues);
     static bool hasErrors(const QList<Issue> &issues);
+
+    // The platform and the version of a device as the documentation has them, and as check takes them
+    static QString platform(const FW_RX_PARAMS &device);
+    static QString firmware(const FW_RX_PARAMS &device);
 
     // context is other code that is in scope, such as the rest of the file. platform is ESC or Express and
     // firmware the version of the connected device, both empty when not known.
@@ -44,7 +52,11 @@ public:
     // The code of the LispBM files and packages that code imports, and of their imports, with dir as the
     // directory of relative paths. A comment with fileMark and the name is above the code of each file.
     static QString fileMark() { return ";;; File: "; }
-    static QString importedCode(const QString &code, const QString &dir, int depth = 3);
+    // missing gets if there is an import that was not found.
+    static QString importedCode(const QString &code, const QString &dir, int depth = 3, bool *missing = nullptr);
+    // The code of the files in the folder of a file and the one above it that load the file, and of what those import,
+    // as the file can use what they define. depth is for files that load one that loads the file.
+    static QString loadingCode(const QString &fileName, int depth = 3);
     // If code needs something that only context defines
     static bool needsContext(const QString &code, const QString &context);
 };

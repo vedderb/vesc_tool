@@ -65,6 +65,8 @@ Preferences::Preferences(QWidget *parent) :
     ui->reconnectCanBox->setChecked(mSettings.value("reconnectLastCan", true).toBool());
     ui->reduceLispBox->setChecked(mSettings.value("reduceLisp", false).toBool());
     ui->compileLispBox->setChecked(mSettings.value("compileLisp", true).toBool());
+    ui->checkLispBox->setChecked(mSettings.value("scripting/checkLisp", true).toBool());
+    ui->runButtonBox->setChecked(mSettings.value("scripting/runButton", true).toBool());
     ui->replMaxLineBox->setValue(mSettings.value("scripting/replMaxLines", 5000).toInt());
 
     connect(ui->tabWidget, &QTabWidget::currentChanged, this, [this] {
@@ -276,6 +278,8 @@ void Preferences::saveSettingsChanged()
     mSettings.setValue("reconnectLastCan", ui->reconnectCanBox->isChecked());
     mSettings.setValue("reduceLisp", ui->reduceLispBox->isChecked());
     mSettings.setValue("compileLisp", ui->compileLispBox->isChecked());
+    mSettings.setValue("scripting/checkLisp", ui->checkLispBox->isChecked());
+    mSettings.setValue("scripting/runButton", ui->runButtonBox->isChecked());
     mSettings.setValue("scripting/replMaxLines", ui->replMaxLineBox->value());
 
     mSettings.sync();

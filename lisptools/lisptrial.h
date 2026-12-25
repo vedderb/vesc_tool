@@ -22,12 +22,14 @@
 
 #include <QObject>
 #include <QElapsedTimer>
+#include <QDir>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QColor>
 #include <QImage>
 #include <QMutex>
+#include <QSet>
 #include <QThread>
 #include <QTimer>
 #include <atomic>
@@ -50,6 +52,9 @@ public:
         // The code reads a throttle, and drives with a lot of current when that is released in the default scenario
         bool drivesAtRest = false;
         bool ran = false;
+        // If an expression and all that it started ended before the time was up, and the first event of it
+        bool ended = false;
+        int firstEvent = 0;
         // What the code had drawn on the display when the trial ended, which is null when it drew nothing
         QImage screen;
     };
@@ -58,6 +63,9 @@ public:
     ~LispTrial();
 
     static bool isAvailable();
+    // The names of all functions of the firmware that the simulation knows, also those without documentation. Empty
+    // while a trial runs, when it was not asked for before.
+    static const QSet<QString> &functions();
     // The throttle goes up and down, the vehicle starts and stops and frames with the CAN IDs in the code arrive
     static QJsonObject defaultScenario(const QString &code, const QString &taskId = QString());
 
@@ -65,15 +73,23 @@ public:
     // or not what the task is about, such as a throttle that never drives in the default scenario.
     static QStringList problems(const Result &r, const QString &taskId = QString());
 
+    // What the expression sent to the motor, the outputs and other devices, as the calls that do that. num is the most.
+    static QStringList commands(const Result &r, int num);
+
     // The scenario has seconds, signals as points of time and value for each name, and frames. It can also have wheel,
     // the circumference in m of the wheel with the speed sensor, and screens, a list of a time and a file name each,
     // to save what the code has drawn on the display until then as an image.
     // Imports come with the code as in an upload, so libraries and fonts among the packages are there. With an
     // import that is not found there is no trial.
-    bool start(const QString &code, const QJsonObject &scenario);
+    // With an expression that runs like in the REPL after the code. The trial then ends as soon as the expression and the
+    // threads that it started have ended. dir is where the paths of imported files start.
+    bool start(const QString &code, const QJsonObject &scenario, const QString &expression = QString(),
+               const QString &dir = QDir::currentPath());
     void stop();
 
 signals:
+    // Each output, while the code runs
+    void printed(QString text);
     void finished(LispTrial::Result result);
 
 private:
@@ -83,6 +99,11 @@ private:
     QByteArray mCode;
     bool mReadsThrottle = false;
     QJsonObject mScenario;
+    QString mExpression;
+    int mIdle = 0; // For how many steps nothing of the code or the expression was running
+    int mThreads = 0; // How many threads the code started, such as that of a library
+    int mPrinted = 0;
+    static std::atomic<bool> sBusy; // There is one runtime for all trials
     QVector<double> mNextFrame;
     Result mResult;
     QMutex mLock; // For the result, the EEPROM and the time, which the thread of LispBM uses
@@ -100,12 +121,15 @@ private:
     int mScreensSaved = 0;
 
     void step();
+    void stepExpression();
+    void showPrints();
     double signal(const QString &name, double t, double def) const;
     double wheel(bool age);
     void record(const QString &what, int id, double value, const QString &text = QString());
     void saveScreens(double time);
     void end();
 
+    bool initRuntime();
     static void hostPrint(void *host, const char *str);
     static void hostSend(void *host, const char *what, int id, int arg, const uint8_t *data, int len);
     static double hostGet(void *host, const char *what, int id);

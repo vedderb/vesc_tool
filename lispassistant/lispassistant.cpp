@@ -222,13 +222,10 @@ QString LispAssistant::target(QString *platform, QString *firmware) const
         return QString();
     }
 
-    *firmware = QString("%1.%2").arg(p.major).arg(p.minor, 2, 10, QChar('0'));
-    QString kind;
-    switch (p.hwType) {
-    case HW_TYPE_VESC: *platform = "ESC"; kind = "VESC motor controller (ESC)"; break;
-    case HW_TYPE_CUSTOM_MODULE: *platform = "Express"; kind = "VESC Express"; break;
-    case HW_TYPE_VESC_BMS: *platform = "BMS"; kind = "VESC BMS, whose extensions are not in the reference"; break;
-    }
+    *platform = LispCheck::platform(p);
+    *firmware = LispCheck::firmware(p);
+    const QString kind = *platform == "ESC" ? "VESC motor controller (ESC)" : (*platform == "Express" ? "VESC Express" :
+                                                                  "VESC BMS, whose extensions are not in the reference");
 
     return QString("%1, hardware %2, firmware %3").arg(kind, p.hw, *firmware);
 }

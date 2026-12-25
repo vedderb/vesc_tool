@@ -829,7 +829,7 @@ bool LispIndex::isKnown(const QString &name) const
             bufRx.match(n).hasMatch();
 }
 
-static int editDistance(const QString &a, const QString &b)
+int LispIndex::editDistance(const QString &a, const QString &b)
 {
     QVector<int> prev(b.size() + 1), cur(b.size() + 1);
     for (int j = 0; j <= b.size(); j++) {
@@ -843,6 +843,40 @@ static int editDistance(const QString &a, const QString &b)
         std::swap(prev, cur);
     }
     return prev[b.size()];
+}
+
+QString LispIndex::misspelled(const QString &name, const QSet<QString> &others) const
+{
+    // A letter that is wrong, missing or too many, or two letters that are swapped. In long names two of these, but not
+    // the first letter, as names of a group such as bms- and can- are different functions.
+    auto letters = [](QString s) {
+        std::sort(s.begin(), s.end());
+        return s;
+    };
+    QString res;
+    int best = name.size() < 4 ? 0 : (name.size() < 9 ? 1 : 2);
+    auto compare = [&](const QString &other) {
+        if (qAbs(other.size() - name.size()) > 2 || other.size() < 3) {
+            return;
+        }
+        int dist = editDistance(name, other);
+        if (dist == 2 && letters(name) == letters(other)) {
+            dist = 1;
+        } else if (dist == 2 && name.at(0) != other.at(0)) {
+            return;
+        }
+        if (dist > 0 && (dist < best || (dist == best && res.isEmpty()))) {
+            best = dist;
+            res = other;
+        }
+    };
+    for (const auto &o: others) {
+        compare(o);
+    }
+    for (auto it = mFunctions.constBegin(); it != mFunctions.constEnd(); ++it) {
+        compare(it.key());
+    }
+    return res;
 }
 
 // The function that a name is one letter from, when there is exactly one, as that is a slip and no other function

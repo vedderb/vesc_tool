@@ -46,6 +46,8 @@
         <file alias="play_tones.lisp">recipes/play_tones.lisp</file>
         <file alias="qml_data.c">recipes/qml_data.c</file>
         <file alias="qml_data.lisp">recipes/qml_data.lisp</file>
+        <file alias="ramp.c">recipes/ramp.c</file>
+        <file alias="ramp.lisp">recipes/ramp.lisp</file>
         <file alias="ride_modes.c">recipes/ride_modes.c</file>
         <file alias="ride_modes.lisp">recipes/ride_modes.lisp</file>
         <file alias="ride_modes_speed.c">recipes/ride_modes_speed.c</file>
@@ -74,6 +76,8 @@
         <file alias="util_step_towards.lisp">recipes/util_step_towards.lisp</file>
         <file alias="eeprom.c">recipes/eeprom.c</file>
         <file alias="eeprom.lisp">recipes/eeprom.lisp</file>
+        <file alias="fade.c">recipes/fade.c</file>
+        <file alias="fade.lisp">recipes/fade.lisp</file>
         <file alias="gpio_button.c">recipes/gpio_button.c</file>
         <file alias="gpio_button.lisp">recipes/gpio_button.lisp</file>
         <file alias="gpio_output.c">recipes/gpio_output.c</file>

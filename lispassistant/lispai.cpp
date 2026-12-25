@@ -1847,7 +1847,7 @@ public:
                   .arg(head.line).arg(name, f->firmware, firmware), true);
         }
 
-        // Only simple signatures: optional arguments start with opt
+        // Only simple signatures: optional arguments start with opt, and those that only VESC Express has with express
         if (!f->signature.isEmpty()) {
             static const QRegularExpression special("[\\[\\]|.&]|rest");
             QStringList params = f->signature.mid(1, f->signature.size() - 2).split(' ', Qt::SkipEmptyParts).mid(1);
@@ -1857,7 +1857,7 @@ public:
             for (const auto &p: params) {
                 if (special.match(p).hasMatch()) {
                     variadic = true;
-                } else if (!variadic && !p.startsWith("opt")) {
+                } else if (!variadic && !p.startsWith("opt") && (platform == "Express" || !p.startsWith("express"))) {
                     required++;
                 }
             }
@@ -2129,8 +2129,13 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
 
     // What holds a time from systime, which counts ticks. Twice, for those that get it from another variable.
     QSet<QString> times;
-    auto isTime = [&times](const Node &n) {
-        return (n.type == Node::Symbol && times.contains(n.text)) || (n.type == Node::List && symbolAt(n, 0) == "systime");
+    std::function<bool(const Node&)> isTime = [&](const Node &n) {
+        return (n.type == Node::Symbol && times.contains(n.text)) || (n.type == Node::List && (symbolAt(n, 0) == "systime" ||
+                (symbolAt(n, 0) == "to-float" && n.kids.size() == 2 && isTime(n.kids.at(1)))));
+    };
+    auto isTimeDiff = [&](const Node &n) {
+        const Node &d = n.type == Node::List && n.kids.size() == 2 && symbolAt(n, 0) == "to-float" ? n.kids.at(1) : n;
+        return d.type == Node::List && d.kids.size() == 3 && symbolAt(d, 0) == "-" && isTime(d.kids.at(1)) && isTime(d.kids.at(2));
     };
     std::function<void(const Node&)> findTimes = [&](const Node &n) {
         const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
@@ -2162,15 +2167,20 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
                     const Node &num = n.kids.at(3 - i);
                     bool isNum = false;
                     const double limit = num.text.toDouble(&isNum);
-                    if (d.type == Node::List && d.kids.size() == 3 && symbolAt(d, 0) == "-" && isTime(d.kids.at(1)) &&
-                            isTime(d.kids.at(2)) && num.type == Node::Atom && isNum && limit > 0.0 && limit < 100.0) {
+                    if (isTimeDiff(d) && num.type == Node::Atom && isNum && limit > 0.0 && limit < 100.0) {
                         c.issue(n.line, "ticks " + QString::number(n.start),
                                 QString("Line %1: `%2` is in the ticks of systime and not in seconds. "
-                                        "Use `(secs-since %3)`.")
-                                .arg(n.line).arg(textOf(code, d).simplified(),
-                                                 textOf(code, d.kids.at(2))), true);
+                                        "Use `(secs-since start)`, where start is the earlier time from `(systime)`.")
+                                .arg(n.line).arg(textOf(code, d).simplified()), true);
                     }
                 }
+            }
+            // The same as if it was in microseconds, which it is on no device
+            if (h == "/" && n.kids.size() == 3 && (isTime(a) || isTimeDiff(a)) && n.kids.at(2).text.toDouble() >= 1.0e5) {
+                c.issue(n.line, "ticks " + QString::number(n.start),
+                        QString("Line %1: `%2` is not in microseconds. Use `(secs-since start)`, which is in seconds, where "
+                                "start is from `(systime)` once before the loop.")
+                        .arg(n.line).arg(textOf(code, a).simplified()), true);
             }
             for (int i = 2; h == "if" && i < n.kids.size(); i++) {
                 const Node &k = n.kids.at(i);
@@ -2190,6 +2200,12 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
                 c.issue(n.line, "setq self " + a.text,
                         QString("Line %1: `%2` is set to itself. Two different values need two names, such as `%2` and "
                                 "`%2-last`.").arg(n.line).arg(a.text), true);
+            }
+            if (h == "secs-since" && symbolAt(a, 0) == "systime") {
+                c.issue(n.line, "since now " + QString::number(n.start),
+                        QString("Line %1: `(secs-since (systime))` is the time since now, which is always 0. Set a "
+                                "variable to `(systime)` once before the loop, and give that to `secs-since`.")
+                        .arg(n.line), true);
             }
             bool isSize = false;
             if (h == "loopwhile-thd" && a.type == Node::Atom && a.text.toDouble(&isSize) < 20.0 && isSize) {
@@ -4932,12 +4948,14 @@ QVector<QPair<QString, QString>> helperFunctions()
     return res;
 }
 
-QString recipesFor(const QString &request, const QString &taskId, int num, const QString &platform, bool inC = false)
+// used has the files of those that the conversation has already, which are left out, and gets the new ones
+QString recipesFor(const QString &request, const QString &taskId, int num, const QString &platform, bool inC = false,
+                   QStringList *used = nullptr)
 {
     // Those that match the most of the request
     QVector<QPair<int, const Recipe*>> found;
     for (const auto &r: recipes()) {
-        if (inC && r.c.isEmpty()) {
+        if ((inC && r.c.isEmpty()) || (used && used->contains(r.file))) {
             continue;
         }
         int score = r.when.match(taskId).hasMatch() ? 5 : 0;
@@ -4998,6 +5016,11 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
             QString code = inC ? r.c : r.code;
             if (platform == "Express") {
                 code.replace(inC ? "PIN_RX" : "'pin-rx", "3");
+                // Its PWM has a channel and a pin
+                static const QRegularExpression start("(pwm[-_]start.*0\\.0)\\)");
+                code.replace(start, inC ? "\\1, 0, 3)" : "\\1 0 3)").replace("(pwm-set-duty duty)", "(pwm-set-duty duty 0)")
+                        .replace("pwm_set_duty(duty)", "pwm_set_duty(duty, 0)")
+                        .replace("on the servo pin, which", "with channel 0 on pin 3, which");
             }
             // Or the model calls the function as if LispBM had it
             res += "### " + r.title + (!helper ? "" : inC ? ". Not a function of the device, so code that uses it has "
@@ -5007,6 +5030,9 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
                     (inC ? "\n```c\n" : "\n```lisp\n") + code + "\n```\n\n";
             (helper ? helpers : num) += helper ? 1 : -1;
             defined += names;
+            if (used) {
+                used->append(r.file);
+            }
         }
     }
     return res;
@@ -5074,6 +5100,7 @@ QString timingOf(const QString &request)
     static const QRegularExpression hz("\\b(\\d+(?:\\.\\d+)?)\\s*hz\\b", opt);
     static const QRegularExpression every("\\b(?:every|each)\\s+(?:" + number + "\\s*)?(ms|milliseconds?|s|seconds?|minutes?)\\b", opt);
     static const QRegularExpression blink("\\b(blink|flash|toggl)", opt);
+    static const QRegularExpression fade("\\b(fad(e|es|ing)|dim|breath|puls(e|es|ing) (the|an?) (led|light|lamp)|sweep|up and down)", opt);
     static const QRegularExpression filter("\\b(low|high|band)[- ]?pass\\b|\\bcut-?off", opt);
     // The frequency of a sound or of a signal is not how often a loop runs either
     static const QRegularExpression tone("\\b(beep\\w*|tones?|sounds?|buzz\\w*|notes?|pwm|switching|frequency of)\\b"
@@ -5106,7 +5133,8 @@ QString timingOf(const QString &request)
         QString half = secs(period / 2.0);
         res.append("\"" + what + "\" is a period of " + t + " seconds" +
                    (blink.match(request).hasMatch() ? ", so on for " + half + " and off for " + half + " seconds" :
-                                                      ", which is (sleep " + t + ")"));
+                    fade.match(request).hasMatch() ? ", so up for " + half + " and down for " + half + " seconds" :
+                                                     ", which is (sleep " + t + ")"));
     };
 
     QString rest = request;
@@ -5135,6 +5163,19 @@ QString timingOf(const QString &request)
             add(m, 1.0 / f);
         }
         m = hz.match(rest, m.capturedEnd());
+    }
+
+    // What fades or ramps for a time needs a clock. Models take the ticks of systime, whose length depends on the device,
+    // for seconds or microseconds, or ask for the time that the loop started in the loop. Not for other requests, such as
+    // those to blink, which were answered worse with it.
+    const bool overTime = std::any_of(recipes().begin(), recipes().end(), [&](const Recipe &r) {
+        return (r.file == "fade.lisp" || r.file == "ramp.lisp") && r.when.match(request).hasMatch();
+    });
+    static const QRegularExpression lasts("(?<!every )(?<!each )\\b" + number + "\\s*(?:s|secs?|seconds?|minutes?)\\b", opt);
+    if (overTime && lasts.match(request).hasMatch()) {
+        res.append("for what goes on for a time set start to (systime) once before the loop, and (secs-since start) in "
+                   "the loop is then the time in seconds, while (systime) itself is not in seconds. What repeats uses the "
+                   "remainder of the time, (mod time period)");
     }
     return res.isEmpty() ? QString() : "Timing: " + res.join("; ") + ".";
 }
@@ -5352,7 +5393,7 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     // What the search finds is only partly useful, so there is less of it when there is something better
     // Selected code is the example for its new version.
     QString examples = task.writesCode && !edit.hasSelection() ?
-                recipesFor(request, task.id, editing ? 1 : 2, platform, asC) : QString();
+                recipesFor(request, task.id, editing ? 1 : 2, platform, asC, usedDocs) : QString();
     if (!task.writesCode) {
         // Only for what the request asks about, as examples from other files end up in the explanation
         if (!request.trimmed().isEmpty()) {
@@ -5407,7 +5448,7 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
         msg += "Request: " + request.trimmed();
         QString timing = task.writesCode ? timingOf(request) : QString();
         if (!timing.isEmpty()) {
-            msg += "\n" + (asC ? proseInC(timing) : timing);
+            msg += "\n" + (asC ? proseInC(timing).replace("mod(", "fmodf(") : timing);
         }
         QString units = task.writesCode ? unitsOf(request, edit.selection()) : QString();
         if (!units.isEmpty()) {
@@ -5595,6 +5636,13 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
     QString msg;
     if (!ref.text.isEmpty()) {
         msg += "More reference:\n\n" + ref.text.trimmed() + "\n\n";
+    }
+    // For something new that the request asks for. What is selected is the example for its new version.
+    QString example = task.writesCode && !edit.hasSelection() ? recipesFor(request, QString(), 1, platform, false,
+                                                                           usedDocs) : QString();
+    if (!example.isEmpty()) {
+        msg += "An example that works. Follow its way of doing things, with the values, pins and outputs of the "
+               "conversation:\n\n" + example;
     }
     msg += importedDefinitions(LispAiIndex::symbols(request + " " + (withFile ? edit.selection() : QString())), context,
                                budgetChars / 3);

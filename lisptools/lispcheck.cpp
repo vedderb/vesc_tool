@@ -737,7 +737,7 @@ void Rules::loops(const Node &n, bool in)
                 QString(thread ? "Line %1: this starts a new thread in every iteration of the endless loop around it. "
                                  "Put it outside of that loop." :
                                  "Line %1: this endless loop is inside another endless loop, which then never "
-                                 "continues. Write only what one iteration of the outer loop does, without a loop.")
+                                 "continues. Put what it does directly in the outer loop, without a loop around it.")
                 .arg(n.line), true);
     }
     // A loop that starts the PWM again each time and then sets its duty. With other values each time, or when it is

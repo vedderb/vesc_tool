@@ -76,10 +76,14 @@ public:
     const Chunk *function(const QString &name, const QString &platform = QString()) const;
     const Chunk *section(const QString &name, const QString &platform) const;
     bool isKnown(const QString &name) const;
+    // What the documentation writes as a symbol, as 'indexed4 or as the first of a list such as '(thickness 3)
+    const QSet<QString> &symbols() const { return mSymbols; }
     // If the documentation has it as the name of a pin, such as pin-ppm
     bool isPin(const QString &name) const { return mPins.contains(name); }
     // Only what the platform and firmware have, when they are given
     static bool isAvailable(const Chunk &chunk, const QString &platform, const QString &firmware);
+    // The only function that is one letter from the name, or nothing
+    QString oneLetterFrom(const QString &name, const QString &platform, const QString &firmware) const;
     QStringList similar(const QString &name, int num, const QString &platform = QString(),
                         const QString &firmware = QString()) const;
     // What only one controller has is left out, unless hardware names that controller
@@ -115,6 +119,7 @@ private:
     QSet<QString> mKeywords;
     QHash<QString, int> mDocFreq;
     QSet<QString> mPins;
+    QSet<QString> mSymbols;
     // Of each controller with a page, what people search for that the page is about
     QHash<QString, QStringList> mHardwareKeywords;
     // A library among the packages with its documentation by heading. They are not among the chunks, so that
@@ -189,6 +194,15 @@ public:
     // The LispBM that VESC Tool translates the C code of an answer to, or nothing with the reason in error. With a
     // name it has to give that function with as many parameters. The functions convert their arguments, as LispBM
     // code calls them with whole numbers where C has a float.
+    // The LispBM that VESC Tool makes of the program in C of an answer, with the call of its main function. Without
+    // one the result is empty and error says why.
+    static QString translateCProgram(const QString &answer, QString *error);
+    // A text about LispBM code for the model that wrote it in C: names with _ and calls as in C, without the line
+    // numbers of the translation
+    static QString inCTerms(QString text);
+    // Tells which symbols of code that was translated from C neither the documentation nor the examples have, in
+    // the words of an issue, or nothing when there is none
+    static QString madeUpSymbols(const QString &lisp);
     static QString translateC(const QString &answer, const QString &name, const QStringList &params,
                               QString *error = nullptr);
     // If the function of code that the request is for has nothing but what C has too: calculations with numbers and
@@ -292,11 +306,14 @@ public:
     static QString systemPrompt(bool edit = false, bool explain = false);
     // The first message of a conversation: the reference, the code and the request. context is other code that is in
     // scope, such as that of the imports. facts is what VESC Tool found in the file, as text that ends with an empty
-    // line.
+    // line. inC is if the answer is to be a program in C, which gives the examples in C. It is set to false when
+    // the request is about what only a controller has or about a library among the packages, as their documentation
+    // has its examples in LispBM.
     static QString userMessage(const LispAiTask &task, const QString &request, const QString &code,
                                const LispAiEdit &edit, const QString &target, const QString &platform,
                                const QString &firmware, int budgetChars, QStringList *usedDocs = nullptr,
-                               const QString &context = QString(), const QString &facts = QString());
+                               const QString &context = QString(), const QString &facts = QString(),
+                               bool *inC = nullptr);
     // A later message of a conversation, with reference that the earlier ones did not have
     static QString followUpMessage(const LispAiTask &task, const QString &request, const LispAiEdit &edit, bool withFile,
                                    const QString &platform, const QString &firmware, int budgetChars,
@@ -307,6 +324,13 @@ public:
     static bool asksForFunction(const LispAiTask &task, const QString &request, const LispAiEdit &edit);
     // If the function of code that the request is for is one of the helper functions word for word
     static bool isHelper(const QString &code, const QString &request);
+    // If the request is for a new program, which small models write better in C: VESC Tool translates the answer to
+    // LispBM, which is what is checked, tried and shown. The first message then has its examples in C, and the system
+    // prompt is the one for a program in C. Not a change of code that is there, a single function or a request that
+    // is about what only LispBM has, such as lists.
+    static bool asksForCProgram(const LispAiTask &task, const QString &request, const QString &code,
+                                const LispAiEdit &edit);
+    static QString cProgramSystemPrompt();
     // The messages that ask for such a function in C
     static QString cSystemPrompt();
     static QString cMessage(const QString &request, const QString &name, const QStringList &params);
@@ -403,6 +427,9 @@ public:
     // If functions that only calculate are asked for in C too, which they are unless the setting lispAi/cFunctions
     // or LISPAI_C=0 turns it off
     static bool cFunctions();
+    // If new programs are asked for in C, which they are when the setting lispAi/cPrograms is on or LISPAI_CPROG
+    // is 1
+    static bool cPrograms();
 
     struct Answer {
         QString text;
@@ -421,6 +448,8 @@ public:
         // The model wrote the code in C and VESC Tool translated it, in place of this answer in LispBM
         bool fromC = false;
         QString replaced;
+        // What the model wrote, when it wrote the whole program in C
+        QString c;
     };
 
 signals:
@@ -467,6 +496,11 @@ private:
     int mLostAttempt = -1;
     // The request is for a function that the model also writes in C when its answer in LispBM only calculates.
     // That is asked with messages of their own, and the translation becomes the answer to the request in mMessages.
+    // The conversation is about a program in C, of which the answers get the translation. mCReply is what the model
+    // wrote and mLispUser the first message as it is without this, for the requests that follow.
+    bool mCProgram = false;
+    QString mCReply;
+    QString mLispUser;
     bool mAsksC = false;
     bool mInC = false;
     bool mFromC = false;

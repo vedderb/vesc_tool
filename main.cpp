@@ -1363,7 +1363,7 @@ int main(int argc, char *argv[])
                     (i.error ? errors : warnings)++;
                 }
                 turns.append(QJsonObject({{"text", a.text}, {"code", c}, {"issues", is}, {"tried", a.tried},
-                                          {"from_c", a.fromC}, {"replaced", a.replaced}}));
+                                          {"from_c", a.fromC}, {"replaced", a.replaced}, {"c", a.c}}));
                 if (!a.fixing) {
                     result["final_code"] = c;
                     result["errors"] = errors;
@@ -1447,13 +1447,18 @@ int main(int argc, char *argv[])
                 auto t = LispAiPrompt::taskFor(task, request, edit);
                 qDebug() << "Task:" << t.id;
                 const QString hardware = qEnvironmentVariable("LISPAI_HARDWARE");
+                bool inC = LispAiConversation::cPrograms() &&
+                        LispAiPrompt::asksForCProgram(t, request, code, edit);
                 QString user = LispAiPrompt::userMessage(t, request, code, edit,
                                                          hardware.isEmpty() ? QString() : "hardware " + hardware, platform,
                                                          firmware,
                                                          LispAiConversation::budget(), &docs,
                                                          LispAiCheck::importedCode(code + edit.file,
-                                                             QFileInfo(p.value(2)).absolutePath()));
-                QJsonArray messages = {QJsonObject({{"role", "system"}, {"content", LispAiPrompt::systemPrompt(edit.isInside() && task.writesCode, !task.writesCode)}}),
+                                                             QFileInfo(p.value(2)).absolutePath()), QString(), &inC);
+                const QString system = inC ? LispAiPrompt::cProgramSystemPrompt() :
+                                             LispAiPrompt::systemPrompt(edit.isInside() && task.writesCode,
+                                                                        !task.writesCode);
+                QJsonArray messages = {QJsonObject({{"role", "system"}, {"content", system}}),
                                        QJsonObject({{"role", "user"}, {"content", user}})};
                 out << QJsonDocument(messages).toJson();
                 if (LispAiConversation::cFunctions() && LispAiPrompt::asksForFunction(t, request, edit)) {

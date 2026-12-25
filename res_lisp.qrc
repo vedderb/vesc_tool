@@ -81,54 +81,107 @@
         <file>res/LispBM/doc/images/ttf-img3.png</file>
         <file>res/LispBM/doc/images/ttf-img4.png</file>
         <file>res/LispBM/doc/images/ttf-img5.png</file>
+        <file>res/LispBM/Assistant/can_receive.c</file>
         <file>res/LispBM/Assistant/can_receive.lisp</file>
+        <file>res/LispBM/Assistant/can_send.c</file>
         <file>res/LispBM/Assistant/can_send.lisp</file>
+        <file>res/LispBM/Assistant/can_timeout.c</file>
         <file>res/LispBM/Assistant/can_timeout.lisp</file>
+        <file>res/LispBM/Assistant/adc_override.c</file>
         <file>res/LispBM/Assistant/adc_override.lisp</file>
+        <file>res/LispBM/Assistant/bms_cells.c</file>
         <file>res/LispBM/Assistant/bms_cells.lisp</file>
+        <file>res/LispBM/Assistant/button_clicks.c</file>
         <file>res/LispBM/Assistant/button_clicks.lisp</file>
+        <file>res/LispBM/Assistant/can_other_esc.c</file>
         <file>res/LispBM/Assistant/can_other_esc.lisp</file>
+        <file>res/LispBM/Assistant/disp_bar.c</file>
         <file>res/LispBM/Assistant/disp_bar.lisp</file>
+        <file>res/LispBM/Assistant/disp_battery.c</file>
+        <file>res/LispBM/Assistant/disp_battery.lisp</file>
+        <file>res/LispBM/Assistant/disp_blink.c</file>
         <file>res/LispBM/Assistant/disp_blink.lisp</file>
+        <file>res/LispBM/Assistant/disp_gauge.c</file>
         <file>res/LispBM/Assistant/disp_gauge.lisp</file>
+        <file>res/LispBM/Assistant/disp_graph.c</file>
         <file>res/LispBM/Assistant/disp_graph.lisp</file>
+        <file>res/LispBM/Assistant/disp_pages.c</file>
         <file>res/LispBM/Assistant/disp_pages.lisp</file>
+        <file>res/LispBM/Assistant/disp_setup.c</file>
         <file>res/LispBM/Assistant/disp_setup.lisp</file>
+        <file>res/LispBM/Assistant/disp_shapes.c</file>
         <file>res/LispBM/Assistant/disp_shapes.lisp</file>
+        <file>res/LispBM/Assistant/disp_text.c</file>
         <file>res/LispBM/Assistant/disp_text.lisp</file>
+        <file>res/LispBM/Assistant/disp_trip.c</file>
+        <file>res/LispBM/Assistant/disp_trip.lisp</file>
+        <file>res/LispBM/Assistant/eeprom_count.c</file>
         <file>res/LispBM/Assistant/eeprom_count.lisp</file>
+        <file>res/LispBM/Assistant/imu_angles.c</file>
         <file>res/LispBM/Assistant/imu_angles.lisp</file>
+        <file>res/LispBM/Assistant/log_values.c</file>
         <file>res/LispBM/Assistant/log_values.lisp</file>
+        <file>res/LispBM/Assistant/map_voltage.c</file>
         <file>res/LispBM/Assistant/map_voltage.lisp</file>
+        <file>res/LispBM/Assistant/play_tones.c</file>
         <file>res/LispBM/Assistant/play_tones.lisp</file>
+        <file>res/LispBM/Assistant/qml_data.c</file>
         <file>res/LispBM/Assistant/qml_data.lisp</file>
+        <file>res/LispBM/Assistant/ride_modes.c</file>
         <file>res/LispBM/Assistant/ride_modes.lisp</file>
+        <file>res/LispBM/Assistant/ride_modes_speed.c</file>
         <file>res/LispBM/Assistant/ride_modes_speed.lisp</file>
+        <file>res/LispBM/Assistant/uart_frames.c</file>
         <file>res/LispBM/Assistant/uart_frames.lisp</file>
+        <file>res/LispBM/Assistant/util_angle.c</file>
         <file>res/LispBM/Assistant/util_angle.lisp</file>
+        <file>res/LispBM/Assistant/util_checksum.c</file>
         <file>res/LispBM/Assistant/util_checksum.lisp</file>
+        <file>res/LispBM/Assistant/util_clamp.c</file>
         <file>res/LispBM/Assistant/util_clamp.lisp</file>
+        <file>res/LispBM/Assistant/util_deadband.c</file>
         <file>res/LispBM/Assistant/util_deadband.lisp</file>
+        <file>res/LispBM/Assistant/util_interpolate.c</file>
         <file>res/LispBM/Assistant/util_interpolate.lisp</file>
+        <file>res/LispBM/Assistant/util_lowpass.c</file>
         <file>res/LispBM/Assistant/util_lowpass.lisp</file>
+        <file>res/LispBM/Assistant/util_map_range.c</file>
         <file>res/LispBM/Assistant/util_map_range.lisp</file>
+        <file>res/LispBM/Assistant/util_middle_of_3.c</file>
         <file>res/LispBM/Assistant/util_middle_of_3.lisp</file>
+        <file>res/LispBM/Assistant/util_speed.c</file>
         <file>res/LispBM/Assistant/util_speed.lisp</file>
+        <file>res/LispBM/Assistant/util_step_towards.c</file>
         <file>res/LispBM/Assistant/util_step_towards.lisp</file>
+        <file>res/LispBM/Assistant/eeprom.c</file>
         <file>res/LispBM/Assistant/eeprom.lisp</file>
+        <file>res/LispBM/Assistant/gpio_button.c</file>
         <file>res/LispBM/Assistant/gpio_button.lisp</file>
+        <file>res/LispBM/Assistant/gpio_output.c</file>
         <file>res/LispBM/Assistant/gpio_output.lisp</file>
+        <file>res/LispBM/Assistant/hill_hold.c</file>
         <file>res/LispBM/Assistant/hill_hold.lisp</file>
+        <file>res/LispBM/Assistant/lowpass.c</file>
         <file>res/LispBM/Assistant/lowpass.lisp</file>
+        <file>res/LispBM/Assistant/once_when.c</file>
         <file>res/LispBM/Assistant/once_when.lisp</file>
+        <file>res/LispBM/Assistant/pid_limit.c</file>
         <file>res/LispBM/Assistant/pid_limit.lisp</file>
+        <file>res/LispBM/Assistant/plot_time.c</file>
         <file>res/LispBM/Assistant/plot_time.lisp</file>
+        <file>res/LispBM/Assistant/plot_xy.c</file>
         <file>res/LispBM/Assistant/plot_xy.lisp</file>
+        <file>res/LispBM/Assistant/print_values.c</file>
         <file>res/LispBM/Assistant/print_values.lisp</file>
+        <file>res/LispBM/Assistant/throttle_adc.c</file>
         <file>res/LispBM/Assistant/throttle_adc.lisp</file>
+        <file>res/LispBM/Assistant/throttle_ppm.c</file>
         <file>res/LispBM/Assistant/throttle_ppm.lisp</file>
+        <file>res/LispBM/Assistant/throttle_points.c</file>
         <file>res/LispBM/Assistant/throttle_points.lisp</file>
+        <file>res/LispBM/Assistant/warn_limited.c</file>
         <file>res/LispBM/Assistant/warn_limited.lisp</file>
+        <file>res/LispBM/Assistant/window.c</file>
         <file>res/LispBM/Assistant/window.lisp</file>
         <file>res/LispBM/Examples/c_block_crc.lbm</file>
         <file>res/LispBM/Examples/c_block_throttle.lbm</file>

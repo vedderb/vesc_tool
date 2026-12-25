@@ -70,6 +70,9 @@ private:
         QString error;
         bool isDone = false;
         QVector<HelpSearch::Item> sources;
+        // In the log, where the user can say that it did not help
+        QString logId;
+        bool notAnswered = false;
     };
 
     struct Page {
@@ -104,6 +107,7 @@ private:
     bool canFollowUp() const;
     bool canAskPage() const;
     HelpSearch::Item pageItem(const Page &page) const;
+    void report(int answer = -1);
     QString answerText(const Page &page) const;
     int lastQuestionTop(const Page &page) const;
     const HelpSearch &index();
@@ -137,6 +141,7 @@ private:
     QLabel *mTitle;
     QToolButton *mBack;
     QToolButton *mForward;
+    QPushButton *mIncorrect;
     QPlainTextEdit *mSearch;
     // The field is set by the panel and not typed in
     bool mSettingSearch = false;

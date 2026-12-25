@@ -108,6 +108,8 @@ public:
     // The parts that a page has here, or the page itself when it is not one that is searched. Without a link it is found by
     // its title and place, as the help text of a setting.
     QVector<Item> parts(const Item &page) const;
+    // The link to a page that was opened without one, such as the help text of a setting, or nothing
+    QString linkOf(const Item &page) const;
     // What the changelogs have about a question, with one item for each of them, or nothing when it is not about versions
     // or changes. isMain tells that it is mostly about that.
     QVector<Item> changes(const QString &question, const QString &words, const QVector<Turn> &earlier,

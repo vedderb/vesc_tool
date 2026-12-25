@@ -660,6 +660,12 @@ QVector<HelpSearch::Item> HelpSearch::parts(const Item &page) const
     return res;
 }
 
+QString HelpSearch::linkOf(const Item &page) const
+{
+    const QString link = page.link.isEmpty() ? parts(page).value(0).link : page.link;
+    return link == "page:open" ? QString() : link;
+}
+
 QVector<HelpSearch::Item> HelpSearch::searchChanges(const QString &query, int num) const
 {
     static const QRegularExpression rxNumber("\\b\\d\\.\\d\\d?\\b");

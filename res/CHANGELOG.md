@@ -50,7 +50,8 @@
 * C blocks get C highlighting and comments in the editor, a hover popup with the generated LispBM and underlined errors. C code can also be pasted as LispBM from the right-click menu.
 * LispBM editor help as a document with an introduction, the keyboard commands and the C block documentation, and new C block examples.
 * Help panel on the right side instead of help popups, with back and forward, documentation about faults, encoders, the VESC Labs controllers, the CAN-bus and the Data Analysis pages, and the VESC Labs glossary and FAQ, proposed below related help texts and available offline.
-* The search of the help panel covers the documentation, glossary, FAQ, help texts of the settings, fault codes and the changes of each version in the changelogs, with the best results first, and also finds words with typos. With a language model it also answers questions, about the page that is open too, and follow-up questions, with links to the parts of the help that the answer is from.
+* The search of the help panel covers the documentation, glossary, FAQ, help texts of the settings, fault codes and the changes of each version in the changelogs, with the best results first, and also finds words with typos. With a language model it also answers questions, about the page that is open too, and follow-up questions, with links to the parts of the help that the answer is from. When the log of the language model is on, an answer that did not help can be marked.
+* Everything in the help panel has a button for writing down what is incorrect and what it should say, also without a language model. These reports and the help questions in the log can be exported as text, to improve the documentation.
 * Cleaner markdown styling of inline code, code blocks, tables, quotes and GitHub-style callouts.
 * Only scan CAN once per connection in the mobile UI.
 * Fixed the Roboto Bold font not loading.

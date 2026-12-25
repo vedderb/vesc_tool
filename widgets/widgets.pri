@@ -40,6 +40,7 @@ HEADERS += \
     $$PWD/knowledgebase.h \
     $$PWD/helpsearch.h \
     $$PWD/helpask.h \
+    $$PWD/helpreport.h \
     $$PWD/mrichtextedit.h \
     $$PWD/mtextedit.h \
     $$PWD/pagelistitem.h \
@@ -85,6 +86,7 @@ SOURCES += \
     $$PWD/knowledgebase.cpp \
     $$PWD/helpsearch.cpp \
     $$PWD/helpask.cpp \
+    $$PWD/helpreport.cpp \
     $$PWD/mrichtextedit.cpp \
     $$PWD/mtextedit.cpp \
     $$PWD/pagelistitem.cpp \

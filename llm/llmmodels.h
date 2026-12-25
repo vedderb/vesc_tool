@@ -48,6 +48,9 @@ public:
     explicit LlmModels(QWidget *parent = nullptr);
     // The window that is open already comes to the front
     static void open(QWidget *parent);
+    // Asks for a file and writes the reports and questions of the help to it. Returns false when that failed, and
+    // message is what to tell the user, or nothing when it was canceled.
+    static bool exportHelp(QWidget *parent, QString *message);
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
@@ -100,6 +103,11 @@ private:
 
     // On the page with the log
     QCheckBox *mLog;
+    // The files with code questions, those with help questions, and all of them
+    QLabel *mLogCodeText;
+    QPushButton *mLogCodeExport;
+    QLabel *mLogHelpText;
+    QPushButton *mLogHelpExport;
     QLabel *mLogText;
     QPushButton *mLogExport;
     QPushButton *mLogClear;

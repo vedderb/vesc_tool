@@ -4,16 +4,19 @@
 ; time since the last pulse, both in seconds.
 
 (def wheel-circ 2.1) ; Circumference of the wheel in m
-(def stop-time 2.0)  ; The wheel stands still when no pulse came for this long
 
 (def trip 0.0)       ; Distance in m since the script started
 (def last-age 0.0)
 
+; When the next pulse takes longer than the last one, the wheel has slowed down.
+; The time since the last pulse then gives the highest speed that it can still
+; have, so the speed drops slowly towards 0 when no more pulses come.
 (defun wheel-kmh () {
     (var dt (speed-last-time))
-    (if (and (> dt 0.0) (< (speed-age) stop-time))
-        (* (/ wheel-circ dt) 3.6)
-        0.0)
+    (var age (speed-age))
+    (if (= dt 0.0)
+        0.0 ; No pulse yet
+        (* 3.6 (/ wheel-circ (if (> age dt) age dt))))
 })
 
 ; A pulse came when the time since the last pulse got shorter. Pulses are at

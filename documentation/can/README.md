@@ -10,7 +10,7 @@ How VESC-based devices talk over CAN: motor controllers, BMS, VESC Express and o
 
 | Page | About |
 |---|---|
-| [Setup and frame format](setup.md) | CAN mode, baud rate, IDs, how a frame is built |
+| [Setup and frame format](setup.md) | CAN mode, baud rate, wiring and termination, IDs, how a frame is built |
 | [Controlling a motor](motor-control.md) | Current, brake, duty cycle, speed, position, handbrake and the timeout |
 | [Status messages](status-messages.md) | Reading speed, current, voltage, temperatures and energy |
 | [Long packets](long-packets.md) | Everything that does not fit in one frame, such as reading all values or the fault code |

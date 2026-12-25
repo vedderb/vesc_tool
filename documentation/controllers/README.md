@@ -55,6 +55,7 @@ The name that VESC Tool shows, and the highest voltage that the firmware accepts
 ## All of them
 
 - USB, CAN, UART, I2C, and inputs for ADC and PPM
+- CAN termination inside, so [do not add resistors](../can/setup.md#wiring-and-termination) to the bus
 - A motion sensor (IMU) with 6 axes
 - Phase filters, which some of the FOC features need
 - Inputs for hall sensors. The other encoders are listed for each controller, and [encoder connections](../encoders/connections.md) shows the pins.

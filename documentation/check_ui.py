@@ -401,6 +401,7 @@ the angles move while the device is still
 the angles are wrong when accelerating
 mag stays at 0
 shift
+before
 with a computer
 without a computer
 from your own script

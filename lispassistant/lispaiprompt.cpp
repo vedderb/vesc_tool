@@ -474,7 +474,7 @@ private:
     QSet<const LispIndex::Chunk*> mHave;
 };
 
-QStringList topicFunctions(const QString &request)
+QStringList topicFunctions(const QString &request, const QString &platform)
 {
     static const QVector<QPair<QString, QStringList>> topics = {
         {"\\b(receiv\\w*|react\\w*|listen\\w*|decode\\w*|sends)\\b.*\\b(can|frames?)\\b|"
@@ -519,6 +519,9 @@ QStringList topicFunctions(const QString &request)
     if (drawsOnDisplay(request)) {
         res += QStringList({"img-buffer", "disp-render", "img-text"});
     }
+    if (platform == "Express" && res.contains("set-servo")) {
+        res += QStringList({"pwm-start", "pwm-set-duty"}); // It does not have set-servo
+    }
     res.removeDuplicates();
     return res;
 }
@@ -530,7 +533,7 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
     // Those that match the most of the request
     QVector<QPair<int, const Recipe*>> found;
     for (const auto &r: recipes()) {
-        if ((inC && r.c.isEmpty()) || (used && used->contains(r.file))) {
+        if ((inC && r.c.isEmpty()) || (used && used->contains(r.file)) || (r.express && platform != "Express")) {
             continue;
         }
         int score = r.when.match(taskId).hasMatch() ? 5 : 0;
@@ -613,9 +616,18 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
     return res;
 }
 
+// How a servo gets its pulses where there is no set-servo
+QString servoOf(const QString &request, const QString &platform)
+{
+    static const QRegularExpression servo("\\bservos?\\b", QRegularExpression::CaseInsensitiveOption);
+    return platform == "Express" && servo.match(request).hasMatch() ?
+                "calculate the pulse of a servo in ms first, as with 50 Hz its duty cycle is (/ ms 20.0); (get-adc 0) "
+                "reads GPIO 0, so the servo needs another pin" : QString();
+}
+
 // Speeds in a request in the unit of get-speed, percent, what a curve is and the sizes of values in buffers, for the
 // same reason as the times below. code is what the request is about.
-QString unitsOf(const QString &request, const QString &code)
+QString unitsOf(const QString &request, const QString &code, const QString &platform)
 {
     static const auto opt = QRegularExpression::CaseInsensitiveOption;
     static const QRegularExpression speed("(\\d+(?:\\.\\d+)?)\\s*(km/?h|kph|mph)\\b", opt);
@@ -660,6 +672,10 @@ QString unitsOf(const QString &request, const QString &code)
         res.append("bufget- and bufset- end with the type: u8 and i8 are one byte, u16 and i16 two, u32, i32 and f32 "
                    "four. i is signed. Big endian is the default, and 'little-endian at the end changes that, as in "
                    "(bufget-i16 data 0 'little-endian)");
+    }
+    const QString servo = servoOf(request, platform);
+    if (!servo.isEmpty()) {
+        res.append(servo);
     }
     return res.isEmpty() ? QString() : "Note: " + res.join("; ") + ".";
 }
@@ -946,6 +962,12 @@ QString editInstruction(const LispAiEdit &edit)
                        "selected code, so leave out the rest of the file.") +
                 (loop ? " The selected code is inside a loop that runs all the time, so it needs no loop." : "");
     }
+    // New code next to the old would leave that as it is
+    if (!edit.without.isEmpty()) {
+        return QString("\n\nThis changes what the file does already. Give the complete new version of the function, "
+                       "global or loop that has `%1`, without it and with all the rest that it does, which replaces the "
+                       "old one. What has to run once goes before the loop.").arg(edit.without.join("` and `"));
+    }
     return QString("\n\nGive only the new code for the place marked with <new code goes here>.") +
             (loop ? " That place is inside a loop that runs all the time, so write what one iteration of it does, "
                     "without a loop. New globals can come first, with def." :
@@ -1005,7 +1027,7 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     }
     ref.addHardware(request, code + edit.file);
     ref.addLibraries(request);
-    ref.addTopics(topicFunctions(request));
+    ref.addTopics(topicFunctions(request, platform));
     // An answer in C would have to write the examples of a controller or a library again in C, and the lists that
     // their functions take have no form there
     if (inC && ref.lispOnly) {
@@ -1092,7 +1114,7 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
         if (!timing.isEmpty()) {
             msg += "\n" + (asC ? proseInC(timing).replace("mod(", "fmodf(") : timing);
         }
-        QString units = task.writesCode ? unitsOf(request, edit.selection()) : QString();
+        QString units = task.writesCode ? unitsOf(request, edit.selection(), platform) : QString();
         if (!units.isEmpty()) {
             msg += "\n" + (asC ? proseInC(units) : units);
         }
@@ -1121,6 +1143,55 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     }
 
     return msg.trimmed();
+}
+
+QString LispAiPrompt::namedPlatform(const QString &request)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QString place = "\\b(?:in|on|for|using) (?:the |my |an? |this )*(?:vesc )?";
+    // Not the verb, as in "express the speed in percent"
+    static const QRegularExpression express("\\b(express\\b(?! (the|it|this|that|as|in)\\b)|esp-?32)", opt);
+    static const QRegularExpression onExpress(place + "(express\\b|esp-?32)", opt);
+    static const QRegularExpression onMotor(place + "(esc|motor controller)\\b", opt);
+    // Then the Express can be what the code talks to
+    static const QRegularExpression can("\\b(can|can-?bus|frames?|status|sends?|receives?)\\b", opt);
+    // What only the Express has. Not bluetooth, as that can be a module on the UART.
+    static const QRegularExpression wireless("\\b(wi-?fi|ble|esp-?now)\\b", opt);
+    const bool here = onExpress.match(request).hasMatch();
+    if (onMotor.match(request).hasMatch()) {
+        return here ? QString() : "ESC";
+    }
+    return here || (express.match(request).hasMatch() && !can.match(request).hasMatch()) || drawsOnDisplay(request) ||
+            wireless.match(request).hasMatch() ? "Express" : QString();
+}
+
+QString LispAiPrompt::namedTarget(const QString &platform)
+{
+    // As short as for a connected device. That it does not have the functions of motor controllers makes small models
+    // avoid the ones that it has too.
+    return platform == "Express" ? "VESC Express, which is an ESP32. Its pins are the numbers of the GPIOs" :
+           platform == "ESC" ? "a VESC motor controller" : QString();
+}
+
+QStringList LispAiPrompt::unwanted(const QString &request, const QString &code, const QString &platform)
+{
+    static const QString without = "\\b(?:(?:do|does)(?: not|n'?t) (?:have|use|know|support)|has no|have no|without|"
+                                   "instead of|rather than|remove|replace|not use|there is no) (?:the |any |an? )?"
+                                   "(?:function )?[`'(]?";
+    QStringList res;
+    for (const auto &s: LispIndex::symbols(code)) {
+        // Not words of the language, such as in "replace the if"
+        if (!s.contains('-')) {
+            continue;
+        }
+        const QRegularExpression rx(without + QRegularExpression::escape(s) + "(?![\\w-])",
+                                    QRegularExpression::CaseInsensitiveOption);
+        const auto f = LispIndex::instance().function(s, platform);
+        if (f && (request.contains(rx) || !LispIndex::isAvailable(*f, platform, QString()))) {
+            res.append(s);
+        }
+    }
+    return res;
 }
 
 bool LispAiPrompt::asksForFunction(const LispAiTask &task, const QString &request, const LispAiEdit &edit)
@@ -1266,7 +1337,8 @@ QString LispAiPrompt::cMessage(const QString &request, const QString &name, cons
 
 QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &request, const LispAiEdit &edit,
                                       bool withFile, const QString &platform, const QString &firmware, int budgetChars,
-                                      QStringList *usedDocs, const QString &context, const QString &facts)
+                                      QStringList *usedDocs, const QString &context, const QString &facts,
+                                      const QString &target)
 {
     Reference ref(budgetChars, usedDocs, docPlatform(platform, request, edit.file), firmware, request + " " + edit.file);
     if (!task.writesCode) {
@@ -1279,22 +1351,31 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
         ref.addTopics({"#io-init", "#io-write", "#io-pwm"});
     }
     ref.addHardware(request, edit.file);
-    ref.addTopics(topicFunctions(request));
-    ref.search(request + " " + edit.selection(), 4, 1);
+    ref.addTopics(topicFunctions(request, platform));
+    // For something new that the request asks for. What is selected is the example for its new version. When a function
+    // has to be replaced it is there again if the conversation has it already, and not next to one from other files.
+    const bool replaces = !edit.without.isEmpty();
+    QString example = task.writesCode && !edit.hasSelection() ? recipesFor(request, QString(), 1, platform, false,
+                                                                           replaces ? nullptr : usedDocs) : QString();
+    ref.search(request + " " + edit.selection(), 4, replaces && !example.isEmpty() ? 0 : 1);
 
     QString msg;
     if (!ref.text.isEmpty()) {
         msg += "More reference:\n\n" + ref.text.trimmed() + "\n\n";
     }
-    // For something new that the request asks for. What is selected is the example for its new version.
-    QString example = task.writesCode && !edit.hasSelection() ? recipesFor(request, QString(), 1, platform, false,
-                                                                           usedDocs) : QString();
     if (!pins.isEmpty()) {
         example = forOutput(example, pins.first(), edit.file);
     }
     if (!example.isEmpty()) {
         msg += "An example that works. Follow its way of doing things, with the values, pins and outputs of the "
                "conversation:\n\n" + example;
+    }
+    if (!target.isEmpty()) {
+        msg += "Target from here on: " + target + ".\n\n";
+    }
+    QString servo = task.writesCode ? servoOf(request, platform) : QString();
+    if (!servo.isEmpty()) {
+        servo = "\nNote: " + servo + ".";
     }
     msg += importedDefinitions(LispIndex::symbols(request + " " + (withFile ? edit.selection() : QString())), context,
                                budgetChars / 3);
@@ -1303,7 +1384,7 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
         if (!task.writesCode) {
             return msg + checkResult(edit, context, platform, firmware) + facts + "Request: " + request.trimmed();
         }
-        return msg + facts + "Request: " + request.trimmed() + editInstruction(edit);
+        return msg + facts + "Request: " + request.trimmed() + servo + editInstruction(edit);
     }
-    return msg + facts + request.trimmed();
+    return msg + facts + request.trimmed() + servo;
 }

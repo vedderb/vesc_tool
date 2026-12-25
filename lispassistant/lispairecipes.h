@@ -39,6 +39,8 @@ struct Recipe {
     bool helper = false;
     // For drawing on a display, from a file with disp_ at the start of its name
     bool display = false;
+    // Only for VESC Express, from a file with esp_ at the start of its name
+    bool express = false;
     QString file;
     // The same in C, from a file with the same name that ends with .c, for requests that are answered in C
     QString c;

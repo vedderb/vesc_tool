@@ -34,6 +34,8 @@ public:
     QString file;
     int from = 0;
     int to = 0;
+    // The functions that the file calls and has to do without after the request
+    QStringList without;
 
     LispAiEdit() {}
     LispAiEdit(const QString &file, int from, int to);

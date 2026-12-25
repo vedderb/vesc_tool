@@ -118,22 +118,29 @@ void LispAiConversation::retry(const QString &hint)
 }
 
 void LispAiConversation::begin(const LispAiTask &task, const QString &request, const QString &code,
-                               const LispAiEdit &edit, const QString &context, const QString &target,
+                               LispAiEdit edit, const QString &context, const QString &target,
                                const QString &platform, const QString &firmware, Way way, const QString &hint)
 {
     // Until the request is sent, which can wait for a trial run of the file
     mMessages = QJsonArray();
     mTask = LispAiPrompt::taskFor(task, request, edit);
     mTaskId = task.id;
-    mPlatform = platform;
+    mConnected = !platform.isEmpty();
     mFirmware = firmware;
     mDbcCode = task.id == "dbc" ? code + "\n" : QString();
     mUsedDocs.clear();
     mRequest = request.trimmed();
     mFileShown = !task.writesCode || (!edit.isEmpty() && edit.isAbout(request));
-    LlmLog::add("request", {{"task", mTask.id}, {"request", mRequest}, {"target", target}, {"platform", platform},
+    const QString named = mConnected ? QString() : LispAiPrompt::namedPlatform(mRequest);
+    const QString tgt = named.isEmpty() ? target : LispAiPrompt::namedTarget(named);
+    mPlatform = mConnected ? platform : named;
+    mNamed = !named.isEmpty();
+    LlmLog::add("request", {{"task", mTask.id}, {"request", mRequest}, {"target", tgt}, {"platform", mPlatform},
                                {"firmware", firmware}, {"inFile", !edit.isEmpty()}, {"again", way != AsSet},
                                {"hint", hint}});
+    if (task.writesCode) {
+        edit.without = LispAiPrompt::unwanted(mRequest, edit.hasSelection() ? edit.selection() : edit.file);
+    }
     setEdit(edit, context);
     mCProgram = (way == InC || (way == AsSet && cPrograms())) &&
             LispAiPrompt::asksForCProgram(mTask, request, code, edit);
@@ -147,15 +154,15 @@ void LispAiConversation::begin(const LispAiTask &task, const QString &request, c
         mEdit = LispAiEdit(code, 0, 0);
     }
 
-    mSend = [this, task, request, code, edit, context, target, hint]() {
-        QString user = withHint(LispAiPrompt::userMessage(mTask, request, code, edit, target, mPlatform, mFirmware,
+    mSend = [this, task, request, code, edit, context, tgt, hint]() {
+        QString user = withHint(LispAiPrompt::userMessage(mTask, request, code, edit, tgt, mPlatform, mFirmware,
                                                           budget(), &mUsedDocs, context, fileFacts(mEdit.file),
                                                           &mCProgram), hint);
         review(mEdit, context);
         QString system = mCProgram ? LispAiPrompt::cProgramSystemPrompt() :
                                      LispAiPrompt::systemPrompt(mInFile && edit.isInside(), !task.writesCode);
         if (mCProgram) {
-            mLispUser = withHint(LispAiPrompt::userMessage(mTask, request, code, edit, target, mPlatform, mFirmware,
+            mLispUser = withHint(LispAiPrompt::userMessage(mTask, request, code, edit, tgt, mPlatform, mFirmware,
                                                            budget(), nullptr, context, fileFacts(mEdit.file)), hint);
         }
         // Asked the same way as before, the answer has to vary more to be another one
@@ -175,7 +182,9 @@ void LispAiConversation::followUp(const QString &request, const LispAiEdit &edit
     const QStringList docs = mUsedDocs;
     const LispAiTask task = mTask;
     const bool shown = mFileShown;
-    mAgain = [this, messages, docs, task, shown, request, edit, context](Way, const QString &hint) {
+    const QString platform = mPlatform;
+    mAgain = [this, messages, docs, task, shown, platform, request, edit, context](Way, const QString &hint) {
+        mPlatform = platform;
         mMessages = messages;
         mUsedDocs = docs;
         mTask = task;
@@ -185,7 +194,7 @@ void LispAiConversation::followUp(const QString &request, const LispAiEdit &edit
     follow(request, edit, context, false, QString());
 }
 
-void LispAiConversation::follow(const QString &request, const LispAiEdit &edit, const QString &context, bool again,
+void LispAiConversation::follow(const QString &request, LispAiEdit edit, const QString &context, bool again,
                                 const QString &hint)
 {
     // The model has seen the file, but not what changed in it since. For code it also needs the place as it is now,
@@ -205,11 +214,20 @@ void LispAiConversation::follow(const QString &request, const LispAiEdit &edit, 
     }
     LlmLog::add("request", {{"task", mTask.id}, {"request", mRequest}, {"followUp", true},
                                {"inFile", !edit.isEmpty()}, {"again", again}, {"hint", hint}});
+    const QString named = mConnected ? QString() : LispAiPrompt::namedPlatform(mRequest);
+    const QString target = named == mPlatform ? QString() : LispAiPrompt::namedTarget(named);
+    mPlatform = named.isEmpty() ? mPlatform : named;
+    mNamed = !named.isEmpty();
+    // When it is for another platform after all, also what that does not have
+    if (mTask.writesCode) {
+        edit.without = LispAiPrompt::unwanted(mRequest, edit.hasSelection() ? edit.selection() : edit.file,
+                                              target.isEmpty() ? QString() : named);
+    }
     setEdit(edit, context);
 
-    mSend = [this, request, edit, context, withFile, again, hint]() {
+    mSend = [this, request, edit, context, target, withFile, again, hint]() {
         QString user = LispAiPrompt::followUpMessage(mTask, request, edit, withFile, mPlatform, mFirmware, budget() / 2,
-                                                     &mUsedDocs, context, fileFacts(edit.file));
+                                                     &mUsedDocs, context, fileFacts(edit.file), target);
         review(withFile ? edit : LispAiEdit(), context);
         mMessages.append(QJsonObject({{"role", "user"}, {"content", withHint(user, hint)}}));
         mClient->chat(mMessages, again ? 0.7 : -1.0, mTask.writesCode ? 0.0 : 0.5);
@@ -441,7 +459,9 @@ void LispAiConversation::trialFinished(const LispTrial::Result &r)
     auto trialOf = mTrialOf;
     mTrialOf = NoTrial;
     // The file does not have to do what the request is about
-    auto problems = LispTrial::problems(r, trialOf == FileTrial ? QString() : mTask.id);
+    static const QRegularExpression servoRx("\\bservos?\\b", QRegularExpression::CaseInsensitiveOption);
+    auto problems = LispTrial::problems(r, trialOf == FileTrial ? QString() : mTask.id,
+                                        (mRequest + mEdit.file + mAnswer.code).contains(servoRx));
     // Not when the request is to drive without the throttle, or says itself which voltage means that it is released
     static const QRegularExpression restRx("\\b(cruise|constant|hold|keep|without (the )?throttle|invert\\w*|revers\\w*|swap"
                                            "\\w*|opposite|\\d+(\\.\\d+)? ?v(olts?)?)\\b",
@@ -503,16 +523,42 @@ QString LispAiConversation::contextOf(const QString &code) const
     return mContext + packageCode(code);
 }
 
+// Small models take the channel of pwm-start for the pin, which only what the request says can tell
+static QList<LispCheck::Issue> pwmPinIssues(const QString &request, const QString &code)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression pinRx("\\b(?:pin|gpio) ?(\\d+)\\b", opt);
+    static const QRegularExpression startRx("\\(pwm-start(?:\\s+(?:\\([^()]*\\)|[^\\s()]+)){2}\\s+(\\d+)\\s+(\\d+)\\b");
+    QStringList pins;
+    for (auto it = pinRx.globalMatch(request); it.hasNext();) {
+        pins.append(it.next().captured(1));
+    }
+    QList<LispCheck::Issue> res;
+    for (auto it = startRx.globalMatch(code); it.hasNext();) {
+        const auto m = it.next();
+        if (pins.contains(m.captured(1)) && !pins.contains(m.captured(2))) {
+            const int line = int(code.left(m.capturedStart()).count('\n')) + 1;
+            res.append({line, QObject::tr("Line %1: this output is on pin %2 and not on pin %3. The arguments are "
+                                          "(pwm-start freq duty channel pin bits), so for pin %3 write 0 %3 in place of "
+                                          "%3 %2, and 0 as the channel of `pwm-set-duty`.")
+                        .arg(line).arg(m.captured(2), m.captured(1)), true});
+        }
+    }
+    return res;
+}
+
 // The problems of the code of an answer, with the lines as they are in that code
 QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
 {
     const QString context = contextOf(code);
+    const auto pwmPins = mPlatform == "Express" ? pwmPinIssues(mRequest, code) : QList<LispCheck::Issue>();
     if (!mInFile) {
-        return LispCheck::check(code, context, mPlatform, mFirmware);
+        return LispCheck::check(code, context, mPlatform, mFirmware) + pwmPins;
     }
 
     auto parts = mEdit.parts(code, &mAnswer.where);
     mAnswer.file = mEdit.applied(parts);
+    mAnswer.without = mEdit.without;
     if (mAnswer.file == mEdit.file) {
         mAnswer.where = tr("nothing to do, the file has this code already");
     }
@@ -525,7 +571,7 @@ QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
     }
 
     const QStringList lines = mAnswer.file.split('\n');
-    QList<LispCheck::Issue> res;
+    QList<LispCheck::Issue> res = pwmPins;
     for (const auto &name: mEdit.changedGlobals(parts)) {
         res.append({0, tr("`%1` is a global that the rest of the file uses with another value. Leave it as it is and use a "
                           "new name or the number itself in the selected code.").arg(name), true});
@@ -559,7 +605,8 @@ QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
     }
     QStringList lost;
     for (const auto &name: LispIndex::symbols(replaced)) {
-        if (name.contains(commandRx) && !mRequest.contains(name) && LispIndex::instance().function(name) &&
+        if (name.contains(commandRx) && !mRequest.contains(name) && !mEdit.without.contains(name) &&
+                LispIndex::instance().function(name) &&
                 !(movedOutput && name.contains(outputRx))) {
             const int before = calls(replaced, name);
             const int now = calls(code, name);
@@ -577,6 +624,16 @@ QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
         }
         res.append({0, tr("The code that this replaces %1. Keep all that the request does not ask to change.")
                     .arg(lost.join(tr(". It also "))), mLostAttempt == mFixAttempt});
+    }
+
+    for (const auto &name: mEdit.without) {
+        // One of several calls can be what the request is about
+        const auto f = LispIndex::instance().function(name, mPlatform);
+        const int now = calls(mAnswer.file, name);
+        if (now > 0 && (now >= calls(mEdit.file, name) || (f && !LispIndex::isAvailable(*f, mPlatform, QString())))) {
+            res.append({0, tr("The file still calls `%1`, which it has to do without now. Give the complete new version "
+                              "of the function or loop that calls it, without that call.").arg(name), true});
+        }
     }
 
     // A question can be answered with the code as it is
@@ -803,6 +860,10 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
                                             "LispBM.") :
                                          tr("The model wrote this function in C, and VESC Tool translated it to "
                                             "LispBM."), false});
+        }
+        if (mNamed && mPlatform == "Express") {
+            notes.append({0, tr("No device is connected. Going by the request, the code is for VESC Express (ESP32)."),
+                          false});
         }
         // A name in capitals that the C code does not define became a symbol. One that the documentation and the
         // examples do not have is made up, as a font is that was not imported.

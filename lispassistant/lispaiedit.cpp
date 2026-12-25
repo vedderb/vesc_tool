@@ -307,6 +307,14 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
                 }
             }
         }
+        // A loop is the new version of the one that calls what the file has to do without, whatever else is new in it
+        for (int k = 0; k < forms.size() && best < 0 && name.isEmpty() && !hasSelection() && isEndless(c, true); k++) {
+            const QStringList used = LispIndex::symbols(textOf(file, forms.at(k)));
+            if (!replaced.contains(k) && isEndless(forms.at(k), true) &&
+                    std::any_of(without.begin(), without.end(), [&](const QString &w) { return used.contains(w); })) {
+                best = k;
+            }
+        }
         if (best >= 0) {
             const Node &f = forms.at(best);
             replaced.insert(best);

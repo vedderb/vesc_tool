@@ -222,6 +222,7 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
             turns.append(QJsonObject({{"text", a.text}, {"code", c}, {"issues", is}, {"tried", a.tried},
                                       {"from_c", a.fromC}, {"replaced", a.replaced}, {"c", a.c}}));
             if (!a.fixing) {
+                here.without = a.without;
                 result["final_code"] = c;
                 result["errors"] = errors;
                 result["warnings"] = warnings;
@@ -308,11 +309,14 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
             auto t = LispAiPrompt::taskFor(task, request, edit);
             qDebug() << "Task:" << t.id;
             const QString hardware = qEnvironmentVariable("LISPAI_HARDWARE");
+            QString target = hardware.isEmpty() ? QString() : "hardware " + hardware;
+            if (platform.isEmpty()) {
+                platform = LispAiPrompt::namedPlatform(request);
+                target += LispAiPrompt::namedTarget(platform);
+            }
             bool inC = LispAiConversation::cPrograms() &&
                     LispAiPrompt::asksForCProgram(t, request, code, edit);
-            QString user = LispAiPrompt::userMessage(t, request, code, edit,
-                                                     hardware.isEmpty() ? QString() : "hardware " + hardware, platform,
-                                                     firmware,
+            QString user = LispAiPrompt::userMessage(t, request, code, edit, target, platform, firmware,
                                                      LispAiConversation::budget(), &docs,
                                                      LispCheck::importedCode(code + edit.file,
                                                          QFileInfo(p.value(2)).absolutePath()), QString(), &inC);

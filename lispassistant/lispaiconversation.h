@@ -89,6 +89,8 @@ public:
         // The file with the code in it, and where that is, when the request was about a file
         QString file;
         QString where;
+        // From the place that the code was checked in, for the one that it is inserted in, see LispAiEdit
+        QStringList without;
         // The model wrote the code in C and VESC Tool translated it, in place of this answer in LispBM
         bool fromC = false;
         QString replaced;
@@ -113,7 +115,9 @@ private:
     LispAiTask mTask;
     QString mTaskId;
     QString mContext;
-    QString mPlatform;
+    QString mPlatform; // Of the connected device, or without one what the requests name
+    bool mConnected = false;
+    bool mNamed = false; // The last request names it
     QString mFirmware;
     QStringList mUsedDocs;
     int mFixAttempt = 0;
@@ -181,10 +185,10 @@ private:
     void startTrial();
     void trialFinished(const LispTrial::Result &r);
     static QString problemKey(const QString &text);
-    void begin(const LispAiTask &task, const QString &request, const QString &code, const LispAiEdit &edit,
+    void begin(const LispAiTask &task, const QString &request, const QString &code, LispAiEdit edit,
                const QString &context, const QString &target, const QString &platform, const QString &firmware,
                Way way, const QString &hint);
-    void follow(const QString &request, const LispAiEdit &edit, const QString &context, bool again,
+    void follow(const QString &request, LispAiEdit edit, const QString &context, bool again,
                 const QString &hint);
     void clientFinished(const QString &reply, const QString &error);
     void askInLisp(const QString &why);

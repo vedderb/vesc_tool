@@ -475,6 +475,7 @@ LispAiEdit LispAssistant::editNow(ScriptEditor *editor) const
 {
     auto cursor = editor->codeEditor()->textCursor();
     const QString file = editor->codeEditor()->toPlainText();
+    LispAiEdit res(file, cursor.selectionStart(), cursor.selectionEnd());
     if (mCodeEdit.hasSelection()) {
         if (file == mCodeEdit.file) {
             return mCodeEdit;
@@ -482,10 +483,11 @@ LispAiEdit LispAssistant::editNow(ScriptEditor *editor) const
         const QString old = mCodeEdit.selection();
         int pos = file.indexOf(old);
         if (pos >= 0 && file.indexOf(old, pos + 1) < 0) {
-            return LispAiEdit(file, pos, pos + old.size());
+            res = LispAiEdit(file, pos, pos + old.size());
         }
     }
-    return LispAiEdit(file, cursor.selectionStart(), cursor.selectionEnd());
+    res.without = mCodeEdit.without;
+    return res;
 }
 
 // The issues of a check as a list in markdown, which follows its heading
@@ -539,6 +541,7 @@ void LispAssistant::answered(const LispAiConversation::Answer &answer)
     setBusy(false);
     if (!code.isEmpty()) {
         // The code of the model calls the functions from the DBC file, so they are inserted together
+        mEdit.without = answer.without;
         setCode(mConv->taskId() == "dbc" ? mDbcCode + "\n" + code : code);
     }
     render();

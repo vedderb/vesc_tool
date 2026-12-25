@@ -59,11 +59,20 @@ public:
                                const QString &firmware, int budgetChars, QStringList *usedDocs = nullptr,
                                const QString &context = QString(), const QString &facts = QString(),
                                bool *inC = nullptr);
-    // A later message of a conversation, with reference that the earlier ones did not have
+    // A later message of a conversation, with reference that the earlier ones did not have. target is only given when it
+    // is another one than before.
     static QString followUpMessage(const LispAiTask &task, const QString &request, const LispAiEdit &edit, bool withFile,
                                    const QString &platform, const QString &firmware, int budgetChars,
                                    QStringList *usedDocs, const QString &context = QString(),
-                                   const QString &facts = QString());
+                                   const QString &facts = QString(), const QString &target = QString());
+    // The platform that a request says the code is for, as in "on the ESP32" or with what only that has, such as a
+    // display, or nothing. Not one that is only the other end of the CAN-bus. For when no device is connected.
+    static QString namedPlatform(const QString &request);
+    // What the prompt says about such a platform
+    static QString namedTarget(const QString &platform);
+    // The functions that code calls and that the request says to do without, as in "it does not have set-servo", or
+    // that platform does not have
+    static QStringList unwanted(const QString &request, const QString &code, const QString &platform = QString());
     // If the request is for a new function that may only calculate with numbers and bytes. Small models write those
     // better in C, which VESC Tool translates to LispBM.
     static bool asksForFunction(const LispAiTask &task, const QString &request, const LispAiEdit &edit);

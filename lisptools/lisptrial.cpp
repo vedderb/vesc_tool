@@ -112,7 +112,21 @@ QJsonObject LispTrial::defaultScenario(const QString &code, const QString &taskI
     return {{"seconds", taskId == "hillhold" ? 4.0 : 2.5}, {"signals", signal}, {"frames", frames}};
 }
 
-QStringList LispTrial::problems(const Result &r, const QString &taskId)
+// The frequency that a servo is used with
+static bool isServo(double freq)
+{
+    return freq >= 40.0 && freq <= 60.0;
+}
+
+static QString servoPulse(double freq)
+{
+    const double ms = 1000.0 / freq;
+    return QObject::tr("At %1 Hz a period is %2 ms, so a pulse of ms is the duty cycle (/ ms %2): 1 ms is %3 and 2 ms "
+                       "is %4.")
+            .arg(freq, 0, 'f', 0).arg(ms, 0, 'f', 1).arg(1.0 / ms, 0, 'g', 3).arg(2.0 / ms, 0, 'g', 3);
+}
+
+QStringList LispTrial::problems(const Result &r, const QString &taskId, bool servo)
 {
     // The ranges of the commands, by their names in the simulation
     static const QHash<QString, QString> relative = {
@@ -125,6 +139,10 @@ QStringList LispTrial::problems(const Result &r, const QString &taskId)
     bool drove = false;
     bool held = false;
     bool plotted = false;
+    double pwmFreq = 0.0;
+    double pwmMax = 0.0;
+    QString pwmMaxFrom;
+    QSet<int> pwmChannels;
 
     for (const auto &e: r.events) {
         auto ev = e.toArray();
@@ -143,6 +161,29 @@ QStringList LispTrial::problems(const Result &r, const QString &taskId)
             seen.insert(what);
             res.append(QObject::tr("`foc-beep` got %1 V. Its third argument is how strong the beep is, which is a few volts "
                                    "such as 5.0, and not the voltage of the battery.").arg(arg(2), 0, 'f', 1));
+        }
+
+        if (what == "pwm-start" || what == "pwm-set-duty") {
+            const double duty = arg(what == "pwm-start" ? 1 : 0);
+            pwmFreq = what == "pwm-start" ? arg(0) : pwmFreq;
+            pwmMaxFrom = duty > pwmMax ? what : pwmMaxFrom;
+            pwmMax = qMax(pwmMax, duty);
+            // Motor controllers have only one, which is not in the call
+            const int channel = int(arg(what == "pwm-start" ? 2 : 1));
+            if (what == "pwm-start") {
+                pwmChannels.insert(channel);
+            } else if (!pwmChannels.isEmpty() && !pwmChannels.contains(channel) && !seen.contains("channel")) {
+                seen.insert("channel");
+                res.append(QObject::tr("`pwm-set-duty` got the channel %1, which `pwm-start` did not start. The "
+                                       "arguments are (pwm-start freq duty channel pin bits) and (pwm-set-duty duty "
+                                       "channel).")
+                           .arg(channel));
+            }
+            if ((duty > 1.05 || duty < -0.05) && !seen.contains(what)) {
+                seen.insert(what);
+                res.append(QObject::tr("`%1` got the duty cycle %2, but it goes from 0.0 to 1.0.").arg(what)
+                           .arg(duty, 0, 'f', 2) + (isServo(pwmFreq) ? " " + servoPulse(pwmFreq) : QString()));
+            }
         }
 
         // The simulation gives the names of parameters as they are in C
@@ -167,6 +208,14 @@ QStringList LispTrial::problems(const Result &r, const QString &taskId)
         if (what == "eeprom-store") {
             stores[ev.at(2).toInt()]++;
         }
+    }
+
+    // Less than any servo takes is too little for anything else too
+    if (isServo(pwmFreq) && ((pwmMax > 0.0 && pwmMax < 0.02) || (servo && pwmMax > 0.13 && pwmMax <= 1.05))) {
+        res.append(QObject::tr("The longest pulse is %1 ms, from the duty cycle %2 of `%3`, and a servo takes 1 ms to "
+                               "2 ms.")
+                   .arg(1000.0 * pwmMax / pwmFreq, 0, 'f', 2).arg(pwmMax, 0, 'g', 3).arg(pwmMaxFrom) + " " +
+                   servoPulse(pwmFreq));
     }
 
     // As many as are recorded at most

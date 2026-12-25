@@ -380,7 +380,10 @@ public:
         if (!platform.isEmpty() && platform != "BMS" && !f->platforms.isEmpty() && !f->platforms.contains(platform)) {
             issue(head.line, "platform " + name,
                   QString("Line %1: `%2` is only available on %3, but the code is for %4.%5")
-                  .arg(head.line).arg(name, f->platforms, platform, suggestions(name)), true);
+                  .arg(head.line).arg(name, f->platforms, platform, name == "set-servo" && platform == "Express" ?
+                       " There a servo gets its pulses from `(pwm-start 50 0.075 channel pin 14)` once before the loop "
+                       "and `(pwm-set-duty (/ ms 20.0) channel)`, as a period is 20 ms at 50 Hz." :
+                       suggestions(name)), true);
         }
 
         if (!firmware.isEmpty() && !f->firmware.isEmpty() && LispIndex::compareVersions(firmware, f->firmware) < 0) {
@@ -745,6 +748,20 @@ QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &c
                                      "Line %1: this endless loop is inside another endless loop, which then never "
                                      "continues. Write only what one iteration of the outer loop does, without a loop.")
                     .arg(n.line), true);
+        }
+        // A loop that starts the PWM again each time and then sets its duty. With other values each time, or when it is
+        // stopped in between, it can be meant.
+        if (endless && has(n, "pwm-set-duty") && !has(n, "pwm-stop")) {
+            for (const auto &k: n.kids.last().type == Node::Block ? n.kids.last().kids : n.kids) {
+                if (symbolAt(k, 0) == "pwm-start" && std::all_of(k.kids.begin() + 1, k.kids.end(), [](const Node &a) {
+                                                                 return a.type == Node::Atom; })) {
+                    c.issue(k.line, "pwm-start " + QString::number(k.start),
+                            QString("Line %1: `pwm-start` runs in every iteration of the loop, which sets the output "
+                                    "up again each time. Call it once before the loop, and only `pwm-set-duty` in the "
+                                    "loop.")
+                            .arg(k.line), true);
+                }
+            }
         }
         for (const auto &k: n.kids) {
             // Something decides if and when it is started when it is in an if
@@ -1268,6 +1285,21 @@ QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &c
                         QString("Line %1: `%2` is not a pin. The pins of a VESC motor controller are 'pin-rx, 'pin-tx, "
                                 "'pin-swdio, 'pin-swclk, 'pin-hall1, 'pin-hall2, 'pin-hall3, 'pin-adc1, 'pin-adc2 and "
                                 "'pin-ppm.").arg(n.line).arg(textOf(code, pin)), true);
+            }
+        }
+        // Not on all boards, so not as an error
+        if (n.type == Node::List && symbolAt(n, 0) == "pwm-start" && n.kids.size() > 4 && c.platform == "Express") {
+            QString pin = n.kids.at(4).text;
+            for (const auto &f: forms) {
+                if (f.kids.size() == 3 && symbolAt(f, 0).startsWith("def") && symbolAt(f, 1) == pin) {
+                    pin = f.kids.at(2).text;
+                    break;
+                }
+            }
+            if (!pin.isEmpty() && code.contains("(get-adc " + pin + ")")) {
+                c.issue(n.line, "pwm pin " + pin,
+                        QString("Line %1: this output is on GPIO %2, which on many boards is the pin that `(get-adc %2)` "
+                                "reads. Use another pin if it is like that on yours.").arg(n.line).arg(pin), false);
             }
         }
         // io-write of the library for the 39-pin connector turns an output fully on for all that is above 0, so a

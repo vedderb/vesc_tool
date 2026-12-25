@@ -70,8 +70,9 @@ public:
     static QJsonObject defaultScenario(const QString &code, const QString &taskId = QString());
 
     // What ran without errors, but is not right on a motor controller, such as 50 as a relative current
-    // or not what the task is about, such as a throttle that never drives in the default scenario.
-    static QStringList problems(const Result &r, const QString &taskId = QString());
+    // or not what the task is about, such as a throttle that never drives in the default scenario. servo is when the
+    // PWM output is for one, as other things can take longer pulses.
+    static QStringList problems(const Result &r, const QString &taskId = QString(), bool servo = false);
 
     // What the expression sent to the motor, the outputs and other devices, as the calls that do that. num is the most.
     static QStringList commands(const Result &r, int num);

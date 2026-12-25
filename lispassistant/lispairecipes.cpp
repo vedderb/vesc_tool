@@ -45,6 +45,7 @@ const QVector<Recipe> &recipes()
             r.code = text.section('\n', 2).trimmed();
             r.helper = name.startsWith("util_");
             r.display = name.startsWith("disp_");
+            r.express = name.startsWith("esp_");
             r.file = name;
             QFile c(dir.filePath(QString(name).replace(".lisp", ".c")));
             if (c.open(QIODevice::ReadOnly)) {

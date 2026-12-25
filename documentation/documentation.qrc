@@ -11,6 +11,11 @@
         <file>controllers/39-pin-connector.md</file>
         <file>controllers/README.md</file>
         <file>controllers/minim.md</file>
+        <file>controllers/img/39-pin-lights.svg</file>
+        <file>controllers/img/39-pin-map.svg</file>
+        <file>controllers/img/39-pin-sensors.svg</file>
+        <file>controllers/img/39-pin-switches.svg</file>
+        <file>controllers/img/39-pin-throttle.svg</file>
         <file>data-analysis/README.md</file>
         <file>data-analysis/bms-data.md</file>
         <file>data-analysis/experiment-plot.md</file>
@@ -23,6 +28,10 @@
         <file>encoders/connections.md</file>
         <file>encoders/setup.md</file>
         <file>encoders/troubleshooting.md</file>
+        <file>encoders/img/abi.svg</file>
+        <file>encoders/img/as5047.svg</file>
+        <file>encoders/img/hall-sensors.svg</file>
+        <file>encoders/img/sin-cos.svg</file>
         <file>faults/README.md</file>
         <file>faults/current.md</file>
         <file>faults/other.md</file>

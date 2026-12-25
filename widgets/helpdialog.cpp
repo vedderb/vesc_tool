@@ -157,12 +157,14 @@ QString HelpDialog::tableStyle()
 
 void HelpDialog::setReadingSpacing(QTextEdit *edit)
 {
+    // In one step, as the text is laid out again after each
     QTextCursor cursor(edit->document());
+    cursor.beginEditBlock();
     for (QTextBlock b = edit->document()->begin();b.isValid();b = b.next()) {
         QTextBlockFormat f = b.blockFormat();
         if (b.text().isEmpty()) {
             f.setLineHeight(10, QTextBlockFormat::FixedHeight);
-        } else {
+        } else if (b.text().trimmed() != QString(QChar::ObjectReplacementCharacter)) { // Not for a picture
             f.setLineHeight(112, QTextBlockFormat::ProportionalHeight);
         }
         if (b.textList()) {
@@ -172,6 +174,7 @@ void HelpDialog::setReadingSpacing(QTextEdit *edit)
         cursor.setPosition(b.position());
         cursor.setBlockFormat(f);
     }
+    cursor.endEditBlock();
 }
 
 void HelpDialog::showEvent(QShowEvent *event)

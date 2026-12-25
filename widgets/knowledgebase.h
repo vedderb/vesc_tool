@@ -52,7 +52,7 @@ public:
     // If the FAQ and glossary are here, which are downloaded
     bool isDownloaded() const { return mEntries.size() > mDocs.size(); }
     const Entry *entryByLink(const QUrl &url) const;
-    QString localImages(const QString &html, int maxWidth);
+    QString localImages(const QString &html, int maxWidth, qreal pixelRatio = 1.0);
     void read();
     void refresh();
     void clear();

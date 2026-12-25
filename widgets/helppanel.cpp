@@ -487,7 +487,8 @@ void HelpPanel::resizeEvent(QResizeEvent *event)
     QDockWidget::resizeEvent(event);
 
     // Images are sized to the width of the panel when the page is rendered, which does not change while it slides
-    if (mSlide->state() == QAbstractAnimation::Stopped && mPos >= 0 && mHistory.at(mPos).text.contains("<img")) {
+    if (mSlide->state() == QAbstractAnimation::Stopped && mPos >= 0 &&
+            (mHistory.at(mPos).text.contains("<img") || mHistory.at(mPos).text.contains("](:/documentation/"))) {
         render(true);
     }
 }
@@ -569,10 +570,11 @@ void HelpPanel::render(bool keepScroll)
     }
 
     mBrowser->setFont(p.monospace ? QFont("DejaVu Sans Mono") : font());
+    const int width = mBrowser->viewport()->width() - 10;
     if (p.markdown || p.question || text.trimmed().startsWith('#')) {
-        mBrowser->setHtml(Utility::md2html(text));
+        mBrowser->setHtml(mKb->localImages(Utility::md2html(text), width, devicePixelRatioF()));
     } else {
-        mBrowser->setText(mKb->localImages(text, mBrowser->viewport()->width() - 10));
+        mBrowser->setText(mKb->localImages(text, width));
     }
 
     // The entries and pages of the knowledge base already link to the others they mention
@@ -665,6 +667,7 @@ void HelpPanel::openUrl(const QUrl &link)
 void HelpPanel::setHeadings()
 {
     QTextCursor cursor(mBrowser->document());
+    cursor.beginEditBlock();
     for (auto b = mBrowser->document()->begin();b.isValid();b = b.next()) {
         const int level = b.blockFormat().headingLevel();
         if (level == 0) {
@@ -683,6 +686,7 @@ void HelpPanel::setHeadings()
         cursor.mergeBlockFormat(f);
         cursor.mergeCharFormat(c);
     }
+    cursor.endEditBlock();
 }
 
 void HelpPanel::scrollToHeading(const QString &anchor)

@@ -18,6 +18,7 @@
     */
 
 #include "knowledgebase.h"
+#include "utility.h"
 #include <QNetworkReply>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -27,6 +28,10 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QApplication>
+#include <QBuffer>
+#include <QPainter>
+#include <QSvgRenderer>
 #include <QCryptographicHash>
 #include <QRegularExpression>
 #include <QTextDocumentFragment>
@@ -62,17 +67,62 @@ const KnowledgeBase::Entry *KnowledgeBase::entryByLink(const QUrl &url) const
     return nullptr;
 }
 
+// The drawings of the documentation, as sharp as the screen allows. They have the colors of the dark theme.
+static QString drawing(const QString &path, int maxWidth, qreal pixelRatio)
+{
+    static const QVector<QPair<QByteArray, QByteArray>> light = {
+        {"#26282c", "#f3f4f6"}, {"#34373d", "#ffffff"}, {"#70757f", "#9aa0a8"}, {"#e4e4e4", "#202124"}, {"#a8adb5", "#5f6368"},
+        {"#d9b44a", "#b78a10"}};
+
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        return QString();
+    }
+    QByteArray svg = f.readAll();
+    // Qt SVG only takes one font, and not a list
+    svg.replace("Roboto, Arial, sans-serif", QApplication::font().family().toUtf8());
+    if (!Utility::isDarkMode()) {
+        for (const auto &c: light) {
+            svg.replace(c.first, c.second);
+        }
+    }
+
+    QSvgRenderer r(svg);
+    if (!r.isValid()) {
+        return QString();
+    }
+    // Larger in a wide panel, but not so large that the text in it looks out of place
+    const int width = qBound(1, maxWidth, r.defaultSize().width() * 5 / 4);
+    const int height = qRound(double(width) * r.defaultSize().height() / r.defaultSize().width());
+    QImage img(QSize(width, height) * pixelRatio, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+    QPainter p(&img);
+    r.render(&p);
+    p.end();
+
+    QByteArray png;
+    QBuffer buf(&png);
+    buf.open(QIODevice::WriteOnly);
+    img.save(&buf, "PNG");
+    return QString("<img src=\"data:image/png;base64,%1\" width=\"%2\" height=\"%3\">").
+           arg(QString::fromLatin1(png.toBase64())).arg(width).arg(height);
+}
+
 // Points the images of the site to their copies on disk, as QTextBrowser does not download images. The ones
 // not downloaded yet are left out until imageReady.
-QString KnowledgeBase::localImages(const QString &html, int maxWidth)
+QString KnowledgeBase::localImages(const QString &html, int maxWidth, qreal pixelRatio)
 {
-    static const QRegularExpression rx("<img\\b[^>]*?\\bsrc=\"(https?://[^\"]+)\"[^>]*>");
+    static const QRegularExpression rx("<img\\b[^>]*?\\bsrc=\"(https?://[^\"]+|:/documentation/[^\"]+)\"[^>]*>");
     QString res;
     qsizetype last = 0;
 
     for (const auto &m: rx.globalMatch(html)) {
         res += html.mid(last, m.capturedStart() - last);
         last = m.capturedEnd();
+        if (m.captured(1).startsWith(':')) {
+            res += drawing(m.captured(1), maxWidth, pixelRatio);
+            continue;
+        }
 
         QUrl url(m.captured(1));
         QString path = imagePath(url);
@@ -117,6 +167,7 @@ void KnowledgeBase::readDocs()
                 }
             }
             e.text.remove(0, front.capturedLength());
+            e.text.replace("](img/", "](:/documentation/" + dir + "/img/");
 
             // The panel has the title above the text
             auto title = rxTitle.match(e.text.left(e.text.indexOf('\n') + 1));

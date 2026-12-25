@@ -322,11 +322,67 @@ said = set(re.findall(r"`(\w+)`", log))
 check(keys == said, "log-analysis.md: keys that differ from the code: %s" % (keys ^ said))
 
 # The pages are built into VESC Tool for the help panel
-listed = set(re.findall(r"<file>(.*?)</file>", read(os.path.join(HERE, "documentation.qrc"))))
+listed = {f for f in re.findall(r"<file>(.*?)</file>", read(os.path.join(HERE, "documentation.qrc"))) if not f.endswith(".svg")}
 there = {os.path.relpath(f, HERE) for f in glob.glob(os.path.join(HERE, "*", "*.md"))}
 for f in sorted(listed ^ there):
     check(False, "documentation.qrc: %s is %s" % (f, "not a page" if f in listed else "missing"))
 check(True, "documentation.qrc")
+
+# The pictures: as draw_images.py draws them, embedded, on a page, and with the same pins as the tables
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+import draw_images
+embedded = set(re.findall(r"<file>(.*?)</file>", read(HERE + "/documentation.qrc")))
+shown = {os.path.normpath(os.path.join(os.path.relpath(os.path.dirname(f), HERE), src)): alt
+         for f in pages for alt, src in re.findall(r"!\[([^\]]*)\]\(([^)]*)\)", read(f))}
+check(all(shown.values()), "a picture has no description")
+for name in sorted(set(shown) | set(draw_images.PICTURES) | {e for e in embedded if e.endswith(".svg")}):
+    check(name in shown, name + " is on no page")
+    check(name in embedded, name + " is not in documentation.qrc")
+    check(name in draw_images.PICTURES, name + " is not drawn by draw_images.py")
+    if name in draw_images.PICTURES:
+        path = os.path.join(HERE, name)
+        check(os.path.exists(path) and read(path) == draw_images.PICTURES[name](), name + " is old, run draw_images.py")
+
+def labels(name):
+    # The texts of a picture by their height, from left to right
+    rows = {}
+    for x, y, t in re.findall(r'<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<', draw_images.PICTURES[name]()):
+        rows.setdefault(float(y), []).append((float(x), t))
+    return [[t for _, t in sorted(r)] for _, r in sorted(rows.items())]
+
+table = read(HERE + "/encoders/connections.md")
+for name, row in (("abi", "ABI Encoder"), ("sin-cos", "Sin/Cos Encoder, not on Minim"), ("as5047", "AS5047 Encoder")):
+    cells = [c.strip().lower() for c in re.search(r"^\| %s \|(.*)\|$" % re.escape(row), table, re.M).group(1).split("|")]
+    there = dict(r for r in labels("encoders/img/%s.svg" % name) if len(r) == 2)
+    for i, cell in enumerate(cells):
+        said = there.get("Hall %d" % (i + 1), "not used").lower()
+        check(said.split(" ")[0] == cell.split(" ")[0], "%s.svg: Hall %d is %s, and %s in the table" % (name, i + 1, said, cell))
+
+page = read(HERE + "/controllers/39-pin-connector.md")
+order = {}
+for numbers, name in re.findall(r"((?:\d+ and )?\d+) ([^,]+?)(?:,|\.\n)", page.split("## Pins in order")[1].split("\n\n")[3] + "\n"):
+    for n in numbers.split(" and "):
+        order[int(n)] = name.lower()
+check(sorted(order) == list(range(1, 40)), "39-pin-connector.md: the list has the pins %s" % sorted(order))
+# What the list calls the pins that have a shorter name in the picture
+short = {"aux 2": "switched output aux 2", "motor temp.": "motor temperature sensor", "express 9": "pin 9 of the express", "hall 1, rx": "hall 1",
+         "hall 2, tx": "hall 2", "adc1 throttle": "adc1", "adc2 brake": "adc2", "servo, ppm": "servo input", "indicator l": "left indicator switch",
+         "indicator r": "right indicator switch", "neutral": "neutral or park switch", "battery plus": "battery plus for the power switch"}
+drawn = {n: name.lower() for _, pins in draw_images.PINS39.values() for n, name in pins.items()}
+check(sorted(drawn) == list(range(1, 40)), "39-pin-map.svg: the pins are %s" % sorted(drawn))
+for n, name in drawn.items():
+    check(re.sub(r" (switch|button)$", "", short.get(name, name)) == re.sub(r" (switch|button)$", "", order.get(n, "")),
+          "39-pin-map.svg: pin %d is %s, and %s in the list" % (n, name, order.get(n)))
+svg = draw_images.PICTURES["controllers/img/39-pin-map.svg"]()
+places = [(float(y), -float(x), int(n)) for x, y, n in re.findall(r'<text x="([\d.]+)" y="([\d.]+)"[^>]*>(\d+)</text>', svg)]
+check([n for _, _, n in sorted(places)] == list(range(1, 40)) and len({y for y, _, _ in places}) == 3,
+      "39-pin-map.svg: the pins are not in three rows from the top right")
+for name in ("throttle", "sensors", "lights", "switches"):
+    for row in labels("controllers/img/39-pin-%s.svg" % name):
+        if row[0].isdigit():
+            said = order[int(row[0])].replace("motor temperature sensor", "temp").split(" ")
+            check(row[1].lower().split(" ")[0] in said, "39-pin-%s.svg: pin %s is %s, and %s in the list" % (name, row[0], row[1], " ".join(said)))
 
 print("%d pages, %d checks, %d bad" % (len(pages), checks, bad))
 sys.exit(1 if bad else 0)

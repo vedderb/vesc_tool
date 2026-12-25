@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="158" viewBox="0 0 320 158" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="158" rx="8" fill="#26282c"/>
+<rect x="10" y="10" width="116" height="64" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="68" y="28" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">39-pin</text>
+<polyline points="126,54 178,54" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="178,54 208,40" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="178" cy="54" r="4" fill="#d9b44a"/>
+<polyline points="212,54 262,54" fill="none" stroke="#e5534b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="212" cy="54" r="4" fill="#e5534b"/>
+<circle cx="126" cy="54" r="4" fill="#d9b44a"/>
+<text x="32" y="58" text-anchor="start" fill="#a8adb5" font-size="13">26</text>
+<text x="117" y="58" text-anchor="end" fill="#e4e4e4" font-size="13">Sidestand</text>
+<text x="268" y="58" text-anchor="start" fill="#e4e4e4" font-size="13">12 V</text>
+<text x="136" y="20" text-anchor="start" fill="#a8adb5" font-size="12">TCA9535 pin 17 at 0</text>
+<text x="136" y="33" text-anchor="start" fill="#a8adb5" font-size="12">Pulled down: closed reads 1</text>
+<rect x="10" y="84" width="116" height="64" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="68" y="102" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">39-pin</text>
+<polyline points="126,128 178,128" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="178,128 208,114" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="178" cy="128" r="4" fill="#d9b44a"/>
+<polyline points="212,128 262,128" fill="none" stroke="#8b929c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="212" cy="128" r="4" fill="#8b929c"/>
+<circle cx="126" cy="128" r="4" fill="#d9b44a"/>
+<text x="32" y="132" text-anchor="start" fill="#a8adb5" font-size="13">24</text>
+<text x="117" y="132" text-anchor="end" fill="#e4e4e4" font-size="13">Neutral</text>
+<text x="268" y="132" text-anchor="start" fill="#e4e4e4" font-size="13">GND</text>
+<text x="136" y="94" text-anchor="start" fill="#a8adb5" font-size="12">TCA9535 pin 17 at 1</text>
+<text x="136" y="107" text-anchor="start" fill="#a8adb5" font-size="12">Pulled up: closed reads 0</text>
+</svg>

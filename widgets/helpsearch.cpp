@@ -227,7 +227,9 @@ void HelpSearch::build(const KnowledgeBase &kb, VescInterface *vesc)
 
     for (const auto &e: kb.entries()) {
         if (e.markdown) {
-            addDoc(e.section, e.title, e.keywords, e.link, e.text);
+            // The text of the page says what the drawings show
+            static const QRegularExpression rxImage("!\\[[^\\]]*\\]\\([^)]*\\)\\n*");
+            addDoc(e.section, e.title, e.keywords, e.link, QString(e.text).remove(rxImage));
         } else {
             Item i;
             i.section = e.section;

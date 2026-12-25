@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="194" viewBox="0 0 320 194" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="194" rx="8" fill="#26282c"/>
+<rect x="10" y="10" width="116" height="174" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="68" y="28" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">39-pin</text>
+<rect x="204" y="10" width="106" height="174" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="257" y="28" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Motor</text>
+<polyline points="126,48 204,48" fill="none" stroke="#e5534b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="48" r="4" fill="#e5534b"/>
+<text x="32" y="52" text-anchor="start" fill="#a8adb5" font-size="13">20</text>
+<text x="117" y="52" text-anchor="end" fill="#e4e4e4" font-size="13">5 V</text>
+<circle cx="204" cy="48" r="4" fill="#e5534b"/>
+<text x="213" y="52" text-anchor="start" fill="#e4e4e4" font-size="13">5 V</text>
+<polyline points="126,72 204,72" fill="none" stroke="#8b929c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="72" r="4" fill="#8b929c"/>
+<text x="32" y="76" text-anchor="start" fill="#a8adb5" font-size="13">10</text>
+<text x="117" y="76" text-anchor="end" fill="#e4e4e4" font-size="13">GND</text>
+<circle cx="204" cy="72" r="4" fill="#8b929c"/>
+<text x="213" y="76" text-anchor="start" fill="#e4e4e4" font-size="13">GND</text>
+<polyline points="126,96 204,96" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="96" r="4" fill="#d9b44a"/>
+<text x="32" y="100" text-anchor="start" fill="#a8adb5" font-size="13">8</text>
+<text x="117" y="100" text-anchor="end" fill="#e4e4e4" font-size="13">Hall 1</text>
+<circle cx="204" cy="96" r="4" fill="#d9b44a"/>
+<text x="213" y="100" text-anchor="start" fill="#e4e4e4" font-size="13">Hall</text>
+<polyline points="126,120 204,120" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="120" r="4" fill="#57ab5a"/>
+<text x="32" y="124" text-anchor="start" fill="#a8adb5" font-size="13">21</text>
+<text x="117" y="124" text-anchor="end" fill="#e4e4e4" font-size="13">Hall 2</text>
+<circle cx="204" cy="120" r="4" fill="#57ab5a"/>
+<text x="213" y="124" text-anchor="start" fill="#e4e4e4" font-size="13">Hall</text>
+<polyline points="126,144 204,144" fill="none" stroke="#539bf5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="144" r="4" fill="#539bf5"/>
+<text x="32" y="148" text-anchor="start" fill="#a8adb5" font-size="13">34</text>
+<text x="117" y="148" text-anchor="end" fill="#e4e4e4" font-size="13">Hall 3</text>
+<circle cx="204" cy="144" r="4" fill="#539bf5"/>
+<text x="213" y="148" text-anchor="start" fill="#e4e4e4" font-size="13">Hall</text>
+<polyline points="126,168 204,168" fill="none" stroke="#b083f0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="168" r="4" fill="#b083f0"/>
+<text x="32" y="172" text-anchor="start" fill="#a8adb5" font-size="13">7</text>
+<text x="117" y="172" text-anchor="end" fill="#e4e4e4" font-size="13">Temp</text>
+<circle cx="204" cy="168" r="4" fill="#b083f0"/>
+<text x="213" y="172" text-anchor="start" fill="#e4e4e4" font-size="13">Temp. sensor</text>
+</svg>

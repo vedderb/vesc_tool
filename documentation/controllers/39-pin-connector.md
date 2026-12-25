@@ -2,7 +2,7 @@
 title: The 39-pin connector of VESC Maxim, Maxim+ and Pronto
 hardware: Maxim, Maximp, Pronto, STR365 IO
 keywords: 39-pin, 39 pin, 39p, connector, pinout, maxim, maxim+, pronto, str365 io, tca9535, io expander, expander, switch inputs, indicator, blinker, turn signal, hazard, high beam, headlight, lights, lamp, brake light, horn, sidestand, kickstand, park switch, 12 v, 12v, aux output, set-aux, output 1, output 2, output 3, output 4, hw-reg-v, hw-reg-i, hw-reg-t, hw-reg5-v, hw-reg5-en, 5 v supply, 5 v output, vl bike
-sources: bldc hwconf/vesc/maxim/hw_maxim_core.h AUX_ON AUX2_ON ADC_IND_EXT5 HW_ADC_EXT2_PIN HW_UART_RX_PIN HW_I2C_SDA_PIN HW_HALL_ENC_PIN1 HW_ICU_PIN, bldc hwconf/vesc/maxim/hw_maxim_core.c hw-reg-v hw-reg-i hw-reg-t hw-reg5-v, bldc hwconf/vesc/maximp/hw_maximp_core.c hw-reg5-en REG_5V_ON, bldc hwconf/vesc/pronto/hw_pronto_core.c hw-reg-t, bldc lispBM/lispif_vesc_extensions.c ext_get_adc ext_set_aux OUT_AUX_MODE_UNUSED, vesc_express main/hwconf/vesc/hw_str365.h HW_NAME HW_NO_UART, vesc_express main/lispif_vesc_extensions.c ext_pwm_start ext_i2c_start ublox_stop, vesc_pkg vl_bike_39p/code_esp.lbm io-pin-sidestand pin-brake-light tca9535-init, vesc_pkg vl_bike_39p/code_stm.lbm set-aux pin-swdio l-current-max-scale, vesc_pkg lib_tca9535/tca9535.lisp tca9535-read-pins
+sources: bldc hwconf/vesc/maxim/hw_maxim_core.h AUX_ON AUX2_ON ADC_IND_EXT5 HW_ADC_EXT2_PIN HW_UART_RX_PIN HW_I2C_SDA_PIN HW_HALL_ENC_PIN1 HW_ICU_PIN, bldc hwconf/vesc/maxim/hw_maxim_core.c hw-reg-v hw-reg-i hw-reg-t hw-reg5-v, bldc hwconf/vesc/maximp/hw_maximp_core.c hw-reg5-en REG_5V_ON, bldc hwconf/vesc/pronto/hw_pronto_core.c hw-reg-t, bldc lispBM/lispif_vesc_extensions.c ext_get_adc ext_set_aux OUT_AUX_MODE_UNUSED, vesc_express main/hwconf/vesc/hw_str365.h HW_NAME, vesc_express main/lispif_vesc_extensions.c ext_pwm_start ext_i2c_start, vesc_pkg vl_bike_39p/code_esp.lbm io-pin-sidestand pin-brake-light tca9535-init, vesc_pkg vl_bike_39p/code_stm.lbm set-aux pin-swdio l-current-max-scale, vesc_pkg lib_tca9535/tca9535.lisp tca9535-read-pins
 ---
 
 # The 39-pin connector of VESC Maxim, Maxim+ and Pronto
@@ -11,13 +11,17 @@ The Maxim, Maxim+ and Pronto have one 39-pin connector for everything but the ba
 
 Two processors share the pins. One is the motor controller. The other is a VESC Express that is built in, which VESC Tool shows as a device of its own on the CAN-bus with the hardware name STR365 IO. Each runs its own LispBM script, and a script only reaches the pins of the processor that it runs on. The two talk over the CAN-bus.
 
-The datasheet of the controller shows where pin 1 is and what each pin can take. Every signal is on the same pin on the Maxim, Maxim+ and Pronto.
+The datasheet of the controller shows what each pin can take. Every signal is on the same pin on the Maxim, Maxim+ and Pronto.
 
 ## Pins in order
 
-1 SWCLK, 2 SWDIO, 3 GND, 4 CAN H, 5 CAN L, 6 switched output AUX 2, 7 motor temperature sensor, 8 Hall 1, 9 ADC1, 10 GND, 11 right indicator switch, 12 left indicator switch, 13 hazard button, 14 USB D+, 15 USB D-, 16 GND, 17 12 V out, 18 output 1, 19 output 2, 20 5 V out, 21 Hall 2, 22 ADC2, 23 GND, 24 park switch, 25 cruise button, 26 sidestand switch, 27 pin 9 of the Express, 28 and 29 power switch, 30 12 V out, 31 output 3, 32 output 4, 33 5 V out, 34 Hall 3, 35 servo input, 36 GND, 37 switch input, 38 switch input, 39 high beam switch.
+![The pins of the 39-pin connector on the controller](img/39-pin-map.svg)
 
-The names of the switches and outputs are what the VL Bike package uses them for. A script can use them for anything.
+The picture shows the connector on the controller from the front, with the tabs at the top. Pin 1 is at the top right.
+
+1 SWCLK, 2 SWDIO, 3 GND, 4 CAN H, 5 CAN L, 6 switched output AUX 2, 7 motor temperature sensor, 8 Hall 1, 9 ADC1, 10 GND, 11 right indicator switch, 12 left indicator switch, 13 hazard button, 14 USB D+, 15 USB D-, 16 GND, 17 12 V out, 18 output 1, 19 output 2, 20 5 V out, 21 Hall 2, 22 ADC2, 23 GND, 24 neutral or park switch, 25 cruise button, 26 sidestand switch, 27 pin 9 of the Express, 28 power switch, 29 battery plus for the power switch, 30 12 V out, 31 output 3, 32 output 4, 33 5 V out, 34 Hall 3, 35 servo input, 36 GND, 37 reverse switch, 38 mode switch, 39 high beam switch.
+
+The names of the switches are what they are meant for. A script can use the switch inputs and outputs for anything.
 
 ## Pins of the motor controller
 
@@ -37,9 +41,19 @@ A script on the motor controller reads and sets these pins. The apps of the firm
 | 17, 30 | 12 V out | `(set-aux 1 1)` |
 | 6 | Switched output AUX 2 | `(set-aux 2 1)` |
 
+### Throttle, brake and motor sensors
+
+A throttle on ADC1 and a brake on ADC2, both with 5 V and GND from the connector. The signals can be 0 to 5 V, and any of the 5 V and GND pins can be used:
+
+![Throttle and brake on the 39-pin connector](img/39-pin-throttle.svg)
+
+Hall sensors and the temperature sensor of the motor:
+
+![Hall sensors and temperature sensor on the 39-pin connector](img/39-pin-sensors.svg)
+
 ### Shared pins of the motor controller
 
-On the 39-pin connector the UART and I2C of the motor controller are on the pins of Hall 1 and Hall 2, pins 8 and 21, so they cannot be used together with hall sensors or an encoder. How to connect an encoder is in [encoder connections](../encoders/connections.md).
+On the 39-pin connector the UART and I2C of the motor controller are on the pins of Hall 1 and Hall 2, pins 8 and 21, so they cannot be used together with hall sensors or an encoder. How to connect an encoder is in [encoder connections](../encoders/connections.md). For an ABI encoder on a VESC Pronto with a green board, A and I have to be swapped.
 
 SWDIO on pin 2 is an analog input too. After `(gpio-configure 'pin-swdio 'pin-mode-in)` its voltage is `(get-adc 5)`. The VL Bike package has a temperature sensor there.
 
@@ -49,7 +63,7 @@ Pins 17 and 30 are 12 V outputs, for lights, a display or a relay. The 12 V is o
 
 Pins 20 and 33 are 5 V outputs, for a throttle, hall sensors or a GNSS receiver.
 
-Pin 6 is a second switched output of the motor controller. `(set-aux 2 1)` turns it on and `(set-aux 2 0)` off. No setting uses it.
+Pin 6 is a second switched output of the motor controller. It switches to GND, so a load is connected between battery plus and pin 6, and has to be made for the voltage of the battery. `(set-aux 2 1)` turns it on and `(set-aux 2 0)` off. No setting uses it.
 
 12 V on for a display, from a script on the motor controller:
 
@@ -122,7 +136,7 @@ Only on VESC Maxim+ without PH in the hardware name. Turns the 5 V supply on pin
 
 ## Outputs for lights on the Express
 
-Outputs 1 to 4 on pins 18, 19, 31 and 32 switch 12 V to loads such as lights and a horn. A load is connected between the output and GND. They belong to the Express, as its pins 0, 1, 2 and 3, so only a script on the Express switches them.
+Outputs 1 to 4 on pins 18, 19, 31 and 32 switch 12 V to loads such as lights and a horn, with up to 2 A each. A load is connected between the output and GND. They belong to the Express, as its pins 0, 1, 2 and 3, so only a script on the Express switches them.
 
 | Pin | Output | Pin of the Express | Use in the VL Bike package |
 |---|---|---|---|
@@ -130,6 +144,8 @@ Outputs 1 to 4 on pins 18, 19, 31 and 32 switch 12 V to loads such as lights and
 | 19 | Output 2 | 1 | Left indicator |
 | 31 | Output 3 | 2 | Right indicator |
 | 32 | Output 4 | 3 | Brake light |
+
+![Lights on outputs 1 to 4](img/39-pin-lights.svg)
 
 `(gpio-write 0 1)` turns output 1 on after `(gpio-configure 0 'pin-mode-out)`. With `pwm-start` an output is dimmed.
 
@@ -177,7 +193,9 @@ The switches on the handlebar are read by a TCA9535 IO expander, which the Expre
 
 ### Pull-up or pull-down for the switch inputs
 
-Pin 17 of the TCA9535 is an output that sets how all the switch inputs of the 39-pin connector are pulled. With `(tca9535-write-pins '(17 0))` they are pulled down, so a switch to plus reads 1 when it is closed. With `(tca9535-write-pins '(17 1))` they are pulled up, so a switch to GND reads 0 when it is closed. A script with both kinds of switches sets pin 17 before it reads each kind.
+Pin 17 of the TCA9535 is an output that sets how all the switch inputs of the 39-pin connector are pulled. With `(tca9535-write-pins '(17 0))` they are pulled down, so a switch to 12 V reads 1 when it is closed. With `(tca9535-write-pins '(17 1))` they are pulled up, so a switch to GND reads 0 when it is closed. A script with both kinds of switches sets pin 17 before it reads each kind. The inputs take at most 12 V, for example from pins 17 and 30 of the connector, where the 12 V has to be [turned on](#12-v-and-5-v-for-accessories).
+
+![A switch to 12 V and a switch to GND](img/39-pin-switches.svg)
 
 Pins 0, 1, 5 and 6 of the TCA9535 read the pins of outputs 1, 2, 3 and 4. The VL Bike package reads its brake switch on pin 6, which is the pin of the brake light.
 
@@ -190,17 +208,42 @@ The switches of the 39-pin connector are read through the TCA9535 with the libra
 (import "pkg@://vesc_packages/lib_tca9535/tca9535.vescpkg" 'tca9535)
 (read-eval-program tca9535)
 
-; Older firmware has a GNSS receiver on these pins. This stops it.
-(uart-start 0 20 21 115200)
-(uart-stop)
-
 (tca9535-init 0x20 'rate-100k 21 20) ; Address, rate, SDA and SCL
 (tca9535-set-dir '(17 out))
-(tca9535-write-pins '(17 0)) ; Inputs pulled down, so a closed switch to plus reads 1
+(tca9535-write-pins '(17 0)) ; Inputs pulled down, so a closed switch to 12 V reads 1
 
 (loopwhile-thd 150 t {
     ; Left indicator, right indicator and high beam as a list such as (1 0 0)
     (print (tca9535-read-pins 2 3 4))
+    (sleep 0.1)
+})
+```
+
+### Example for switches with noise on their wires
+
+In practice there is almost always noise on the switch inputs of the 39-pin connector, so a script should not trust a single read. Here the indicator and high beam switches are read 5 times in 50 ms, and what most of the reads say counts, from a script on the Express:
+
+```clj
+; Runs on the Express (STR365 IO)
+(import "pkg@://vesc_packages/lib_tca9535/tca9535.vescpkg" 'tca9535)
+(read-eval-program tca9535)
+
+(tca9535-init 0x20 'rate-100k 21 20)
+(tca9535-set-dir '(17 out))
+(tca9535-write-pins '(17 0))
+
+; A list with 1 for each switch that was closed in at least 3 of 5 reads
+(defun read-switches () {
+    (var sums '(0 0 0)) ; One number for each pin
+    (looprange i 0 5 {
+        (setq sums (zipwith + sums (tca9535-read-pins 2 3 4)))
+        (sleep 0.01)
+    })
+    (map (fn (s) (if (> s 2) 1 0)) sums)
+})
+
+(loopwhile-thd 150 t {
+    (print (read-switches))
     (sleep 0.1)
 })
 ```
@@ -213,9 +256,6 @@ The left indicator on output 2 of the 39-pin connector, which is pin 1 of the Ex
 ; Runs on the Express (STR365 IO)
 (import "pkg@://vesc_packages/lib_tca9535/tca9535.vescpkg" 'tca9535)
 (read-eval-program tca9535)
-
-(uart-start 0 20 21 115200)
-(uart-stop)
 
 (tca9535-init 0x20 'rate-100k 21 20)
 (tca9535-set-dir '(17 out))
@@ -237,7 +277,7 @@ The left indicator on output 2 of the 39-pin connector, which is pin 1 of the Ex
 - Pins 14 and 15 are the USB of the Express, which VESC Tool connects through. They are its pins 19 and 18.
 - Pins 4 and 5 are the CAN-bus that the motor controller and the Express are both on. A display, a BMS and other controllers connect here.
 - Pin 27 is pin 9 of the Express. A script on the Express can use it as an input or output. It is also the boot pin of the ESP32-C3, so nothing may pull it low when the controller is switched on.
-- Pins 28 and 29 are for the power switch. The controller is on while they are connected. How it turns off is set with **Shutdown Mode** in **App Settings > General**.
+- Pins 28 and 29 are for the power switch. The controller is on while they are connected. Pin 29 has the full voltage of the battery. How it turns off is set with **Shutdown Mode** in **App Settings > General**.
 - Pins 3, 10, 16, 23 and 36 are GND.
 
 ## From a switch on the Express to the motor controller
@@ -250,9 +290,6 @@ The sidestand switch sent five times per second, from a script on the Express:
 ; Runs on the Express (STR365 IO)
 (import "pkg@://vesc_packages/lib_tca9535/tca9535.vescpkg" 'tca9535)
 (read-eval-program tca9535)
-
-(uart-start 0 20 21 115200)
-(uart-stop)
 
 (tca9535-init 0x20 'rate-100k 21 20)
 (tca9535-set-dir '(17 out))

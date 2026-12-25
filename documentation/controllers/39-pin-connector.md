@@ -1,7 +1,7 @@
 ---
 title: The 39-pin connector of VESC Maxim, Maxim+ and Pronto
 hardware: Maxim, Maximp, Pronto, STR365 IO
-keywords: 39-pin, 39 pin, 39p, connector, pinout, maxim, maxim+, pronto, str365 io, tca9535, io expander, expander, switch inputs, indicator, blinker, turn signal, hazard, high beam, headlight, lights, lamp, brake light, horn, sidestand, kickstand, park switch, 12 v, 12v, aux output, set-aux, output 1, output 2, output 3, output 4, hw-reg-v, hw-reg-i, hw-reg-t, hw-reg5-v, hw-reg5-en, 5 v supply, 5 v output, vl bike
+keywords: 39-pin, 39 pin, 39p, connector, pinout, maxim, maxim+, pronto, str365 io, tca9535, io expander, expander, switch inputs, indicator, blinker, turn signal, hazard, high beam, headlight, lights, lamp, brake light, brake switch, horn, sidestand, kickstand, park switch, 12 v, 12v, aux output, set-aux, output 1, output 2, output 3, output 4, hw-reg-v, hw-reg-i, hw-reg-t, hw-reg5-v, hw-reg5-en, 5 v supply, 5 v output, vl bike
 sources: bldc hwconf/vesc/maxim/hw_maxim_core.h AUX_ON AUX2_ON ADC_IND_EXT5 HW_ADC_EXT2_PIN HW_UART_RX_PIN HW_I2C_SDA_PIN HW_HALL_ENC_PIN1 HW_ICU_PIN, bldc hwconf/vesc/maxim/hw_maxim_core.c hw-reg-v hw-reg-i hw-reg-t hw-reg5-v, bldc hwconf/vesc/maximp/hw_maximp_core.c hw-reg5-en REG_5V_ON, bldc hwconf/vesc/pronto/hw_pronto_core.c hw-reg-t, bldc lispBM/lispif_vesc_extensions.c ext_get_adc ext_set_aux OUT_AUX_MODE_UNUSED, vesc_express main/hwconf/vesc/hw_str365.h HW_NAME, vesc_express main/lispif_vesc_extensions.c ext_pwm_start ext_i2c_start, vesc_pkg vl_bike_39p/code_esp.lbm io-pin-sidestand pin-brake-light tca9535-init, vesc_pkg vl_bike_39p/code_stm.lbm set-aux pin-swdio l-current-max-scale, vesc_pkg lib_tca9535/tca9535.lisp tca9535-read-pins
 ---
 
@@ -197,7 +197,9 @@ Pin 17 of the TCA9535 is an output that sets how all the switch inputs of the 39
 
 ![A switch to 12 V and a switch to GND](img/39-pin-switches.svg)
 
-Pins 0, 1, 5 and 6 of the TCA9535 read the pins of outputs 1, 2, 3 and 4. The VL Bike package reads its brake switch on pin 6, which is the pin of the brake light.
+There is no input that is only for a brake switch, so connect it to one of the switch inputs that is not used. In the VL Bike package that is pin 25 of the connector, the cruise button, which also turns the brake light on.
+
+Pins 0, 1, 5 and 6 of the TCA9535 read outputs 1, 2, 3 and 4, so a script can check whether they are on.
 
 ### Example for reading the switches on the Express
 

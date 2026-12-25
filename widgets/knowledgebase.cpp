@@ -189,6 +189,22 @@ void KnowledgeBase::readDocs()
             mDocs.append(e);
         }
     }
+
+    addChangelog("Firmware", "firmware.md", Utility::fwChangeLog());
+    addChangelog("VESC Tool", "vesc-tool.md", Utility::vescToolChangeLog());
+}
+
+void KnowledgeBase::addChangelog(const QString &product, const QString &name, const QString &text)
+{
+    Entry e;
+    e.markdown = true;
+    e.section = tr("Changelogs");
+    e.title = product + " Changelog";
+    e.link = changelogs() + name;
+    e.text = QString(text).remove('\r');
+    if (!e.text.isEmpty()) {
+        mDocs.append(e);
+    }
 }
 
 // The documentation and the copy on disk of the rest, once
@@ -232,6 +248,24 @@ void KnowledgeBase::clear()
     mImageFetches.clear();
     load(QJsonObject());
     emit updated();
+}
+
+// The changelog of the firmware comes with the configurations, so it can change when they are downloaded or removed
+void KnowledgeBase::updateFwChangelog()
+{
+    const QString text = Utility::fwChangeLog().remove('\r');
+    bool changed = false;
+    for (auto list: {&mDocs, &mEntries}) {
+        for (auto &e: *list) {
+            if (e.link == changelogs() + "firmware.md" && !text.isEmpty() && e.text != text) {
+                e.text = text;
+                changed = true;
+            }
+        }
+    }
+    if (changed) {
+        emit updated();
+    }
 }
 
 void KnowledgeBase::load(const QJsonObject &data)

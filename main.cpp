@@ -306,7 +306,7 @@ static void showHelp()
     qDebug() << "--lispAiPrompt [task:requestFile:optCodeFile] : Print the chat messages of the Lisp assistant for a task and request as JSON.";
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
     qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
-    qDebug() << "--helpAsk [question] : Ask the language model as the help panel does, and print the texts that it got and the answer as JSON. More lines are more questions in the same conversation, and a line that starts with > is the answer to the one before it.";
+    qDebug() << "--helpAsk [question] : Ask the language model as the help panel does, and print the texts that it got and the answer as JSON. More lines are more questions in the same conversation, and a line that starts with > is the answer to the one before it. A first line such as @doc:/can/setup.md or @param:motor/l_current_max is the page that is open.";
     qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS, LISPAI_FIX_ATTEMPTS and LISPAI_C override the settings, where LISPAI_C=0 turns off that a function that only calculates is asked for in C too, LISPAI_HARDWARE names the controller that is connected, such as Minim, and LISPAI_THINK lets the model think.";
 }
 
@@ -1121,6 +1121,12 @@ int main(int argc, char *argv[])
                     }
                     continue;
                 }
+                if (query.startsWith("changes:")) {
+                    for (const auto &i: search.searchChanges(query.mid(8), 10)) {
+                        out << i.place << "\t" << i.title << "\t" << i.link << "\n";
+                    }
+                    continue;
+                }
                 if (!query.startsWith("related")) {
                     for (const auto &h: search.search(query, 12)) {
                         out << QString::number(h.score, 'f', 2) << "\t" << h.item->section << "\t" << h.item->title << "\t" << h.item->link << "\n";
@@ -1147,6 +1153,14 @@ int main(int argc, char *argv[])
         QJsonArray sources;
         QVector<HelpSearch::Turn> conversation;
         QStringList questions = helpAskQuestion.split('\n', Qt::SkipEmptyParts);
+        HelpSearch::Item page;
+        if (questions.first().startsWith('@')) {
+            page.link = questions.takeFirst().mid(1).trimmed();
+            if (auto e = kb.entryByLink(QUrl(page.link))) {
+                page.title = e->title;
+                page.text = e->text;
+            }
+        }
         while (questions.size() > 1 && questions.at(1).startsWith('>')) {
             conversation.append({questions.at(0), questions.at(1).mid(1).trimmed()});
             questions.remove(0, 2);
@@ -1170,11 +1184,11 @@ int main(int argc, char *argv[])
                 if (questions.isEmpty()) {
                     appTmp.quit();
                 } else {
-                    ask.ask(questions.first(), &search, conversation);
+                    ask.ask(questions.first(), &search, conversation, page);
                 }
             });
         });
-        ask.ask(questions.first(), &search, conversation);
+        ask.ask(questions.first(), &search, conversation, page);
         return appTmp.exec();
     }
 

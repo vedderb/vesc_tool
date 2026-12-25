@@ -24,6 +24,7 @@
 #include <QTextBlock>
 #include "utility.h"
 #include "helppanel.h"
+#include "knowledgebase.h"
 #include "vescinterface.h"
 
 HelpDialog::HelpDialog(QString title, QString text, QWidget *parent) :
@@ -126,6 +127,17 @@ void HelpDialog::showHelp(QWidget *parent, QString title, QString text)
 
     HelpDialog *h = new HelpDialog(title, text, parent);
     h->exec();
+}
+
+void HelpDialog::showChangelog(QWidget *parent, bool firmware)
+{
+    if (HelpPanel *p = HelpPanel::find()) {
+        p->showPage(KnowledgeBase::changelogs() + (firmware ? "firmware.md" : "vesc-tool.md"));
+    } else if (firmware) {
+        showHelp(parent, "Firmware Changelog", Utility::fwChangeLog());
+    } else {
+        showHelp(parent, "VESC® Tool Changelog", Utility::vescToolChangeLog());
+    }
 }
 
 void HelpDialog::showHelpMonospace(QWidget *parent, QString title, QString text)

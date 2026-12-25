@@ -35,9 +35,11 @@ class HelpAsk : public QObject
 public:
     explicit HelpAsk(QObject *parent = nullptr);
     // The search is only used before this returns and when the words arrive, so it has to stay
-    // earlier are the questions before it in the same conversation
+    // earlier are the questions before it in the same conversation, and page is the one that it is asked about. Without a
+    // link and a title there is none.
     void ask(const QString &question, const HelpSearch *search,
-             const QVector<HelpSearch::Turn> &earlier = QVector<HelpSearch::Turn>());
+             const QVector<HelpSearch::Turn> &earlier = QVector<HelpSearch::Turn>(),
+             const HelpSearch::Item &page = HelpSearch::Item());
     void stop();
     bool isBusy() const { return mStep != Idle; }
     // What the model searched for
@@ -58,6 +60,7 @@ private:
     const HelpSearch *mSearch = nullptr;
     QString mQuestion;
     QVector<HelpSearch::Turn> mEarlier;
+    QVector<HelpSearch::Item> mPage;
     QString mText;
     QString mWords;
     Step mStep = Idle;

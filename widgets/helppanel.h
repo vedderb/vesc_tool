@@ -50,6 +50,8 @@ public:
     void showText(const QString &title, const QString &text, bool monospace = false, const QString &name = QString(),
                   const QString &place = QString());
     void showKnowledgeBase(const QString &query = QString());
+    // A page by its link, such as doc:/can/setup.md
+    void showPage(const QString &link);
     static HelpPanel *find();
     KnowledgeBase *knowledgeBase() const { return mKb; }
 
@@ -83,6 +85,8 @@ private:
         // A conversation with the language model has the number of its last question
         int question = 0;
         QVector<Answer> answers;
+        // The page that was open when it was asked, or none
+        QVector<Page> about;
     };
 
     void push(const Page &page);
@@ -98,6 +102,8 @@ private:
     Page *questionPage();
     Answer *lastAnswer();
     bool canFollowUp() const;
+    bool canAskPage() const;
+    HelpSearch::Item pageItem(const Page &page) const;
     QString answerText(const Page &page) const;
     int lastQuestionTop(const Page &page) const;
     const HelpSearch &index();

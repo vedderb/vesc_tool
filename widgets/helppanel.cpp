@@ -136,8 +136,7 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mForward = new QToolButton;
     mSearch = new QPlainTextEdit;
     mAskButton = new QPushButton(tr("Ask"));
-    mNewButton = new QPushButton(tr("New"));
-    mNewButton->setToolTip(tr("Search or ask about something else, without this conversation"));
+    mNewButton = new QPushButton;
     mModelLabel = new QLabel;
     mAsk = new HelpAsk(this);
     mModel = new LispAiClient(this);
@@ -269,14 +268,16 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
             mModel->checkAvailable();
         }
         updateAsk();
-        // The answer stays on screen while the next question about it is written
-        if (!mSettingSearch && !canFollowUp()) {
+        // The answer or the page stays on screen while a question about it is written
+        if (!mSettingSearch && !canFollowUp() && !canAskPage()) {
             showKnowledgeBase(mSearch->toPlainText());
         }
     });
     connect(mNewButton, &QPushButton::clicked, this, [this]() {
-        setSearch(QString());
-        showKnowledgeBase();
+        // What was typed with a page open is searched in all of the help
+        const QString query = canAskPage() ? mSearch->toPlainText() : QString();
+        setSearch(query);
+        showKnowledgeBase(query);
         mSearch->setFocus();
     });
     connect(mBrowser->verticalScrollBar(), &QScrollBar::actionTriggered, this, [this]() { mFollowAnswer = false; });
@@ -355,6 +356,11 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     connect(mBrowser, &QTextBrowser::anchorClicked, this, &HelpPanel::openUrl);
     connect(mKb, &KnowledgeBase::updated, this, [this]() {
         mIndexValid = false;
+        for (auto &p: mHistory) {
+            if (auto e = p.markdown ? mKb->entryByLink(p.link) : nullptr) {
+                p.text = e->text;
+            }
+        }
         populateList();
         if (mPos >= 0) {
             render(true);
@@ -384,6 +390,14 @@ void HelpPanel::showText(const QString &title, const QString &text, bool monospa
     slide(true);
     raise();
     push(p);
+}
+
+void HelpPanel::showPage(const QString &link)
+{
+    setSearch(QString());
+    slide(true);
+    raise();
+    openUrl(QUrl(link));
 }
 
 void HelpPanel::showKnowledgeBase(const QString &query)
@@ -564,6 +578,10 @@ void HelpPanel::render(bool keepScroll)
     }
 
     mStack->setCurrentIndex(0);
+    if (!keepScroll && canAskPage()) {
+        // The search that found it is not a question about it
+        setSearch(QString());
+    }
     QString text = p.question ? answerText(p) : p.text;
     if (p.link.startsWith("http")) {
         text += QString("<p><a href=\"%1\">%2</a></p>").arg(p.link.toHtmlEscaped(), tr("Open on vesclabs.com"));
@@ -633,7 +651,9 @@ void HelpPanel::openUrl(const QUrl &link)
         url = QUrl(now->link).resolved(url);
     }
 
-    if (url.scheme() == "param") {
+    if (url.scheme() == "page" && now && !now->about.isEmpty()) {
+        push(Page(now->about.first()));
+    } else if (url.scheme() == "param") {
         const QString config = url.path().section('/', 0, 0);
         ConfigParams *params = !mVesc ? nullptr : config == "motor" ? mVesc->mcConfig() :
                                                   config == "app" ? mVesc->appConfig() : mVesc->infoConfig();
@@ -689,16 +709,33 @@ void HelpPanel::setHeadings()
     cursor.endEditBlock();
 }
 
+// The start of a line below the heading can follow it after a slash, as for the lines of the changelogs
 void HelpPanel::scrollToHeading(const QString &anchor)
 {
+    auto letters = [](const QString &str) {
+        static const QRegularExpression rx("[^\\p{L}\\p{N}]");
+        return str.toLower().remove(rx);
+    };
+    const QString heading = anchor.section('/', 0, 0), line = letters(anchor.section('/', 1));
+
     // The text has its size only after a page of the panel that was hidden is laid out
     mStack->currentWidget()->layout()->activate();
+    QTextBlock found;
     for (auto b = mBrowser->document()->begin();b.isValid();b = b.next()) {
-        if (b.blockFormat().headingLevel() > 0 && HelpSearch::anchor(b.text()) == anchor) {
-            const QRectF r = mBrowser->document()->documentLayout()->blockBoundingRect(b);
-            mBrowser->verticalScrollBar()->setValue(int(r.top()));
-            return;
+        if (!found.isValid()) {
+            if (b.blockFormat().headingLevel() > 0 && HelpSearch::anchor(b.text()) == heading) {
+                found = b;
+            }
+        } else if (!line.isEmpty() && letters(b.text()).startsWith(line)) {
+            found = b;
+            break;
         }
+        if (found.isValid() && line.isEmpty()) {
+            break;
+        }
+    }
+    if (found.isValid()) {
+        mBrowser->verticalScrollBar()->setValue(int(mBrowser->document()->documentLayout()->blockBoundingRect(found).top()));
     }
 }
 
@@ -716,10 +753,27 @@ void HelpPanel::populateList()
 
     if (!query.trimmed().isEmpty()) {
         const auto hits = index().search(query, 30, true);
-        for (const auto &h: hits) {
-            addEntry(mList, h.item->title, h.item->link, h.item->place.isEmpty() ? h.item->section : h.item->place);
+        const auto changes = index().searchChanges(query, 10);
+        // The changes would not be seen below all of the others
+        const int before = changes.isEmpty() ? hits.size() : qMin(8, int(hits.size()));
+        auto addHits = [&](int first, int last) {
+            for (int i = first;i < last;i++) {
+                const auto item = hits.at(i).item;
+                addEntry(mList, item->title, item->link, item->place.isEmpty() ? item->section : item->place);
+            }
+        };
+        addHits(0, before);
+        if (!changes.isEmpty()) {
+            addHeader(mList, tr("Changelogs"));
         }
-        if (hits.isEmpty()) {
+        for (const auto &i: changes) {
+            addEntry(mList, i.title, i.link, i.place);
+        }
+        if (before < hits.size()) {
+            addHeader(mList, tr("More"));
+        }
+        addHits(before, hits.size());
+        if (hits.isEmpty() && changes.isEmpty()) {
             note(tr("Nothing found"));
         }
         mList->scrollToTop();
@@ -753,8 +807,11 @@ void HelpPanel::setVesc(VescInterface *vesc)
 {
     mVesc = vesc;
     mIndexValid = false;
-    // Other firmware can have other settings
-    connect(vesc, &VescInterface::configurationChanged, this, [this]() { mIndexValid = false; });
+    // Other firmware can have other settings, and a download can have a new changelog
+    connect(vesc, &VescInterface::configurationChanged, this, [this]() {
+        mIndexValid = false;
+        mKb->updateFwChangelog();
+    });
 }
 
 // Asks when there is a model to ask, and opens the best result otherwise
@@ -765,8 +822,14 @@ void HelpPanel::searchEntered()
     }
     if (!mModelLabel->text().isEmpty()) {
         ask(mSearch->toPlainText());
-    } else if (mStack->currentWidget() == mList && mList->count() > 0 && mList->item(0)->flags() != Qt::NoItemFlags) {
-        openUrl(QUrl(mList->item(0)->data(Qt::UserRole).toString()));
+    } else if (mStack->currentWidget() == mList) {
+        // The first one can be a header
+        for (int i = 0;i < mList->count();i++) {
+            if (mList->item(i)->flags() != Qt::NoItemFlags) {
+                openUrl(QUrl(mList->item(i)->data(Qt::UserRole).toString()));
+                break;
+            }
+        }
     }
 }
 
@@ -781,6 +844,7 @@ void HelpPanel::ask(const QString &question)
     Answer answer;
     answer.question = question.simplified();
     QVector<HelpSearch::Turn> earlier;
+    HelpSearch::Item about;
     if (canFollowUp()) {
         // It goes on below the answers that are on screen
         Page &p = mHistory[mPos];
@@ -788,6 +852,9 @@ void HelpPanel::ask(const QString &question)
             if (!a.text.isEmpty()) {
                 earlier.append({a.question, a.text});
             }
+        }
+        if (!p.about.isEmpty()) {
+            about = pageItem(p.about.first());
         }
         p.answers.append(answer);
         p.question = ++mQuestion;
@@ -798,11 +865,17 @@ void HelpPanel::ask(const QString &question)
         // A long question would take the place of the answer, so the rest of it is in the tool tip
         p.name = answer.question;
         p.title = (p.name.size() > 140 ? p.name.left(140).trimmed() + "..." : p.name).toHtmlEscaped();
+        if (canAskPage()) {
+            p.about.append(mHistory.at(mPos));
+            about = pageItem(p.about.first());
+            p.title.prepend(QString("<span style=\"font-size:9pt; font-weight:400; color:%1\">%2</span><br>").
+                            arg(Utility::getAppHexColor("mutedText"), tr("About %1").arg(about.title).toHtmlEscaped()));
+        }
         p.answers.append(answer);
         p.question = ++mQuestion;
         push(p);
     }
-    mAsk->ask(question, &index(), earlier);
+    mAsk->ask(question, &index(), earlier, about);
 
     setSearch(QString());
     updateAsk();
@@ -843,13 +916,36 @@ bool HelpPanel::canFollowUp() const
     return mPos >= 0 && mHistory.at(mPos).question && !mModelLabel->text().isEmpty();
 }
 
+// If there is a page on screen, and a model to ask about it
+bool HelpPanel::canAskPage() const
+{
+    return mPos >= 0 && !mHistory.at(mPos).generated && !mHistory.at(mPos).question && !mModelLabel->text().isEmpty();
+}
+
+HelpSearch::Item HelpPanel::pageItem(const Page &page) const
+{
+    auto plain = [](const QString &text) {
+        return Qt::mightBeRichText(text) ? QTextDocumentFragment::fromHtml(text).toPlainText() : text;
+    };
+    HelpSearch::Item res;
+    res.section = tr("Page");
+    res.title = page.name.isEmpty() ? plain(page.title) : page.name;
+    res.place = page.place;
+    res.link = page.link;
+    res.text = page.markdown ? page.text : plain(page.text);
+    return res;
+}
+
 void HelpPanel::updateAsk()
 {
     const bool available = !mModelLabel->text().isEmpty();
     const bool busy = mAsk->isBusy();
     mModelLabel->setVisible(available);
     mAskButton->setVisible(available || busy);
-    mNewButton->setVisible(canFollowUp());
+    mNewButton->setVisible(canFollowUp() || canAskPage());
+    mNewButton->setText(canAskPage() ? tr("Search") : tr("New"));
+    mNewButton->setToolTip(canAskPage() ? tr("Search all of the help instead of asking about this page") :
+                                          tr("Search or ask about something else, without this conversation"));
     mAskButton->setText(busy ? tr("Stop") : tr("Ask"));
     mAskButton->setToolTip(busy ? tr("Stop the answer") :
                                       tr("Answer the question from the help with the language model"));
@@ -858,6 +954,7 @@ void HelpPanel::updateAsk()
     mSearch->setFixedHeight(available ? mSearch->fontMetrics().lineSpacing() * 5 :
                                         mSearch->fontMetrics().lineSpacing() * 2);
     mSearch->setPlaceholderText(canFollowUp() ? tr("Ask more about this") :
+                                canAskPage() ? tr("Ask about this page") :
                                 available ? tr("Search or ask a question") : tr("Search the help"));
 }
 

@@ -536,7 +536,7 @@ void PageFirmware::on_cancelButton_clicked()
 
 void PageFirmware::on_changelogButton_clicked()
 {
-    HelpDialog::showHelp(this, "Firmware Changelog", Utility::fwChangeLog());
+    HelpDialog::showChangelog(this, true);
 }
 
 void PageFirmware::on_uploadAllButton_clicked()

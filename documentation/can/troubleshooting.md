@@ -12,7 +12,7 @@ sources: bldc comm/comm_can.c send_can_status cancom_status_thread decode_msg co
 2. **The CAN mode is not VESC.** In all other modes the controller sends no status messages by itself.
 3. **The baud rate is different.** The default is 500 kbit/s, and all devices must have the same.
 4. **The receiver only takes 11-bit IDs.** All frames have 29-bit extended IDs. Many CAN libraries need a setting or another filter for them.
-5. **The wiring.** Check that CAN-H and CAN-L are not swapped, and that the devices have a common ground.
+5. **The wiring.** Check that CAN-H goes to CAN-H and CAN-L to CAN-L.
 6. **Added termination resistors.** Remove them, and turn off the 120 Ohm resistor of a CAN adapter. Most controllers have [termination inside](setup.md#wiring-and-termination). With external resistors too, the resistance can get so low that the transceivers can no longer drive the bus.
 7. **There is only one device.** A CAN frame has to be acknowledged by another device on the bus. A CAN adapter in listen-only mode does not do that.
 

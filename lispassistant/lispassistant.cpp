@@ -107,8 +107,8 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
     mRetryButton->setToolTip(tr("Ask for the last answer again when it is not right. The model starts over without the "
                                 "answer that it gave, and a new program is written in another way. What is written in "
                                 "the request field goes with it as what is wrong with the answer. Code of the answer "
-                                "that was inserted is taken out of the file first, unless the file was changed after "
-                                "that."));
+                                "that was inserted stays in the file until the new code is inserted, which replaces it "
+                                "unless the file was changed after that."));
 
     auto codeBar = new QHBoxLayout;
     codeBar->setContentsMargins(0, 0, 0, 0);
@@ -276,6 +276,12 @@ void LispAssistant::send()
                                       tr(" *(with the file, cursor at line %1)*")).arg(edit.line());
     };
 
+    // The code that is in the file is not of the request that is asked now
+    auto newRequest = [this]() {
+        mInserted.clear();
+        mCodeIsLast = false;
+    };
+
     // Without a request it is a new explanation, of the code as it is selected now
     if (!mConv->isEmpty() && t.id == mConv->taskId() && t.id != "dbc" && !request.isEmpty()) {
         mTranscript += "**" + tr("You") + ":** " + request.toHtmlEscaped() +
@@ -285,6 +291,7 @@ void LispAssistant::send()
         setBusy(true);
         render();
         mEdit = edit;
+        newRequest();
         mConv->followUp(request, edit, context);
         return;
     }
@@ -303,6 +310,7 @@ void LispAssistant::send()
 
         // Without a request the code from the DBC file is the answer
         if (request.isEmpty()) {
+            newRequest();
             mConv->clear();
             setBusy(false);
             auto issues = LispAiCheck::check(code, file, platform, firmware);
@@ -339,6 +347,7 @@ void LispAssistant::send()
     mAnswer.clear();
     setBusy(true);
     render();
+    newRequest();
     mConv->start(t, request, code, edit, context, tgt, platform, firmware);
 }
 
@@ -348,13 +357,6 @@ void LispAssistant::retry()
     if (!mConv->canRetry()) {
         return;
     }
-
-    // The request is about the file as it was, so the code of the answer goes out of it again
-    auto editor = mEditor ? mEditor() : nullptr;
-    if (editor && !mInserted.isEmpty() && editor->codeEditor()->toPlainText() == mInserted) {
-        editor->codeEditor()->undo();
-    }
-    mInserted.clear();
 
     const QString hint = mInput->toPlainText().trimmed();
     mTranscript += "**" + tr("Try again") + (hint.isEmpty() ? "**" : ":** " + hint.toHtmlEscaped()) + "\n\n";
@@ -376,6 +378,16 @@ void LispAssistant::insert()
 
     auto code = editor->codeEditor();
     auto edit = editNow(editor);
+    // The code of an answer that was asked again replaces the code of the answer before. The undo can also be of
+    // something else, as when the insert changed nothing.
+    if (mReplaces && !mInserted.isEmpty() && edit.file == mInserted) {
+        code->undo();
+        if (code->toPlainText() == mInsertedAt.file) {
+            edit = mInsertedAt;
+        } else {
+            code->redo();
+        }
+    }
     const auto parts = edit.parts(mLastCode);
     auto cursor = code->textCursor();
     // The model indents by one level for each line that opens brackets, and auto-indent by one for each bracket
@@ -451,7 +463,13 @@ void LispAssistant::insert()
     code->setTextCursor(cursor);
     code->centerCursor();
     code->setFocus();
-    mInserted = code->toPlainText();
+
+    mReplaces = false;
+    mInserted.clear();
+    if (mCodeIsLast) {
+        mInserted = code->toPlainText();
+        mInsertedAt = edit;
+    }
 }
 
 // Where the code of the last answer goes: in place of the selection that the request was about, also when that was
@@ -547,7 +565,8 @@ void LispAssistant::failed(const QString &text, const QString &error)
 void LispAssistant::setCode(const QString &code)
 {
     mLastCode = code;
-    mInserted.clear();
+    mCodeIsLast = true;
+    mReplaces = true;
     // Of the request that the code answers, as a later request can be about another place and get no code
     mCodeEdit = mEdit;
     mInsertButton->setEnabled(!code.isEmpty());

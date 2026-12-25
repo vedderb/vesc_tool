@@ -81,8 +81,13 @@ private:
     LispAiEdit mCodeEdit;
     // The code that was made from a DBC file, which the code of the model calls
     QString mDbcCode;
-    // The file as it was after the code of the last answer was inserted, or empty when it was not
+    // If mLastCode answers the last request, which is the one that Try Again asks again
+    bool mCodeIsLast = false;
+    // The file after code for the last request was inserted, or empty when it was not, and the file and place before
     QString mInserted;
+    LispAiEdit mInsertedAt;
+    // If mLastCode came after that, so that it replaces the inserted code
+    bool mReplaces = false;
     QTimer mRenderTimer;
 
     QString target(QString *platform, QString *firmware) const;

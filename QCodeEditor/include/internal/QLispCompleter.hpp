@@ -32,6 +32,7 @@ private:
     void createDoc();
     void updateDoc();
     static void placeControls(QTextBrowser *doc);
+    static void setMarkdown(QTextBrowser *doc, const QString &md);
     static void showFullDoc(QTextBrowser *doc);
     static void openLink(QTextBrowser *doc, const QUrl &url);
     static QVariantMap docState(QTextBrowser *doc);

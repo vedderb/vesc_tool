@@ -39,6 +39,7 @@
 #include <QListWidget>
 #include <QVBoxLayout>
 #include "utility.h"
+#include "widgets/knowledgebase.h"
 
 QLispCompleter::QLispCompleter(const QStringList &docPaths, QObject *parent) :
     QCompleter(parent)
@@ -226,6 +227,9 @@ QString QLispCompleter::resolveImages(QString doc, const QString &path)
 
     replaceImages(QRegularExpression(R"rx(src="?\.?/?images/([^\s">)]+)"?)rx"), "src=\"%1\"");
     replaceImages(QRegularExpression(R"(\]\(\.?/?images/([^\s)]+)[^)]*\))"), "](%1)");
+
+    // The drawings of the documentation of VESC Tool
+    doc.replace("](img/", "](" + QFileInfo(path).absolutePath() + "/img/");
     return doc;
 }
 
@@ -354,6 +358,17 @@ void QLispCompleter::placeControls(QTextBrowser *doc)
     }
 }
 
+void QLispCompleter::setMarkdown(QTextBrowser *doc, const QString &md)
+{
+    // The pictures are as wide as the text at most, which leaves room for the outline
+    int width = doc->viewport()->width();
+    if (doc->property("docFull").toBool() && doc->findChild<QToolButton*>("outlineButton")->isChecked()) {
+        width -= qMin(250, width / 2) + 8;
+    }
+    width -= 2 * int(doc->document()->documentMargin());
+    doc->setHtml(KnowledgeBase::drawings(Utility::md2html(md), width, doc->devicePixelRatioF()));
+}
+
 void QLispCompleter::showFullDoc(QTextBrowser *doc)
 {
     QString path = doc->property("docPath").toString();
@@ -362,12 +377,6 @@ void QLispCompleter::showFullDoc(QTextBrowser *doc)
         return;
     }
 
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    // Pages of the documentation of VESC Tool start with their title and keywords between lines with ---
-    static const QRegularExpression frontRx("^---\\n.*?\\n---\\n", QRegularExpression::DotMatchesEverythingOption);
-    doc->setHtml(Utility::md2html(resolveImages(QString::fromUtf8(file.readAll()).remove(frontRx), path)));
-    QApplication::restoreOverrideCursor();
-    doc->setWindowTitle(QFileInfo(path).fileName());
     doc->setProperty("docFull", true);
 
     // Make room for the outline once, keeping the right edge where it was
@@ -378,6 +387,13 @@ void QLispCompleter::showFullDoc(QTextBrowser *doc)
         geo.moveLeft(qMax(geo.left(), doc->screen()->availableGeometry().left()));
         doc->setGeometry(geo);
     }
+
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    // Pages of the documentation of VESC Tool start with their title and keywords between lines with ---
+    static const QRegularExpression frontRx("^---\\n.*?\\n---\\n", QRegularExpression::DotMatchesEverythingOption);
+    setMarkdown(doc, resolveImages(QString::fromUtf8(file.readAll()).remove(frontRx), path));
+    QApplication::restoreOverrideCursor();
+    doc->setWindowTitle(QFileInfo(path).fileName());
 
     auto headings = doc->findChild<QListWidget*>();
     headings->clear();
@@ -554,8 +570,8 @@ void QLispCompleter::showDocAtCursor()
 
     // Without documentation for the symbol at the cursor the main document is shown
     if (index.isValid()) {
-        m_doc->setHtml(Utility::md2html(index.data(Qt::UserRole).toString()));
         m_doc->setProperty("docFull", false);
+        setMarkdown(m_doc, index.data(Qt::UserRole).toString());
         placeControls(m_doc);
         m_doc->setProperty("docName", name);
         m_doc->setProperty("docPath", index.data(Qt::UserRole + 1));
@@ -585,8 +601,8 @@ void QLispCompleter::updateDoc()
         }
     }
 
-    m_doc->setHtml(Utility::md2html(doc));
     m_doc->setProperty("docFull", false);
+    setMarkdown(m_doc, doc);
     placeControls(m_doc);
     m_doc->setProperty("docName", popup()->currentIndex().data());
     m_doc->setProperty("docPath", popup()->currentIndex().data(Qt::UserRole + 1));

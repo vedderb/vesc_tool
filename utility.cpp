@@ -3363,6 +3363,18 @@ QString Utility::downloadResource(QString url, QString path, std::function<void(
         return tr("Download Failed");
     }
 
+    return replaceResource(file, path);
+}
+
+/**
+ * @brief Utility::replaceResource
+ * Replace a resource file (.rcc) with what was written to file and load it.
+ *
+ * @return
+ * What went wrong, or an empty string when the new file is loaded.
+ */
+QString Utility::replaceResource(QSaveFile &file, QString path)
+{
     // Windows cannot replace the file while it is loaded
     QResource::unregisterResource(path);
     const bool saved = file.commit();

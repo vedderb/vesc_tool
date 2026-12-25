@@ -24,6 +24,7 @@
 #include <QMetaEnum>
 #include <cstdint>
 #include <functional>
+#include <QSaveFile>
 #include <QQuickWindow>
 #include <QtGui/qpa/qplatformwindow.h>
 #include "vescinterface.h"
@@ -191,6 +192,7 @@ public:
 
     Q_INVOKABLE static bool downloadUrlEventloop(QString path, QString dest);
     static QString downloadResource(QString url, QString path, std::function<void(qint64, qint64)> progress);
+    static QString replaceResource(QSaveFile &file, QString path);
     static void logDownload(QNetworkReply *reply, QString dest = QString());
 
     Q_INVOKABLE static QString md2html(QString md);

@@ -304,6 +304,7 @@ static void showHelp()
     qDebug() << "--bridgeAppData : Send app data (such as data from send-data in LispBM) to stdout.";
     qDebug() << "--offscreen : Use offscreen QPA so that X is not required for the CLI-mode.";
     qDebug() << "--downloadPackageArchive : Download package archive to application data directory.";
+    qDebug() << "--installPackageArchive [path] : Use a locally built package archive (vesc_pkg_all.rcc) in place of the downloaded one, to test it. --downloadPackageArchive gets the published one back.";
     qDebug() << "--lispAiCheck [file:optPlatform:optFirmware] : Check a LispBM file as the Lisp assistant checks the code of the model, one line per problem. The platform is ESC or Express.";
     qDebug() << "--lispAiPrompt [task:requestFile:optCodeFile] : Print the chat messages of the Lisp assistant for a task and request as JSON.";
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
@@ -637,6 +638,7 @@ int main(int argc, char *argv[])
     bool bridgeAppData = false;
     bool offscreen = false;
     bool downloadPackageArchive = false;
+    QString packageArchivePath = "";
     QString lispAiCheckPath = "";
     QString lispAiPromptArgs = "";
     QString lispAiSearchQuery = "";
@@ -1054,6 +1056,18 @@ int main(int argc, char *argv[])
             found = true;
         }
 
+        if (str == "--installPackageArchive") {
+            if ((i + 1) < args.size()) {
+                i++;
+                packageArchivePath = args.at(i);
+                found = true;
+            } else {
+                i++;
+                qCritical() << "No path to package archive";
+                return 1;
+            }
+        }
+
         if (str == "--lispAiCheck" || str == "--lispAiPrompt" || str == "--lispAiSearch" || str == "--lispAiRun" ||
                 str == "--lispAiLog" || str == "--helpSearch" || str == "--helpAsk") {
             if ((i + 1) < args.size()) {
@@ -1092,6 +1106,19 @@ int main(int argc, char *argv[])
         qDebug() << "Downloading package archive...";
         loader.downloadPackageArchive();
         qDebug() << "Package archive downloaded!";
+    }
+
+    if (!packageArchivePath.isEmpty()) {
+        QCoreApplication appTmp(argc, argv);
+        CodeLoader loader;
+        int packages = 0;
+        const QString error = loader.installPackageArchive(packageArchivePath, &packages);
+        if (!error.isEmpty()) {
+            qCritical().noquote() << "Could not install package archive:" << error;
+            return 1;
+        }
+        qDebug().noquote() << "Installed package archive with" << packages << "packages. If VESC Tool is open, press Refresh on the VESC Packages page.";
+        return 0;
     }
 
     if (!lispAiLogArg.isEmpty()) {

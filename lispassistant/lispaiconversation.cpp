@@ -344,9 +344,22 @@ QString LispAiConversation::problemKey(const QString &text)
     return QString(text).remove(numbers);
 }
 
+// The code of the packages that the code imports itself, such as a library
+static QString packageCode(const QString &code)
+{
+    static const QRegularExpression packageRx("\\(\\s*import\\s+\"pkg[^\"]*\"[^()]*\\)");
+    QString imports;
+    auto it = packageRx.globalMatch(code);
+    while (it.hasNext()) {
+        imports += it.next().captured() + "\n";
+    }
+    return imports.isEmpty() ? QString() : LispAiCheck::importedCode(imports, QString(), 1);
+}
+
+// The trial run loads packages, but not other files
 bool LispAiConversation::canTry(const QString &code) const
 {
-    return LispAiTrial::isAvailable() && !LispAiCheck::needsContext(code, mContext);
+    return LispAiTrial::isAvailable() && !LispAiCheck::needsContext(code + "\n" + packageCode(code), mContext);
 }
 
 // What runs in the trial of an answer: the file with the code in it, or the code with what it uses
@@ -380,7 +393,7 @@ static bool isMissingInSimulation(const QString &error)
 }
 
 // What the errors of LispBM usually come from
-static QString errorHint(const QString &error)
+static QString errorHint(const QString &error, const QString &code)
 {
     // The form of the function that got something wrong says more than the kind of the error
     static const QRegularExpression inRx("\\bIn: ([^,\\s]+)");
@@ -401,6 +414,11 @@ static QString errorHint(const QString &error)
     } else if (error.contains("In: hw-set-out")) {
         return QObject::tr("`hw-set-out` takes two numbers: the output 1, 2 or 3, and 1 for on or 0 for off. It does not "
                            "take t or nil, so write `(hw-set-out 1 (if condition 1 0))`.");
+    } else if (error.contains("bound to: nil, In: ix") && code.contains("lib_io_39p")) {
+        // The error is inside of the library, and models counted the outputs from 0 or 1
+        return QObject::tr("`io-write` and `io-pwm` got a pin that is not an output. Their first argument is the number of "
+                           "the pin on the connector, so pin 18 is `(io-pwm 18 500 0.5)`. The pins with PWM are 18, 19, 31, "
+                           "32 and 35.");
     } else if (error.startsWith("out_of_stack")) {
         return QObject::tr("A thread ran out of stack. Give it a larger one, such as `(loopwhile-thd 150 t ...` or "
                            "`(spawn 150 function)`.");
@@ -438,7 +456,8 @@ void LispAiConversation::trialFinished(const LispAiTrial::Result &r)
         }
         for (const auto &e: r.incomplete ? QStringList() : r.errors.mid(0, 2)) {
             if (!isMissingInSimulation(e)) {
-                mFileFacts.append((tr("It stopped with this error in a trial run: %1.").arg(e) + " " + errorHint(e)).trimmed());
+                mFileFacts.append((tr("It stopped with this error in a trial run: %1.").arg(e) + " " +
+                                   errorHint(e, mTriedFile)).trimmed());
             }
         }
         for (const auto &p: problems) {
@@ -466,7 +485,7 @@ void LispAiConversation::trialFinished(const LispAiTrial::Result &r)
             continue;
         }
         mAnswer.issues.append({0, (tr("The code stopped with an error in a trial run: %1.").arg(e) + " " +
-                                   errorHint(e)).trimmed(), true});
+                                   errorHint(e, runCode())).trimmed(), true});
     }
     for (const auto &p: problems) {
         if (!excuse || !mOldTrialProblems.contains(problemKey(p))) {
@@ -477,17 +496,10 @@ void LispAiConversation::trialFinished(const LispAiTrial::Result &r)
     finishAnswer();
 }
 
-// The context of the file, and the code of the packages that an answer imports itself, such as a library, so that
-// the functions of those are known too
+// The context of the file, and the packages of the answer, so that the functions of those are known too
 QString LispAiConversation::contextOf(const QString &code) const
 {
-    static const QRegularExpression packageRx("\\(\\s*import\\s+\"pkg[^\"]*\"[^()]*\\)");
-    QString imports;
-    auto it = packageRx.globalMatch(code);
-    while (it.hasNext()) {
-        imports += it.next().captured() + "\n";
-    }
-    return imports.isEmpty() ? mContext : mContext + LispAiCheck::importedCode(imports, QString(), 1);
+    return mContext + packageCode(code);
 }
 
 // The problems of the code of an answer, with the lines as they are in that code

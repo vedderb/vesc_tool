@@ -69,8 +69,9 @@ The names of the pins are from the datasheet and only a convention. Nothing in t
 
 ## VL IO 39P and the library IO 39P
 
-1. Connect to the Express, which is the device STR365 IO in the list of CAN devices, and install the package **VL IO 39P** from **VESC Packages**. Nothing else has to be done on the Express. A package that was installed there before is replaced.
-2. Write the script on the motor controller, with the two lines that load the library and `io-init` with the CAN ID of the Express.
+1. Press **Update Archive** on the page **VESC Packages**. VESC Tool has its own copy of all packages and libraries, which is only updated then, so do this each time you start to develop something. Without the library in it the upload of a script stops with the message `Imported file not found`.
+2. Connect to the Express, which is the device STR365 IO in the list of CAN devices, and install the package **VL IO 39P** from **VESC Packages**. Nothing else has to be done on the Express. A package that was installed there before is replaced.
+3. Write the script on the motor controller, with the two lines that load the library and `io-init` with the CAN ID of the Express.
 
 After `io-stream` the Express sends the state of its pins over the CAN-bus all the time, so reading does not wait. Writing does not wait either: the new value is sent at once, and the library repeats all outputs 10 times per second in case a frame is lost. The pins of the motor controller are read and written directly. The motor controller and the Express both need firmware 7.00 or later.
 

@@ -1,7 +1,8 @@
 ; VESC Maxim, Maxim+ and Pronto: drive modes from switches on the 39-pin
 ; connector, each with a part of the motor current and a top speed. This
 ; script runs on the motor controller. The package VL IO 39P has to be
-; installed on the Express that is built in (STR365 IO).
+; installed on the Express that is built in (STR365 IO). If the import is not
+; found, press Update Archive on the VESC Packages page.
 ; Each switch connects its pin to 12 V or GND when it is closed: reverse on
 ; pin 37 of the connector, eco on pin 38 and the sidestand on pin 26. Without
 ; any of them the mode is normal.

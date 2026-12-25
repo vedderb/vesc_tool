@@ -171,7 +171,7 @@ PageLisp::PageLisp(QWidget *parent) :
     });
     ui->splitter->insertWidget(1, mAssistant);
     ui->splitter->setCollapsible(1, false);
-    mAssistant->setMinimumWidth(250);
+    mAssistant->setMinimumWidth(290);
     connect(ui->assistantButton, &QPushButton::toggled, this, [this](bool checked) {
         mAssistant->setVisible(checked);
         auto sizes = ui->splitter->sizes();

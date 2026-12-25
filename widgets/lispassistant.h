@@ -69,6 +69,7 @@ private:
     QPushButton *mInsertButton;
     QPushButton *mNewTabButton;
     QPushButton *mCopyButton;
+    QPushButton *mRetryButton;
 
     // Markdown of the finished turns and the answer that is being written
     QString mTranscript;
@@ -80,10 +81,13 @@ private:
     LispAiEdit mCodeEdit;
     // The code that was made from a DBC file, which the code of the model calls
     QString mDbcCode;
+    // The file as it was after the code of the last answer was inserted, or empty when it was not
+    QString mInserted;
     QTimer mRenderTimer;
 
     QString target(QString *platform, QString *firmware) const;
     void send();
+    void retry();
     void insert();
     LispAiEdit editNow(ScriptEditor *editor) const;
     void answered(const LispAiConversation::Answer &answer);

@@ -95,6 +95,7 @@
         <file>res/LispBM/Assistant/play_tones.lisp</file>
         <file>res/LispBM/Assistant/qml_data.lisp</file>
         <file>res/LispBM/Assistant/ride_modes.lisp</file>
+        <file>res/LispBM/Assistant/ride_modes_speed.lisp</file>
         <file>res/LispBM/Assistant/uart_frames.lisp</file>
         <file>res/LispBM/Assistant/util_angle.lisp</file>
         <file>res/LispBM/Assistant/util_checksum.lisp</file>

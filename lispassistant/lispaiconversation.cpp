@@ -393,7 +393,7 @@ static bool isMissingInSimulation(const QString &error)
 }
 
 // What the errors of LispBM usually come from
-static QString errorHint(const QString &error)
+static QString errorHint(const QString &error, const QString &code)
 {
     // The form of the function that got something wrong says more than the kind of the error
     static const QRegularExpression inRx("\\bIn: ([^,\\s]+)");
@@ -414,6 +414,11 @@ static QString errorHint(const QString &error)
     } else if (error.contains("In: hw-set-out")) {
         return QObject::tr("`hw-set-out` takes two numbers: the output 1, 2 or 3, and 1 for on or 0 for off. It does not "
                            "take t or nil, so write `(hw-set-out 1 (if condition 1 0))`.");
+    } else if (error.contains("bound to: nil, In: ix") && code.contains("lib_io_39p")) {
+        // The error is inside of the library, and models counted the outputs from 0 or 1
+        return QObject::tr("`io-write` and `io-pwm` got a pin that is not an output. Their first argument is the number of "
+                           "the pin on the connector, so pin 18 is `(io-pwm 18 500 0.5)`. The pins with PWM are 18, 19, 31, "
+                           "32 and 35.");
     } else if (error.startsWith("out_of_stack")) {
         return QObject::tr("A thread ran out of stack. Give it a larger one, such as `(loopwhile-thd 150 t ...` or "
                            "`(spawn 150 function)`.");
@@ -451,7 +456,8 @@ void LispAiConversation::trialFinished(const LispAiTrial::Result &r)
         }
         for (const auto &e: r.incomplete ? QStringList() : r.errors.mid(0, 2)) {
             if (!isMissingInSimulation(e)) {
-                mFileFacts.append((tr("It stopped with this error in a trial run: %1.").arg(e) + " " + errorHint(e)).trimmed());
+                mFileFacts.append((tr("It stopped with this error in a trial run: %1.").arg(e) + " " +
+                                   errorHint(e, mTriedFile)).trimmed());
             }
         }
         for (const auto &p: problems) {
@@ -479,7 +485,7 @@ void LispAiConversation::trialFinished(const LispAiTrial::Result &r)
             continue;
         }
         mAnswer.issues.append({0, (tr("The code stopped with an error in a trial run: %1.").arg(e) + " " +
-                                   errorHint(e)).trimmed(), true});
+                                   errorHint(e, runCode())).trimmed(), true});
     }
     for (const auto &p: problems) {
         if (!excuse || !mOldTrialProblems.contains(problemKey(p))) {

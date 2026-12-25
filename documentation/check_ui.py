@@ -189,7 +189,12 @@ check(re.search(r"#define ENCODER_SIN_VOLTS\s+ADC_VOLTS\(ADC_IND_EXT\)[\s\S]*#de
 # Without a pin for SCK it is the pin of Hall 1, which SPI1 does not have, and neither does it have PB2
 sck = {n for n in labs if re.search(r"^#define HW_SPI_PIN_SCK\s+(3|5)\b", labs[n], re.M)}
 check(not sck, "encoders/connections.md: VESC Labs controllers with SPI clock are %s" % sorted(sck))
+# So none has an SPI port, although the product pages name SPI
+check(not has("HW_SPI_DEV") and not re.search(r"^- USB.*\bSPI\b", read(HERE + "/controllers/README.md"), re.M), "controllers/README.md: SPI of the VESC Labs controllers")
 check(has("HW_HAS_DUAL_MOTORS") == duets, "VESC Labs controllers with two motors")
+# The control loop runs at half of the zero vector frequency, and the default of that is not the one of VESC Tool everywhere
+fzv = {n: re.findall(r"#define MCCONF_FOC_F_ZV\s+(\d+)", t) for n, t in labs.items()}
+check(all(fzv[n] == ["23000" if n in duets else "30000"] for n in labs), "data-analysis/sampled-data.md: 15 kHz, and 11.5 kHz on the Duets, is half of %s" % fzv)
 released = {n for n, t in labs.items() if "Prevent the uart-pins from interfering" in t}
 check(released == {"maxim", "maximp", "pronto"}, "encoders/connections.md: UART on the sensor pins is on %s" % sorted(released))
 check(not has("SENSOR_PORT_5V"), "encoders/connections.md: VESC Labs controllers that can switch the supply")
@@ -249,7 +254,7 @@ FACTS = [
     ("realtime-data.md", "in UTC", "vescinterface.cpp", r"auto t = QDateTime::currentDateTimeUtc\(\)\.time\(\)"),
     ("sampled-data.md", "up to 1000", "pages/pagesampleddata.ui", r'"samplesBox">[\s\S]*?"maximum">\s*<number>1000<'),
     ("sampled-data.md", "sets it from the samples when they arrive or are loaded", "pages/pagesampleddata.cpp", r"(updateSampleFreq\(\);[\s\S]*){2}"),
-    ("sampled-data.md", "which is 15000 with the default settings", os.path.relpath(conf, ROOT), r"<foc_f_zv>[\s\S]*?<valDouble>30000</valDouble>"),
+    ("sampled-data.md", "half of **Zero Vector Frequency**", "../bldc/motor/mcpwm_foc.c", r"return get_motor_now\(\)->m_conf->foc_f_zv \* 0\.5;"),
     ("sampled-data.md", "2^6 = 64 samples", "digitalfiltering.cpp", r"int taps = 1 << bits;"),
     ("sampled-data.md", "`T;I1;I2;I3;V1;V2;V3;I_tot;V_zero;Phase;Status`", "pages/pagesampleddata.cpp", r'"T;I1;I2;I3;V1;V2;V3;I_tot;V_zero;Phase;Status'),
     ("sampled-data.md", "Shortcut: P.", "pages/pagesampleddata.cpp", r'sampleTriggerStartButton->setShortcut\(QKeySequence\("P"\)\)'),
@@ -367,7 +372,6 @@ another package stops working while sampling
 the power was cut.
 no commands.
 a limit.
-once after a firmware update or a restart from vesc tool it is normal
 scripts after the restart.
 uses the default settings instead
 do not raise the limits to get more power.

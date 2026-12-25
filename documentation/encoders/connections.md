@@ -64,7 +64,7 @@ These need a controller with SPI on the COMM port.
 | AS5X47U, MT6816, MT6835, MA782 | SCK, MISO, MOSI, NSS (CS) | ADC, UART and I2C |
 | AD2S1205 | SCK, MISO, NSS (CS) | ADC, UART and I2C |
 | BISSC | CLK on SCK and data on MISO, through an RS422 transceiver such as MAX490 | ADC, UART and I2C |
-| TLE5012 (SSC HW) | ADC1 as SCK, TX as DATA, NSS as CS | ADC, UART and I2C |
+| TLE5012 (SSC HW) | SCK, data on MOSI, NSS (CS) | ADC, UART and I2C |
 | TS5700N8501 | TX and RX, through an RS485 transceiver such as ADM485, with ADC1 as direction | UART and ADC. The controller turns them off by itself. |
 
 On most of them SCK is the same pin as ADC1, MISO is ADC2, and NSS is either a pin of its own or RX.

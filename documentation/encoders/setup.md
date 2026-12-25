@@ -24,7 +24,7 @@ The setup finds an AS5047 on the hall sensor port by itself. For all other types
 The controller needs the middle and the size of the two signals. Find them before the detection:
 
 1. Set **Sensor Port Mode** to **Sin/Cos Encoder** and **Sensor Mode** to **Encoder**, and write the motor configuration. With **Sensor Mode** on **Hall Sensors** VESC Classic, Classic+, Maxim, Maxim+ and Pronto pull these inputs high, so the voltages are wrong.
-2. Look at the voltages while you turn the motor slowly by hand, at least one full turn of the encoder. The package **Oscilloscope** shows them, or a LispBM script with `(get-adc 20)` for sin and `(get-adc 21)` for cos, from firmware 6.06.
+2. Look at the voltages while you turn the motor slowly by hand, at least one full turn of the encoder. From firmware 6.06 a LispBM script reads them with `(get-adc 20)` for sin and `(get-adc 21)` for cos. The LispBM example `encoder_sincos_cal.lbm` does that and calculates the four values while it runs: `s-ofs`, `s-amp`, `c-ofs` and `c-amp`. The package **Oscilloscope** also shows the voltages.
 3. Note the highest and the lowest voltage of each signal.
 4. **Sine Offset** is the middle: (highest + lowest) / 2. **Sine Amplitude** is half of the difference: (highest - lowest) / 2. Do the same for cos.
 

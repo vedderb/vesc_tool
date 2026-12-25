@@ -24,7 +24,7 @@ sources: bldc comm/comm_can.c send_can_status cancom_status_thread decode_msg co
 
 ## The motor runs for a second and stops
 
-This is the [timeout](motor-control.md). Send the command continuously, for example 50 times per second. If it only happens when VESC Tool is not connected, it is the same problem, as VESC Tool keeps the controller alive while it is connected.
+This is the [timeout](motor-control.md). Send the command continuously, for example 50 times per second. If it only happens when VESC Tool is not connected, it is the same problem, as VESC Tool keeps the controller alive while **Send Alive Commands** is on.
 
 ## The motor gets full current from a small request
 

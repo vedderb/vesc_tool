@@ -11,7 +11,7 @@ Shows currents, speed, temperatures and faults while the motor runs. Use it to c
 ## How to use it
 
 1. Connect to the controller.
-2. Turn on **RT** under **LIVE** in the toolbar. **Streaming** and the real rate show at the top right.
+2. Turn on **RT** at **LIVE** in the toolbar on the right. **Streaming** and the real rate show at the top right.
 3. Run the motor.
 4. Press a name above the plot to hide that line, and again to show it.
 
@@ -26,7 +26,7 @@ The plots keep the latest 500 readings.
 | ERPM | Electrical speed. Divide by the number of pole pairs, which is half the number of magnets, to get RPM. |
 | Battery current | Positive when power is taken from the battery, negative when the motor brakes and charges it |
 | Motor current | Positive when the motor drives, negative when it brakes. It is much higher than the battery current at low speed, and that is normal. |
-| MOSFET, Motor | Temperatures. The end of the bar is marked from where the current limit starts to go down (**Motor Settings > General > Temperature**). |
+| MOSFET, Motor | Temperatures. The end of the bar is marked from where the temperature limit starts (**Motor Settings > General > Temperature**). The current for acceleration starts to go down [a bit before the mark](../faults/temperature.md). |
 | Fault | The fault right now, or **None** |
 | Volts in | Voltage at the controller |
 | Ah and Wh drawn, charged | Energy from and back to the battery |
@@ -67,7 +67,7 @@ If **Obs vs Enc** goes round and round while the motor runs, the ratio or the di
 2. Turn on **RT**. Also turn on **IMU** if you want the IMU in the log.
 3. Press **Log** on the page. Press it again to stop.
 
-Each press starts a new file with the date and time as its name. A row is written each time values arrive, so with **RT** off the file stays empty.
+Each press starts a new file with the date and time as its name. A row is written each time values arrive, so with **RT** off the file only gets the row with the names.
 
 To look at it, go to [Log Analysis](log-analysis.md) and press **Source > Realtime > Open current**.
 

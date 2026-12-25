@@ -11,7 +11,7 @@ Shows the angles and sensors of the IMU, which measures how the controller is ti
 ## How to use it
 
 1. Set up the IMU, either with **Setup IMU** on the **Welcome & Wizards** page, which also calibrates it, or with **App Settings > IMU > IMU Type**.
-2. Turn on **IMU** under **LIVE** in the toolbar.
+2. Turn on **IMU** at **LIVE** in the toolbar on the right.
 3. Tilt the device and watch the plots.
 
 The plots keep the latest 500 readings and always fit themselves to the data.
@@ -24,7 +24,7 @@ The plots keep the latest 500 readings and always fit themselves to the data.
 | Accel/Gyro/Mag | The sensors: acceleration in G, turning speed in degrees per second, and magnetic field in µT |
 | 3D Plot | A model that turns with the device |
 
-Yaw has no fixed reference without a magnetometer, so it slowly drifts. That is normal. Turn off **Use Yaw (will drift)** to keep the model still.
+Yaw has no fixed reference, so it slowly drifts. That is normal. The model only follows the yaw when **Use Yaw (will drift)** is turned on.
 
 ## Checking the IMU
 
@@ -34,7 +34,7 @@ With the device flat and still:
 - All three gyro values are close to 0.
 - **Roll** and **Pitch** are close to 0.
 
-Then turn the device and look at the 3D model. It should follow in the same direction. If it moves the wrong way, or another axis moves, set **Imu Rotation Roll**, **Imu Rotation Pitch** and **Imu Rotation Yaw** in **App Settings > IMU** to how the controller is mounted.
+Then tilt the device and look at the 3D model. It should follow in the same direction. If it moves the wrong way, or another axis moves, set **Imu Rotation Roll**, **Imu Rotation Pitch** and **Imu Rotation Yaw** in **App Settings > IMU** to how the controller is mounted.
 
 ## Problems
 
@@ -42,4 +42,4 @@ Then turn the device and look at the 3D model. It should follow in the same dire
 - **All values are 0**: **IMU Type** is off, or it is set to a sensor that is not there. Not all hardware has an IMU.
 - **The angles move while the device is still**: the gyro offsets are wrong. Run **Setup IMU** again and keep the device still during the calibration.
 - **The angles are wrong when accelerating**: the acceleration of the vehicle looks like tilt to the sensor. **Accelerometer Confidence Decay** sets how much the acceleration is trusted.
-- **Mag stays at 0**: most IMUs have no magnetometer. With one, **Use magnetometer** must be on.
+- **Mag stays at 0**: most IMUs have no magnetometer, and those in VESC Labs controllers have none. With an MPU9150 or MPU9250, **Use magnetometer** must be on. The angles do not use it.

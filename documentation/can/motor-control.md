@@ -38,7 +38,7 @@ Values outside the limits in the motor settings are reduced to the limit.
 
 The motor is switched off when no command has arrived for the time in **App Settings > General > Timeout**, which is **1 second** by default. Send the command again and again, for example 50 times per second, also when the value does not change. The **Timeout Brake Current** brakes after a timeout instead of letting the motor roll.
 
-VESC Tool sends alive packets while it is connected, which also prevents the timeout. A program that sends too rarely can therefore seem to work until VESC Tool disconnects.
+VESC Tool sends alive packets while **Send Alive Commands** is on in its toolbar, which also prevents the timeout. The buttons that run the motor from VESC Tool turn it on. A program that sends too rarely can therefore seem to work until VESC Tool disconnects.
 
 ## ERPM is not RPM
 

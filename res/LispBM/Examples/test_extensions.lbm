@@ -235,13 +235,12 @@
         ((override-temp-motor 0.2)                   is-true)
 ))
 
-(def test-res (loopforeach i test-cmds
-        (let (
-                (cmd (ix i 0))
-                (res-expr (ix i 1))
-                (res (eval cmd))
-                (ok (eval (eval res-expr)))
-            )
+(def test-res (loopforeach i test-cmds {
+            (var cmd (ix i 0))
+            (var res-expr (ix i 1))
+            (var res (eval cmd))
+            (var ok (eval (eval res-expr)))
+            
             (if (eq ok true)
                 {
                     (print (str-merge "Testing " (to-str cmd) "... OK! Res: " (to-str res)))
@@ -252,7 +251,7 @@
                     (break false)
                 }
             )
-)))
+}))
 
 (if test-res
     (print "All tests passed!")

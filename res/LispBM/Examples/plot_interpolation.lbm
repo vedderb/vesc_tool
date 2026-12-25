@@ -36,28 +36,26 @@
         (t val)
 ))
 
-(defun interpolate (val tab fun)
-    (let (
-            (ind (looprange i 0 (length tab)
-                    (if (> (first (ix tab i)) val)
-                        (break i)
-                        i
-            )))
-            (last-ind (- (length tab) 1))
-            (y0 (second (ix tab (trunc (- ind 2) 0 last-ind))))
-            (y1 (second (ix tab (trunc (- ind 1) 0 last-ind))))
-            (y2 (second (ix tab ind)))
-            (y3 (second (ix tab (trunc (+ ind 1) 0 last-ind))))
-            (p0 (first (ix tab (trunc (- ind 1) 0 last-ind))))
-            (p1 (first (ix tab ind)))
-            (mu (if (= ind 0)
-                    0.0
-                    (trunc (/ (- val p0) (- p1 p0)) 0.0 1.0)
-            ))
-        )
-
+(defun interpolate (val tab fun) {
+        (var ind (looprange i 0 (length tab)
+                (if (> (first (ix tab i)) val)
+                    (break i)
+                    i
+        )))
+        (var last-ind (- (length tab) 1))
+        (var y0 (second (ix tab (trunc (- ind 2) 0 last-ind))))
+        (var y1 (second (ix tab (trunc (- ind 1) 0 last-ind))))
+        (var y2 (second (ix tab ind)))
+        (var y3 (second (ix tab (trunc (+ ind 1) 0 last-ind))))
+        (var p0 (first (ix tab (trunc (- ind 1) 0 last-ind))))
+        (var p1 (first (ix tab ind)))
+        (var mu (if (= ind 0)
+                0.0
+                (trunc (/ (- val p0) (- p1 p0)) 0.0 1.0)
+        ))
+        
         (fun y0 y1 y2 y3 mu)
-))
+})
 
 (defun plot-range (start end points tab fun)
     (looprange i 0 points {

@@ -54,35 +54,37 @@
             (crc 0xFFFF)
             (xor 0)
             (tabind 0)
-        )
-        (looprange it 0 (buflen msg) {
-                (setq xor (bufget-i8 msg it))
-                (setq xor (bitwise-xor xor crc))
-                (setq crc (shr crc 8))
-                (setq tabind  (* 2 (bitwise-and xor 0xFF)))
-                (setq crc (bitwise-xor crc (bufget-u16 crc-tab16 tabind)))
+        ) {
+            (looprange it 0 (buflen msg) {
+                    (setq xor (bufget-i8 msg it))
+                    (setq xor (bitwise-xor xor crc))
+                    (setq crc (shr crc 8))
+                    (setq tabind  (* 2 (bitwise-and xor 0xFF)))
+                    (setq crc (bitwise-xor crc (bufget-u16 crc-tab16 tabind)))
+            })
+            
+            crc
         })
-        
-        crc
-))
+)
 
 ; Functional recursive style
-(defun crc16-c (msg)
-    (let ((crc16-tmp (fn (len crc it)
-                    (if (> len 0)
-                        (crc16-tmp
-                            (- len 1)
-                            (bitwise-xor
-                                (shr crc 8)
-                                (bufget-u16 crc-tab16
-                                    (* 2 (bitwise-and (bitwise-xor (bufget-i8 msg it) crc) 0xFF))
-                            ))
-                            (+ it 1)
-                        )
-                        crc
-                ))
-        )) (crc16-tmp (buflen msg) 0xFFFF 0)
-))
+(defun crc16-c (msg) {
+        (var crc16-tmp (fn (len crc it)
+                (if (> len 0)
+                    (crc16-tmp
+                        (- len 1)
+                        (bitwise-xor
+                            (shr crc 8)
+                            (bufget-u16 crc-tab16
+                                (* 2 (bitwise-and (bitwise-xor (bufget-i8 msg it) crc) 0xFF))
+                        ))
+                        (+ it 1)
+                    )
+                    crc
+        )))
+        
+        (crc16-tmp (buflen msg) 0xFFFF 0)
+})
 
 (def a [1 2 3 4 5])
 

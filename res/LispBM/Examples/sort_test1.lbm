@@ -1,17 +1,17 @@
-(defun sort2 (f lst)
-    (let (
-            (insert (fn (elt f sorted-lst)
-                    (if (eq sorted-lst nil)
-                        (list elt)
-                        (if (f elt (car sorted-lst))
-                            (cons elt sorted-lst)
-                            (cons (car sorted-lst) (insert elt f (cdr sorted-lst)))
-            ))))
-        )
+(defun sort2 (f lst) {
+        (var insert (fn (elt f sorted-lst)
+                (if (eq sorted-lst nil)
+                    (list elt)
+                    (if (f elt (car sorted-lst))
+                        (cons elt sorted-lst)
+                        (cons (car sorted-lst) (insert elt f (cdr sorted-lst)))
+        ))))
+        
         (if (eq lst nil)
             nil
             (insert (car lst) f (sort2 f (cdr lst)))
-)))
+        )
+})
 
 (rand 110) ; seed 110
 

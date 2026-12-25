@@ -164,12 +164,12 @@
 ; TIM3 CH2: GPIOC PIN7 (e.g. HALL2 on VESC6)
 ; TIM4 CH1: GPIOB PIN6 (e.g. PPM on VESC6)
 ; TIM4 CH2: GPIOB PIN7
-(let (
-        (use-ch2 0) ; 0 means CH1
-        (use-tim4 0) ; 0 means TIM3
-    (is-rgbw 1)) ; Some adressable LEDs have an extra white channel. Set this to 1 to use it
+{
+    (var use-ch2 0) ; 0 means CH1
+    (var use-tim4 0) ; 0 means TIM3
+    (var is-rgbw 1) ; Some adressable LEDs have an extra white channel. Set this to 1 to use it
     (ext-ws2812-init led-num use-ch2 use-tim4 is-rgbw)
-)
+}
 
 (def colors '(
         0x00550000i32

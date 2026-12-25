@@ -19,6 +19,7 @@
 
 #include "llmmodels.h"
 #include "llmclient.h"
+#include "llmhelplog.h"
 #include "llmlocal.h"
 #include "utility.h"
 #include <QButtonGroup>
@@ -73,6 +74,39 @@ static QLabel *newLabel(const char *kind)
         label->setProperty(kind, true);
     }
     return label;
+}
+
+// The file to write, or nothing when that was canceled
+static QString askForFile(QWidget *parent, const QString &title, const QString &name, const QString &ending,
+                          const QString &filter)
+{
+    const QString file = name + "_" + QDate::currentDate().toString("yyyy-MM-dd") + ending;
+    QString path = QFileDialog::getSaveFileName(parent, title,
+            QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(file), filter);
+    if (!path.isEmpty() && !path.endsWith(ending, Qt::CaseInsensitive)) {
+        path += ending;
+    }
+    return path;
+}
+
+bool LlmModels::exportHelp(QWidget *parent, QString *message)
+{
+    int questions = 0, reports = 0;
+    LlmHelpLog::count(&questions, &reports);
+    if (questions + reports == 0) {
+        *message = tr("There are no questions to the help in the log, and no reports");
+        return false;
+    }
+
+    const QString path = askForFile(parent, tr("Export Help Questions and Reports"), "vesc_tool_help", ".txt",
+                                    tr("Text files (*.txt)"));
+    if (path.isEmpty()) {
+        return true;
+    }
+    const bool ok = LlmHelpLog::exportText(path);
+    *message = (ok ? tr("The questions and reports are in %1") : tr("Could not write %1")).
+            arg(QDir::toNativeSeparators(path));
+    return ok;
 }
 
 void LlmModels::open(QWidget *parent)
@@ -524,45 +558,71 @@ QWidget *LlmModels::logSettings()
     info->setContentsMargins(kIndent, 0, 0, 0);
     info->setText(tr("For finding out why an answer was not good. The log has your requests and questions, the code "
                      "and documentation that went with them, and the answers. The key of a server is never in it. "
-                     "It stays on this computer, and the oldest files are removed when it is larger than 200 MB."));
+                     "It stays on this computer, and the oldest files are removed when it is larger than 200 MB.\n\n"
+                     "Code has what the Lisp Assistant was asked. Help has the questions to the help, and what you "
+                     "reported as incorrect in it, which is kept also when the log is off. Its export is a text with "
+                     "only the reports, the questions and the answers."));
 
-    mLogText = new QLabel;
-    mLogExport = new QPushButton(tr("Export as Zip..."));
-    mLogExport->setAutoDefault(false);
+    auto files = new QGridLayout;
+    files->setContentsMargins(kIndent, 8, 0, 0);
+    files->setHorizontalSpacing(12);
+    files->setColumnStretch(1, 1);
+    auto addFiles = [files](const QString &name, const QString &button, QLabel **text, QPushButton **save) {
+        *text = new QLabel;
+        *save = new QPushButton(button);
+        (*save)->setAutoDefault(false);
+        const int row = files->rowCount();
+        files->addWidget(new QLabel(name), row, 0);
+        files->addWidget(*text, row, 1);
+        files->addWidget(*save, row, 2);
+    };
+    addFiles(tr("Code"), tr("Export as Zip..."), &mLogCodeText, &mLogCodeExport);
+    addFiles(tr("Help"), tr("Export as Text..."), &mLogHelpText, &mLogHelpExport);
+    addFiles(tr("All"), tr("Export as Zip..."), &mLogText, &mLogExport);
     mLogClear = new QPushButton(tr("Clear"));
     mLogClear->setAutoDefault(false);
-    connect(mLogExport, &QPushButton::clicked, this, [this]() {
-        const QString name = "vesc_tool_log_" + QDate::currentDate().toString("yyyy-MM-dd") + ".zip";
-        QString path = QFileDialog::getSaveFileName(this, tr("Export Log"),
-                QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(name),
-                tr("Zip files (*.zip)"));
+    files->addWidget(mLogClear, files->rowCount() - 1, 3);
+
+    auto exportZip = [this](const QString &title, const QString &name, const QStringList &names) {
+        const QString path = askForFile(this, title, name, ".zip", tr("Zip files (*.zip)"));
         if (path.isEmpty()) {
             return;
         }
-        if (!path.endsWith(".zip", Qt::CaseInsensitive)) {
-            path += ".zip";
-        }
-        if (LlmLog::exportZip(path)) {
+        if (LlmLog::exportZip(path, names)) {
             mStatus->setText(tr("The log is in %1").arg(QDir::toNativeSeparators(path)));
             fit();
         } else {
             showError(tr("Could not write %1").arg(QDir::toNativeSeparators(path)));
         }
+    };
+    connect(mLogExport, &QPushButton::clicked, this, [exportZip]() {
+        exportZip(tr("Export Log"), "vesc_tool_log", LlmLog::files());
+    });
+    connect(mLogCodeExport, &QPushButton::clicked, this, [exportZip]() {
+        exportZip(tr("Export Code Questions"), "vesc_tool_code_questions", LlmLog::files(LlmLog::Code));
+    });
+    connect(mLogHelpExport, &QPushButton::clicked, this, [this]() {
+        QString message;
+        if (!exportHelp(this, &message)) {
+            showError(message);
+        } else if (!message.isEmpty()) {
+            mStatus->setText(message);
+            fit();
+        }
     });
     connect(mLogClear, &QPushButton::clicked, this, [this]() {
-        if (QMessageBox::question(this, tr("Clear Log"), tr("Remove all files of the log from this computer?")) ==
-                QMessageBox::Yes) {
+        int questions = 0, reports = 0;
+        LlmHelpLog::count(&questions, &reports);
+        QString text = tr("Remove all files of the log from this computer?");
+        if (reports > 0) {
+            text += "\n\n" + tr("What you reported as incorrect in the help is in them too.");
+        }
+        if (QMessageBox::question(this, tr("Clear Log"), text) == QMessageBox::Yes) {
             LlmLog::clear();
             mStatus->clear();
             showLog();
         }
     });
-
-    auto files = new QHBoxLayout;
-    files->setContentsMargins(kIndent, 6, 0, 0);
-    files->addWidget(mLogText, 1);
-    files->addWidget(mLogExport);
-    files->addWidget(mLogClear);
 
     auto card = new QFrame;
     card->setProperty("card", true);
@@ -578,15 +638,20 @@ QWidget *LlmModels::logSettings()
 
 void LlmModels::showLog()
 {
-    qint64 bytes = 0;
-    const int num = LlmLog::count(&bytes);
-    // A log is small next to a model
-    const QString size = bytes < 1000000 ? QString::number((bytes + 500) / 1000) + " kB" :
-                                           QLocale().toString(bytes / 1.0e6, 'f', 1) + " MB";
-    mLogText->setText(num == 0 ? tr("No files") : num == 1 ? tr("1 file with %1").arg(size) :
+    auto show = [](const QStringList &names, QLabel *text, QPushButton *save) {
+        qint64 bytes = 0;
+        const int num = LlmLog::count(&bytes, names);
+        // A log is small next to a model
+        const QString size = bytes < 1000000 ? QString::number((bytes + 999) / 1000) + " kB" :
+                                               QLocale().toString(bytes / 1.0e6, 'f', 1) + " MB";
+        text->setText(num == 0 ? tr("No files") : num == 1 ? tr("1 file with %1").arg(size) :
                                                              tr("%1 files with %2").arg(num).arg(size));
-    mLogExport->setEnabled(num > 0);
-    mLogClear->setEnabled(num > 0);
+        save->setEnabled(num > 0);
+    };
+    show(LlmLog::files(LlmLog::Code), mLogCodeText, mLogCodeExport);
+    show(LlmLog::files(LlmLog::Help), mLogHelpText, mLogHelpExport);
+    show(LlmLog::files(), mLogText, mLogExport);
+    mLogClear->setEnabled(mLogExport->isEnabled());
 }
 
 // Only what is different, so that the defaults can change and an empty choice stays one

@@ -4,10 +4,12 @@
 
 HEADERS += \
     $$PWD/llmclient.h \
+    $$PWD/llmhelplog.h \
     $$PWD/llmlocal.h \
     $$PWD/llmmodels.h
 
 SOURCES += \
     $$PWD/llmclient.cpp \
+    $$PWD/llmhelplog.cpp \
     $$PWD/llmlocal.cpp \
     $$PWD/llmmodels.cpp

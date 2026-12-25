@@ -57,28 +57,39 @@ QString LlmLog::dir()
 }
 
 // Their names start with the time, so the oldest is first
-static QStringList logFiles()
+QStringList LlmLog::files()
 {
-    return QDir(LlmLog::dir()).entryList({"*.jsonl"}, QDir::Files, QDir::Name);
+    return QDir(dir()).entryList({"*.jsonl"}, QDir::Files, QDir::Name);
 }
 
-QString LlmLog::file()
+QStringList LlmLog::files(Type type)
+{
+    return QDir(dir()).entryList({"*" + ending(type)}, QDir::Files, QDir::Name);
+}
+
+QString LlmLog::ending(Type type)
+{
+    return type == Help ? "_help.jsonl" : "_code.jsonl";
+}
+
+QString LlmLog::file(Type type)
 {
     const QString env = qEnvironmentVariable("LISPAI_LOG");
     if (!env.isEmpty()) {
         return env;
     }
 
-    static QString path;
+    static QString paths[2];
+    QString &path = paths[type];
     if (path.isEmpty() || QFileInfo(path).size() > 20 * 1024 * 1024) {
         path = dir() + "/" + QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss") + "_" +
-               QString::number(QCoreApplication::applicationPid()) + ".jsonl";
+               QString::number(QCoreApplication::applicationPid()) + ending(type);
         // The oldest ones go when there is more than 200 MB of them
-        QStringList files = logFiles();
+        QStringList names = files();
         qint64 bytes = 0;
         count(&bytes);
-        while (bytes > 200 * 1024 * 1024 && !files.isEmpty()) {
-            const QString oldest = dir() + "/" + files.takeFirst();
+        while (bytes > 200 * 1024 * 1024 && !names.isEmpty()) {
+            const QString oldest = dir() + "/" + names.takeFirst();
             bytes -= QFileInfo(oldest).size();
             QFile::remove(oldest);
         }
@@ -86,37 +97,45 @@ QString LlmLog::file()
     return path;
 }
 
-void LlmLog::add(const QString &kind, QJsonObject entry)
+void LlmLog::add(const QString &kind, const QJsonObject &entry, Type type)
 {
-    if (!enabled()) {
-        return;
+    if (enabled()) {
+        write(kind, entry, type);
     }
-    const QString path = file();
+}
+
+bool LlmLog::write(const QString &kind, QJsonObject entry, Type type)
+{
+    const QString path = file(type);
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Append)) {
-        return;
+        return false;
     }
     entry.insert("time", QDateTime::currentDateTime().toString(Qt::ISODate));
     entry.insert("kind", kind);
+    if (type == Help) {
+        // LISPAI_LOG has everything in one file
+        entry.insert("help", true);
+    }
     f.write(QJsonDocument(entry).toJson(QJsonDocument::Compact) + "\n");
+    return f.flush();
 }
 
-int LlmLog::count(qint64 *bytes)
+int LlmLog::count(qint64 *bytes, const QStringList &names)
 {
-    const QFileInfoList files = QDir(dir()).entryInfoList({"*.jsonl"}, QDir::Files);
     if (bytes) {
         *bytes = 0;
-        for (const auto &f: files) {
-            *bytes += f.size();
+        for (const auto &name: names) {
+            *bytes += QFileInfo(dir() + "/" + name).size();
         }
     }
-    return files.size();
+    return names.size();
 }
 
 void LlmLog::clear()
 {
-    for (const auto &name: logFiles()) {
+    for (const auto &name: files()) {
         QFile::remove(dir() + "/" + name);
     }
 }
@@ -143,7 +162,7 @@ static quint32 zipCrc(const QByteArray &data)
 
 // Qt has no class for writing zip files that a program may use, and what a zip file with a few files needs is
 // little: for each file a header and its data, compressed as qCompress does it, then the list of the files.
-bool LlmLog::exportZip(const QString &path)
+bool LlmLog::exportZip(const QString &path, const QStringList &names)
 {
     QFile zip(path);
     if (!zip.open(QIODevice::WriteOnly)) {
@@ -159,7 +178,7 @@ bool LlmLog::exportZip(const QString &path)
 
     QByteArray list;
     int num = 0;
-    for (const auto &name: logFiles()) {
+    for (const auto &name: names) {
         QFile f(dir() + "/" + name);
         if (!f.open(QIODevice::ReadOnly)) {
             continue;
@@ -614,7 +633,7 @@ void LlmClient::log(const QString &error) const
                        {"error", error},
                        {"seconds", mRequestTime.isValid() ? mRequestTime.elapsed() / 1000.0 : 0.0},
                        {"speed", mStats}
-                   });
+                   }, mLogType);
 }
 
 void LlmClient::processLine(const QByteArray &line)

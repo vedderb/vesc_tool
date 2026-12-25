@@ -44,6 +44,8 @@ public:
     bool isBusy() const { return mStep != Idle; }
     // What the model searched for
     QString words() const { return mWords; }
+    // The question in the log, or nothing when it is not kept
+    QString logId() const { return mLogId; }
 
 signals:
     void status(QString text);
@@ -61,11 +63,15 @@ private:
     QString mQuestion;
     QVector<HelpSearch::Turn> mEarlier;
     QVector<HelpSearch::Item> mPage;
+    HelpSearch::Item mAbout;
+    QVector<HelpSearch::Item> mItems;
     QString mText;
     QString mWords;
+    QString mLogId;
     Step mStep = Idle;
 
     void answer(const QString &words);
+    void log(const QString &error);
 };
 
 #endif // HELPASK_H

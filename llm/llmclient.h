@@ -41,24 +41,35 @@ class QProcess;
 // it is empty. Each line is a JSON object with the time and a kind: request is what the user asked, model is one
 // request to the model with all its messages and what came back, answer is what the user got with the result of
 // the check and the trial run, inLisp is that a program in C could not be used and is asked for in LispBM, and
-// failed is an error in place of an answer. The questions of the help panel are
-// in it too, as requests to the model. The messages have the code of the user in them, and never the key of the
-// server.
+// failed is an error in place of an answer. The files that end with _code are those of the Lisp Assistant, and those
+// that end with _help are of the questions to the help, see LlmHelpLog. Only the file of LISPAI_LOG has both.
+// The messages have the code of the user in them, and never the key of the server.
 class LlmLog
 {
 public:
+    // What the Lisp Assistant asks, and the questions to the help
+    enum Type { Code, Help };
+
     static bool enabled();
     static void setEnabled(bool on);
     // The folder of the files. The oldest are removed when it has more than 200 MB.
     static QString dir();
     // The file of this run, which starts a new one at 20 MB
-    static QString file();
-    static void add(const QString &kind, QJsonObject entry);
+    static QString file(Type type = Code);
+    static void add(const QString &kind, const QJsonObject &entry, Type type = Code);
+    // The same also when the log is off, for what the user writes to be kept. Returns false when that failed.
+    static bool write(const QString &kind, QJsonObject entry, Type type);
+    // The names of all files, and of those of a type, with the oldest first
+    static QStringList files();
+    static QStringList files(Type type);
     // For the settings: how many files there are and how large they are together, removing them all, and writing
-    // them all to a zip file, which is false when that failed
-    static int count(qint64 *bytes = nullptr);
+    // them to a zip file, which is false when that failed
+    static int count(qint64 *bytes = nullptr, const QStringList &names = files());
     static void clear();
-    static bool exportZip(const QString &path);
+    static bool exportZip(const QString &path, const QStringList &names = files());
+
+private:
+    static QString ending(Type type);
 };
 
 // A client for the chat completions of an OpenAI-compatible server, such as llama-server of llama.cpp,
@@ -79,6 +90,8 @@ public:
     // If the last answer ended at the longest answer of the settings or at the end of the context
     bool cutOff() const { return mCutOff; }
     void stopServer();
+    // Which files of the log the requests are in
+    void setLogType(LlmLog::Type type) { mLogType = type; }
 
     static QString settingUrl();
     static bool settingStartServer();
@@ -117,6 +130,7 @@ private:
     QElapsedTimer mServerStarted;
     QElapsedTimer mRequestTime;
     QString mStats;
+    LlmLog::Type mLogType = LlmLog::Code;
 
     void send();
     void checkHealth();

@@ -20,10 +20,14 @@
 #include "helppanel.h"
 #include "helpdialog.h"
 #include "helpask.h"
+#include "helpreport.h"
 #include "llm/llmclient.h"
+#include "llm/llmhelplog.h"
 #include "llm/llmlocal.h"
 #include "vescinterface.h"
 #include "utility.h"
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDesktopServices>
@@ -134,6 +138,7 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mTitle = new QLabel;
     mBack = new QToolButton;
     mForward = new QToolButton;
+    mIncorrect = new QPushButton(tr("This is incorrect"));
     mSearch = new QPlainTextEdit;
     mAskButton = new QPushButton(tr("Ask"));
     mNewButton = new QPushButton;
@@ -149,6 +154,8 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mForward->setToolTip(tr("Forward"));
     home->setIcon(QIcon(Utility::getIcon("icons/Home-96.png")));
     home->setToolTip(tr("Documentation, glossary and FAQ"));
+    mIncorrect->setToolTip(tr("Write down what is wrong in this text and what it should say. Select the part that it is "
+                              "about first when the text is long."));
     mSearch->setToolTip(tr("Searches the documentation, the glossary, the FAQ, the help texts of the settings and the "
                            "fault codes. Shift+Enter makes a new line and Esc clears it."));
     mModelLabel->setProperty("muted", true);
@@ -187,6 +194,7 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     bar->addWidget(mForward);
     bar->addWidget(home);
     bar->addStretch();
+    bar->addWidget(mIncorrect);
     // As in the Lisp Assistant
     auto askBar = new QHBoxLayout;
     askBar->addWidget(mModelLabel, 1);
@@ -257,6 +265,7 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
 
     connect(mBack, &QToolButton::clicked, this, [this]() { mPos--; render(); });
     connect(mForward, &QToolButton::clicked, this, [this]() { mPos++; render(); });
+    connect(mIncorrect, &QPushButton::clicked, this, [this]() { report(); });
     connect(home, &QToolButton::clicked, this, [this]() {
         setSearch(QString());
         showKnowledgeBase();
@@ -343,6 +352,7 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
             }
             a->error = error;
             a->isDone = true;
+            a->logId = mAsk->logId();
             mAnswerTimer->start();
         }
         updateAsk();
@@ -566,6 +576,8 @@ void HelpPanel::render(bool keepScroll)
     mTitle->setToolTip(p.question ? p.name.toHtmlEscaped() : QString());
     mBack->setEnabled(mPos > 0);
     mForward->setEnabled(mPos < mHistory.size() - 1);
+    // Each answer of a conversation has a link for it
+    mIncorrect->setVisible(!p.generated && !p.question);
 
     if (p.generated) {
         setSearch(p.text);
@@ -636,7 +648,20 @@ void HelpPanel::openUrl(const QUrl &link)
 {
     const Page *now = mPos >= 0 ? &mHistory.at(mPos) : nullptr;
     QUrl url = link;
-    if (url.scheme() == "source" && now) {
+    if (url.scheme() == "incorrect") {
+        report(url.path().toInt());
+        return;
+    } else if (url.scheme() == "feedback") {
+        const int num = url.path().toInt();
+        if (now && num < now->answers.size()) {
+            Answer &answer = mHistory[mPos].answers[num];
+            answer.notAnswered = !answer.notAnswered;
+            LlmHelpLog::setAnswered(answer.logId, !answer.notAnswered);
+            mFollowAnswer = false;
+            render(true);
+        }
+        return;
+    } else if (url.scheme() == "source" && now) {
         // The number of an answer in the conversation, and that of a source in it
         const auto answer = now->answers.value(url.path().section('/', 0, 0).toInt());
         url = QUrl(answer.sources.value(url.path().section('/', 1).toInt() - 1).link);
@@ -936,6 +961,50 @@ HelpSearch::Item HelpPanel::pageItem(const Page &page) const
     return res;
 }
 
+// Asks what is incorrect in the page on screen, or in an answer of the conversation on it
+void HelpPanel::report(int answer)
+{
+    if (mPos < 0 || mHistory.at(mPos).generated || answer >= mHistory.at(mPos).answers.size()) {
+        return;
+    }
+
+    const Page &p = mHistory.at(mPos);
+    QJsonObject res;
+    auto addPage = [this, &res](const HelpSearch::Item &item) {
+        res.insert("page", QJsonObject({{"title", item.title}, {"place", item.place}, {"link", index().linkOf(item)}}));
+    };
+    if (answer < 0) {
+        const auto item = pageItem(p);
+        addPage(item);
+        res.insert("selected", mBrowser->textCursor().selectedText().replace(QChar::ParagraphSeparator, '\n'));
+        // The pages of the documentation are those of the version, and other texts are of the firmware or downloaded
+        if (!p.markdown) {
+            res.insert("text", item.text.trimmed().left(3000));
+        }
+    } else {
+        const Answer &a = p.answers.at(answer);
+        res.insert("question", a.question);
+        res.insert("answer", a.text);
+        res.insert("id", a.logId);
+        if (!p.about.isEmpty()) {
+            addPage(pageItem(p.about.first()));
+        }
+        QJsonArray found;
+        for (const auto &item: a.sources) {
+            found.append(QJsonObject({{"title", item.title}, {"link", item.link}}));
+        }
+        res.insert("found", found);
+    }
+    if (mVesc && mVesc->isPortConnected()) {
+        const auto fw = mVesc->getLastFwRxParams();
+        if (fw.major > 0) {
+            res.insert("firmware", QString("%1.%2 on %3").arg(fw.major).arg(fw.minor, 2, 10, QChar('0')).arg(fw.hw));
+        }
+    }
+    // The help can be read while it is open
+    (new HelpReport(res, window()))->show();
+}
+
 void HelpPanel::updateAsk()
 {
     const bool available = !mModelLabel->text().isEmpty();
@@ -1026,6 +1095,16 @@ QString HelpPanel::answerText(const Page &page) const
                                 "that it is from.") + "*";
         } else if (!answer.isDone && answer.text.isEmpty()) {
             res += "*" + (answer.status.isEmpty() ? tr("Waiting for the model...") : answer.status) + "*";
+        }
+
+        if (answer.isDone && answer.error.isEmpty()) {
+            res += QString("\n\n[%1](incorrect:%2)").arg(tr("This is incorrect")).arg(num);
+            if (!answer.logId.isEmpty() && LlmLog::enabled()) {
+                res += answer.notAnswered ?
+                            QString("\n\n*%1* [%2](feedback:%3)").arg(tr("Marked as not answered.")).
+                            arg(tr("Undo")).arg(num) :
+                            QString("\n\n[%1](feedback:%2)").arg(tr("This did not answer my question")).arg(num);
+            }
         }
     }
     return res;

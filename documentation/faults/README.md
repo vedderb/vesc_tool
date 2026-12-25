@@ -33,6 +33,8 @@ A fault stops the motor to protect the controller, the motor or the battery. The
 
 The red LED blinks the code of the fault while it is active, then makes a pause and starts again. Count the blinks between two pauses:
 
+![The red LED with four blinks, a pause and four blinks](img/led-blinks.svg)
+
 | Blinks | Fault |
 |---|---|
 | 1 | Over voltage |

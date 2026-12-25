@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="526" viewBox="0 0 320 526" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="526" rx="8" fill="#26282c"/>
+<text x="11" y="22" text-anchor="start" fill="#a8adb5" font-size="12">Status 1, command 9</text>
+<text x="309" y="22" text-anchor="end" fill="#e4e4e4" font-size="13" font-weight="bold">0x00000917</text>
+<rect x="11" y="28" width="148" height="65" rx="3" fill="#34373d"/>
+<rect x="11" y="28" width="148" height="17" rx="3" fill="#d9b44a"/>
+<text x="85" y="41" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B0 - B3</text>
+<text x="85" y="57" text-anchor="middle" fill="#e4e4e4" font-size="12">Speed</text>
+<text x="85" y="71" text-anchor="middle" fill="#a8adb5" font-size="12">ERPM</text>
+<rect x="161" y="28" width="73" height="65" rx="3" fill="#34373d"/>
+<rect x="161" y="28" width="73" height="17" rx="3" fill="#57ab5a"/>
+<text x="197.5" y="41" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B4 - B5</text>
+<text x="197.5" y="57" text-anchor="middle" fill="#e4e4e4" font-size="12">Motor</text>
+<text x="197.5" y="71" text-anchor="middle" fill="#e4e4e4" font-size="12">current</text>
+<text x="197.5" y="85" text-anchor="middle" fill="#a8adb5" font-size="12">A × 10</text>
+<rect x="236" y="28" width="73" height="65" rx="3" fill="#34373d"/>
+<rect x="236" y="28" width="73" height="17" rx="3" fill="#539bf5"/>
+<text x="272.5" y="41" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B6 - B7</text>
+<text x="272.5" y="57" text-anchor="middle" fill="#e4e4e4" font-size="12">Duty</text>
+<text x="272.5" y="71" text-anchor="middle" fill="#e4e4e4" font-size="12">cycle</text>
+<text x="272.5" y="85" text-anchor="middle" fill="#a8adb5" font-size="12">× 1000</text>
+<text x="11" y="115" text-anchor="start" fill="#a8adb5" font-size="12">Status 2, command 14</text>
+<text x="309" y="115" text-anchor="end" fill="#e4e4e4" font-size="13" font-weight="bold">0x00000E17</text>
+<rect x="11" y="121" width="148" height="51" rx="3" fill="#34373d"/>
+<rect x="11" y="121" width="148" height="17" rx="3" fill="#d9b44a"/>
+<text x="85" y="134" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B0 - B3</text>
+<text x="85" y="150" text-anchor="middle" fill="#e4e4e4" font-size="12">Charge used</text>
+<text x="85" y="164" text-anchor="middle" fill="#a8adb5" font-size="12">Ah × 10000</text>
+<rect x="161" y="121" width="148" height="51" rx="3" fill="#34373d"/>
+<rect x="161" y="121" width="148" height="17" rx="3" fill="#57ab5a"/>
+<text x="235" y="134" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B4 - B7</text>
+<text x="235" y="150" text-anchor="middle" fill="#e4e4e4" font-size="12">Charge regenerated</text>
+<text x="235" y="164" text-anchor="middle" fill="#a8adb5" font-size="12">Ah × 10000</text>
+<text x="11" y="194" text-anchor="start" fill="#a8adb5" font-size="12">Status 3, command 15</text>
+<text x="309" y="194" text-anchor="end" fill="#e4e4e4" font-size="13" font-weight="bold">0x00000F17</text>
+<rect x="11" y="200" width="148" height="51" rx="3" fill="#34373d"/>
+<rect x="11" y="200" width="148" height="17" rx="3" fill="#d9b44a"/>
+<text x="85" y="213" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B0 - B3</text>
+<text x="85" y="229" text-anchor="middle" fill="#e4e4e4" font-size="12">Energy used</text>
+<text x="85" y="243" text-anchor="middle" fill="#a8adb5" font-size="12">Wh × 10000</text>
+<rect x="161" y="200" width="148" height="51" rx="3" fill="#34373d"/>
+<rect x="161" y="200" width="148" height="17" rx="3" fill="#57ab5a"/>
+<text x="235" y="213" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B4 - B7</text>
+<text x="235" y="229" text-anchor="middle" fill="#e4e4e4" font-size="12">Energy regenerated</text>
+<text x="235" y="243" text-anchor="middle" fill="#a8adb5" font-size="12">Wh × 10000</text>
+<text x="11" y="273" text-anchor="start" fill="#a8adb5" font-size="12">Status 4, command 16</text>
+<text x="309" y="273" text-anchor="end" fill="#e4e4e4" font-size="13" font-weight="bold">0x00001017</text>
+<rect x="11" y="279" width="73" height="65" rx="3" fill="#34373d"/>
+<rect x="11" y="279" width="73" height="17" rx="3" fill="#d9b44a"/>
+<text x="47.5" y="292" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B0 - B1</text>
+<text x="47.5" y="308" text-anchor="middle" fill="#e4e4e4" font-size="12">MOSFET</text>
+<text x="47.5" y="322" text-anchor="middle" fill="#e4e4e4" font-size="12">temperature</text>
+<text x="47.5" y="336" text-anchor="middle" fill="#a8adb5" font-size="12">°C × 10</text>
+<rect x="86" y="279" width="73" height="65" rx="3" fill="#34373d"/>
+<rect x="86" y="279" width="73" height="17" rx="3" fill="#57ab5a"/>
+<text x="122.5" y="292" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B2 - B3</text>
+<text x="122.5" y="308" text-anchor="middle" fill="#e4e4e4" font-size="12">Motor</text>
+<text x="122.5" y="322" text-anchor="middle" fill="#e4e4e4" font-size="12">temperature</text>
+<text x="122.5" y="336" text-anchor="middle" fill="#a8adb5" font-size="12">°C × 10</text>
+<rect x="161" y="279" width="73" height="65" rx="3" fill="#34373d"/>
+<rect x="161" y="279" width="73" height="17" rx="3" fill="#539bf5"/>
+<text x="197.5" y="292" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B4 - B5</text>
+<text x="197.5" y="308" text-anchor="middle" fill="#e4e4e4" font-size="12">Input</text>
+<text x="197.5" y="322" text-anchor="middle" fill="#e4e4e4" font-size="12">current</text>
+<text x="197.5" y="336" text-anchor="middle" fill="#a8adb5" font-size="12">A × 10</text>
+<rect x="236" y="279" width="73" height="65" rx="3" fill="#34373d"/>
+<rect x="236" y="279" width="73" height="17" rx="3" fill="#b083f0"/>
+<text x="272.5" y="292" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B6 - B7</text>
+<text x="272.5" y="308" text-anchor="middle" fill="#e4e4e4" font-size="12">PID</text>
+<text x="272.5" y="322" text-anchor="middle" fill="#e4e4e4" font-size="12">position</text>
+<text x="272.5" y="336" text-anchor="middle" fill="#a8adb5" font-size="12">° × 50</text>
+<text x="11" y="366" text-anchor="start" fill="#a8adb5" font-size="12">Status 5, command 27</text>
+<text x="309" y="366" text-anchor="end" fill="#e4e4e4" font-size="13" font-weight="bold">0x00001B17</text>
+<rect x="11" y="372" width="148" height="65" rx="3" fill="#34373d"/>
+<rect x="11" y="372" width="148" height="17" rx="3" fill="#d9b44a"/>
+<text x="85" y="385" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B0 - B3</text>
+<text x="85" y="401" text-anchor="middle" fill="#e4e4e4" font-size="12">Tachometer</text>
+<text x="85" y="415" text-anchor="middle" fill="#a8adb5" font-size="12">steps</text>
+<rect x="161" y="372" width="73" height="65" rx="3" fill="#34373d"/>
+<rect x="161" y="372" width="73" height="17" rx="3" fill="#57ab5a"/>
+<text x="197.5" y="385" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B4 - B5</text>
+<text x="197.5" y="401" text-anchor="middle" fill="#e4e4e4" font-size="12">Input</text>
+<text x="197.5" y="415" text-anchor="middle" fill="#e4e4e4" font-size="12">voltage</text>
+<text x="197.5" y="429" text-anchor="middle" fill="#a8adb5" font-size="12">V × 10</text>
+<rect x="236" y="372" width="73" height="65" rx="3" fill="#34373d"/>
+<rect x="236" y="372" width="73" height="17" rx="3" fill="#8b929c"/>
+<text x="272.5" y="385" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B6 - B7</text>
+<text x="272.5" y="401" text-anchor="middle" fill="#e4e4e4" font-size="12">Reserved</text>
+<text x="11" y="459" text-anchor="start" fill="#a8adb5" font-size="12">Status 6, command 58</text>
+<text x="309" y="459" text-anchor="end" fill="#e4e4e4" font-size="13" font-weight="bold">0x00003A17</text>
+<rect x="11" y="465" width="73" height="51" rx="3" fill="#34373d"/>
+<rect x="11" y="465" width="73" height="17" rx="3" fill="#d9b44a"/>
+<text x="47.5" y="478" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B0 - B1</text>
+<text x="47.5" y="494" text-anchor="middle" fill="#e4e4e4" font-size="12">ADC1</text>
+<text x="47.5" y="508" text-anchor="middle" fill="#a8adb5" font-size="12">V × 1000</text>
+<rect x="86" y="465" width="73" height="51" rx="3" fill="#34373d"/>
+<rect x="86" y="465" width="73" height="17" rx="3" fill="#57ab5a"/>
+<text x="122.5" y="478" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B2 - B3</text>
+<text x="122.5" y="494" text-anchor="middle" fill="#e4e4e4" font-size="12">ADC2</text>
+<text x="122.5" y="508" text-anchor="middle" fill="#a8adb5" font-size="12">V × 1000</text>
+<rect x="161" y="465" width="73" height="51" rx="3" fill="#34373d"/>
+<rect x="161" y="465" width="73" height="17" rx="3" fill="#539bf5"/>
+<text x="197.5" y="478" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B4 - B5</text>
+<text x="197.5" y="494" text-anchor="middle" fill="#e4e4e4" font-size="12">ADC3</text>
+<text x="197.5" y="508" text-anchor="middle" fill="#a8adb5" font-size="12">V × 1000</text>
+<rect x="236" y="465" width="73" height="51" rx="3" fill="#34373d"/>
+<rect x="236" y="465" width="73" height="17" rx="3" fill="#b083f0"/>
+<text x="272.5" y="478" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B6 - B7</text>
+<text x="272.5" y="494" text-anchor="middle" fill="#e4e4e4" font-size="12">PPM</text>
+<text x="272.5" y="508" text-anchor="middle" fill="#a8adb5" font-size="12">× 1000</text>
+</svg>

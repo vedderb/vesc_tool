@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="107" viewBox="0 0 320 107" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="107" rx="8" fill="#26282c"/>
+<text x="11" y="22" text-anchor="start" fill="#a8adb5" font-size="12">Command 8 to VESC ID 23</text>
+<text x="309" y="22" text-anchor="end" fill="#e4e4e4" font-size="13" font-weight="bold">0x00000817</text>
+<rect x="11" y="28" width="35.5" height="69" rx="3" fill="#34373d"/>
+<rect x="11" y="28" width="35.5" height="17" rx="3" fill="#57ab5a"/>
+<text x="28.75" y="41" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B0</text>
+<text x="28.75" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">2A</text>
+<text x="28.75" y="75" text-anchor="middle" fill="#e4e4e4" font-size="12">From</text>
+<text x="28.75" y="89" text-anchor="middle" fill="#e4e4e4" font-size="12">ID 42</text>
+<rect x="48.5" y="28" width="35.5" height="69" rx="3" fill="#34373d"/>
+<rect x="48.5" y="28" width="35.5" height="17" rx="3" fill="#b083f0"/>
+<text x="66.25" y="41" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B1</text>
+<text x="66.25" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="66.25" y="75" text-anchor="middle" fill="#e4e4e4" font-size="12">Mode</text>
+<rect x="86" y="28" width="185.5" height="69" rx="3" fill="#34373d"/>
+<rect x="86" y="28" width="185.5" height="17" rx="3" fill="#d9b44a"/>
+<text x="178.75" y="41" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B2 - B6</text>
+<text x="103.75" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">32</text>
+<text x="141.25" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="178.75" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="216.25" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">81</text>
+<text x="253.75" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">80</text>
+<text x="178.75" y="75" text-anchor="middle" fill="#e4e4e4" font-size="12">Payload</text>
+<text x="178.75" y="89" text-anchor="middle" fill="#a8adb5" font-size="12">1 to 6 bytes</text>
+</svg>

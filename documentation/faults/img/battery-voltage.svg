@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="200" rx="8" fill="#26282c"/>
+<rect x="12" y="28" width="296" height="130" fill="#34373d"/>
+<rect x="12" y="28" width="23.7" height="130" fill="#e5534b" fill-opacity="0.35"/>
+<rect x="284.3" y="28" width="23.7" height="130" fill="#e5534b" fill-opacity="0.35"/>
+<polygon points="35.7,93 35.7,93 80.1,93 124.5,38.8 284.3,38.8 284.3,93" fill="#57ab5a" fill-opacity="0.2"/>
+<polygon points="35.7,93 35.7,147.2 194,147.2 238.4,93 284.3,93 284.3,93" fill="#539bf5" fill-opacity="0.2"/>
+<line x1="35.7" y1="28" x2="35.7" y2="158" stroke="#a8adb5" stroke-dasharray="4 3"/>
+<text x="35.7" y="174" text-anchor="middle" fill="#e4e4e4" font-size="12">Min.</text>
+<text x="35.7" y="188" text-anchor="middle" fill="#e4e4e4" font-size="12">Input V.</text>
+<line x1="80.1" y1="28" x2="80.1" y2="158" stroke="#a8adb5" stroke-dasharray="4 3"/>
+<text x="80.1" y="174" text-anchor="middle" fill="#e4e4e4" font-size="12">Cutoff</text>
+<text x="80.1" y="188" text-anchor="middle" fill="#e4e4e4" font-size="12">End</text>
+<line x1="124.5" y1="28" x2="124.5" y2="158" stroke="#a8adb5" stroke-dasharray="4 3"/>
+<text x="124.5" y="174" text-anchor="middle" fill="#e4e4e4" font-size="12">Cutoff</text>
+<text x="124.5" y="188" text-anchor="middle" fill="#e4e4e4" font-size="12">Start</text>
+<line x1="194" y1="28" x2="194" y2="158" stroke="#a8adb5" stroke-dasharray="4 3"/>
+<text x="194" y="174" text-anchor="middle" fill="#e4e4e4" font-size="12">Regen</text>
+<text x="194" y="188" text-anchor="middle" fill="#e4e4e4" font-size="12">Start</text>
+<line x1="238.4" y1="28" x2="238.4" y2="158" stroke="#a8adb5" stroke-dasharray="4 3"/>
+<text x="238.4" y="174" text-anchor="middle" fill="#e4e4e4" font-size="12">Regen</text>
+<text x="238.4" y="188" text-anchor="middle" fill="#e4e4e4" font-size="12">End</text>
+<line x1="284.3" y1="28" x2="284.3" y2="158" stroke="#a8adb5" stroke-dasharray="4 3"/>
+<text x="284.3" y="174" text-anchor="middle" fill="#e4e4e4" font-size="12">Max.</text>
+<text x="284.3" y="188" text-anchor="middle" fill="#e4e4e4" font-size="12">Input V.</text>
+<polyline points="12,93 308,93" fill="none" stroke="#70757f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="35.7,93 80.1,93 124.5,38.8 284.3,38.8" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="159.4" y="69.9" text-anchor="middle" fill="#e4e4e4" font-size="12">Acceleration</text>
+<polyline points="35.7,147.2 194,147.2 238.4,93 284.3,93" fill="none" stroke="#539bf5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="159.4" y="124.1" text-anchor="middle" fill="#e4e4e4" font-size="12">Braking</text>
+<text x="12" y="21" text-anchor="start" fill="#a8adb5" font-size="12">Highest battery current</text>
+<text x="308" y="21" text-anchor="end" fill="#a8adb5" font-size="12">Battery voltage</text>
+</svg>

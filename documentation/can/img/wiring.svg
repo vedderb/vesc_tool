@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="224" viewBox="0 0 320 224" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="224" rx="8" fill="#26282c"/>
+<polyline points="40,104 300,104" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="24,122 284,122" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="10" y="10" width="92" height="62" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="56" y="30" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Motor</text>
+<text x="56" y="46" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">controller</text>
+<polyline points="32,72 32,122" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="32" cy="72" r="4" fill="#57ab5a"/>
+<circle cx="32" cy="122" r="4" fill="#57ab5a"/>
+<text x="32" y="62" text-anchor="middle" fill="#a8adb5" font-size="12">CAN-L</text>
+<polyline points="78,72 78,104" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="78" cy="72" r="4" fill="#d9b44a"/>
+<circle cx="78" cy="104" r="4" fill="#d9b44a"/>
+<text x="78" y="62" text-anchor="middle" fill="#a8adb5" font-size="12">CAN-H</text>
+<rect x="114" y="10" width="92" height="62" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="160" y="30" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Motor</text>
+<text x="160" y="46" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">controller</text>
+<polyline points="136,72 136,122" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="136" cy="72" r="4" fill="#57ab5a"/>
+<circle cx="136" cy="122" r="4" fill="#57ab5a"/>
+<text x="136" y="62" text-anchor="middle" fill="#a8adb5" font-size="12">CAN-L</text>
+<polyline points="182,72 182,104" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="182" cy="72" r="4" fill="#d9b44a"/>
+<circle cx="182" cy="104" r="4" fill="#d9b44a"/>
+<text x="182" y="62" text-anchor="middle" fill="#a8adb5" font-size="12">CAN-H</text>
+<rect x="218" y="10" width="92" height="62" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="264" y="30" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">VESC</text>
+<text x="264" y="46" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Express</text>
+<polyline points="240,72 240,122" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="240" cy="72" r="4" fill="#57ab5a"/>
+<circle cx="240" cy="122" r="4" fill="#57ab5a"/>
+<text x="240" y="62" text-anchor="middle" fill="#a8adb5" font-size="12">CAN-L</text>
+<polyline points="286,72 286,104" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="286" cy="72" r="4" fill="#d9b44a"/>
+<circle cx="286" cy="104" r="4" fill="#d9b44a"/>
+<text x="286" y="62" text-anchor="middle" fill="#a8adb5" font-size="12">CAN-H</text>
+<rect x="36" y="152" width="92" height="62" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="82" y="198" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">BMS</text>
+<polyline points="58,152 58,122" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="58" cy="152" r="4" fill="#57ab5a"/>
+<circle cx="58" cy="122" r="4" fill="#57ab5a"/>
+<text x="58" y="170" text-anchor="middle" fill="#a8adb5" font-size="12">CAN-L</text>
+<polyline points="104,152 104,104" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="104" cy="152" r="4" fill="#d9b44a"/>
+<circle cx="104" cy="104" r="4" fill="#d9b44a"/>
+<text x="104" y="170" text-anchor="middle" fill="#a8adb5" font-size="12">CAN-H</text>
+<rect x="192" y="152" width="92" height="62" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="238" y="198" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Display</text>
+<polyline points="214,152 214,122" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="214" cy="152" r="4" fill="#57ab5a"/>
+<circle cx="214" cy="122" r="4" fill="#57ab5a"/>
+<text x="214" y="170" text-anchor="middle" fill="#a8adb5" font-size="12">CAN-L</text>
+<polyline points="260,152 260,104" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="260" cy="152" r="4" fill="#d9b44a"/>
+<circle cx="260" cy="104" r="4" fill="#d9b44a"/>
+<text x="260" y="170" text-anchor="middle" fill="#a8adb5" font-size="12">CAN-H</text>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="114" viewBox="0 0 320 114" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="114" rx="8" fill="#26282c"/>
+<text x="12" y="22" text-anchor="start" fill="#a8adb5" font-size="12">Samp = 600</text>
+<text x="308" y="22" text-anchor="end" fill="#a8adb5" font-size="12">1000 samples</text>
+<rect x="12" y="34" width="177" height="46" rx="3" fill="#34373d"/>
+<rect x="12" y="34" width="177" height="5" rx="2" fill="#539bf5"/>
+<text x="100.5" y="55" text-anchor="middle" fill="#e4e4e4" font-size="12">600 samples</text>
+<text x="100.5" y="69" text-anchor="middle" fill="#e4e4e4" font-size="12">before the trigger</text>
+<rect x="190" y="34" width="118" height="46" rx="3" fill="#34373d"/>
+<rect x="190" y="34" width="118" height="5" rx="2" fill="#57ab5a"/>
+<text x="249" y="55" text-anchor="middle" fill="#e4e4e4" font-size="12">400 samples</text>
+<text x="249" y="69" text-anchor="middle" fill="#e4e4e4" font-size="12">after it</text>
+<polyline points="189.5,29 189.5,86" fill="none" stroke="#e5534b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="189.5" y="102" text-anchor="middle" fill="#e4e4e4" font-size="12">Fault, or start of the motor</text>
+</svg>

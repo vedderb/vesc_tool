@@ -163,6 +163,267 @@ def pins39():
     return p.svg(bottom + 18 + 19 * 4 + 4)
 
 
+NAMES = 14 # Between the lines of a name in a frame
+
+
+def cells(p, x, y, w, fields, numbers=True):
+    """A row of bytes, as in a CAN frame. Returns the y below it.
+
+    w is the width of one byte. fields: (first byte, last byte, lines of text, color[, the bytes in hex]), where a line that
+    starts with ~ has a weaker color. The colored part has the numbers of the bytes, unless numbers is False.
+    """
+    head = 17 if numbers else 5
+    data = 18 if any(len(f) > 4 for f in fields) else 0
+    h = head + data + NAMES * max(len(f[2]) for f in fields) + 6
+    for first, last, lines, color, *values in fields:
+        left, width = x + w * first, w * (last - first + 1)
+        p.out.append('<rect x="%g" y="%g" width="%g" height="%g" rx="3" fill="%s"/>' % (left + 1, y, width - 2, h, BOX))
+        p.out.append('<rect x="%g" y="%g" width="%g" height="%g" rx="3" fill="%s"/>' % (left + 1, y, width - 2, head, color))
+        if numbers:
+            p.text(left + width / 2, y + 13, "B%d" % first + (" - B%d" % last if last > first else ""), "middle", BACK, 12, True)
+        for i, value in enumerate(values[0].split() if values else []):
+            p.text(left + w * (i + 0.5), y + head + 16, value, "middle")
+        for i, line in enumerate(lines):
+            p.text(left + width / 2, y + head + data + 12 + NAMES * i, line.lstrip("~"), "middle", MUTED if line[:1] == "~" else TEXT, 12)
+    return y + h
+
+
+def frame(p, y, title, can_id, fields):
+    """A CAN frame with its ID above the data"""
+    p.text(11, y + 12, title, size=12, color=MUTED)
+    p.text(W - 11, y + 12, can_id, "end", bold=True)
+    return cells(p, 10, y + 18, 37.5, fields)
+
+
+def frame_id():
+    """The parts of a CAN ID, and the data with the highest byte first"""
+    p = Picture()
+    p.text(11, 22, "CAN ID, 29 bits", size=12, color=MUTED)
+    p.text(W - 11, 22, "0x00000117", "end", bold=True)
+    for x, w, bits, value, name, color in ((10, 110, "28 - 16", "0", "Always 0", GREY), (120, 95, "15 - 8", "0x01", "Command 1", BLUE),
+                                           (215, 95, "7 - 0", "0x17", "Device 23", GREEN)):
+        p.out.append('<rect x="%g" y="28" width="%g" height="55" rx="3" fill="%s"/>' % (x + 1, w - 2, BOX))
+        p.out.append('<rect x="%g" y="28" width="%g" height="17" rx="3" fill="%s"/>' % (x + 1, w - 2, color))
+        p.text(x + w / 2, 41, bits, "middle", BACK, 12, True)
+        p.text(x + w / 2, 61, value, "middle")
+        p.text(x + w / 2, 77, name, "middle", size=12)
+    p.text(11, 104, "Data, up to 8 bytes", size=12, color=MUTED)
+    y = cells(p, 10, 110, 37.5, [(0, 3, ["51 A × 1000 = 51000", "~highest byte first"], YELLOW, "00 00 C7 38")])
+    return p.svg(y + 10)
+
+
+def motor_command():
+    p = Picture()
+    y = frame(p, 10, "Command 1 to VESC ID 23", "0x00000117", [(0, 3, ["10 A × 1000 = 10000"], YELLOW, "00 00 27 10")])
+    y = frame(p, y + 10, "The same with a negative current", "0x00000117", [(0, 3, ["-10 A × 1000 = -10000"], YELLOW, "FF FF D8 F0")])
+    return p.svg(y + 10)
+
+
+# The bytes, names, units and scales of the status messages, which check_can.py compares with the tables of the page
+STATUS = (
+    ("CAN_PACKET_STATUS", 9, [(0, 3, "Speed", "ERPM", 1), (4, 5, "Motor current", "A", 10), (6, 7, "Duty cycle", "", 1000)]),
+    ("CAN_PACKET_STATUS_2", 14, [(0, 3, "Charge used", "Ah", 10000), (4, 7, "Charge regenerated", "Ah", 10000)]),
+    ("CAN_PACKET_STATUS_3", 15, [(0, 3, "Energy used", "Wh", 10000), (4, 7, "Energy regenerated", "Wh", 10000)]),
+    ("CAN_PACKET_STATUS_4", 16, [(0, 1, "MOSFET temperature", "°C", 10), (2, 3, "Motor temperature", "°C", 10),
+                                 (4, 5, "Input current", "A", 10), (6, 7, "PID position", "°", 50)]),
+    ("CAN_PACKET_STATUS_5", 27, [(0, 3, "Tachometer", "steps", 1), (4, 5, "Input voltage", "V", 10), (6, 7, "Reserved", "", 1)]),
+    ("CAN_PACKET_STATUS_6", 58, [(0, 1, "ADC1", "V", 1000), (2, 3, "ADC2", "V", 1000), (4, 5, "ADC3", "V", 1000), (6, 7, "PPM", "", 1000)]),
+)
+
+
+def status_messages():
+    p, y = Picture(), 10
+    for i, (_, number, fields) in enumerate(STATUS):
+        shown = []
+        for (first, last, name, unit, scale), color in zip(fields, (YELLOW, GREEN, BLUE, VIOLET)):
+            lines = name.split(" ") if last - first < 3 else [name]
+            if name != "Reserved":
+                lines.append("~" + (unit + " × %d" % scale if scale > 1 else unit).strip())
+            shown.append((first, last, lines, color if name != "Reserved" else GREY))
+        y = frame(p, y, "Status %d, command %d" % (i + 1, number), "0x%08X" % (number << 8 | 23), shown) + 10
+    return p.svg(y)
+
+
+PAYLOAD = "32 00 00 81 80 00 00 0B B8 01 E2 00".split() # The reply in the example of the page
+
+
+def short_packet():
+    p = Picture()
+    y = frame(p, 10, "Command 8 to VESC ID 23", "0x00000817", [
+        (0, 0, ["From", "ID 42"], GREEN, "2A"), (1, 1, ["Mode"], VIOLET, "00"), (2, 6, ["Payload", "~1 to 6 bytes"], YELLOW, "32 00 00 81 80")])
+    return p.svg(y + 10)
+
+
+def split_packet():
+    """A payload of 12 bytes in three frames"""
+    p = Picture()
+    p.text(11, 22, "Payload of 12 bytes", size=12, color=MUTED)
+    cells(p, 10, 28, 25, [(0, 6, ["Bytes 0 to 6"], YELLOW, " ".join(PAYLOAD[:7])), (7, 11, ["Bytes 7 to 11"], BLUE, " ".join(PAYLOAD[7:]))], False)
+    y = frame(p, 82, "Command 5: first piece", "0x0000052A", [(0, 0, ["From", "byte 0"], GREY, "00"), (1, 7, ["Bytes 0 to 6"], YELLOW, " ".join(PAYLOAD[:7]))])
+    y = frame(p, y + 10, "Command 5: next piece", "0x0000052A", [(0, 0, ["From", "byte 7"], GREY, "07"), (1, 5, ["Bytes 7 to 11"], BLUE, " ".join(PAYLOAD[7:]))])
+    y = frame(p, y + 10, "Command 7: the end", "0x0000072A", [(0, 0, ["From", "ID 23"], GREEN, "17"), (1, 1, ["Mode"], VIOLET, "01"),
+                                                              (2, 3, ["Length", "12"], ORANGE, "00 0C"), (4, 5, ["CRC16"], TEAL, "2F 07")])
+    return p.svg(y + 10)
+
+
+def bms_cells():
+    """The first and the last frames with the cell voltages of a battery with 16 cells"""
+    p, y = Picture(), 10
+    for title, first, volts in (("First frame", 0, (4.1, 4.102, 4.099)), ("Next frame", 3, (4.101, 4.1, 4.098)), ("Last frame", 15, (4.1,))):
+        shown = [(0, 0, ["First", "cell"], GREY, "%02X" % first), (1, 1, ["Cells"], VIOLET, "10")]
+        for i, (v, color) in enumerate(zip(volts, (YELLOW, GREEN, BLUE))):
+            raw = "%04X" % round(v * 1000)
+            shown.append((2 + 2 * i, 3 + 2 * i, ["Cell %d" % (first + i), "~%.3f V" % v], color, raw[:2] + " " + raw[2:]))
+        y = frame(p, y, title, "0x%08X" % (41 << 8 | 10), shown) + 10
+    return p.svg(y)
+
+
+def lispbm_frame():
+    p = Picture()
+    y = frame(p, 10, "Standard ID", "0x123", [(0, 1, ["Voltage", "52.4 V × 10"], YELLOW, "02 0C"), (2, 2, ["SOC", "87 %"], GREEN, "57")])
+    return p.svg(y + 10)
+
+
+def can_wiring():
+    """Devices on the two wires of the bus"""
+    p, high, low = Picture(), 104, 122
+    p.line(YELLOW, (40, high), (300, high))
+    p.line(GREEN, (24, low), (284, low))
+    for x, y, lines in ((10, 10, ("Motor", "controller")), (114, 10, ("Motor", "controller")), (218, 10, ("VESC", "Express")),
+                        (36, 152, ("BMS",)), (192, 152, ("Display",))):
+        up = y > low
+        p.box(x, y, 92, 62)
+        for i, line in enumerate(lines):
+            p.text(x + 46, y + (46 if up and len(lines) == 1 else 38 if up else 20) + 16 * i, line, "middle", bold=True)
+        side = y if up else y + 62
+        for dx, name, wire, color in ((22, "CAN-L", low, GREEN), (68, "CAN-H", high, YELLOW)):
+            p.line(color, (x + dx, side), (x + dx, wire))
+            p.dot(x + dx, side, color)
+            p.dot(x + dx, wire, color)
+            p.text(x + dx, side + (18 if up else -10), name, "middle", size=12, color=MUTED)
+    return p.svg(224)
+
+
+def plot(p, top, height, xs, ys, areas, marks, names, faults=()):
+    """Curves that fall or rise between the values of settings. Returns the y below it.
+
+    xs, ys: the first and the last value on the axes. areas: (points, color, lines of text, x and y of the text)
+    marks: (x, lines of text below). names: what the axes show, up and to the right. faults: (first x, last x) where the motor is off
+    """
+    left, right, bottom = 12, W - 12, top + 20 + height
+    px = lambda x: round(left + (right - left) * (x - xs[0]) / (xs[1] - xs[0]), 1)
+    py = lambda y: round(bottom - height * (y - ys[0]) / (ys[1] - ys[0]), 1)
+    p.out.append('<rect x="%g" y="%g" width="%g" height="%g" fill="%s"/>' % (left, top + 20, right - left, height, BOX))
+    for a, b in faults:
+        p.out.append('<rect x="%g" y="%g" width="%g" height="%g" fill="%s" fill-opacity="0.35"/>' % (px(a), top + 20, px(b) - px(a), height, RED))
+    for points, color, _, _ in areas:
+        line = [(px(x), py(y)) for x, y in points]
+        p.out.append('<polygon points="%s" fill="%s" fill-opacity="0.2"/>' % (
+            " ".join("%g,%g" % q for q in [(line[0][0], py(0))] + line + [(line[-1][0], py(0))]), color))
+    for x, lines in marks:
+        p.out.append('<line x1="%g" y1="%g" x2="%g" y2="%g" stroke="%s" stroke-dasharray="4 3"/>' % (px(x), top + 20, px(x), bottom, MUTED))
+        for i, line in enumerate(lines):
+            p.text(px(x), bottom + 16 + NAMES * i, line, "middle", size=12)
+    p.line(EDGE, (left, py(0)), (right, py(0)), width=2)
+    for points, color, lines, at in areas:
+        p.line(color, *((px(x), py(y)) for x, y in points))
+        for i, line in enumerate(lines):
+            p.text(px(at[0]), py(at[1]) + 4 + NAMES * i, line, "middle", size=12)
+    p.text(left, top + 13, names[0], size=12, color=MUTED)
+    p.text(right, top + 13, names[1], "end", size=12, color=MUTED)
+    return bottom + 10 + NAMES * max(len(m[1]) for m in marks)
+
+
+def temperature(marks):
+    """The current of a hot controller or motor. The positions are those of the default settings: 85 and 100 °C, and 0.15 earlier"""
+    start, end = 85 - 0.15 * (85 - 25), 100 - 0.15 * (100 - 25)
+    p = Picture()
+    y = plot(p, 8, 110, (66, 106), (0, 1.12), [
+        ([(66, 1), (85, 1), (100, 0)], BLUE, ["Braking"], (96, 0.72)),
+        ([(66, 1), (start, 1), (end, 0)], GREEN, ["Acceleration"], (71, 0.45))],
+        [(x, lines) for x, lines in zip((start, 85, end, 100), marks) if lines], ("Highest motor current", "Temperature"), [(100, 106)])
+    return p.svg(y + 4)
+
+
+def battery():
+    """The battery current near the ends of the voltage range"""
+    p = Picture()
+    y = plot(p, 8, 130, (0, 100), (-1.2, 1.2), [
+        ([(8, 0), (23, 0), (38, 1), (92, 1)], GREEN, ["Acceleration"], (49.8, 0.5)),
+        ([(8, -1), (61.5, -1), (76.5, 0), (92, 0)], BLUE, ["Braking"], (49.8, -0.5))],
+        [(x, name.split("\n")) for x, name in (
+            (8, "Min.\nInput V."), (23, "Cutoff\nEnd"), (38, "Cutoff\nStart"), (61.5, "Regen\nStart"), (76.5, "Regen\nEnd"), (92, "Max.\nInput V."))],
+        ("Highest battery current", "Battery voltage"), [(0, 8), (92, 100)])
+    return p.svg(y + 4)
+
+
+def led_blinks():
+    """The red LED with a fault that has the code 4: on and off for 0.25 s each, and 0.5 s more after the last blink"""
+    p, x, unit = Picture(), 14.0, 15.5
+    p.text(12, 22, "Fault code 4: ABS over current", size=12, color=MUTED)
+    p.out.append('<rect x="12" y="34" width="296" height="30" rx="3" fill="%s"/>' % BOX)
+    for part in range(2):
+        for blink in range(4):
+            p.out.append('<rect x="%g" y="38" width="%g" height="22" rx="3" fill="%s"/>' % (x, unit, RED))
+            x += 2 * unit
+        middle = x - 4.5 * unit
+        p.text(middle, 82, "4 blinks", "middle", size=12)
+        if part == 0:
+            p.text(x + unit / 2, 82, "Pause", "middle", size=12)
+        x += 2 * unit
+    return p.svg(94)
+
+
+def sampled_trigger():
+    """What T Start and T Fault record: Samp samples before the trigger, and the rest of the 1000 after it"""
+    p, y = Picture(), 34
+    p.text(12, 22, "Samp = 600", size=12, color=MUTED)
+    p.text(W - 12, 22, "1000 samples", "end", size=12, color=MUTED)
+    for x, w, color, lines in ((12, 177, BLUE, ("600 samples", "before the trigger")), (190, 118, GREEN, ("400 samples", "after it"))):
+        p.out.append('<rect x="%g" y="%g" width="%g" height="46" rx="3" fill="%s"/>' % (x, y, w, BOX))
+        p.out.append('<rect x="%g" y="%g" width="%g" height="5" rx="2" fill="%s"/>' % (x, y, w, color))
+        for i, line in enumerate(lines):
+            p.text(x + w / 2, y + 21 + NAMES * i, line, "middle", size=12)
+    p.line(RED, (189.5, y - 5), (189.5, y + 52))
+    p.text(189.5, y + 68, "Fault, or start of the motor", "middle", size=12)
+    return p.svg(y + 80)
+
+
+def encoder_lines():
+    """The angle of an encoder in Realtime Data, while the motor is turned two turns by hand"""
+    p, y = Picture(), 8
+    good = [(i / 60 * 2, (i / 30) % 1) for i in range(60)]
+    jumps = [(x, min(max(a + {7: 0.45, 13: -0.3, 21: 0.4, 22: -0.35, 38: 0.4, 47: 0.45, 54: -0.5}.get(i, 0), 0), 1)) for i, (x, a) in enumerate(good)]
+    for title, color, points in (("Good: from 0 to 360 degrees once per turn", GREEN, good), ("Jumps: a bad signal", RED, jumps),
+                                 ("ABI: Encoder counts is 4 times too low", RED, [(i / 240 * 2, (i / 30) % 1) for i in range(240)])):
+        p.text(12, y + 13, title, size=12, color=MUTED)
+        p.out.append('<rect x="12" y="%g" width="296" height="44" rx="3" fill="%s"/>' % (y + 20, BOX))
+        p.out.append('<line x1="160" y1="%g" x2="160" y2="%g" stroke="%s" stroke-dasharray="4 3"/>' % (y + 20, y + 64, MUTED))
+        p.line(color, *((round(12 + 148 * x, 1), round(y + 60 - 36 * a, 1)) for x, a in points), width=2)
+        y += 72
+    p.text(86, y + 12, "First turn", "middle", size=12)
+    p.text(234, y + 12, "Second turn", "middle", size=12)
+    return p.svg(y + 22)
+
+
+def minim_outputs():
+    p, step, first = Picture(), 30, 54
+    rows = (("Output 1", "Headlight", YELLOW), ("Output 2", "Brake light", GREEN), ("Output 3", "Indicator", BLUE))
+    last = first + step * len(rows)
+    p.box(10, 10, 116, last + 8, "Minim")
+    p.line(GREY, (300, first), (300, last), (126, last))
+    for i, (name, use, color) in enumerate(rows):
+        y = first + step * i
+        p.line(color, (126, y), (186, y))
+        p.line(GREY, (204, y), (300, y))
+        p.lamp(195, y, color)
+        p.dot(300, y, GREY, 3)
+        p.pin(126, y, "", name, color)
+        p.text(212, y - 6, use, size=12, color=MUTED)
+    p.pin(126, last, "", "GND", GREY)
+    return p.svg(last + 28)
+
+
 HALLS = [("", "Hall 1", YELLOW), ("", "Hall 2", GREEN), ("", "Hall 3", BLUE)]
 
 
@@ -171,12 +432,26 @@ def encoder(title, *signals):
 
 
 PICTURES = {
+    "can/img/wiring.svg": can_wiring,
+    "can/img/frame-id.svg": frame_id,
+    "can/img/motor-command.svg": motor_command,
+    "can/img/status-messages.svg": status_messages,
+    "can/img/short-packet.svg": short_packet,
+    "can/img/split-packet.svg": split_packet,
+    "can/img/bms-cells.svg": bms_cells,
+    "can/img/lispbm-frame.svg": lispbm_frame,
     "encoders/img/hall-sensors.svg": lambda: wiring("Sensor port", [("Motor", supply() + [
         ("", "Hall 1", "Hall", YELLOW), ("", "Hall 2", "Hall", GREEN), ("", "Hall 3", "Hall", BLUE),
         ("", "Temp", "Temp. sensor", VIOLET)])]),
     "encoders/img/abi.svg": lambda: encoder("ABI encoder", "A", "B", "Index (I, Z)"),
     "encoders/img/sin-cos.svg": lambda: encoder("Sin/cos", "Sin", "Cos"),
     "encoders/img/as5047.svg": lambda: encoder("AS5047", "SCK", "MISO", "CS"),
+    "faults/img/led-blinks.svg": led_blinks,
+    "faults/img/temperature.svg": lambda: temperature((("76",), ("85",), ("89",), ("100 °C",))),
+    "faults/img/battery-voltage.svg": battery,
+    "data-analysis/img/sampled-trigger.svg": sampled_trigger,
+    "data-analysis/img/encoder-lines.svg": encoder_lines,
+    "controllers/img/minim-outputs.svg": minim_outputs,
     "controllers/img/39-pin-map.svg": pins39,
     "controllers/img/39-pin-throttle.svg": lambda: wiring("39-pin", [
         ("Throttle", [("20", "5 V", "5 V", RED), ("9", "ADC1", "Signal", YELLOW), ("10", "GND", "GND", GREY)]),

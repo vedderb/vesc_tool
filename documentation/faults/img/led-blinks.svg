@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="94" viewBox="0 0 320 94" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="94" rx="8" fill="#26282c"/>
+<text x="12" y="22" text-anchor="start" fill="#a8adb5" font-size="12">Fault code 4: ABS over current</text>
+<rect x="12" y="34" width="296" height="30" rx="3" fill="#34373d"/>
+<rect x="14" y="38" width="15.5" height="22" rx="3" fill="#e5534b"/>
+<rect x="45" y="38" width="15.5" height="22" rx="3" fill="#e5534b"/>
+<rect x="76" y="38" width="15.5" height="22" rx="3" fill="#e5534b"/>
+<rect x="107" y="38" width="15.5" height="22" rx="3" fill="#e5534b"/>
+<text x="68.25" y="82" text-anchor="middle" fill="#e4e4e4" font-size="12">4 blinks</text>
+<text x="145.75" y="82" text-anchor="middle" fill="#e4e4e4" font-size="12">Pause</text>
+<rect x="169" y="38" width="15.5" height="22" rx="3" fill="#e5534b"/>
+<rect x="200" y="38" width="15.5" height="22" rx="3" fill="#e5534b"/>
+<rect x="231" y="38" width="15.5" height="22" rx="3" fill="#e5534b"/>
+<rect x="262" y="38" width="15.5" height="22" rx="3" fill="#e5534b"/>
+<text x="223.25" y="82" text-anchor="middle" fill="#e4e4e4" font-size="12">4 blinks</text>
+</svg>

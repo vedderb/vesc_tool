@@ -12,6 +12,10 @@ A motor controller can send its values by itself at a fixed rate. This is the ea
 
 The CAN ID is `(command << 8) | ID of the sender`. From VESC ID 23, status 1 has the CAN ID `0x00000917`. A LispBM script does not have to decode the messages, see [LispBM scripts](lispbm.md#values-of-another-motor-controller).
 
+All of them from VESC ID 23, with the unit and the number to divide by:
+
+![The bytes of the status messages 1 to 6](img/status-messages.svg)
+
 ### CAN_PACKET_STATUS (9)
 
 | Bytes | Content | Type | Scale | Unit |

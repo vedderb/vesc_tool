@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="107" viewBox="0 0 320 107" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="107" rx="8" fill="#26282c"/>
+<text x="11" y="22" text-anchor="start" fill="#a8adb5" font-size="12">Standard ID</text>
+<text x="309" y="22" text-anchor="end" fill="#e4e4e4" font-size="13" font-weight="bold">0x123</text>
+<rect x="11" y="28" width="73" height="69" rx="3" fill="#34373d"/>
+<rect x="11" y="28" width="73" height="17" rx="3" fill="#d9b44a"/>
+<text x="47.5" y="41" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B0 - B1</text>
+<text x="28.75" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">02</text>
+<text x="66.25" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">0C</text>
+<text x="47.5" y="75" text-anchor="middle" fill="#e4e4e4" font-size="12">Voltage</text>
+<text x="47.5" y="89" text-anchor="middle" fill="#e4e4e4" font-size="12">52.4 V × 10</text>
+<rect x="86" y="28" width="35.5" height="69" rx="3" fill="#34373d"/>
+<rect x="86" y="28" width="35.5" height="17" rx="3" fill="#57ab5a"/>
+<text x="103.75" y="41" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B2</text>
+<text x="103.75" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">57</text>
+<text x="103.75" y="75" text-anchor="middle" fill="#e4e4e4" font-size="12">SOC</text>
+<text x="103.75" y="89" text-anchor="middle" fill="#e4e4e4" font-size="12">87 %</text>
+</svg>

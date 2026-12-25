@@ -33,6 +33,8 @@ The time that fits is the number of samples times **Dec** divided by the control
 
 The letters T and TN are part of the icon. These buttons record all the time and stop after the trigger. **Samp** is then the number of samples **before** the trigger, and the rest of the 1000 come after it. With 600, the fault is at sample 600. Use at most 999, as with 1000 all samples come after the trigger.
 
+![600 samples before the trigger and 400 after it](img/sampled-trigger.svg)
+
 **To catch a fault while riding:** press **TN Fault**, disconnect, and ride. After the fault, connect again without turning off the power and press **Read last**. The samples are lost when the power goes off.
 
 ## The plots

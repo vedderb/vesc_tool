@@ -17,21 +17,29 @@ A payload can have up to 512 bytes.
 | Bytes | Content |
 |---|---|
 | B0 | ID of the sender, where the reply goes |
-| B1 | What to do with the packet, see below |
+| B1 | Mode: what to do with the packet, see below |
 | B2 - B7 | Payload, 1 to 6 bytes |
 
-| B1 | Meaning |
+| Mode | Meaning |
 |---|---|
 | 0 | Handle the packet and send the reply to the ID in B0. Use this for requests. |
 | 1 | This is a reply. |
 | 2 | Handle the packet and do not reply. |
-| 3 | As 0, but the reply has 0 in B1 instead of 1. |
+| 3 | As 0, but the reply has mode 0 instead of 1. |
+
+This is the request in the [example](#example-speed-voltage-and-fault-code) below:
+
+![The bytes of a short packet](img/short-packet.svg)
 
 ## More than 6 bytes: several frames
 
 1. Send the payload in pieces of 7 bytes with CAN_PACKET_FILL_RX_BUFFER, as long as the position is at most 255.
 2. Send the rest in pieces of 6 bytes with CAN_PACKET_FILL_RX_BUFFER_LONG. That is from position 259.
 3. Finish with CAN_PACKET_PROCESS_RX_BUFFER.
+
+The reply in the example below has 12 bytes, which are sent in two pieces and a frame that ends the packet:
+
+![A payload of 12 bytes in three frames](img/split-packet.svg)
 
 ### CAN_PACKET_FILL_RX_BUFFER (5)
 
@@ -52,7 +60,7 @@ A payload can have up to 512 bytes.
 | Bytes | Content |
 |---|---|
 | B0 | ID of the sender, where the reply goes |
-| B1 | As for the short packet |
+| B1 | Mode, as for the short packet |
 | B2 - B3 | Length of the payload |
 | B4 - B5 | CRC16 of the payload |
 

@@ -38,6 +38,8 @@ All devices on the bus need the same baud rate, or the bus stops working. There 
 
 Connect CAN-H to CAN-H and CAN-L to CAN-L between the devices. In almost all cases that is everything.
 
+![Several devices on the two wires of the CAN-bus](img/wiring.svg)
+
 **Do not add a ground wire to the CAN-bus.** Devices on the same battery already share its ground, and another wire makes a ground loop. Devices on separate batteries do not need a ground wire either.
 
 Ground only matters when the devices are at different levels of a battery stack by design, so that their grounds have different voltages, and their CAN is not isolated. Even then most transceivers can handle a large difference. Use devices with isolated CAN there, such as VESC Maxim, Maxim+ and the Harmony32 BMS. Never connect grounds that are at different levels, as that short-circuits the part of the stack between them.
@@ -56,7 +58,9 @@ All frames have **29-bit extended IDs**. Frames with 11-bit standard IDs are not
 | 15 - 8 | Command ID |
 | 7 - 0 | Device ID |
 
-So `CAN ID = (command << 8) | device ID`. For command 1 and device 23 it is `0x0117`.
+So `CAN ID = (command << 8) | device ID`. For command 1 and device 23 it is `0x0117`:
+
+![The parts of the CAN ID, and the data of a frame](img/frame-id.svg)
 
 The device ID means different things depending on the message:
 

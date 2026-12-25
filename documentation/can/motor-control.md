@@ -6,7 +6,9 @@ sources: bldc comm/comm_can.c decode_msg comm_can_set_current comm_can_set_curre
 
 # Controlling a motor over CAN
 
-Each command is one frame with a 32-bit signed integer. The CAN ID is `(command << 8) | VESC ID`, see [frame format](setup.md).
+Each command is one frame with a 32-bit signed integer. The CAN ID is `(command << 8) | VESC ID`, see [frame format](setup.md#frame-format). This is a motor current of 10 A and of -10 A for VESC ID 23:
+
+![The bytes of the motor command for 10 A and for -10 A](img/motor-command.svg)
 
 | ID | Command | Type | Scale | Unit | Range |
 |---|---|---|---|---|---|

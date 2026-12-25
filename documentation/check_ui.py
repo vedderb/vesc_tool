@@ -334,7 +334,7 @@ sys.dont_write_bytecode = True
 import draw_images
 embedded = set(re.findall(r"<file>(.*?)</file>", read(HERE + "/documentation.qrc")))
 shown = {os.path.normpath(os.path.join(os.path.relpath(os.path.dirname(f), HERE), src)): alt
-         for f in pages for alt, src in re.findall(r"!\[([^\]]*)\]\(([^)]*)\)", read(f))}
+         for f in glob.glob(HERE + "/*/*.md") for alt, src in re.findall(r"!\[([^\]]*)\]\(([^)]*)\)", read(f))}
 check(all(shown.values()), "a picture has no description")
 for name in sorted(set(shown) | set(draw_images.PICTURES) | {e for e in embedded if e.endswith(".svg")}):
     check(name in shown, name + " is on no page")

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="166" viewBox="0 0 320 166" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="166" rx="8" fill="#26282c"/>
+<rect x="12" y="28" width="296" height="110" fill="#34373d"/>
+<rect x="263.6" y="28" width="44.4" height="110" fill="#e5534b" fill-opacity="0.35"/>
+<polygon points="12,138 12,39.8 152.6,39.8 263.6,138 263.6,138" fill="#539bf5" fill-opacity="0.2"/>
+<polygon points="12,138 12,39.8 86,39.8 180.3,138 180.3,138" fill="#57ab5a" fill-opacity="0.2"/>
+<line x1="86" y1="28" x2="86" y2="138" stroke="#a8adb5" stroke-dasharray="4 3"/>
+<text x="86" y="154" text-anchor="middle" fill="#e4e4e4" font-size="12">76</text>
+<line x1="152.6" y1="28" x2="152.6" y2="138" stroke="#a8adb5" stroke-dasharray="4 3"/>
+<text x="152.6" y="154" text-anchor="middle" fill="#e4e4e4" font-size="12">85</text>
+<line x1="180.3" y1="28" x2="180.3" y2="138" stroke="#a8adb5" stroke-dasharray="4 3"/>
+<text x="180.3" y="154" text-anchor="middle" fill="#e4e4e4" font-size="12">89</text>
+<line x1="263.6" y1="28" x2="263.6" y2="138" stroke="#a8adb5" stroke-dasharray="4 3"/>
+<text x="263.6" y="154" text-anchor="middle" fill="#e4e4e4" font-size="12">100 °C</text>
+<polyline points="12,138 308,138" fill="none" stroke="#70757f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="12,39.8 152.6,39.8 263.6,138" fill="none" stroke="#539bf5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="234" y="71.3" text-anchor="middle" fill="#e4e4e4" font-size="12">Braking</text>
+<polyline points="12,39.8 86,39.8 180.3,138" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="49" y="97.8" text-anchor="middle" fill="#e4e4e4" font-size="12">Acceleration</text>
+<text x="12" y="21" text-anchor="start" fill="#a8adb5" font-size="12">Highest motor current</text>
+<text x="308" y="21" text-anchor="end" fill="#a8adb5" font-size="12">Temperature</text>
+</svg>

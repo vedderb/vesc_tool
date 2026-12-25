@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="373" viewBox="0 0 320 373" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="373" rx="8" fill="#26282c"/>
+<text x="11" y="22" text-anchor="start" fill="#a8adb5" font-size="12">Payload of 12 bytes</text>
+<rect x="11" y="28" width="173" height="43" rx="3" fill="#34373d"/>
+<rect x="11" y="28" width="173" height="5" rx="3" fill="#d9b44a"/>
+<text x="22.5" y="49" text-anchor="middle" fill="#e4e4e4" font-size="13">32</text>
+<text x="47.5" y="49" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="72.5" y="49" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="97.5" y="49" text-anchor="middle" fill="#e4e4e4" font-size="13">81</text>
+<text x="122.5" y="49" text-anchor="middle" fill="#e4e4e4" font-size="13">80</text>
+<text x="147.5" y="49" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="172.5" y="49" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="97.5" y="63" text-anchor="middle" fill="#e4e4e4" font-size="12">Bytes 0 to 6</text>
+<rect x="186" y="28" width="123" height="43" rx="3" fill="#34373d"/>
+<rect x="186" y="28" width="123" height="5" rx="3" fill="#539bf5"/>
+<text x="197.5" y="49" text-anchor="middle" fill="#e4e4e4" font-size="13">0B</text>
+<text x="222.5" y="49" text-anchor="middle" fill="#e4e4e4" font-size="13">B8</text>
+<text x="247.5" y="49" text-anchor="middle" fill="#e4e4e4" font-size="13">01</text>
+<text x="272.5" y="49" text-anchor="middle" fill="#e4e4e4" font-size="13">E2</text>
+<text x="297.5" y="49" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="247.5" y="63" text-anchor="middle" fill="#e4e4e4" font-size="12">Bytes 7 to 11</text>
+<text x="11" y="94" text-anchor="start" fill="#a8adb5" font-size="12">Command 5: first piece</text>
+<text x="309" y="94" text-anchor="end" fill="#e4e4e4" font-size="13" font-weight="bold">0x0000052A</text>
+<rect x="11" y="100" width="35.5" height="69" rx="3" fill="#34373d"/>
+<rect x="11" y="100" width="35.5" height="17" rx="3" fill="#8b929c"/>
+<text x="28.75" y="113" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B0</text>
+<text x="28.75" y="133" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="28.75" y="147" text-anchor="middle" fill="#e4e4e4" font-size="12">From</text>
+<text x="28.75" y="161" text-anchor="middle" fill="#e4e4e4" font-size="12">byte 0</text>
+<rect x="48.5" y="100" width="260.5" height="69" rx="3" fill="#34373d"/>
+<rect x="48.5" y="100" width="260.5" height="17" rx="3" fill="#d9b44a"/>
+<text x="178.75" y="113" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B1 - B7</text>
+<text x="66.25" y="133" text-anchor="middle" fill="#e4e4e4" font-size="13">32</text>
+<text x="103.75" y="133" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="141.25" y="133" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="178.75" y="133" text-anchor="middle" fill="#e4e4e4" font-size="13">81</text>
+<text x="216.25" y="133" text-anchor="middle" fill="#e4e4e4" font-size="13">80</text>
+<text x="253.75" y="133" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="291.25" y="133" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="178.75" y="147" text-anchor="middle" fill="#e4e4e4" font-size="12">Bytes 0 to 6</text>
+<text x="11" y="191" text-anchor="start" fill="#a8adb5" font-size="12">Command 5: next piece</text>
+<text x="309" y="191" text-anchor="end" fill="#e4e4e4" font-size="13" font-weight="bold">0x0000052A</text>
+<rect x="11" y="197" width="35.5" height="69" rx="3" fill="#34373d"/>
+<rect x="11" y="197" width="35.5" height="17" rx="3" fill="#8b929c"/>
+<text x="28.75" y="210" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B0</text>
+<text x="28.75" y="230" text-anchor="middle" fill="#e4e4e4" font-size="13">07</text>
+<text x="28.75" y="244" text-anchor="middle" fill="#e4e4e4" font-size="12">From</text>
+<text x="28.75" y="258" text-anchor="middle" fill="#e4e4e4" font-size="12">byte 7</text>
+<rect x="48.5" y="197" width="185.5" height="69" rx="3" fill="#34373d"/>
+<rect x="48.5" y="197" width="185.5" height="17" rx="3" fill="#539bf5"/>
+<text x="141.25" y="210" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B1 - B5</text>
+<text x="66.25" y="230" text-anchor="middle" fill="#e4e4e4" font-size="13">0B</text>
+<text x="103.75" y="230" text-anchor="middle" fill="#e4e4e4" font-size="13">B8</text>
+<text x="141.25" y="230" text-anchor="middle" fill="#e4e4e4" font-size="13">01</text>
+<text x="178.75" y="230" text-anchor="middle" fill="#e4e4e4" font-size="13">E2</text>
+<text x="216.25" y="230" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="141.25" y="244" text-anchor="middle" fill="#e4e4e4" font-size="12">Bytes 7 to 11</text>
+<text x="11" y="288" text-anchor="start" fill="#a8adb5" font-size="12">Command 7: the end</text>
+<text x="309" y="288" text-anchor="end" fill="#e4e4e4" font-size="13" font-weight="bold">0x0000072A</text>
+<rect x="11" y="294" width="35.5" height="69" rx="3" fill="#34373d"/>
+<rect x="11" y="294" width="35.5" height="17" rx="3" fill="#57ab5a"/>
+<text x="28.75" y="307" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B0</text>
+<text x="28.75" y="327" text-anchor="middle" fill="#e4e4e4" font-size="13">17</text>
+<text x="28.75" y="341" text-anchor="middle" fill="#e4e4e4" font-size="12">From</text>
+<text x="28.75" y="355" text-anchor="middle" fill="#e4e4e4" font-size="12">ID 23</text>
+<rect x="48.5" y="294" width="35.5" height="69" rx="3" fill="#34373d"/>
+<rect x="48.5" y="294" width="35.5" height="17" rx="3" fill="#b083f0"/>
+<text x="66.25" y="307" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B1</text>
+<text x="66.25" y="327" text-anchor="middle" fill="#e4e4e4" font-size="13">01</text>
+<text x="66.25" y="341" text-anchor="middle" fill="#e4e4e4" font-size="12">Mode</text>
+<rect x="86" y="294" width="73" height="69" rx="3" fill="#34373d"/>
+<rect x="86" y="294" width="73" height="17" rx="3" fill="#e0823d"/>
+<text x="122.5" y="307" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B2 - B3</text>
+<text x="103.75" y="327" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="141.25" y="327" text-anchor="middle" fill="#e4e4e4" font-size="13">0C</text>
+<text x="122.5" y="341" text-anchor="middle" fill="#e4e4e4" font-size="12">Length</text>
+<text x="122.5" y="355" text-anchor="middle" fill="#e4e4e4" font-size="12">12</text>
+<rect x="161" y="294" width="73" height="69" rx="3" fill="#34373d"/>
+<rect x="161" y="294" width="73" height="17" rx="3" fill="#39a99b"/>
+<text x="197.5" y="307" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B4 - B5</text>
+<text x="178.75" y="327" text-anchor="middle" fill="#e4e4e4" font-size="13">2F</text>
+<text x="216.25" y="327" text-anchor="middle" fill="#e4e4e4" font-size="13">07</text>
+<text x="197.5" y="341" text-anchor="middle" fill="#e4e4e4" font-size="12">CRC16</text>
+</svg>

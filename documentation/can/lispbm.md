@@ -48,6 +48,8 @@ They take the highest byte first. Many devices send the lowest byte first. For t
 
 Here a battery sends its voltage in steps of 0.1 V in bytes 0 and 1, and the state of charge (SOC) in percent in byte 2:
 
+![The bytes of the frame with voltage and charge](img/lispbm-frame.svg)
+
 ```clj
 (def volts 0.0)
 (def charge 0)

@@ -9,6 +9,14 @@
         <file>can/setup.md</file>
         <file>can/status-messages.md</file>
         <file>can/troubleshooting.md</file>
+        <file>can/img/bms-cells.svg</file>
+        <file>can/img/frame-id.svg</file>
+        <file>can/img/lispbm-frame.svg</file>
+        <file>can/img/motor-command.svg</file>
+        <file>can/img/short-packet.svg</file>
+        <file>can/img/split-packet.svg</file>
+        <file>can/img/status-messages.svg</file>
+        <file>can/img/wiring.svg</file>
         <file>controllers/39-pin-connector.md</file>
         <file>controllers/README.md</file>
         <file>controllers/minim.md</file>
@@ -17,6 +25,7 @@
         <file>controllers/img/39-pin-sensors.svg</file>
         <file>controllers/img/39-pin-switches.svg</file>
         <file>controllers/img/39-pin-throttle.svg</file>
+        <file>controllers/img/minim-outputs.svg</file>
         <file>data-analysis/README.md</file>
         <file>data-analysis/bms-data.md</file>
         <file>data-analysis/experiment-plot.md</file>
@@ -25,6 +34,8 @@
         <file>data-analysis/motor-analysis.md</file>
         <file>data-analysis/realtime-data.md</file>
         <file>data-analysis/sampled-data.md</file>
+        <file>data-analysis/img/encoder-lines.svg</file>
+        <file>data-analysis/img/sampled-trigger.svg</file>
         <file>encoders/README.md</file>
         <file>encoders/connections.md</file>
         <file>encoders/setup.md</file>
@@ -38,5 +49,8 @@
         <file>faults/other.md</file>
         <file>faults/temperature.md</file>
         <file>faults/voltage.md</file>
+        <file>faults/img/battery-voltage.svg</file>
+        <file>faults/img/led-blinks.svg</file>
+        <file>faults/img/temperature.svg</file>
     </qresource>
 </RCC>

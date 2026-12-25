@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="189" viewBox="0 0 320 189" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="189" rx="8" fill="#26282c"/>
+<text x="11" y="22" text-anchor="start" fill="#a8adb5" font-size="12">CAN ID, 29 bits</text>
+<text x="309" y="22" text-anchor="end" fill="#e4e4e4" font-size="13" font-weight="bold">0x00000117</text>
+<rect x="11" y="28" width="108" height="55" rx="3" fill="#34373d"/>
+<rect x="11" y="28" width="108" height="17" rx="3" fill="#8b929c"/>
+<text x="65" y="41" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">28 - 16</text>
+<text x="65" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">0</text>
+<text x="65" y="77" text-anchor="middle" fill="#e4e4e4" font-size="12">Always 0</text>
+<rect x="121" y="28" width="93" height="55" rx="3" fill="#34373d"/>
+<rect x="121" y="28" width="93" height="17" rx="3" fill="#539bf5"/>
+<text x="167.5" y="41" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">15 - 8</text>
+<text x="167.5" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">0x01</text>
+<text x="167.5" y="77" text-anchor="middle" fill="#e4e4e4" font-size="12">Command 1</text>
+<rect x="216" y="28" width="93" height="55" rx="3" fill="#34373d"/>
+<rect x="216" y="28" width="93" height="17" rx="3" fill="#57ab5a"/>
+<text x="262.5" y="41" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">7 - 0</text>
+<text x="262.5" y="61" text-anchor="middle" fill="#e4e4e4" font-size="13">0x17</text>
+<text x="262.5" y="77" text-anchor="middle" fill="#e4e4e4" font-size="12">Device 23</text>
+<text x="11" y="104" text-anchor="start" fill="#a8adb5" font-size="12">Data, up to 8 bytes</text>
+<rect x="11" y="110" width="148" height="69" rx="3" fill="#34373d"/>
+<rect x="11" y="110" width="148" height="17" rx="3" fill="#d9b44a"/>
+<text x="85" y="123" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">B0 - B3</text>
+<text x="28.75" y="143" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="66.25" y="143" text-anchor="middle" fill="#e4e4e4" font-size="13">00</text>
+<text x="103.75" y="143" text-anchor="middle" fill="#e4e4e4" font-size="13">C7</text>
+<text x="141.25" y="143" text-anchor="middle" fill="#e4e4e4" font-size="13">38</text>
+<text x="85" y="157" text-anchor="middle" fill="#e4e4e4" font-size="12">51 A × 1000 = 51000</text>
+<text x="85" y="171" text-anchor="middle" fill="#a8adb5" font-size="12">highest byte first</text>
+</svg>

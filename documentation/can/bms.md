@@ -33,7 +33,9 @@ A VESC-based BMS sends its values to all devices. The CAN ID is `(command << 8) 
 
 ### CAN_PACKET_BMS_V_CELL (41)
 
-Up to three cells per frame. The BMS sends as many frames as needed, starting with cell 0.
+Up to three cells per frame. The BMS sends as many frames as needed, starting with cell 0. With 16 cells (`0x10`) and VESC ID 10:
+
+![The bytes of the frames with the cell voltages](img/bms-cells.svg)
 
 | Bytes | Content | Type | Scale | Unit |
 |---|---|---|---|---|

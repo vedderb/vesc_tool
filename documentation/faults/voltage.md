@@ -19,7 +19,7 @@ It nearly always happens when braking, as braking charges the battery:
 
 What to do:
 
-1. Set **Battery Voltage Regen Cutoff Start** and **Battery Voltage Regen Cutoff End** so that the braking gets weaker before the battery is full. By default they are at 1000 and 1100 V, which means that they are off.
+1. Set **Battery Voltage Regen Cutoff Start** and **Battery Voltage Regen Cutoff End** so that the braking gets weaker before the battery is full, see the [picture](#under-voltage) below. By default they are at 1000 and 1100 V, which means that they are off.
 2. Lower the magnitude of **Battery Current Max Regen** to what the battery and BMS accept.
 3. Set **Maximum Input Voltage** a bit above the full battery, but never above what the controller is rated for.
 
@@ -38,6 +38,10 @@ The input voltage was below **Minimum Input Voltage**.
 To avoid the sudden stop, set **Battery Voltage Cutoff Start** and **Battery Voltage Cutoff End** for the battery. Between them the battery current is lowered little by little, so that the motor gets weaker instead of stopping. Both have to be above **Minimum Input Voltage**.
 
 They are the settings for the minimum battery voltage. **Minimum Input Voltage** only protects the controller, and can stay at its default.
+
+The regen cutoff does the same for braking, when the battery is full. In the red parts there is a fault:
+
+![The battery current between the lowest and the highest input voltage](img/battery-voltage.svg)
 
 ## Gate driver voltage
 

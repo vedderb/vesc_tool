@@ -6,8 +6,11 @@ Usage: check_can.py <bldc> <vesc_express> [git revision of bldc]
 - The command IDs in README.md with datatypes.h of both
 - The bytes, types and scales of the tables with the code that decodes or sends the messages
 - The examples and the Python code of the pages with the real functions of the firmware, which are compiled for this
+- The bytes in the pictures of the pages with the tables and with what the firmware sends
 """
 import ctypes, os, random, re, struct, subprocess, sys, tempfile
+sys.dont_write_bytecode = True
+import draw_images
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "can")
 BLDC, EXPRESS = sys.argv[1:3]
@@ -264,6 +267,29 @@ check("example request", example[:1] == py["make_frames"](23, 42, struct.pack(">
 reply = struct.pack(">BIihB", 50, 0x8180, 3000, 482, 0)
 lib.own_id(23); lib.comm_can_send_buffer(42, reply, len(reply), 1); frames = sent()
 check("example reply", example[1:3] == frames[:2] and ("`0x%08X` | `%s`" % (frames[2][0], frames[2][1].hex(" ").upper())) in pages["long-packets.md"], [(hex(a), b.hex(" ").upper()) for a, b in frames])
+
+# The pictures
+def drawn(name):
+    """The frames in a picture, as (CAN ID, data)"""
+    res = []
+    # The names are smaller, such as B0, which could be a byte too
+    for text in re.findall(r'<text[^>]*font-size="13"[^>]*>([^<]*)<', draw_images.PICTURES["can/img/" + name + ".svg"]()):
+        if re.fullmatch(r"0x[0-9A-F]{3,8}", text):
+            res.append((int(text, 16), b""))
+        elif res and re.fullmatch(r"[0-9A-F]{2}", text):
+            res[-1] = (res[-1][0], res[-1][1] + bytes.fromhex(text))
+    return res
+
+for name, command, fields_ in draw_images.STATUS:
+    check("picture of " + name, command == real[name] and [(a, b, s) for a, b, _, _, s in fields_] == [(a, b, int(s)) for a, b, _, s in tables[name]])
+check("picture motor-command", drawn("motor-command") == real_frames[:2], drawn("motor-command"))
+check("picture short-packet", drawn("short-packet") == example[:1], drawn("short-packet"))
+check("picture split-packet", drawn("split-packet") == frames, drawn("split-packet"))
+lib.comm_can_set_current(23, f32(51)); check("picture frame-id", drawn("frame-id") == sent(), drawn("frame-id"))
+check("picture lispbm-frame", drawn("lispbm-frame") == [(0x123, struct.pack(">HB", 524, 87))], drawn("lispbm-frame"))
+cell = struct.Struct(">BBhhh")
+check("picture bms-cells", drawn("bms-cells") == [(real["CAN_PACKET_BMS_V_CELL"] << 8 | 10, d) for d in (
+    cell.pack(0, 16, 4100, 4102, 4099), cell.pack(3, 16, 4101, 4100, 4098), cell.pack(15, 16, 4100, 0, 0)[:4])], drawn("bms-cells"))
 
 # IEEE floats of the BMS
 lib.buffer_append_float32_auto.argtypes = [ctypes.c_char_p, f32, ctypes.POINTER(ctypes.c_int32)]

@@ -12,6 +12,8 @@ The controller lowers the current when the motor or the MOSFETs get hot, so that
 
 With the default settings, 85 °C as start, 100 °C as end and 0.15 for **Acceleration Temperature Decrease**:
 
+![The current for acceleration and braking when it gets hot](img/temperature.svg)
+
 | Temperature | What happens |
 |---|---|
 | Below 76 °C | Full current |

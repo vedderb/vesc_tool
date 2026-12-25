@@ -19,6 +19,8 @@ The outputs are numbered 1, 2 and 3. Each switches a load of up to 1.5 A with th
 
 The outputs switch battery plus, so connect the load between the output and GND. A load between the output and battery plus does not work.
 
+![Lights between the outputs of the Minim and GND](img/minim-outputs.svg)
+
 In a script `(hw-set-out 1 1)` turns on a light on output 1, and `(hw-set-out 1 0)` turns it off. The outputs are off when the controller starts, and stay as they are when the script stops. `set-aux` does nothing on the Minim.
 
 ### hw-set-out

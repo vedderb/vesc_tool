@@ -344,9 +344,22 @@ QString LispAiConversation::problemKey(const QString &text)
     return QString(text).remove(numbers);
 }
 
+// The code of the packages that the code imports itself, such as a library
+static QString packageCode(const QString &code)
+{
+    static const QRegularExpression packageRx("\\(\\s*import\\s+\"pkg[^\"]*\"[^()]*\\)");
+    QString imports;
+    auto it = packageRx.globalMatch(code);
+    while (it.hasNext()) {
+        imports += it.next().captured() + "\n";
+    }
+    return imports.isEmpty() ? QString() : LispAiCheck::importedCode(imports, QString(), 1);
+}
+
+// The trial run loads packages, but not other files
 bool LispAiConversation::canTry(const QString &code) const
 {
-    return LispAiTrial::isAvailable() && !LispAiCheck::needsContext(code, mContext);
+    return LispAiTrial::isAvailable() && !LispAiCheck::needsContext(code + "\n" + packageCode(code), mContext);
 }
 
 // What runs in the trial of an answer: the file with the code in it, or the code with what it uses
@@ -477,17 +490,10 @@ void LispAiConversation::trialFinished(const LispAiTrial::Result &r)
     finishAnswer();
 }
 
-// The context of the file, and the code of the packages that an answer imports itself, such as a library, so that
-// the functions of those are known too
+// The context of the file, and the packages of the answer, so that the functions of those are known too
 QString LispAiConversation::contextOf(const QString &code) const
 {
-    static const QRegularExpression packageRx("\\(\\s*import\\s+\"pkg[^\"]*\"[^()]*\\)");
-    QString imports;
-    auto it = packageRx.globalMatch(code);
-    while (it.hasNext()) {
-        imports += it.next().captured() + "\n";
-    }
-    return imports.isEmpty() ? mContext : mContext + LispAiCheck::importedCode(imports, QString(), 1);
+    return mContext + packageCode(code);
 }
 
 // The problems of the code of an answer, with the lines as they are in that code

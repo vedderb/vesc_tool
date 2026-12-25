@@ -624,6 +624,7 @@ static lbm_value vx_i2c_tx_rx(lbm_value *args, lbm_uint argn) {
 static lbm_value vx_load_native_lib(lbm_value *args, lbm_uint argn) {
     (void)args; (void)argn;
     print_cb("load-native-lib: native code does not run in the Virtual VESC");
+    fns->set(host, "stub", -1, 0.0); // What a trial run says after this is not about the code
     return ENC_SYM_NIL;
 }
 

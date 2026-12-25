@@ -429,7 +429,9 @@ double LispAiTrial::hostGet(void *host, const char *what, int id)
     } else if (w == "can-local-id") {
         return 10;
     } else if (w == "fw-major" || w == "fw-minor") {
-        return w == "fw-major" ? 6 : 5;
+        // The functions are those of the firmware for this version of VESC Tool. Libraries define some of them on 6.5.
+        const int ver = qRound(VT_VERSION * 100.0);
+        return w == "fw-major" ? ver / 100 : ver % 100;
     } else if (w == "fault") {
         return 0;
     } else if (w == "vin") {

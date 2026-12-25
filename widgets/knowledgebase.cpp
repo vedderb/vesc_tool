@@ -67,18 +67,30 @@ const KnowledgeBase::Entry *KnowledgeBase::entryByLink(const QUrl &url) const
     return nullptr;
 }
 
-// The drawings of the documentation, as sharp as the screen allows. They have the colors of the dark theme.
-static QString drawing(const QString &path, int maxWidth, qreal pixelRatio)
+// The drawing in a help text of a setting, which is a compressed SVG. Qt can only uncompress data that ends with the checksum
+// of zlib, so draw_images.py puts that where a gzip file has its time.
+static QByteArray uncompressSvg(const QByteArray &gz)
+{
+    const auto reversed = [&gz](qsizetype pos) {
+        QByteArray res = gz.mid(pos, 4);
+        std::reverse(res.begin(), res.end());
+        return res;
+    };
+
+    // The size is in the last bytes. Drawings are some kB.
+    if (!gz.startsWith(QByteArray("\x1f\x8b\x08\x00", 4)) || gz.size() < 20 || !gz.endsWith(QByteArray(2, 0))) {
+        return QByteArray();
+    }
+    return qUncompress(reversed(gz.size() - 4) + "\x78\xda" + gz.mid(10, gz.size() - 18) + reversed(4));
+}
+
+// The drawings of the documentation and the help texts, as sharp as the screen allows. They have the colors of the dark theme.
+static QString drawing(QByteArray svg, int maxWidth, qreal pixelRatio)
 {
     static const QVector<QPair<QByteArray, QByteArray>> light = {
         {"#26282c", "#f3f4f6"}, {"#34373d", "#ffffff"}, {"#70757f", "#9aa0a8"}, {"#e4e4e4", "#202124"}, {"#a8adb5", "#5f6368"},
         {"#d9b44a", "#b78a10"}};
 
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) {
-        return QString();
-    }
-    QByteArray svg = f.readAll();
     // Qt SVG only takes one font, and not a list
     svg.replace("Roboto, Arial, sans-serif", QApplication::font().family().toUtf8());
     if (!Utility::isDarkMode()) {
@@ -88,12 +100,12 @@ static QString drawing(const QString &path, int maxWidth, qreal pixelRatio)
     }
 
     QSvgRenderer r(svg);
-    if (!r.isValid()) {
+    if (!r.isValid() || r.defaultSize().isEmpty()) {
         return QString();
     }
     // Larger in a wide panel, but not so large that the text in it looks out of place
     const int width = qBound(1, maxWidth, r.defaultSize().width() * 5 / 4);
-    const int height = qRound(double(width) * r.defaultSize().height() / r.defaultSize().width());
+    const int height = qMax(1, qRound(double(width) * r.defaultSize().height() / r.defaultSize().width()));
     QImage img(QSize(width, height) * pixelRatio, QImage::Format_ARGB32_Premultiplied);
     img.fill(Qt::transparent);
     QPainter p(&img);
@@ -110,12 +122,16 @@ static QString drawing(const QString &path, int maxWidth, qreal pixelRatio)
 
 QString KnowledgeBase::drawings(const QString &html, int maxWidth, qreal pixelRatio)
 {
-    static const QRegularExpression rx("<img\\b[^>]*?\\bsrc=\"(:/documentation/[^\"]+)\"[^>]*>");
+    static const QRegularExpression rx("<img\\b[^>]*?\\bsrc=\"(?:(:/documentation/[^\"]+)|data:image/svg\\+xml;base64,([^\"]+))\"[^>]*>");
     QString res;
     qsizetype last = 0;
 
     for (const auto &m: rx.globalMatch(html)) {
-        res += html.mid(last, m.capturedStart() - last) + drawing(m.captured(1), maxWidth, pixelRatio);
+        const QString path = m.captured(1);
+        const QString pic = drawing(path.isEmpty() ? uncompressSvg(QByteArray::fromBase64(m.captured(2).toLatin1())) :
+                                                     Utility::readAllFromFile(path), maxWidth, pixelRatio);
+        // Qt shows other pictures in help texts by itself, only not in the colors of the theme
+        res += html.mid(last, m.capturedStart() - last) + (pic.isEmpty() && path.isEmpty() ? m.captured() : pic);
         last = m.capturedEnd();
     }
 

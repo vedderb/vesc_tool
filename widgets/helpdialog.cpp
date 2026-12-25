@@ -43,7 +43,7 @@ HelpDialog::HelpDialog(QString title, QString text, QWidget *parent) :
     if (text.trimmed().startsWith('#')) {
         ui->textEdit->setHtml(Utility::md2html(text));
     } else {
-        ui->textEdit->setText(text);
+        ui->textEdit->setText(KnowledgeBase::drawings(text, 400, devicePixelRatioF()));
     }
 
     ui->textEdit->viewport()->setAutoFillBackground(false);

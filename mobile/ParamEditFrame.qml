@@ -95,7 +95,7 @@ Item {
 
         if (params != null) {
             nameText.text = params.getLongName(paramName)
-            helpText.text = params.getDescription(paramName)
+            helpText.source = params.getDescription(paramName)
             nowButton.visible = params.getParamTransmittable(paramName)
             defaultButton.visible = params.getParamTransmittable(paramName)
             refresh()
@@ -262,6 +262,15 @@ Item {
 
                         Text {
                             id: helpText
+                            property string source: ""
+
+                            function showSource() {
+                                text = Utility.drawings(source, width, Screen.devicePixelRatio)
+                            }
+
+                            onSourceChanged: showSource()
+                            // The pictures are drawn in the width of the text
+                            onWidthChanged: if (source.indexOf("<img") >= 0) Qt.callLater(showSource)
                             Layout.fillWidth: true
                             Layout.preferredHeight: helpArea.full ? implicitHeight : Math.min(implicitHeight, Math.ceil(helpMetrics.lineSpacing) * 3)
                             visible: text !== ""

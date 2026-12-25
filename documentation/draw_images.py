@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Draws the pictures of the documentation as SVG files, so that all of them look the same.
+"""Draws the pictures of the documentation and of the help texts of the settings, so that all of them look the same.
 
-draw_images.py          writes <folder>/img/<name>.svg
-draw_images.py --check  only says which files differ from what this script draws
+draw_images.py          writes <folder>/img/<name>.svg, and the pictures in the descriptions of the settings
+draw_images.py --check  only says which pictures differ from what this script draws
 
 VESC Tool draws them with Qt SVG, which knows SVG Tiny 1.2: no style sheets, markers or filters. The colors are those of
 the dark theme. KnowledgeBase replaces them in the light theme, so a new color for text or boxes has to be added there.
 The pictures are 320 wide, which is about the width of the help panel, and have to be in documentation.qrc.
+
+Those of the settings are in SETTINGS. They are compressed and in the XML file itself, as an image with a data URI that every
+version of VESC Tool can show. A new one comes last in the description, and can be moved in the parameter editor of VESC Tool.
 """
-import os, sys
+import base64, gzip, html, os, re, sys, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W = 320
@@ -308,7 +311,7 @@ def plot(p, top, height, xs, ys, areas, marks, names, faults=()):
     """Curves that fall or rise between the values of settings. Returns the y below it.
 
     xs, ys: the first and the last value on the axes. areas: (points, color, lines of text, x and y of the text)
-    marks: (x, lines of text below). names: what the axes show, up and to the right. faults: (first x, last x) where the motor is off
+    marks: (x, lines of text below[, True for the setting that the picture is about]). names: what the axes show, up and to the right. faults: (first x, last x) where the motor is off
     """
     left, right, bottom = 12, W - 12, top + 20 + height
     px = lambda x: round(left + (right - left) * (x - xs[0]) / (xs[1] - xs[0]), 1)
@@ -320,10 +323,12 @@ def plot(p, top, height, xs, ys, areas, marks, names, faults=()):
         line = [(px(x), py(y)) for x, y in points]
         p.out.append('<polygon points="%s" fill="%s" fill-opacity="0.2"/>' % (
             " ".join("%g,%g" % q for q in [(line[0][0], py(0))] + line + [(line[-1][0], py(0))]), color))
-    for x, lines in marks:
-        p.out.append('<line x1="%g" y1="%g" x2="%g" y2="%g" stroke="%s" stroke-dasharray="4 3"/>' % (px(x), top + 20, px(x), bottom, MUTED))
+    for x, lines, *this in marks:
+        color = YELLOW if any(this) else MUTED
+        p.out.append('<line x1="%g" y1="%g" x2="%g" y2="%g" stroke="%s"%s/>' % (
+            px(x), top + 20, px(x), bottom, color, ' stroke-width="2"' if any(this) else ' stroke-dasharray="4 3"'))
         for i, line in enumerate(lines):
-            p.text(px(x), bottom + 16 + NAMES * i, line, "middle", size=12)
+            p.text(px(x), bottom + 16 + NAMES * i, line, "middle", color if any(this) else TEXT, 12, any(this))
     p.line(EDGE, (left, py(0)), (right, py(0)), width=2)
     for points, color, lines, at in areas:
         p.line(color, *((px(x), py(y)) for x, y in points))
@@ -334,7 +339,7 @@ def plot(p, top, height, xs, ys, areas, marks, names, faults=()):
     return bottom + 10 + NAMES * max(len(m[1]) for m in marks)
 
 
-def temperature(marks):
+def temperature(marks, decrease=False):
     """The current of a hot controller or motor. The positions are those of the default settings: 85 and 100 °C, and 0.15 earlier"""
     start, end = 85 - 0.15 * (85 - 25), 100 - 0.15 * (100 - 25)
     p = Picture()
@@ -342,18 +347,47 @@ def temperature(marks):
         ([(66, 1), (85, 1), (100, 0)], BLUE, ["Braking"], (96, 0.72)),
         ([(66, 1), (start, 1), (end, 0)], GREEN, ["Acceleration"], (71, 0.45))],
         [(x, lines) for x, lines in zip((start, 85, end, 100), marks) if lines], ("Highest motor current", "Temperature"), [(100, 106)])
+    if decrease:
+        # From the line for braking to the one for acceleration, half way down
+        a, b = 12 + 296 * (92.5 - 66) / 40, 12 + 296 * ((start + end) / 2 - 66) / 40
+        level = 138 - 110 * 0.5 / 1.12
+        p.line(YELLOW, (a - 3, level), (b + 4, level), width=2)
+        p.line(YELLOW, (b + 9, level - 5), (b + 4, level), (b + 9, level + 5), width=2)
+        p.text((a + b) / 2 + 15, level + 16, "Decrease", "middle", YELLOW, 12, True)
     return p.svg(y + 4)
 
 
-def battery():
+def battery(this=""):
     """The battery current near the ends of the voltage range"""
     p = Picture()
     y = plot(p, 8, 130, (0, 100), (-1.2, 1.2), [
         ([(8, 0), (23, 0), (38, 1), (92, 1)], GREEN, ["Acceleration"], (49.8, 0.5)),
         ([(8, -1), (61.5, -1), (76.5, 0), (92, 0)], BLUE, ["Braking"], (49.8, -0.5))],
-        [(x, name.split("\n")) for x, name in (
+        [(x, name.split("\n"), name.replace("\n", " ") == this) for x, name in (
             (8, "Min.\nInput V."), (23, "Cutoff\nEnd"), (38, "Cutoff\nStart"), (61.5, "Regen\nStart"), (76.5, "Regen\nEnd"), (92, "Max.\nInput V."))],
         ("Highest battery current", "Battery voltage"), [(0, 8), (92, 100)])
+    return p.svg(y + 4)
+
+
+def adc_range(this):
+    """The throttle for the voltage on ADC1, with a control type that is not centered. Outside of Abs Min and Max the motor stops"""
+    p = Picture()
+    y = plot(p, 8, 110, (0, 100), (0, 1.12), [([(12, 0), (30, 0), (72, 1), (88, 1)], GREEN, ["Throttle"], (62, 0.35))],
+             [(x, name.split(" "), name == this) for x, name in ((12, "Abs Min"), (30, "Start"), (72, "End"), (88, "Abs Max"))],
+             ("0 to 100 %", "Voltage on ADC1"), [(0, 12), (88, 100)])
+    return p.svg(y + 4)
+
+
+def throttle_expo():
+    """The curve of utils_throttle_curve in the firmware with the mode Polynomial, which is the default, and -200, 0 and 200 %"""
+    def curve(c):
+        xs = [i / 20 for i in range(21)]
+        return [(x, 1 - (1 - x) / (1 + c * x) if c >= 0 else x / (1 - c * (1 - x))) for x in xs]
+    p = Picture()
+    y = plot(p, 8, 130, (0, 1), (0, 1.08), [], [(0.5, ["Half throttle"])], ("Output", "Throttle"))
+    for c, color, name, x, at in ((2, BLUE, "Positive", 0.2, 0.75), (0, MUTED, "0", 0.66, 0.53), (-2, GREEN, "Negative", 0.72, 0.2)):
+        p.line(color, *((round(12 + 296 * u, 1), round(158 - 130 * v / 1.08, 1)) for u, v in curve(c)), width=3 if c else 2)
+        p.text(12 + 296 * x, 158 - 130 * at / 1.08, name, "middle", size=12)
     return p.svg(y + 4)
 
 
@@ -463,6 +497,55 @@ PICTURES = {
     "controllers/img/39-pin-switches.svg": switches,
 }
 
+TEMPERATURES = (None, ("Cutoff", "Start"), None, ("Cutoff", "End"))
+SETTINGS = {
+    "parameters_mcconf.xml": {
+        "l_battery_cut_start": lambda: battery("Cutoff Start"),
+        "l_battery_cut_end": lambda: battery("Cutoff End"),
+        "l_temp_accel_dec": lambda: temperature(TEMPERATURES, True),
+    },
+    "parameters_appconf.xml": {
+        "app_adc_conf.voltage_start": lambda: adc_range("Start"),
+        "app_adc_conf.throttle_exp": throttle_expo,
+    },
+}
+CONFIG = os.path.join(HERE, "../res/config/8.00")
+PARAGRAPH = '<p style=" margin-top:12px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;">'
+
+
+def setting_picture(svg):
+    """An SVG in the form of a gzip file, which browsers and Qt can show. VESC Tool needs the checksum of zlib to uncompress it
+    for the colors of the theme, which is where the time normally is."""
+    svg = re.sub(r">\n<", "><", svg.replace("Roboto, Arial, sans-serif", "Roboto")).strip().encode()
+    return base64.b64encode(gzip.compress(svg, 9, mtime=zlib.adler32(svg))).decode()
+
+
+def settings(xml, pictures, name):
+    """The text of the file with its pictures, and which of them were not there or different"""
+    rx, old = re.compile(r"(data:image/svg\+xml;base64,)([A-Za-z0-9+/=]*)"), []
+    # Another version of zlib can give other bytes for the same picture
+    same = lambda a, b: a[4:8] == b[4:8] and gzip.decompress(a) == gzip.decompress(b)
+    for part in re.findall(r"\n        <([\w.]+)>\n(?:(?!\n        </).)*?data:image/svg", xml, re.S):
+        if part not in pictures:
+            sys.exit("%s: %s has a picture that is not in SETTINGS" % (name, part))
+    for param, draw in pictures.items():
+        a = xml.index("\n        <%s>\n" % param)
+        a, b = xml.index("<description>", a), xml.index("</description>", a)
+        text, data = xml[a:b], setting_picture(draw())
+        there = rx.search(text)
+        if there and same(base64.b64decode(there.group(2)), base64.b64decode(data)):
+            continue
+        old.append(name + " " + param)
+        if there:
+            text = rx.sub(lambda m: m.group(1) + data, text, count=1)
+        else:
+            end = html.escape("</body></html>")
+            assert text.endswith(end), param
+            text = text[:-len(end)] + "\n" + html.escape(PARAGRAPH + '<img src="data:image/svg+xml;base64,%s" width="%d" /></p>' % (data, W)) + end
+        xml = xml[:a] + text + xml[b:]
+    return xml, old
+
+
 if __name__ == "__main__":
     differ = 0
     for name, draw in PICTURES.items():
@@ -475,5 +558,14 @@ if __name__ == "__main__":
         else:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             open(path, "w", encoding="utf-8", newline="\n").write(svg)
-    print("%d pictures%s" % (len(PICTURES), ", %d differ" % differ if "--check" in sys.argv else ""))
+    for name, pictures in SETTINGS.items():
+        path = os.path.join(CONFIG, name)
+        with open(path, encoding="utf-8", newline="") as f:
+            xml, old = settings(f.read(), pictures, name)
+        differ += len(old)
+        if old and "--check" in sys.argv:
+            print("\n".join(old), "differs")
+        elif old:
+            open(path, "w", encoding="utf-8", newline="").write(xml)
+    print("%d pictures%s" % (len(PICTURES) + sum(map(len, SETTINGS.values())), ", %d differ" % differ if "--check" in sys.argv else ""))
     sys.exit(differ > 0)

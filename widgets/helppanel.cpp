@@ -600,7 +600,9 @@ void HelpPanel::render(bool keepScroll)
     }
 
     mBrowser->setFont(p.monospace ? QFont("DejaVu Sans Mono") : font());
-    const int width = mBrowser->viewport()->width() - 10;
+    // The pictures also have to fit when the page before was so short that there is no scroll bar yet
+    const auto bar = mBrowser->verticalScrollBar();
+    const int width = mBrowser->viewport()->width() - 10 - (bar->isVisible() ? 0 : bar->sizeHint().width());
     if (p.markdown || p.question || text.trimmed().startsWith('#')) {
         mBrowser->setHtml(mKb->localImages(Utility::md2html(text), width, devicePixelRatioF()));
     } else {

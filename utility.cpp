@@ -19,6 +19,7 @@
 
 #include "utility.h"
 #include "widgets/vtextbrowser.h"
+#include "widgets/knowledgebase.h"
 #ifdef Q_OS_IOS
 #include "ios/src/setIosParameters.h"
 #endif
@@ -3392,6 +3393,15 @@ void Utility::logDownload(QNetworkReply *reply, QString dest)
     } else {
         log.warning().noquote() << "Download failed" << url << (reply->isFinished() ? reply->errorString() : "Timed out");
     }
+}
+
+/**
+ * @brief Utility::drawings
+ * Prepare the drawings in a help text for the screen and the theme.
+ */
+QString Utility::drawings(QString html, int maxWidth, double pixelRatio)
+{
+    return KnowledgeBase::drawings(html, maxWidth, pixelRatio);
 }
 
 QString Utility::md2html(QString md)

@@ -196,6 +196,7 @@ public:
     static void logDownload(QNetworkReply *reply, QString dest = QString());
 
     Q_INVOKABLE static QString md2html(QString md);
+    Q_INVOKABLE static QString drawings(QString html, int maxWidth, double pixelRatio);
 
     Q_INVOKABLE static QByteArray readAllFromFile(const QString &filePath);
     Q_INVOKABLE static QVariantList parseHexFile(QString path);

@@ -1,6 +1,6 @@
 ---
 title: CAN troubleshooting
-keywords: can not working, no messages, nothing received, motor stops after one second, wrong values, full throttle, runs at full current, scan finds nothing, bus off, lost packets, wrong speed
+keywords: can not working, no messages, nothing received, motor stops after one second, wrong values, full throttle, runs at full current, scan finds nothing, bus off, lost packets, wrong speed, termination, 120 ohm
 sources: bldc comm/comm_can.c send_can_status cancom_status_thread decode_msg comm_can_ping, bldc timeout.c
 ---
 
@@ -12,8 +12,9 @@ sources: bldc comm/comm_can.c send_can_status cancom_status_thread decode_msg co
 2. **The CAN mode is not VESC.** In all other modes the controller sends no status messages by itself.
 3. **The baud rate is different.** The default is 500 kbit/s, and all devices must have the same.
 4. **The receiver only takes 11-bit IDs.** All frames have 29-bit extended IDs. Many CAN libraries need a setting or another filter for them.
-5. **The wiring.** Check that CAN-H and CAN-L are not swapped, that the devices have a common ground, and that there is a 120 Ohm resistor at each end. Without power, the resistance between CAN-H and CAN-L should be about 60 Ohm.
-6. **There is only one device.** A CAN frame has to be acknowledged by another device on the bus. A CAN adapter in listen-only mode does not do that.
+5. **The wiring.** Check that CAN-H goes to CAN-H and CAN-L to CAN-L.
+6. **Added termination resistors.** Remove them, and turn off the 120 Ohm resistor of a CAN adapter. Most controllers have [termination inside](setup.md#wiring-and-termination). With external resistors too, the resistance can get so low that the transceivers can no longer drive the bus.
+7. **There is only one device.** A CAN frame has to be acknowledged by another device on the bus. A CAN adapter in listen-only mode does not do that.
 
 ## The motor does not react to commands
 
@@ -24,7 +25,7 @@ sources: bldc comm/comm_can.c send_can_status cancom_status_thread decode_msg co
 
 ## The motor runs for a second and stops
 
-This is the [timeout](motor-control.md). Send the command continuously, for example 50 times per second. If it only happens when VESC Tool is not connected, it is the same problem, as VESC Tool keeps the controller alive while it is connected.
+This is the [timeout](motor-control.md). Send the command continuously, for example 50 times per second. If it only happens when VESC Tool is not connected, it is the same problem, as VESC Tool keeps the controller alive while **Send Alive Commands** is on.
 
 ## The motor gets full current from a small request
 

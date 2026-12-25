@@ -52,7 +52,7 @@ The sensor pulls the input low once per pulse, for example a hall switch with on
 (speed-last-time)
 ```
 
-Only on VESC Minim. Returns the time in seconds between the last two pulses of the wheel speed sensor. With one pulse per turn the wheel turns with 60 divided by it in rpm, and the speed in m/s is the circumference of the wheel in m divided by it. It is 0 before the first pulse, and keeps its value when the wheel stops, so check speed-age too.
+Only on VESC Minim. Returns the time in seconds between the last two pulses of the wheel speed sensor. With one pulse per turn the wheel turns with 60 divided by it in rpm, and the speed in m/s is the circumference of the wheel in m divided by it. It is 0 before the first pulse. It keeps its value when the wheel slows down or stops, so use speed-age instead when that is longer.
 
 ### speed-age
 
@@ -64,7 +64,7 @@ Only on VESC Minim. Returns the time in seconds between the last two pulses of t
 (speed-age)
 ```
 
-Only on VESC Minim with a wheel speed sensor. Returns the time in seconds since the last pulse of the sensor. The wheel stands still when it is long, such as 2 seconds. Without a sensor it says nothing, so use get-speed to see if the vehicle moves.
+Only on VESC Minim with a wheel speed sensor. Returns the time in seconds since the last pulse of the sensor. When it is longer than speed-last-time the wheel has slowed down, and with one pulse per turn it turns with at most 60 divided by it in rpm. The wheel stands still when it is long, such as 2 seconds. Without a sensor it says nothing, so use get-speed to see if the vehicle moves.
 
 ## Examples for lights on the Minim outputs
 
@@ -102,22 +102,27 @@ A function that turns an indicator on output 3 on or off. The loop does the blin
 
 ## Example for the wheel speed on the Minim
 
-The rpm of the wheel and the speed in km/h from the wheel speed sensor, with one pulse per turn. Both are 0 when there was no pulse for 2 seconds:
+The rpm of the wheel and the speed in km/h from the wheel speed sensor, with one pulse per turn.
+
+When the next pulse takes longer than the last one, the wheel has slowed down, and the time since the last pulse gives the highest speed that it can still have. So the speed drops slowly when no more pulses come, instead of staying the same or jumping to 0:
 
 ```clj
 (def wheel-circ 1.6) ; Circumference of the wheel in m
 
 (defun wheel-rpm () {
-    (var dt (speed-last-time))
-    (if (and (> dt 0.0) (< (speed-age) 2.0))
-        (/ 60.0 dt)
-        0.0)
+    (var dt (speed-last-time)) ; Between the last two pulses
+    (var age (speed-age))      ; Since the last pulse
+    (if (= dt 0.0)
+        0.0 ; No pulse yet
+        (/ 60.0 (if (> age dt) age dt)))
 })
 
 (defun wheel-kmh () (* (wheel-rpm) wheel-circ 0.06)) ; m per minute to km/h
 
 (loopwhile-thd 150 t {
     (print (wheel-kmh))
-    (sleep 1.0)
+    (sleep 0.2)
 })
 ```
+
+The speed gets close to 0 but never reaches it. To see if the wheel stands still, compare it with a low speed, such as 1 km/h.

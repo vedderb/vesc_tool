@@ -8,6 +8,12 @@ sources: bldc encoder/encoder_cfg.c encoder_cfg_as504x encoder_cfg_amt22 encoder
 
 Which wire of the encoder goes to which pin, and which apps have to be off. The manual of the controller shows where the pins are.
 
+## Hall sensors
+
+![Hall sensors on the sensor port](img/hall-sensors.svg)
+
+Hall sensors go on the sensor port with 5 V, GND and three signals. The order of the three signals does not matter, as the detection of the motor finds it. The temperature sensor of the motor is connected between its pin and GND.
+
 ## VESC Labs controllers: ABI, sin/cos, AS5047
 
 On VESC Labs controllers the encoder goes on the sensor port, on the same pins as hall sensors:
@@ -19,7 +25,13 @@ On VESC Labs controllers the encoder goes on the sensor port, on the same pins a
 | PWM + ABI | A | B | Index, and PWM on the PPM input |
 | AS5047 Encoder | SCK | MISO | CS |
 
-The supply is 5 V and GND from the same port.
+The supply is 5 V and GND from the same port. The AS5047 has a MOSI pin too, which the controller does not use here. It has to be connected to the supply of the AS5047, unless the board that the AS5047 is on does that already.
+
+![ABI encoder on the sensor port](img/abi.svg)
+
+![Sin/cos encoder on the sensor port](img/sin-cos.svg)
+
+![AS5047 on the sensor port](img/as5047.svg)
 
 - **VESC Minim** differs from the others, see [below](#vesc-minim).
 - **VESC Duet and Duet XS** only support hall sensors. The ABI encoder of VESC Labs works there in hall sensor mode, for motors with at most 32 poles. The package **VL ABI Encoder Config** sets it up.
@@ -64,7 +76,7 @@ These need a controller with SPI on the COMM port.
 | AS5X47U, MT6816, MT6835, MA782 | SCK, MISO, MOSI, NSS (CS) | ADC, UART and I2C |
 | AD2S1205 | SCK, MISO, NSS (CS) | ADC, UART and I2C |
 | BISSC | CLK on SCK and data on MISO, through an RS422 transceiver such as MAX490 | ADC, UART and I2C |
-| TLE5012 (SSC HW) | ADC1 as SCK, TX as DATA, NSS as CS | ADC, UART and I2C |
+| TLE5012 (SSC HW) | SCK, data on MOSI, NSS (CS) | ADC, UART and I2C |
 | TS5700N8501 | TX and RX, through an RS485 transceiver such as ADM485, with ADC1 as direction | UART and ADC. The controller turns them off by itself. |
 
 On most of them SCK is the same pin as ADC1, MISO is ADC2, and NSS is either a pin of its own or RX.

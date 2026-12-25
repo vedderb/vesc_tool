@@ -48,14 +48,17 @@ public:
     };
 
     explicit KnowledgeBase(QObject *parent = nullptr);
+    // The links of the changelogs start with it
+    static QString changelogs() { return "doc:/changelog/"; }
     const QVector<Entry> &entries() const { return mEntries; }
     // If the FAQ and glossary are here, which are downloaded
     bool isDownloaded() const { return mEntries.size() > mDocs.size(); }
     const Entry *entryByLink(const QUrl &url) const;
-    QString localImages(const QString &html, int maxWidth);
+    QString localImages(const QString &html, int maxWidth, qreal pixelRatio = 1.0);
     void read();
     void refresh();
     void clear();
+    void updateFwChangelog();
 
 signals:
     void updated();
@@ -63,6 +66,7 @@ signals:
 
 private:
     void readDocs();
+    void addChangelog(const QString &product, const QString &name, const QString &text);
     void load(const QJsonObject &data);
     void fetch(const QString &type, int page);
     void fetchImage(const QUrl &url);

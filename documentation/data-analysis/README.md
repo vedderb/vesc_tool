@@ -20,7 +20,7 @@ The pages under **Data Analysis** in the sidebar show what the controller measur
 
 ## Turning on live data
 
-Realtime Data, IMU Data and BMS Data are empty until the data streams. Turn it on with the buttons under **LIVE** in the toolbar on the right:
+Realtime Data, IMU Data and BMS Data are empty until the data streams. Turn it on with the buttons at **LIVE** in the toolbar on the right:
 
 | Button | Fills | Default rate |
 |---|---|---|
@@ -30,7 +30,7 @@ Realtime Data, IMU Data and BMS Data are empty until the data streams. Turn it o
 
 The rates are set in **Edit > Preferences > Data Polling**, from 0.1 to 200 Hz.
 
-The real rate can be lower. VESC Tool sends at most 100 requests per second for all live data together, and RT uses three of them for each update. A slow connection, such as Bluetooth or a device that is reached over CAN, also lowers it. Realtime Data shows the real rate at the top right.
+The real rate can be lower. VESC Tool sends at most 100 requests per second for all live data together, and RT uses three of them for each update. RT therefore never gives more than 33 updates per second, and about 25 with the default rate. A slow connection, such as Bluetooth or a device that is reached over CAN, also lowers it. Realtime Data shows the real rate at the top right.
 
 The data comes from the device that is selected under **CAN DEVICES** in the sidebar, or from the connected one when none is selected.
 
@@ -41,6 +41,6 @@ The data comes from the device that is selected under **CAN DEVICES** in the sid
 | Auto | Fits the plot to the data each time new data arrives |
 | Horizontal arrows | The mouse wheel zooms the horizontal axis |
 | Vertical arrows | The mouse wheel zooms the vertical axis |
-| Corners | Fits the plot to the data once |
+| Diagonal arrow | Fits the plot to the data once |
 
-Drag the plot to move it. While data streams, turn off **Auto** first, or the plot jumps back at the next reading.
+Not every page has all of them. Drag the plot to move it. While data streams, turn off **Auto** first, or the plot jumps back at the next reading.

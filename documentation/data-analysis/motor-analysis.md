@@ -18,10 +18,11 @@ The result is only as good as the motor configuration. These settings are used:
 | Motor Poles | **Motor Settings > Additional Info > Setup**. This is the number of magnets, not of pole pairs. If it is wrong, nearly everything here is wrong. |
 | Motor No Load Current | The same place. Losses that are there without load. If it is 0, the efficiency at low load looks too good. |
 | Wheel Diameter | The same place. Only for km/h and Wh/km. |
+| Saturation Model Lq0 and the settings after it | **Motor Settings > FOC > Advanced**. The packages for saturation detection set them. With them the inductances change with the current. |
 
 ## How to use it
 
-1. Under **Motor A**, choose the configuration: **Local** is the one in VESC Tool now, and **File** is a motor configuration saved as XML.
+1. Under **Motor A**, choose the configuration: **Local** is the one in VESC Tool now, and **File** is a motor configuration saved as XML. The button with the motor next to the path of the file is not needed for that: it loads the file as the motor configuration of VESC Tool, in place of the one that is there.
 2. Set the gearing. The button next to it gets it from the configuration.
 3. Do the same under **Motor B** if you want to compare.
 4. Choose a sweep, see below, and press **Run**.
@@ -39,12 +40,12 @@ Torque and RPM are after the gearing, so at the wheel or the propeller.
 | Torque | Torque from 0 | RPM | Efficiency at one speed |
 | RPM | RPM from 0 | Torque | Efficiency and needed voltage over the speed |
 | RPM/Power | RPM from the start RPM | Power | The best gearing for a certain power |
-| Exp | RPM from 0 | Power at the end RPM, exponent, base torque | Propellers, and vehicles with air resistance |
+| Exp | RPM from 0 | Power at the end RPM, exponent, base torque, start RPM | Propellers, and vehicles with air resistance |
 | VBus | Torque from 0 | Bus voltage | The RPM that the motor reaches at a voltage |
 | VB+FW | Torque from 0 | RPM and bus voltage | How field weakening helps at one speed |
 | VB+RPM | RPM from 0 | Bus voltage and largest torque | The torque that is left at high speed |
 
-For **Exp**, a propeller usually has only the exponent. A vehicle also has a base torque from rolling resistance.
+For **Exp**, a propeller usually has only the exponent. A vehicle also has a base torque from rolling resistance. Below the start RPM, which is 500 by default, the load is only the base torque.
 
 **Negative** also calculates negative torque or RPM, which is braking.
 
@@ -83,7 +84,7 @@ If **VBus Min** is higher than the voltage of your battery under load, the motor
 
 ## Your own load
 
-The **Script** tab runs a QML file that decides RPM and torque for each point, for example from the speed and weight of a vehicle. Start from the example **MotorComparisonModel.qml** under **VESC Dev Tools > QML Scripting > Examples**, which explains each function. Save it as a file and choose it here.
+The **Script** tab runs a QML file that decides RPM and torque for each point, for example from the speed and weight of a vehicle. Start from the example **MotorComparisonModel.qml** under **VESC Dev Tools > QML Scripting > Examples**, which explains each function. Save it as a file, choose it here and press the play button next to it.
 
 ## Problems
 

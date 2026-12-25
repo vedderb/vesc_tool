@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="202" viewBox="0 0 320 202" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="202" rx="8" fill="#26282c"/>
+<rect x="10" y="10" width="116" height="182" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="68" y="28" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">39-pin</text>
+<polyline points="300,54 300,174 126,174" fill="none" stroke="#8b929c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,54 186,54" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="204,54 300,54" fill="none" stroke="#8b929c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="195" cy="54" r="9" fill="#34373d" stroke="#d9b44a" stroke-width="2"/>
+<polyline points="188.7,47.7 201.3,60.3" fill="none" stroke="#d9b44a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="188.7,60.3 201.3,47.7" fill="none" stroke="#d9b44a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="300" cy="54" r="3" fill="#8b929c"/>
+<circle cx="126" cy="54" r="4" fill="#d9b44a"/>
+<text x="32" y="58" text-anchor="start" fill="#a8adb5" font-size="13">18</text>
+<text x="117" y="58" text-anchor="end" fill="#e4e4e4" font-size="13">Output 1</text>
+<text x="212" y="48" text-anchor="start" fill="#a8adb5" font-size="12">Light</text>
+<polyline points="126,84 186,84" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="204,84 300,84" fill="none" stroke="#8b929c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="195" cy="84" r="9" fill="#34373d" stroke="#57ab5a" stroke-width="2"/>
+<polyline points="188.7,77.7 201.3,90.3" fill="none" stroke="#57ab5a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="188.7,90.3 201.3,77.7" fill="none" stroke="#57ab5a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="300" cy="84" r="3" fill="#8b929c"/>
+<circle cx="126" cy="84" r="4" fill="#57ab5a"/>
+<text x="32" y="88" text-anchor="start" fill="#a8adb5" font-size="13">19</text>
+<text x="117" y="88" text-anchor="end" fill="#e4e4e4" font-size="13">Output 2</text>
+<text x="212" y="78" text-anchor="start" fill="#a8adb5" font-size="12">Left</text>
+<polyline points="126,114 186,114" fill="none" stroke="#539bf5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="204,114 300,114" fill="none" stroke="#8b929c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="195" cy="114" r="9" fill="#34373d" stroke="#539bf5" stroke-width="2"/>
+<polyline points="188.7,107.7 201.3,120.3" fill="none" stroke="#539bf5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="188.7,120.3 201.3,107.7" fill="none" stroke="#539bf5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="300" cy="114" r="3" fill="#8b929c"/>
+<circle cx="126" cy="114" r="4" fill="#539bf5"/>
+<text x="32" y="118" text-anchor="start" fill="#a8adb5" font-size="13">31</text>
+<text x="117" y="118" text-anchor="end" fill="#e4e4e4" font-size="13">Output 3</text>
+<text x="212" y="108" text-anchor="start" fill="#a8adb5" font-size="12">Right</text>
+<polyline points="126,144 186,144" fill="none" stroke="#b083f0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="204,144 300,144" fill="none" stroke="#8b929c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="195" cy="144" r="9" fill="#34373d" stroke="#b083f0" stroke-width="2"/>
+<polyline points="188.7,137.7 201.3,150.3" fill="none" stroke="#b083f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="188.7,150.3 201.3,137.7" fill="none" stroke="#b083f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="300" cy="144" r="3" fill="#8b929c"/>
+<circle cx="126" cy="144" r="4" fill="#b083f0"/>
+<text x="32" y="148" text-anchor="start" fill="#a8adb5" font-size="13">32</text>
+<text x="117" y="148" text-anchor="end" fill="#e4e4e4" font-size="13">Output 4</text>
+<text x="212" y="138" text-anchor="start" fill="#a8adb5" font-size="12">Brake</text>
+<circle cx="126" cy="174" r="4" fill="#8b929c"/>
+<text x="117" y="178" text-anchor="end" fill="#e4e4e4" font-size="13">GND</text>
+</svg>

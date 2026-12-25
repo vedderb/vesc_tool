@@ -24,6 +24,7 @@
 #include <QTextBlock>
 #include "utility.h"
 #include "helppanel.h"
+#include "knowledgebase.h"
 #include "vescinterface.h"
 
 HelpDialog::HelpDialog(QString title, QString text, QWidget *parent) :
@@ -40,7 +41,7 @@ HelpDialog::HelpDialog(QString title, QString text, QWidget *parent) :
     ui->titleLabel->setText(title);
 
     if (text.trimmed().startsWith('#')) {
-        ui->textEdit->setMarkdown(text);
+        ui->textEdit->setHtml(Utility::md2html(text));
     } else {
         ui->textEdit->setText(text);
     }
@@ -128,6 +129,17 @@ void HelpDialog::showHelp(QWidget *parent, QString title, QString text)
     h->exec();
 }
 
+void HelpDialog::showChangelog(QWidget *parent, bool firmware)
+{
+    if (HelpPanel *p = HelpPanel::find()) {
+        p->showPage(KnowledgeBase::changelogs() + (firmware ? "firmware.md" : "vesc-tool.md"));
+    } else if (firmware) {
+        showHelp(parent, "Firmware Changelog", Utility::fwChangeLog());
+    } else {
+        showHelp(parent, "VESC® Tool Changelog", Utility::vescToolChangeLog());
+    }
+}
+
 void HelpDialog::showHelpMonospace(QWidget *parent, QString title, QString text)
 {
     if (HelpPanel *p = HelpPanel::find()) {
@@ -157,12 +169,14 @@ QString HelpDialog::tableStyle()
 
 void HelpDialog::setReadingSpacing(QTextEdit *edit)
 {
+    // In one step, as the text is laid out again after each
     QTextCursor cursor(edit->document());
+    cursor.beginEditBlock();
     for (QTextBlock b = edit->document()->begin();b.isValid();b = b.next()) {
         QTextBlockFormat f = b.blockFormat();
         if (b.text().isEmpty()) {
             f.setLineHeight(10, QTextBlockFormat::FixedHeight);
-        } else {
+        } else if (b.text().trimmed() != QString(QChar::ObjectReplacementCharacter)) { // Not for a picture
             f.setLineHeight(112, QTextBlockFormat::ProportionalHeight);
         }
         if (b.textList()) {
@@ -172,6 +186,7 @@ void HelpDialog::setReadingSpacing(QTextEdit *edit)
         cursor.setPosition(b.position());
         cursor.setBlockFormat(f);
     }
+    cursor.endEditBlock();
 }
 
 void HelpDialog::showEvent(QShowEvent *event)

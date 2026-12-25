@@ -4596,166 +4596,31 @@ bool VescInterface::connectTcpHubUuid(QString uuid)
 
 bool VescInterface::downloadFwArchive()
 {
-    bool res = false;
-
-    QUrl url("http://home.vedder.se/vesc_fw_archive/res_fw.rcc");
-    QNetworkAccessManager manager;
-    QNetworkRequest request(url);
-    QNetworkReply *reply = manager.get(request);
-    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (!QDir(appDataLoc).exists()) {
-        QDir().mkpath(appDataLoc);
-    }
-    QString path = appDataLoc + "/res_fw.rcc";
-    QFile file(path);
-    QResource::unregisterResource(path);
-    if (file.open(QIODevice::WriteOnly)) {
-        auto conn = connect(reply, &QNetworkReply::downloadProgress, [&file, reply, this]
-                            (qint64 bytesReceived, qint64 bytesTotal) {
-            emit fwArchiveDlProgress("Downloading " + QFileInfo(file).fileName(), (double)bytesReceived / (double)bytesTotal);
-            file.write(reply->read(reply->size()));
-        });
-
-        QEventLoop loop;
-        connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
-        loop.exec();
-        disconnect(conn);
-        Utility::logDownload(reply, path);
-
-        if (reply->error() == QNetworkReply::NoError) {
-            file.write(reply->readAll());
-            emit fwArchiveDlProgress("Download Done", 1.0);
-        } else {
-            emit fwArchiveDlProgress("Download Failed", 0.0);
-        }
-
-        file.close();
-        res = true;
-        QResource::registerResource(path);
-    } else {
-        emit fwArchiveDlProgress("Could not open local file", 0.0);
-    }
-
-    reply->abort();
-    reply->deleteLater();
-
-    return res;
+    return downloadFwResource("res_fw.rcc");
 }
 
 bool VescInterface::downloadFwLatest()
 {
-    auto downloadFws = [this](QUrl url, QString path) {
-        bool res = false;
-
-        QNetworkAccessManager manager;
-        QNetworkRequest request(url);
-        request.setTransferTimeout(30000);
-        QNetworkReply *reply = manager.get(request);
-
-        QFile file(path);
-        QResource::unregisterResource(path);
-        if (file.open(QIODevice::WriteOnly)) {
-            auto conn = connect(reply, &QNetworkReply::downloadProgress, [&file, reply, this]
-                                (qint64 bytesReceived, qint64 bytesTotal) {
-                                    emit fwArchiveDlProgress("Downloading " + QFileInfo(file).fileName(), (double)bytesReceived / (double)bytesTotal);
-                                    file.write(reply->read(reply->size()));
-                                });
-
-            QEventLoop loop;
-            connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
-            loop.exec();
-            disconnect(conn);
-            Utility::logDownload(reply, path);
-
-            if (reply->error() == QNetworkReply::NoError) {
-                file.write(reply->readAll());
-                emit fwArchiveDlProgress("Download Done", 1.0);
-            } else {
-                emit fwArchiveDlProgress("Download Failed", 0.0);
-            }
-
-            file.close();
-            QResource::registerResource(path);
-            res = true;
-        } else {
-            emit fwArchiveDlProgress("Could not open local file", 0.0);
-        }
-
-        reply->abort();
-        reply->deleteLater();
-
-        return res;
-    };
-
-    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (!QDir(appDataLoc).exists()) {
-        QDir().mkpath(appDataLoc);
-    }
-
-    QString fwStr = QString::number(VT_VERSION, 'f', 2);
-    QUrl url(QString("http://home.vedder.se/vesc_fw_archive/res_fw_") + fwStr + ".rcc");
-    QString path = appDataLoc + "/res_fw_" + fwStr + ".rcc";
-    bool res1 = downloadFws(url, path);
-
-    url = "http://home.vedder.se/vesc_fw_archive/res_fw_esp32.rcc";
-    path = appDataLoc + "/res_fw_esp32.rcc";
-    bool res2 = downloadFws(url, path);
-
+    bool res1 = downloadFwResource("res_fw_" + QString::number(VT_VERSION, 'f', 2) + ".rcc");
+    bool res2 = downloadFwResource("res_fw_esp32.rcc");
     return res1 || res2;
 }
 
 bool VescInterface::downloadConfigs()
 {
-    bool res = false;
-    QUrl url("http://home.vedder.se/vesc_fw_archive/res_config.rcc");
+    return downloadFwResource("res_config.rcc");
+}
 
-    QNetworkAccessManager manager;
-    QNetworkRequest request(url);
-    QNetworkReply *reply = manager.get(request);
-    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if(!QDir(appDataLoc).exists()) {
-        QDir().mkpath(appDataLoc);
-    }
-    QString path = appDataLoc + "/res_config.rcc";
-    QFile file(path);
-    QResource::unregisterResource(path);
+bool VescInterface::downloadFwResource(QString name)
+{
+    QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/" + name;
+    QString error = Utility::downloadResource("http://home.vedder.se/vesc_fw_archive/" + name, path,
+                                              [this, name](qint64 bytesReceived, qint64 bytesTotal) {
+        emit fwArchiveDlProgress("Downloading " + name, (double)bytesReceived / (double)bytesTotal);
+    });
 
-    if (file.open(QIODevice::WriteOnly)) {
-        auto conn = connect(reply, &QNetworkReply::downloadProgress, [&file, reply, this]
-                            (qint64 bytesReceived, qint64 bytesTotal) {
-                                emit fwArchiveDlProgress("Downloading...", (double)bytesReceived / (double)bytesTotal);
-                                file.write(reply->read(reply->size()));
-                            });
-
-        QEventLoop loop;
-        connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
-        loop.exec();
-        disconnect(conn);
-        Utility::logDownload(reply, path);
-
-        if (reply->error() == QNetworkReply::NoError) {
-            file.write(reply->readAll());
-            emit fwArchiveDlProgress("Download Done", 1.0);
-            file.close();
-            res = QResource::registerResource(path);
-
-            if (res) {
-                qDebug() << "Reloaded config resource successfully";
-            } else {
-                qWarning() << "Could not reload config resource";
-            }
-        } else {
-            emit fwArchiveDlProgress("Download Failed", 0.0);
-            file.close();
-        }
-    } else {
-        emit fwArchiveDlProgress("Could not open local file", 0.0);
-    }
-
-    reply->abort();
-    reply->deleteLater();
-
-    return res;
+    emit fwArchiveDlProgress(error.isEmpty() ? "Download Done" : error, error.isEmpty() ? 1.0 : 0.0);
+    return error.isEmpty();
 }
 
 bool VescInterface::removeDownloadedConfigs()

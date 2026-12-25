@@ -3,7 +3,7 @@
 ; on the VESC Express that is built in (STR365 IO). On the motor controller
 ; drive_modes_can.lbm sets the limits of each mode.
 ; The switches are read through the TCA9535 IO expander with the library
-; lib_tca9535 from the packages in VESC Tool. Each connects its pin to plus
+; lib_tca9535 from the packages in VESC Tool. Each connects its pin to 12 V
 ; when it is closed: reverse on pin 37 of the connector, eco on pin 38 and
 ; the sidestand on pin 26.
 
@@ -15,18 +15,25 @@
 (def io-eco 15)      ; Pin 38
 (def io-reverse 16)  ; Pin 37
 
-; Older firmware has a GNSS receiver on the pins of the TCA9535. This stops it.
-(uart-start 0 20 21 115200)
-(uart-stop)
-
 (tca9535-init 0x20 'rate-100k 21 20) ; Address, rate, SDA and SCL
 (tca9535-set-dir '(17 out))
 (tca9535-write-pins '(17 0)) ; Inputs pulled down, so a closed switch reads 1
 
+; There is almost always noise on the switches, so each counts as closed when it
+; was closed in at least 3 of 5 reads
+(defun read-switches () {
+    (var sums '(0 0 0)) ; One number for each pin
+    (looprange i 0 5 {
+        (setq sums (zipwith + sums (tca9535-read-pins io-sidestand io-eco io-reverse)))
+        (sleep 0.01)
+    })
+    (map (fn (s) (if (> s 2) 1 0)) sums)
+})
+
 (def buf (bufcreate 2))
 
 (loopwhile-thd 150 t {
-    (var sw (tca9535-read-pins io-sidestand io-eco io-reverse))
+    (var sw (read-switches))
     ; 0 is reverse, 1 neutral, 2 eco and 3 normal, as in drive_modes_can.lbm
     (var mode (cond
         ((= (ix sw 0) 1) 1) ; Neutral while the sidestand is down
@@ -36,5 +43,5 @@
     ))
     (bufset-u8 buf 0 mode)
     (can-send-sid 201 buf)
-    (sleep 0.1)
+    (sleep 0.05)
 })

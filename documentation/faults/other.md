@@ -8,11 +8,7 @@ sources: bldc timeout.c timeout_had_IWDG_reset, bldc motor/mcpwm_foc.c FAULT_COD
 
 ## Booting from watchdog reset
 
-The controller was restarted by its watchdog, which does that when the firmware stops responding.
-
-**Once after a firmware update or a restart from VESC Tool it is normal**, as they use the watchdog to restart.
-
-If it comes by itself, the firmware crashed or hung:
+The controller was restarted by its watchdog, which does that when the firmware crashes or hangs.
 
 - From firmware 8.00, type `crash_diag` in the terminal. It shows if the firmware crashed before the restart, and why.
 - A LispBM script or a package with native code can be the reason. Remove it and see if the restarts end.

@@ -40,20 +40,22 @@ HelpAsk::HelpAsk(QObject *parent) : QObject(parent)
     });
 }
 
-void HelpAsk::ask(const QString &question, const HelpSearch *search, const QVector<HelpSearch::Turn> &earlier)
+void HelpAsk::ask(const QString &question, const HelpSearch *search, const QVector<HelpSearch::Turn> &earlier,
+                  const HelpSearch::Item &page)
 {
     stop();
     mQuestion = question.trimmed();
     mEarlier = earlier;
     mSearch = search;
+    mPage = page.link.isEmpty() && page.title.isEmpty() ? QVector<HelpSearch::Item>() : mSearch->parts(page);
     mText.clear();
-    emit sources(mSearch->find(mQuestion, QString(), HelpSearch::maxTexts, mEarlier));
+    emit sources(mSearch->find(mQuestion, QString(), HelpSearch::maxTexts, mEarlier, mPage));
 
     if (qEnvironmentVariableIsSet("HELPASK_NO_WORDS")) {
         answer(QString());
     } else {
         mStep = Words;
-        mClient->chat(HelpSearch::wordMessages(mQuestion, mEarlier), 0.0);
+        mClient->chat(HelpSearch::wordMessages(mQuestion, mEarlier, mPage), 0.0);
     }
 }
 
@@ -66,7 +68,7 @@ void HelpAsk::stop()
 void HelpAsk::answer(const QString &words)
 {
     mWords = words.left(300);
-    const auto items = mSearch->find(mQuestion, mWords, HelpSearch::maxTexts, mEarlier);
+    const auto items = mSearch->find(mQuestion, mWords, HelpSearch::maxTexts, mEarlier, mPage);
     emit sources(items);
     mStep = Answer;
     mClient->chat(HelpSearch::messages(mQuestion, items, HelpSearch::maxChars, mEarlier), 0.1);

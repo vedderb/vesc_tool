@@ -2710,12 +2710,12 @@ void MainWindow::on_actionWarrantyStatement_triggered()
 
 void MainWindow::on_actionVESCToolChangelog_triggered()
 {
-    HelpDialog::showHelp(this, "VESC® Tool Changelog", Utility::vescToolChangeLog());
+    HelpDialog::showChangelog(this, false);
 }
 
 void MainWindow::on_actionFirmwareChangelog_triggered()
 {
-    HelpDialog::showHelp(this, "Firmware Changelog", Utility::fwChangeLog());
+    HelpDialog::showChangelog(this, true);
 }
 
 void MainWindow::on_actionVESCProjectForums_triggered()

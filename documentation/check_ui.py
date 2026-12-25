@@ -189,7 +189,12 @@ check(re.search(r"#define ENCODER_SIN_VOLTS\s+ADC_VOLTS\(ADC_IND_EXT\)[\s\S]*#de
 # Without a pin for SCK it is the pin of Hall 1, which SPI1 does not have, and neither does it have PB2
 sck = {n for n in labs if re.search(r"^#define HW_SPI_PIN_SCK\s+(3|5)\b", labs[n], re.M)}
 check(not sck, "encoders/connections.md: VESC Labs controllers with SPI clock are %s" % sorted(sck))
+# So none has an SPI port, although the product pages name SPI
+check(not has("HW_SPI_DEV") and not re.search(r"^- USB.*\bSPI\b", read(HERE + "/controllers/README.md"), re.M), "controllers/README.md: SPI of the VESC Labs controllers")
 check(has("HW_HAS_DUAL_MOTORS") == duets, "VESC Labs controllers with two motors")
+# The control loop runs at half of the zero vector frequency, and the default of that is not the one of VESC Tool everywhere
+fzv = {n: re.findall(r"#define MCCONF_FOC_F_ZV\s+(\d+)", t) for n, t in labs.items()}
+check(all(fzv[n] == ["23000" if n in duets else "30000"] for n in labs), "data-analysis/sampled-data.md: 15 kHz, and 11.5 kHz on the Duets, is half of %s" % fzv)
 released = {n for n, t in labs.items() if "Prevent the uart-pins from interfering" in t}
 check(released == {"maxim", "maximp", "pronto"}, "encoders/connections.md: UART on the sensor pins is on %s" % sorted(released))
 check(not has("SENSOR_PORT_5V"), "encoders/connections.md: VESC Labs controllers that can switch the supply")
@@ -209,6 +214,33 @@ button = {n for n, t in labs.items() if "mc_interface_get_fault" in t}
 check(button == {"classic", "classicp", "duet", "duet_xs", "minim"}, "faults/README.md: fault on the power button is on %s" % sorted(button))
 
 # Numbers: page, words in the page, file, pattern in the code
+# The table with the hardware names and the highest voltage limits, for each name in bldc, and that the firmware lets the
+# currents of the other table through. The names with PH are in the text. The Maxim 100V is not sold.
+page = read(os.path.join(HERE, "controllers/README.md"))
+limits = {}
+for name, text in labs.items():
+    for hw in re.findall(r'#define HW_NAME\s+"([^"]+)"', text):
+        vin = [float(v) for v in re.findall(r"#define HW_LIM_VIN\s+[\d.]+, ([\d.]+)", text)]
+        cur = [float(c) for c in re.findall(r"#define HW_LIM_CURRENT\s+-[\d.]+, ([\d.]+)", text)]
+        limits[hw] = (vin, cur)
+rows = {r[0]: r[1:] for r in re.findall(r"^\| ([^|]+) \| ([^|]+) \| (\d+) V \|$", page, re.M)}
+currents = {r[0]: float(r[1]) for r in re.findall(r"^\| \[([^\]]+)\]\([^)]*\) \| [^|]+ \| [^|]+ \| (?:2 x )?(\d+) A \|$", page, re.M)}
+check(set(rows) == set(currents) and len(rows) == 11, "controllers/README.md: the tables have other controllers: %s" % sorted(set(rows) ^ set(currents)))
+known = {hw for hw in limits if not hw.endswith("_PH") and hw not in ("Maxim_100", "Minim W60")}
+check({r[0] for r in rows.values()} == known, "controllers/README.md: hardware names, %s" % sorted({r[0] for r in rows.values()} ^ known))
+for name, (hw, volt) in rows.items():
+    vin, cur = limits.get(hw, ([], []))
+    check(float(volt) in vin, "controllers/README.md: %s has %s V, the firmware %s" % (name, volt, vin))
+    check(currents.get(name, 1e9) <= max(cur, default=0), "controllers/README.md: %s has %s A, the firmware %s" % (name, currents.get(name), cur))
+
+# The sections have the values of the table again, as the search gives the model single sections
+sections = dict(re.findall(r"^## (VESC [^\n]+)\n(.*?)(?=^## |\Z)", page, re.M | re.S))
+for name, link, cells, cur, burst in re.findall(r"^\| \[([^\]]+)\]\(#([^)]+)\) \| (\S+) \| (?:2 x )?(\d+) A \| (?:2 x )?(\d+) A \|$", page, re.M):
+    text = next((t for h, t in sections.items() if re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") == link), "")
+    line = next((l for l in text.split("\n") if l.startswith("- %s: " % name) and " A" in l), text)
+    check(re.search(r"\b%s A( each)?, and %s A( each)? for 1 minute" % (cur, burst), line), "controllers/README.md: current of %s in its section" % name)
+    check(("with %s, rated" % cells) in (line if "Battery" in line else text), "controllers/README.md: battery of %s in its section" % name)
+
 FACTS = [
     ("README.md", "at most 100 requests per second", "pollmanager.cpp", r"mPollTimer\.start\(10\)"),
     ("README.md", "RT uses three of them", "mainwindow.cpp", r"actionRtData->isChecked\(\)\) \{\s*(mPollManager\.pollField\(\w+\);\s*){3}m"),
@@ -222,7 +254,7 @@ FACTS = [
     ("realtime-data.md", "in UTC", "vescinterface.cpp", r"auto t = QDateTime::currentDateTimeUtc\(\)\.time\(\)"),
     ("sampled-data.md", "up to 1000", "pages/pagesampleddata.ui", r'"samplesBox">[\s\S]*?"maximum">\s*<number>1000<'),
     ("sampled-data.md", "sets it from the samples when they arrive or are loaded", "pages/pagesampleddata.cpp", r"(updateSampleFreq\(\);[\s\S]*){2}"),
-    ("sampled-data.md", "which is 15000 with the default settings", os.path.relpath(conf, ROOT), r"<foc_f_zv>[\s\S]*?<valDouble>30000</valDouble>"),
+    ("sampled-data.md", "half of **Zero Vector Frequency**", "../bldc/motor/mcpwm_foc.c", r"return get_motor_now\(\)->m_conf->foc_f_zv \* 0\.5;"),
     ("sampled-data.md", "2^6 = 64 samples", "digitalfiltering.cpp", r"int taps = 1 << bits;"),
     ("sampled-data.md", "`T;I1;I2;I3;V1;V2;V3;I_tot;V_zero;Phase;Status`", "pages/pagesampleddata.cpp", r'"T;I1;I2;I3;V1;V2;V3;I_tot;V_zero;Phase;Status'),
     ("sampled-data.md", "Shortcut: P.", "pages/pagesampleddata.cpp", r'sampleTriggerStartButton->setShortcut\(QKeySequence\("P"\)\)'),
@@ -279,7 +311,7 @@ for page, words, file, pattern in FACTS:
 
 # VESC is a trademark, so controllers in general are not called that. Names such as VESC Tool and VESC ID are fine.
 for f in sorted(glob.glob(HERE + "/*/*.md")):
-    for m in re.finditer(r"\b(?:an?|the|your|another|each|every|to|two|from|other) VESCs?\b(?!-based| (?:Tool|Express|ID|BMS|Labs|protocol|Dev|Classic|Duet|Maxim|Pronto|Minim)\b)|\bVESCs\b", read(f)):
+    for m in re.finditer(r"\b(?:an?|the|your|another|each|every|to|two|from|other) VESCs?\b(?!-based| (?:Tool|Express|ID|BMS|Labs|Nanolog|protocol|Dev|Classic|Duet|Maxim|Pronto|Minim)\b)|\bVESCs\b", read(f)):
         check(False, "%s: '%s' calls a controller VESC" % (os.path.basename(f), m.group(0)))
     checks += 1
 
@@ -290,11 +322,67 @@ said = set(re.findall(r"`(\w+)`", log))
 check(keys == said, "log-analysis.md: keys that differ from the code: %s" % (keys ^ said))
 
 # The pages are built into VESC Tool for the help panel
-listed = set(re.findall(r"<file>(.*?)</file>", read(os.path.join(HERE, "documentation.qrc"))))
+listed = {f for f in re.findall(r"<file>(.*?)</file>", read(os.path.join(HERE, "documentation.qrc"))) if not f.endswith(".svg")}
 there = {os.path.relpath(f, HERE) for f in glob.glob(os.path.join(HERE, "*", "*.md"))}
 for f in sorted(listed ^ there):
     check(False, "documentation.qrc: %s is %s" % (f, "not a page" if f in listed else "missing"))
 check(True, "documentation.qrc")
+
+# The pictures: as draw_images.py draws them, embedded, on a page, and with the same pins as the tables
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+import draw_images
+embedded = set(re.findall(r"<file>(.*?)</file>", read(HERE + "/documentation.qrc")))
+shown = {os.path.normpath(os.path.join(os.path.relpath(os.path.dirname(f), HERE), src)): alt
+         for f in pages for alt, src in re.findall(r"!\[([^\]]*)\]\(([^)]*)\)", read(f))}
+check(all(shown.values()), "a picture has no description")
+for name in sorted(set(shown) | set(draw_images.PICTURES) | {e for e in embedded if e.endswith(".svg")}):
+    check(name in shown, name + " is on no page")
+    check(name in embedded, name + " is not in documentation.qrc")
+    check(name in draw_images.PICTURES, name + " is not drawn by draw_images.py")
+    if name in draw_images.PICTURES:
+        path = os.path.join(HERE, name)
+        check(os.path.exists(path) and read(path) == draw_images.PICTURES[name](), name + " is old, run draw_images.py")
+
+def labels(name):
+    # The texts of a picture by their height, from left to right
+    rows = {}
+    for x, y, t in re.findall(r'<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<', draw_images.PICTURES[name]()):
+        rows.setdefault(float(y), []).append((float(x), t))
+    return [[t for _, t in sorted(r)] for _, r in sorted(rows.items())]
+
+table = read(HERE + "/encoders/connections.md")
+for name, row in (("abi", "ABI Encoder"), ("sin-cos", "Sin/Cos Encoder, not on Minim"), ("as5047", "AS5047 Encoder")):
+    cells = [c.strip().lower() for c in re.search(r"^\| %s \|(.*)\|$" % re.escape(row), table, re.M).group(1).split("|")]
+    there = dict(r for r in labels("encoders/img/%s.svg" % name) if len(r) == 2)
+    for i, cell in enumerate(cells):
+        said = there.get("Hall %d" % (i + 1), "not used").lower()
+        check(said.split(" ")[0] == cell.split(" ")[0], "%s.svg: Hall %d is %s, and %s in the table" % (name, i + 1, said, cell))
+
+page = read(HERE + "/controllers/39-pin-connector.md")
+order = {}
+for numbers, name in re.findall(r"((?:\d+ and )?\d+) ([^,]+?)(?:,|\.\n)", page.split("## Pins in order")[1].split("\n\n")[3] + "\n"):
+    for n in numbers.split(" and "):
+        order[int(n)] = name.lower()
+check(sorted(order) == list(range(1, 40)), "39-pin-connector.md: the list has the pins %s" % sorted(order))
+# What the list calls the pins that have a shorter name in the picture
+short = {"aux 2": "switched output aux 2", "motor temp.": "motor temperature sensor", "express 9": "pin 9 of the express", "hall 1, rx": "hall 1",
+         "hall 2, tx": "hall 2", "adc1 throttle": "adc1", "adc2 brake": "adc2", "servo, ppm": "servo input", "indicator l": "left indicator switch",
+         "indicator r": "right indicator switch", "neutral": "neutral or park switch", "battery plus": "battery plus for the power switch"}
+drawn = {n: name.lower() for _, pins in draw_images.PINS39.values() for n, name in pins.items()}
+check(sorted(drawn) == list(range(1, 40)), "39-pin-map.svg: the pins are %s" % sorted(drawn))
+for n, name in drawn.items():
+    check(re.sub(r" (switch|button)$", "", short.get(name, name)) == re.sub(r" (switch|button)$", "", order.get(n, "")),
+          "39-pin-map.svg: pin %d is %s, and %s in the list" % (n, name, order.get(n)))
+svg = draw_images.PICTURES["controllers/img/39-pin-map.svg"]()
+places = [(float(y), -float(x), int(n)) for x, y, n in re.findall(r'<text x="([\d.]+)" y="([\d.]+)"[^>]*>(\d+)</text>', svg)]
+check([n for _, _, n in sorted(places)] == list(range(1, 40)) and len({y for y, _, _ in places}) == 3,
+      "39-pin-map.svg: the pins are not in three rows from the top right")
+for name in ("throttle", "sensors", "lights", "switches"):
+    for row in labels("controllers/img/39-pin-%s.svg" % name):
+        if row[0].isdigit():
+            said = order[int(row[0])].replace("motor temperature sensor", "temp").split(" ")
+            check(row[1].lower().split(" ")[0] in said, "39-pin-%s.svg: pin %s is %s, and %s in the list" % (name, row[0], row[1], " ".join(said)))
 
 print("%d pages, %d checks, %d bad" % (len(pages), checks, bad))
 sys.exit(1 if bad else 0)
@@ -340,7 +428,6 @@ another package stops working while sampling
 the power was cut.
 no commands.
 a limit.
-once after a firmware update or a restart from vesc tool it is normal
 scripts after the restart.
 uses the default settings instead
 do not raise the limits to get more power.
@@ -396,5 +483,7 @@ other controllers
 abi and as5047
 vesc classic and classic+
 vesc maxim and maxim+
+vesc maxim, maxim+, pronto and duet
+vesc minim, classic, classic+ and duet xs
 vesc pronto
 """

@@ -12,7 +12,7 @@ Shows the cells, temperatures and energy counters of a VESC-based BMS, and contr
 
 1. Connect to the BMS, or to a controller that has the BMS on its CAN-bus.
 2. On a motor controller, set **BMS Type** in **Motor Settings > General > BMS** to **VESC BMS**.
-3. Turn on **BMS** under **LIVE** in the toolbar.
+3. Turn on **BMS** at **LIVE** in the toolbar on the right.
 
 ## At the top
 
@@ -39,7 +39,7 @@ Orange is from 45 °C and red from 55 °C. **N/A** is a sensor that is not conne
 
 ## Other values
 
-- **Input Current** is measured by the BMS separately from **Current**.
+- **Input Current** is a second measurement of the current. Not every BMS has it, and it shows 0 then.
 - **Charge Voltage** is the voltage at the charge port, so it is close to 0 without a charger.
 - **Counters** are Ah and Wh since they were reset. **Charged Total** and **Discharged Total** cannot be reset from here.
 
@@ -49,10 +49,10 @@ They act at once, without asking.
 
 | Button | What it does |
 |---|---|
-| Balance > Balance On, Balance Off | Starts or stops balancing |
+| Balance > Balance On, Balance Off | Allows or stops balancing. The BMS decides which cells need it. |
 | Charging > Allow Charging, Disable Charging | Allows or blocks charging |
 | ... > Reset Ah Counter, Reset Wh Counter | Sets the counter to 0 |
-| ... > Zero Current Offset | Makes the current right now the new 0 |
+| ... > Zero Current Offset | Makes the current right now the new 0. Not every BMS has this. |
 
 Only use **Zero Current Offset** when no current flows, with no load and no charger. Otherwise all currents, and the energy counters that come from them, are wrong afterwards.
 

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="234" viewBox="0 0 320 234" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="234" rx="8" fill="#26282c"/>
+<rect x="10" y="10" width="116" height="214" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="68" y="28" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">39-pin</text>
+<rect x="204" y="10" width="106" height="102" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="257" y="28" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Throttle</text>
+<polyline points="126,48 204,48" fill="none" stroke="#e5534b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="48" r="4" fill="#e5534b"/>
+<text x="32" y="52" text-anchor="start" fill="#a8adb5" font-size="13">20</text>
+<text x="117" y="52" text-anchor="end" fill="#e4e4e4" font-size="13">5 V</text>
+<circle cx="204" cy="48" r="4" fill="#e5534b"/>
+<text x="213" y="52" text-anchor="start" fill="#e4e4e4" font-size="13">5 V</text>
+<polyline points="126,72 204,72" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="72" r="4" fill="#d9b44a"/>
+<text x="32" y="76" text-anchor="start" fill="#a8adb5" font-size="13">9</text>
+<text x="117" y="76" text-anchor="end" fill="#e4e4e4" font-size="13">ADC1</text>
+<circle cx="204" cy="72" r="4" fill="#d9b44a"/>
+<text x="213" y="76" text-anchor="start" fill="#e4e4e4" font-size="13">Signal</text>
+<polyline points="126,96 204,96" fill="none" stroke="#8b929c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="96" r="4" fill="#8b929c"/>
+<text x="32" y="100" text-anchor="start" fill="#a8adb5" font-size="13">10</text>
+<text x="117" y="100" text-anchor="end" fill="#e4e4e4" font-size="13">GND</text>
+<circle cx="204" cy="96" r="4" fill="#8b929c"/>
+<text x="213" y="100" text-anchor="start" fill="#e4e4e4" font-size="13">GND</text>
+<rect x="204" y="122" width="106" height="102" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="257" y="140" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Brake</text>
+<polyline points="126,160 204,160" fill="none" stroke="#e5534b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="160" r="4" fill="#e5534b"/>
+<text x="32" y="164" text-anchor="start" fill="#a8adb5" font-size="13">33</text>
+<text x="117" y="164" text-anchor="end" fill="#e4e4e4" font-size="13">5 V</text>
+<circle cx="204" cy="160" r="4" fill="#e5534b"/>
+<text x="213" y="164" text-anchor="start" fill="#e4e4e4" font-size="13">5 V</text>
+<polyline points="126,184 204,184" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="184" r="4" fill="#57ab5a"/>
+<text x="32" y="188" text-anchor="start" fill="#a8adb5" font-size="13">22</text>
+<text x="117" y="188" text-anchor="end" fill="#e4e4e4" font-size="13">ADC2</text>
+<circle cx="204" cy="184" r="4" fill="#57ab5a"/>
+<text x="213" y="188" text-anchor="start" fill="#e4e4e4" font-size="13">Signal</text>
+<polyline points="126,208 204,208" fill="none" stroke="#8b929c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="208" r="4" fill="#8b929c"/>
+<text x="32" y="212" text-anchor="start" fill="#a8adb5" font-size="13">23</text>
+<text x="117" y="212" text-anchor="end" fill="#e4e4e4" font-size="13">GND</text>
+<circle cx="204" cy="208" r="4" fill="#8b929c"/>
+<text x="213" y="212" text-anchor="start" fill="#e4e4e4" font-size="13">GND</text>
+</svg>

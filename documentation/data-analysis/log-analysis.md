@@ -61,7 +61,7 @@ The map only shows when the log has positions.
 
 - **With a computer**: press **Log** on [Realtime Data](realtime-data.md).
 - **Without a computer**: use a VESC Express with an SD card, and install the **LogUI** package on the motor controller. It records the controller, other devices on the CAN-bus, a BMS and the position. If the position is chosen, the log does not start until the receiver has found it.
-- **From your own script**: use `log-config-field`, `log-start` and `log-send-f32`. With the ID -1 the log goes to this page while it is recorded. When it stops, it is saved in the folder in **Edit > Preferences > Paths > Local Logs**. VESC Tool creates the folder if needed. A log with fewer than 5 samples is not saved.
+- **From your own script**: use `log-config-field`, `log-start` and `log-send-f32`. With the ID -1 the log goes to this page while it is recorded. When the script ends it with `log-stop`, it is saved in the folder in **Edit > Preferences > Paths > Local Logs**. VESC Tool creates the folder if needed. A log with fewer than 5 samples is not saved.
 
 ## Export
 
@@ -75,7 +75,7 @@ Any program can write logs that open here. The file is text with semicolons betw
 key:name:unit:precision:relative:timestamp
 ```
 
-`precision` is the number of decimals. `relative` is 1 to show values from the start of the log, and `timestamp` is 1 to show seconds as a time. For example:
+`precision` is the number of decimals. `relative` is 1 to show the change since the start of the chosen part instead of the value, and `timestamp` is 1 to show seconds as a time. For example:
 
 ```
 t_day:Time:s:3:0:1;kmh_vesc:Speed:km/h:2:0:0;v_in:Input Voltage:V:2:0:0
@@ -92,7 +92,7 @@ Some keys have a meaning:
 |---|---|
 | `t_day` | Time in seconds since midnight. Without it the samples are numbered instead. |
 | `gnss_lat`, `gnss_lon`, `gnss_alt` | The map. Degrees and m. |
-| `gnss_h_acc`, `t_day_pos` | Accuracy in m and time of the position, for filtering |
+| `gnss_h_acc`, `t_day_pos` | Accuracy in m and time of the position, for filtering. A position with the accuracy 0, or with the same time as the one before, is left out. |
 | `trip_vesc`, `trip_vesc_abs`, `trip_gnss` | Distances in the statistics, in m. `trip_gnss` is calculated when it is missing. |
 | `cnt_wh`, `cnt_wh_chg`, `cnt_ah`, `cnt_ah_chg` | Energy in the statistics |
 | `roll`, `pitch`, `yaw` | The **IMU** tab, in radians |

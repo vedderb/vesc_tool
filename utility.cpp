@@ -34,6 +34,7 @@
 #include <QNetworkReply>
 #include <QMessageBox>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QtGlobal>
@@ -3311,6 +3312,64 @@ bool Utility::downloadUrlEventloop(QString path, QString dest)
     return res;
 }
 
+/**
+ * @brief Utility::downloadResource
+ * Download a resource file (.rcc) and load it. The file from before is kept, and stays loaded, until all of the new one
+ * is here, so that nothing is lost when the download fails.
+ *
+ * @param progress
+ * Called with the bytes received and the total, as in QNetworkReply::downloadProgress.
+ *
+ * @return
+ * What went wrong, or an empty string when the new file is loaded.
+ */
+QString Utility::downloadResource(QString url, QString path, std::function<void(qint64, qint64)> progress)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        return tr("Could not open local file");
+    }
+
+    QNetworkAccessManager manager;
+    QNetworkRequest request((QUrl(url)));
+    // Without any data for this long
+    request.setTransferTimeout(30000);
+    QNetworkReply *reply = manager.get(request);
+
+    QByteArray start;
+    auto save = [&]() {
+        const QByteArray data = reply->readAll();
+        start += data.left(4 - start.size());
+        file.write(data);
+    };
+    auto conn = connect(reply, &QNetworkReply::downloadProgress, [&](qint64 bytesReceived, qint64 bytesTotal) {
+        progress(bytesReceived, bytesTotal);
+        save();
+    });
+
+    QEventLoop loop;
+    connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
+    loop.exec();
+    disconnect(conn);
+    logDownload(reply, path);
+    save();
+
+    // It is not finished when VESC Tool is closed meanwhile, and the login page of a WiFi is not a resource file
+    const bool ok = reply->isFinished() && reply->error() == QNetworkReply::NoError && start == "qres";
+    reply->abort();
+    reply->deleteLater();
+    if (!ok) {
+        return tr("Download Failed");
+    }
+
+    // Windows cannot replace the file while it is loaded
+    QResource::unregisterResource(path);
+    const bool saved = file.commit();
+    const bool loaded = QResource::registerResource(path);
+    return saved && loaded ? QString() : tr("Could not save the file");
+}
+
 void Utility::logDownload(QNetworkReply *reply, QString dest)
 {
     // Without a location the debug console leaves out the file and function, which would be longer than the message
@@ -3326,7 +3385,8 @@ void Utility::logDownload(QNetworkReply *reply, QString dest)
 QString Utility::md2html(QString md)
 {
     std::shared_ptr<maddy::ParserConfig> config = std::make_shared<maddy::ParserConfig>();
-    config->enabledParsers = maddy::types::DEFAULT;
+    // Lists that start with * are ordinary lists
+    config->enabledParsers = maddy::types::DEFAULT & ~maddy::types::CHECKLIST_PARSER;
     std::shared_ptr<maddy::Parser> parser = std::make_shared<maddy::Parser>(config);
 
     std::stringstream markdownInput(md.toStdString());

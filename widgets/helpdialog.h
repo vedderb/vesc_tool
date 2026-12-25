@@ -40,6 +40,7 @@ public:
 
     static void showHelp(QWidget *parent, ConfigParams *params, QString name, bool modal = true);
     static void showHelp(QWidget *parent, QString title, QString text);
+    static void showChangelog(QWidget *parent, bool firmware);
     static void showHelpMonospace(QWidget *parent, QString title, QString text);
     static void setReadingSpacing(QTextEdit *edit);
     static QString tableStyle();

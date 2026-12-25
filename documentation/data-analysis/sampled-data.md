@@ -17,7 +17,7 @@ Works like an oscilloscope inside the controller. It records the phase currents 
 
 **Firmware 8 needs the Sampled Data package.** VESC Tool offers to install it when you press a button. It replaces the package or script that is on the controller now, so save your script first. Firmware up to 7.00 needs no package.
 
-The time that fits is the number of samples times **Dec** divided by the control rate. The default control rate is 15 kHz, so 600 samples are 40 ms, and with **Dec** at 10 they are 400 ms.
+The time that fits is the number of samples times **Dec** divided by the control rate. That is half of **Zero Vector Frequency** in **Motor Settings > FOC > Advanced**, or all of it when **Control Sample Mode** is **V0 and V7** on a controller with current sensors in the phases. With the default settings of most VESC Labs controllers it is 15 kHz, so 600 samples are 40 ms, and with **Dec** at 10 they are 400 ms. VESC Duet and Duet XS have 11.5 kHz by default.
 
 ## The buttons
 
@@ -29,9 +29,9 @@ The time that fits is the number of samples times **Dec** divided by the control
 | T Fault | When there is a fault, with samples from before it | 1000 samples |
 | TN Start, TN Fault | As T Start and T Fault | Nothing. The samples stay in the controller until you press **Read last**. |
 | Read last | | The latest recording |
-| Stop | Stops waiting | |
+| Stop | Stops waiting. A recording that was not read is lost. | |
 
-The letters T and TN are part of the icon. These buttons record all the time and stop after the trigger. **Samp** is then the number of samples **before** the trigger, and the rest of the 1000 come after it. With 600, the fault is at sample 600.
+The letters T and TN are part of the icon. These buttons record all the time and stop after the trigger. **Samp** is then the number of samples **before** the trigger, and the rest of the 1000 come after it. With 600, the fault is at sample 600. Use at most 999, as with 1000 all samples come after the trigger.
 
 **To catch a fault while riding:** press **TN Fault**, disconnect, and ride. After the fault, connect again without turning off the power and press **Read last**. The samples are lost when the power goes off.
 
@@ -65,7 +65,7 @@ What to look for:
 
 Choose **FFT Plot** on the **Current** tab to see which frequencies are in the currents.
 
-**Fs** is the sample rate for the frequency axis. VESC Tool sets it from the samples when they arrive or are loaded from a file, so there is no need to change it. Up to VESC Tool 7.00 it has to be set by hand to the rate of the control loop, which is 15000 with the default settings of the firmware.
+**Fs** is the sample rate for the frequency axis. VESC Tool sets it from the samples when they arrive or are loaded from a file, so there is no need to change it. Up to VESC Tool 7.00 it has to be set by hand to the rate of the control loop, which is half of **Zero Vector Frequency**: 15000 with the default of most VESC Labs controllers.
 
 Half of **Fs** is the highest frequency that can be seen. A large **Dec** makes it lower, and faster signals then show up at a wrong, lower frequency.
 

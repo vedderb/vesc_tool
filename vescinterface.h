@@ -530,6 +530,7 @@ private:
     bool mShowQmlUiOnConnect;
     bool mIgnoreCustomConfigs;
 
+    bool downloadFwResource(QString name);
     void updateFwRx(bool fwRx);
     void setLastConnectionType(conn_t type);
 

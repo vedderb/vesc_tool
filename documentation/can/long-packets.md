@@ -182,4 +182,6 @@ def read_speed_voltage_fault(bus, vesc_id, own_id=42):
     return None
 ```
 
+With a bus from `python-can`, for example `bus = can.Bus(interface="socketcan", channel="can0")`, `read_speed_voltage_fault(bus, 23)` returns the ERPM, the voltage and the fault code of VESC ID 23, or `None` when no answer came.
+
 This receiver handles one packet at a time. If several devices answer the same ID at the same time, their pieces mix, so ask one device after the other.

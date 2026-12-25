@@ -93,7 +93,7 @@ The encoder reports a problem by itself, or too many readings of a TLE5012 were 
 
 The angle of the encoder and the one that is calculated from the motor differed by more than 15 degrees for more than 0.5 s. The encoder or its magnet slips on the shaft, or the offset is wrong.
 
-It is off by default. Turn it on with **Encoder Slip** in **Motor Settings > General > Advanced > Additional Faults**. It is only checked above **Openloop ERPM**, and only while the encoder is used, so **Sensorless ERPM** has to be higher than that.
+It is off by default. Turn it on with **Encoder Slip** in **Motor Settings > General > Advanced > Additional Faults**. It is only checked above 1.1 times **Openloop ERPM**, and only while the encoder is used, so **Sensorless ERPM** has to be higher than that.
 
 ## Hall sensors
 

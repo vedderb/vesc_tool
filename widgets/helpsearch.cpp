@@ -173,6 +173,49 @@ void HelpSearch::addDoc(const QString &section, const QString &title, const QStr
     part(heading, text.mid(start));
 }
 
+// A line below another one is about it, so it gets the text of that one first
+void HelpSearch::addChanges(const QString &product, const QString &link, const QString &text)
+{
+    static const QRegularExpression rxVersion("^### (\\d\\S*)");
+    static const QRegularExpression rxDate("^#### .*?(\\d{4}-\\d\\d-\\d\\d)");
+    static const QRegularExpression rxLine("^(\\t*)\\* +(.*)$");
+    static const QRegularExpression rxUrl("[,:]?\\s*(\\b[Ss]ee:?\\s+)*https?://[^\\s)]+");
+
+    QStringList above;
+    const QStringList textLines = text.split('\n');
+    for (int n = 0;n < textLines.size();n++) {
+        const QString &line = textLines.at(n);
+        if (auto m = rxVersion.match(line); m.hasMatch()) {
+            mVersions.append({product, m.captured(1), m.captured(1), link + "#" + anchor(m.captured(1)), QString()});
+            above.clear();
+        } else if (mVersions.isEmpty()) {
+            continue;
+        } else if (auto m = rxDate.match(line); m.hasMatch()) {
+            mVersions.last().name += " (" + m.captured(1) + ")";
+        } else if (line.startsWith("#### TBD")) {
+            mVersions.last().name += " (not released yet)";
+        } else if (auto m = rxLine.match(line); m.hasMatch()) {
+            const QString change = m.captured(2).remove(rxUrl).trimmed();
+            above = above.first(qMin(above.size(), m.capturedLength(1)));
+            Item i;
+            i.section = QObject::tr("Changelogs");
+            i.title = (above + QStringList(change)).join(": ");
+            i.heading = i.title;
+            i.place = product + " " + mVersions.last().name;
+            i.link = mVersions.last().link + "/" + anchor(change.left(60));
+            i.text = i.title;
+            i.isArticle = true;
+            // Those that only name the subject of the lines below them are not a change
+            const bool hasMore = rxLine.match(textLines.value(n + 1)).capturedLength(1) > m.capturedLength(1);
+            if (!hasMore || !(change.endsWith(':') || !change.contains(' '))) {
+                mVersions.last().text += "- " + i.title + "\n";
+                mChanges->add(i, product);
+            }
+            above.append(QString(change).remove(QRegularExpression("[.:]$")));
+        }
+    }
+}
+
 void HelpSearch::addParams(ConfigParams *params, const QString &prefix, const QString &place, const QString &section)
 {
     static const QRegularExpression rxStyle("<(style|head)\\b.*?</\\1>", QRegularExpression::DotMatchesEverythingOption);
@@ -224,10 +267,16 @@ void HelpSearch::build(const KnowledgeBase &kb, VescInterface *vesc)
 {
     mItems.clear();
     mTerms.clear();
+    mVersions.clear();
+    mChanges = QSharedPointer<HelpSearch>::create();
 
     for (const auto &e: kb.entries()) {
-        if (e.markdown) {
-            addDoc(e.section, e.title, e.keywords, e.link, e.text);
+        if (e.link.startsWith(KnowledgeBase::changelogs())) {
+            addChanges(e.title.section(" Changelog", 0, 0), e.link, e.text);
+        } else if (e.markdown) {
+            // The text of the page says what the drawings show
+            static const QRegularExpression rxImage("!\\[[^\\]]*\\]\\([^)]*\\)\\n*");
+            addDoc(e.section, e.title, e.keywords, e.link, QString(e.text).remove(rxImage));
         } else {
             Item i;
             i.section = e.section;
@@ -258,6 +307,13 @@ void HelpSearch::build(const KnowledgeBase &kb, VescInterface *vesc)
         addParams(vesc->infoConfig(), "info", QString(), QObject::tr("Help Texts"));
     }
 
+    finish();
+    mChanges->finish();
+}
+
+// Has to be called when all of the items are there
+void HelpSearch::finish()
+{
     double total = 0.0;
     for (const auto &i: mItems) {
         total += i.length;
@@ -562,7 +618,7 @@ QString HelpSearch::conversation(const QVector<Turn> &earlier)
     return res;
 }
 
-QJsonArray HelpSearch::wordMessages(const QString &question, const QVector<Turn> &earlier)
+QJsonArray HelpSearch::wordMessages(const QString &question, const QVector<Turn> &earlier, const QVector<Item> &page)
 {
     const QString system =
             "You find search words for the help of VESC Tool, the program to configure VESC-based motor controllers. The "
@@ -574,28 +630,258 @@ QJsonArray HelpSearch::wordMessages(const QString &question, const QVector<Turn>
     if (!earlier.isEmpty()) {
         user = "The conversation until now:\n\n" + conversation(earlier) + "The question to find words for: " + user;
     }
+    if (!page.isEmpty()) {
+        // What "this" is in the question. The start of the text says it when the title does not.
+        user = QString("The user reads this page, which the question can be about: %1\n%2\n\n%3%4").
+                arg(pageTitle(page.first()), page.first().text.left(300).simplified(),
+                    earlier.isEmpty() ? "The question to find words for: " : "", user);
+    }
     return QJsonArray({QJsonObject({{"role", "system"}, {"content", system}}),
                        QJsonObject({{"role", "user"}, {"content", user}})});
 }
 
+QVector<HelpSearch::Item> HelpSearch::parts(const Item &page) const
+{
+    const QString link = page.link.section('#', 0, 0);
+    QVector<Item> res;
+    for (const auto &item: mItems) {
+        if (link.isEmpty() ? !item.isArticle && item.title == page.title && item.place == page.place && res.isEmpty() :
+                             item.link.section('#', 0, 0) == link) {
+            res.append(item);
+        }
+    }
+    if (res.isEmpty() && !page.text.trimmed().isEmpty()) {
+        res.append(page);
+        res.last().isArticle = !link.isEmpty();
+        if (link.isEmpty()) {
+            res.last().link = "page:open";
+        }
+    }
+    return res;
+}
+
+QVector<HelpSearch::Item> HelpSearch::searchChanges(const QString &query, int num) const
+{
+    static const QRegularExpression rxNumber("\\b\\d\\.\\d\\d?\\b");
+
+    QVector<Item> res;
+    if (!mChanges) {
+        return res;
+    }
+    if (const QString number = rxNumber.match(query).captured(); !number.isEmpty()) {
+        for (const auto &v: mVersions) {
+            if (v.number.startsWith(number)) {
+                Item i;
+                i.section = QObject::tr("Changelogs");
+                i.title = v.product + " " + v.name;
+                i.link = v.link;
+                res.append(i);
+            }
+        }
+    }
+    const QString rest = QString(query).remove(rxNumber);
+    const QStringList words = terms(rest, true);
+    for (const auto &h: mChanges->search(rest, mChanges->mItems.size(), true)) {
+        const auto &has = h.item->titleTerms;
+        if (std::all_of(words.begin(), words.end(), [&](const QString &w) {
+            return std::any_of(has.begin(), has.end(), [&](const QString &t) { return t.startsWith(w); });
+        })) {
+            res.append(*h.item);
+            if (res.size() >= num) {
+                break;
+            }
+        }
+    }
+    return res;
+}
+
+QVector<HelpSearch::Item> HelpSearch::changes(const QString &question, const QString &words, const QVector<Turn> &earlier,
+                                              const QVector<Item> &page, bool *isMain) const
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    // Which version something is in and what is different, and words that can also be about something else. How to change a
+    // setting is not about a change.
+    static const QRegularExpression rxMain("\\b(changelogs?|(what|whats|what's|what is|what are the) (new|changes)|"
+                                           "what (has |have |was )?changed|changes (in|since|between)|"
+                                           "new (in|features?|functions?)|(is|are) new|"
+                                           "(which|what|first|latest|newest|last|new|old|older|newer|earlier|previous) "
+                                           "(vesc[ -]?tool |firmware )?(versions?|releases?|firmware|fw)|when (was|were|did)|"
+                                           "since (when|which|what|version|firmware)|introduced|"
+                                           "(was|were|been|got) (\\w+ )?(added|removed|fixed|changed)|"
+                                           "(added|removed|fixed|changed) (in|since)|no longer|"
+                                           "after (the |an |my )?(\\w+ )?(update|upgrade|updating|upgrading))\\b", opt);
+    static const QRegularExpression rxAlso("\\b(bugs?|supports?|supported|versions?|added|removed|fixed|changed)\\b", opt);
+    // For a question in another language
+    static const QRegularExpression rxWords("\\b(changelogs?|versions?|release notes)\\b", opt);
+    static const QRegularExpression rxNumber("\\b[1-9]\\.\\d\\d(\\.\\d+)?\\b(?!\\s*(V|volts?|A|amps?|ohms?|mm|m|k?Hz|k?W|m?s|"
+                                             "x)\\b)", opt);
+    static const QRegularExpression rxTool("\\b(vesc[ -]?tool|tool|app|mobile|phone|android|ios|windows|linux|macos)\\b", opt);
+    static const QRegularExpression rxFirmware("\\b(firmware|fw)\\b", opt);
+    static const QRegularExpression rxLatest("\\b(latest|newest|new|different|differently)\\b", opt);
+
+    *isMain = false;
+    QVector<Item> res;
+    if (!mChanges) {
+        return res;
+    }
+
+    QStringList numbers;
+    for (const auto &m: rxNumber.globalMatch(question)) {
+        numbers.append(m.captured());
+    }
+    const QString open = !page.isEmpty() && page.first().link.startsWith(KnowledgeBase::changelogs()) ?
+                page.first().title.section(" Changelog", 0, 0) : QString();
+    auto isAsked = [&](const Version &v) {
+        for (const auto &n: numbers) {
+            if (v.number == n || v.number.startsWith(n + ".")) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const bool hasVersion = std::any_of(mVersions.begin(), mVersions.end(), isAsked);
+    // Such as "And field weakening?" after "When was MTPA added?"
+    const bool goesOn = !earlier.isEmpty() && question.size() < 40 && earlier.last().question.contains(rxMain);
+    *isMain = hasVersion || !open.isEmpty() || goesOn || question.contains(rxMain);
+    if (!*isMain && !question.contains(rxAlso) && !words.contains(rxWords)) {
+        return res;
+    }
+
+    // What it is about besides that, or the question before it. When there is nothing, all of a version is asked for.
+    auto subject = [&](const QString &str) {
+        return terms(QString(str).remove(rxNumber).remove(rxMain).remove(rxAlso).remove(rxWords).
+                     remove(rxTool).remove(rxFirmware).remove(rxLatest), true);
+    };
+    QStringList about = subject(question);
+    if (about.isEmpty() && numbers.isEmpty() && !earlier.isEmpty()) {
+        about = subject(earlier.last().question);
+    }
+    if (open.isEmpty() && !page.isEmpty()) {
+        Item title = page.first();
+        title.place.clear();
+        about += subject(pageTitle(title));
+    }
+
+    QVector<const Item*> lines;
+    int numInVersion = 0;
+    if (!about.isEmpty()) {
+        // Those of the version that is asked about first, by what is asked, as the words of the model can be about more
+        for (bool inVersion: {true, false}) {
+            const auto hits = mChanges->search((inVersion ? about : about + subject(words)).join(' '), mChanges->mItems.size());
+            for (const auto &h: hits) {
+                const bool is = std::any_of(mVersions.begin(), mVersions.end(), [&](const Version &v) {
+                    return isAsked(v) && h.item->link.startsWith(v.link + "/");
+                });
+                if (is == inVersion && lines.size() < maxChanges && (is || h.score > 0.4 * hits.first().score)) {
+                    lines.append(h.item);
+                    numInVersion += is;
+                }
+            }
+        }
+    }
+
+    // What happened in a version, when it does not say much about the subject
+    const bool isWhole = about.isEmpty() || (hasVersion && numInVersion < 3);
+    const bool tool = question.contains(rxTool), firmware = question.contains(rxFirmware);
+    QStringList products;
+    for (const auto &v: mVersions) {
+        if (!products.contains(v.product)) {
+            products.append(v.product);
+        }
+    }
+    for (const auto &product: products) {
+        // An overview is only of the one that is asked about, and a line can be in the other one
+        const bool isTool = product != "Firmware";
+        if (open.isEmpty() ? isWhole && tool != firmware && isTool != tool : open != product) {
+            continue;
+        }
+
+        Item i;
+        i.section = QObject::tr("Changelogs");
+        i.title = product + " Changelog";
+        i.isArticle = true;
+        bool first = true;
+        for (const auto &v: mVersions) {
+            if (v.product != product) {
+                continue;
+            }
+            QString text;
+            for (auto l: lines) {
+                if (l->link.startsWith(v.link + "/")) {
+                    text += "- " + l->title + "\n";
+                }
+            }
+            if (isWhole && (hasVersion ? isAsked(v) : first)) {
+                text = v.text;
+            }
+            first = false;
+            if (!text.isEmpty()) {
+                i.text += product + " " + v.name + ":\n" + text;
+                if (i.link.isEmpty()) {
+                    i.link = v.link;
+                }
+            }
+        }
+        // The best line is what its number opens
+        for (auto l: lines) {
+            if (l->link.section('#', 0, 0) == i.link.section('#', 0, 0)) {
+                i.link = l->link;
+                break;
+            }
+        }
+        if (!i.text.isEmpty()) {
+            i.isOpen = !open.isEmpty();
+            if (tool && isTool) {
+                res.prepend(i);
+            } else {
+                res.append(i);
+            }
+        }
+    }
+    return res;
+}
+
+// Without the heading of the part
+QString HelpSearch::pageTitle(const Item &item)
+{
+    QString res = item.heading.isEmpty() ? item.title : item.title.chopped(item.heading.size() + 2);
+    if (!item.place.isEmpty()) {
+        res += " (" + item.place + ")";
+    }
+    return res;
+}
+
 // By the places in the lists, as the scores of two queries can not be compared
 QVector<HelpSearch::Item> HelpSearch::find(const QString &question, const QString &words, int num,
-                                           const QVector<Turn> &earlier) const
+                                           const QVector<Turn> &earlier, const QVector<Item> &page) const
 {
     QHash<const Item*, double> scores;
     QVector<const Item*> order;
     // A question such as "and how do I turn it off?" does not say what it is about, so it is also searched with the last
-    // ones before it. Alone it counts less then, but enough for one about something else.
-    QVector<QPair<QString, double>> queries = {{question, earlier.isEmpty() ? 1.0 : 0.5}, {words, 1.0}};
-    if (!earlier.isEmpty()) {
+    // ones before it and the title of the page that is open. Alone it counts less then, but enough for one about something
+    // else.
+    const bool alone = earlier.isEmpty() && page.isEmpty();
+    QVector<QPair<QString, double>> queries = {{question, alone ? 1.0 : 0.5}, {words, 1.0}};
+    if (!alone) {
         QString together = question;
+        if (!page.isEmpty()) {
+            together += " " + pageTitle(page.first());
+        }
         for (const auto &t: earlier.last(qMin(maxTurns, int(earlier.size())))) {
             together += " " + t.question;
         }
         queries.append({together, 1.0});
     }
+    QVector<QPair<QVector<Hit>, double>> lists;
     for (const auto &[query, weight]: queries) {
-        const auto hits = search(query, 3 * num);
+        lists.append({search(query, 3 * num), weight});
+    }
+    if (!page.isEmpty() && !page.first().isArticle) {
+        // What the panel proposes below the help text, as that is often short
+        const Item &open = page.first();
+        lists.append({related(open.title, open.place, open.text, 4), 1.0});
+    }
+    for (const auto &[hits, weight]: lists) {
         for (int i = 0;i < hits.size();i++) {
             if (!scores.contains(hits.at(i).item)) {
                 order.append(hits.at(i).item);
@@ -612,6 +898,35 @@ QVector<HelpSearch::Item> HelpSearch::find(const QString &question, const QStrin
     QVector<Item> res;
     QHash<QString, int> pages;
     QSet<QString> texts;
+    bool isMain = false;
+    const auto changed = changes(question, words, earlier, page, &isMain);
+    if (!page.isEmpty() && (changed.isEmpty() || !changed.first().isOpen)) {
+        // The parts that fit best, and those that fit the same in the order of the page. Not by its title, as they all have
+        // that.
+        QVector<Item> open = page;
+        QHash<QString, double> byLink;
+        const auto hits = search(question + " " + words + " " + (earlier.isEmpty() ? QString() : earlier.last().question),
+                                 mItems.size());
+        for (const auto &h: hits) {
+            byLink.insert(h.item->link, h.score);
+        }
+        std::stable_sort(open.begin(), open.end(), [&](const Item &a, const Item &b) {
+            return byLink.value(a.link) > byLink.value(b.link);
+        });
+        for (auto &item: open.first(qMin(maxOpen, int(open.size())))) {
+            item.isOpen = true;
+            res.append(item);
+            texts.insert(item.text);
+            pages[item.link.section('#', 0, 0)] = 2;
+        }
+    }
+    // After the best of the others when they are not what the question is about
+    if (!isMain && res.isEmpty() && !order.isEmpty()) {
+        res.append(*order.first());
+        texts.insert(order.first()->text);
+        pages[order.first()->link.section('#', 0, 0)] = 1;
+    }
+    res += changed;
     for (auto item: order) {
         if (res.size() < num && !texts.contains(item->text) && ++pages[item->link.section('#', 0, 0)] <= 2) {
             res.append(*item);
@@ -662,6 +977,10 @@ QJsonArray HelpSearch::messages(const QString &question, const QVector<Item> &it
     if (!earlier.isEmpty()) {
         user += "The conversation until now:\n\n" + conversation(earlier) + "The new question, which can be about the "
                 "last answer. Do not repeat what was answered already.\n";
+    }
+    if (!items.isEmpty() && items.first().isOpen) {
+        user += QString("The user has the page \"%1\" open while asking, so words such as \"this\" are about it.\n").
+                arg(pageTitle(items.first()));
     }
     user += "Question: " + question.trimmed();
 

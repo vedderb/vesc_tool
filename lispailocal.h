@@ -26,6 +26,7 @@
 #include <QFile>
 #include <QPointer>
 #include <QElapsedTimer>
+#include <QTimer>
 #include <QProcessEnvironment>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -63,6 +64,12 @@ public:
     static bool isSupported() { return !server().url.isEmpty(); }
     static QList<Model> &models();
     static Model model(const QString &id);
+    // The ID of a model file that is not from here
+    static QString ownId() { return "file"; }
+    static QString ownFile();
+    // Returns an error, or an empty text when the file can be used
+    QString setOwnFile(const QString &path);
+    static QString path(const Model &model);
     // The archive with llama-server. The version is fixed, as its arguments change over time.
     static File &server();
 
@@ -81,7 +88,8 @@ public:
     static QString url();
     static QString key();
     static QString program();
-    static QStringList arguments(bool gpu);
+    // port 0 is the one of the model
+    static QStringList arguments(bool gpu, int port = 0);
     static QProcessEnvironment environment();
 
     bool isBusy() const { return !mId.isEmpty(); }
@@ -102,6 +110,8 @@ signals:
     void finished(QString id, QString error);
     // Servers that run have to stop
     void changed();
+    // Also for the speed test, which needs the memory and the whole computer
+    void stopServers(QString reason);
 
 private:
     explicit LispAiLocal(QObject *parent = nullptr);
@@ -135,6 +145,61 @@ private:
     void showProgress(const QString &what);
     void end(const QString &error);
     static QString programIn(const QString &path);
+};
+
+// Measures how fast the model that is used reads and writes on the graphics card and on the processor, one after the other
+class LispAiSpeed : public QObject
+{
+    Q_OBJECT
+
+public:
+    struct Result {
+        // Of the graphics card, empty when there is none
+        QString name;
+        // Tokens per second
+        double read = 0.0;
+        double write = 0.0;
+        QString error;
+
+        bool isValid() const { return read > 0.0 && write > 0.0; }
+        // For a question to the help, which sends about 1500 tokens of documentation and gets a short answer
+        double questionSeconds() const { return isValid() ? 1500.0 / read + 60.0 / write : 0.0; }
+    };
+
+    explicit LispAiSpeed(QObject *parent = nullptr);
+    ~LispAiSpeed();
+
+    bool isRunning() const { return mRunning; }
+    void start();
+    void stop();
+
+    Result gpu() const { return mGpu; }
+    Result cpu() const { return mCpu; }
+
+signals:
+    void status(QString text);
+    // Not after stop
+    void finished();
+
+private:
+    QNetworkAccessManager mNet;
+    QPointer<QNetworkReply> mReply;
+    QPointer<QProcess> mServer;
+    QString mLog;
+    QTimer mPoll;
+    QElapsedTimer mTime;
+    Result mGpu;
+    Result mCpu;
+    bool mRunning = false;
+    bool mIsGpu = false;
+    int mPort = 0;
+
+    void findGpu();
+    void measure(bool gpu);
+    void checkReady();
+    void ask();
+    void done(const QString &error);
+    void stopServer();
 };
 
 #endif // LISPAILOCAL_H

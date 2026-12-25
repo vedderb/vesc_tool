@@ -32,7 +32,7 @@ Shows plots that a script or the firmware sends. The page has nothing to start b
 - `plot-set-graph` chooses the line that the next points go to.
 - `plot-send-points` sends one point with its x and y value.
 
-Points are joined in the order they arrive, so any curve can be drawn, not only values over time.
+The line joins the points in the order of their x values, not in the order they arrive. A curve that goes back in x, such as a circle, is only right with points and without the line.
 
 ## Plots from the firmware
 

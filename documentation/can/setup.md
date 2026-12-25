@@ -1,6 +1,6 @@
 ---
 title: CAN setup and frame format
-keywords: can bus, can id, vesc id, controller id, extended id, 29 bit, baud rate, bitrate, 500k, broadcast, 255, uavcan, dronecan, comm bridge, wiring, termination, dual motor
+keywords: can bus, can id, vesc id, controller id, extended id, 29 bit, baud rate, bitrate, 500k, broadcast, 255, uavcan, dronecan, comm bridge, wiring, ground, gnd, ground loop, isolated, termination, terminating resistor, 120 ohm, dual motor
 sources: bldc comm/comm_can.c decode_msg comm_can_transmit_eid_replace cancom_process_thread, bldc util/utils_sys.c utils_second_motor_id, vesc_express main/comm_can.c
 ---
 
@@ -25,7 +25,17 @@ These are in VESC Tool under **App Settings > General**.
 | Unused | The firmware does nothing with the frames. LispBM scripts and custom applications still get them. |
 | UAVCAN and VESC | Experimental. Frames that are not UAVCAN are handled as VESC commands. The controller does not send status messages by itself in this mode. |
 
-The bus itself follows the CAN standard: CAN-H, CAN-L and ground between all devices, and a 120 Ohm resistor at each of the two ends of the bus.
+## Wiring and termination
+
+Connect CAN-H to CAN-H and CAN-L to CAN-L between the devices. In almost all cases that is everything.
+
+**Do not add a ground wire to the CAN-bus.** Devices on the same battery already share its ground, and another wire makes a ground loop. Devices on separate batteries do not need a ground wire either.
+
+Ground only matters when the devices are at different levels of a battery stack by design, so that their grounds have different voltages, and their CAN is not isolated. Even then most transceivers can handle a large difference. Use devices with isolated CAN there, such as VESC Maxim, Maxim+ and the Harmony32 BMS. Never connect grounds that are at different levels, as that short-circuits the part of the stack between them.
+
+**Normally do not add termination resistors.** All VESC Labs controllers, and most other VESC-based ones, already have a resistor of 200 Ohm to 1 kOhm between CAN-H and CAN-L inside. The buses they are used on are normally small, and about 2 to 20 devices can be connected together without worrying about termination.
+
+A common mistake is to connect many devices that have termination inside and to add external resistors too, such as the 120 Ohm at each end that is usual for CAN. That lowers the resistance so much that the transceivers can no longer drive the bus, and it stops working. If a CAN adapter or another device has a 120 Ohm resistor that can be turned off, leave it off.
 
 ## Frame format
 

@@ -34,6 +34,7 @@
 #include <QElapsedTimer>
 #include <QTimer>
 #include "lispaitrial.h"
+#include "llmclient.h"
 
 // The documentation and example code that VESC Tool has, in pieces that are found by the words of a request,
 // for the prompts of a language model that runs on the computer or on a server that the user chooses.
@@ -278,8 +279,6 @@ private:
     Place place() const;
 };
 
-class QProcess;
-
 struct LispAiTask
 {
     QString id;
@@ -336,97 +335,6 @@ public:
     // The messages that ask for such a function in C
     static QString cSystemPrompt();
     static QString cMessage(const QString &request, const QString &name, const QStringList &params);
-};
-
-// Files with what the assistant is asked and what it answers, for finding out why an answer was not good. They are
-// only written when the setting lispAi/log is on. Each run of VESC Tool that asks something writes a file of its
-// own in a folder of the data of VESC Tool, and LISPAI_LOG names one file in place of that, or turns it off when
-// it is empty. Each line is a JSON object with the time and a kind: request is what the user asked, model is one
-// request to the model with all its messages and what came back, answer is what the user got with the result of
-// the check and the trial run, inLisp is that a program in C could not be used and is asked for in LispBM, and
-// failed is an error in place of an answer. The questions of the help panel are
-// in it too, as requests to the model. The messages have the code of the user in them, and never the key of the
-// server.
-class LispAiLog
-{
-public:
-    static bool enabled();
-    static void setEnabled(bool on);
-    // The folder of the files. The oldest are removed when it has more than 200 MB.
-    static QString dir();
-    // The file of this run, which starts a new one at 20 MB
-    static QString file();
-    static void add(const QString &kind, QJsonObject entry);
-    // For the settings: how many files there are and how large they are together, removing them all, and writing
-    // them all to a zip file, which is false when that failed
-    static int count(qint64 *bytes = nullptr);
-    static void clear();
-    static bool exportZip(const QString &path);
-};
-
-// A client for the chat completions of an OpenAI-compatible server, such as llama-server of llama.cpp,
-// Ollama or LM Studio. It can start llama-server itself with a model file.
-class LispAiClient : public QObject
-{
-    Q_OBJECT
-
-public:
-    explicit LispAiClient(QObject *parent = nullptr);
-    ~LispAiClient();
-
-    // temperature overrides the one in the settings when it is not negative. frequencyPenalty keeps text from repeating
-    // itself. It is not for code, which has to.
-    void chat(const QJsonArray &messages, double temperature = -1.0, double frequencyPenalty = 0.0);
-    void abort();
-    bool isBusy() const { return !mReply.isNull() || mWaitingForServer; }
-    // If the last answer ended at the longest answer of the settings or at the end of the context
-    bool cutOff() const { return mCutOff; }
-    void stopServer();
-
-    static QString settingUrl();
-    static bool settingStartServer();
-
-    // Looks if there is a model to use, without starting one
-    void checkAvailable();
-
-signals:
-    // name is empty when there is none
-    void available(QString name, bool onThisComputer);
-    void status(QString text);
-    void token(QString text);
-    void finished(QString text, QString error);
-
-private:
-    QNetworkAccessManager mNet;
-    QPointer<QNetworkReply> mReply;
-    QPointer<QNetworkReply> mHealthReply;
-    QPointer<QNetworkReply> mModelsReply;
-    QProcess *mServer = nullptr;
-    QString mServerLog;
-    QByteArray mBuffer;
-    QByteArray mOther;
-    QString mText;
-    bool mInThink = false;
-    bool mThought = false;
-    bool mCutOff = false;
-    QString mStreamError;
-    QJsonArray mPending;
-    double mTemperature = -1.0;
-    double mFrequencyPenalty = 0.0;
-    bool mWaitingForServer = false;
-    // The local model did not start on the graphics card
-    bool mNoGpu = false;
-    QTimer mHealthTimer;
-    QElapsedTimer mServerStarted;
-    QElapsedTimer mRequestTime;
-    QString mStats;
-
-    void send();
-    void checkHealth();
-    void startServerAndSend();
-    void processLine(const QByteArray &line);
-    void fail(const QString &error);
-    void log(const QString &error) const;
 };
 
 // A conversation with the model about a task: the prompt, the answers, the check of their code and the requests

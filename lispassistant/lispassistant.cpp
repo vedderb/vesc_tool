@@ -18,9 +18,9 @@
     */
 
 #include "lispassistant.h"
-#include "lispaimodels.h"
+#include "widgets/lispaimodels.h"
 #include "lispailocal.h"
-#include "scripteditor.h"
+#include "widgets/scripteditor.h"
 #include "vescinterface.h"
 #include "dbcfile.h"
 #include "utility.h"

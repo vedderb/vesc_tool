@@ -18,7 +18,7 @@
     */
 
 #include "lispaimodels.h"
-#include "lispai.h"
+#include "llmclient.h"
 #include "lispailocal.h"
 #include "utility.h"
 #include <QButtonGroup>

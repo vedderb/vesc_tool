@@ -18,7 +18,7 @@
     */
 
 #include "helpask.h"
-#include "lispai.h"
+#include "llmclient.h"
 
 HelpAsk::HelpAsk(QObject *parent) : QObject(parent)
 {

@@ -18,8 +18,8 @@
     */
 
 #include "lispaiedit.h"
-#include "lispaiindex.h"
-#include "lispaiparser.h"
+#include "lispindex.h"
+#include "lispparser.h"
 #include <QHash>
 #include <QRegularExpression>
 #include <QSet>
@@ -27,7 +27,7 @@
 #include <algorithm>
 #include <functional>
 
-using namespace LispAiParser;
+using namespace LispParser;
 
 namespace {
 
@@ -470,7 +470,7 @@ QStringList LispAiEdit::changedGlobals(const QList<Part> &parts) const
         return res;
     }
     const auto forms = formsOf(file);
-    const auto used = LispAiIndex::symbols(selection());
+    const auto used = LispIndex::symbols(selection());
     for (const auto &p: parts) {
         for (const auto &f: forms) {
             const QString name = definedName(f);
@@ -494,7 +494,7 @@ QString LispAiEdit::applied(const QList<Part> &parts) const
     return res;
 }
 
-QList<LispAiCheck::Issue> LispAiEdit::problems(const QString &context, const QString &platform, const QString &firmware,
+QList<LispCheck::Issue> LispAiEdit::problems(const QString &context, const QString &platform, const QString &firmware,
                                                QStringList *outside) const
 {
     static const QRegularExpression unknown("`([^`]+)` is (?:used but is not defined in the code or the documentation|not a "
@@ -503,8 +503,8 @@ QList<LispAiCheck::Issue> LispAiEdit::problems(const QString &context, const QSt
     const int first = hasSelection() ? line() : 0;
     const int last = hasSelection() ? first + selection().count('\n') : INT_MAX;
 
-    QList<LispAiCheck::Issue> res;
-    for (const auto &i: LispAiCheck::check(file, context, platform, firmware)) {
+    QList<LispCheck::Issue> res;
+    for (const auto &i: LispCheck::check(file, context, platform, firmware)) {
         // Nothing else is checked when there is a syntax error, so that one counts for a selection too
         if (i.line > 0 && (i.line < first || i.line > last) && !i.text.startsWith("Syntax error")) {
             continue;
@@ -665,7 +665,7 @@ QString LispAiEdit::view(int maxChars, const QString &request) const
     };
     QVector<Piece> pieces;
     auto forms = formsOf(file);
-    QStringList wanted = LispAiIndex::symbols(selection() + " " + enclosing() + " " + QString(request).remove('.'));
+    QStringList wanted = LispIndex::symbols(selection() + " " + enclosing() + " " + QString(request).remove('.'));
     int last = 0;
     for (const auto &f: forms) {
         int e = lineEnd(file, f.end);

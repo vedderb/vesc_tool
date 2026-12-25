@@ -17,8 +17,8 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#ifndef LISPAIINDEX_H
-#define LISPAIINDEX_H
+#ifndef LISPINDEX_H
+#define LISPINDEX_H
 
 #include <QHash>
 #include <QMultiHash>
@@ -27,9 +27,9 @@
 #include <QStringList>
 #include <QVector>
 
-// The documentation and example code that VESC Tool has, in pieces that are found by the words of a request,
-// for the prompts of a language model that runs on the computer or on a server that the user chooses.
-class LispAiIndex
+// The documentation and example code that VESC Tool has, in pieces: the functions with their signatures for the check,
+// and all of it by the words of a request for the prompts of the Lisp assistant.
+class LispIndex
 {
 public:
     enum Kind { Function, Section, Example, Glossary };
@@ -48,7 +48,7 @@ public:
         // its name is not known without that.
         bool library = false;
         QString signature;
-        // What the assistant adds to the documentation of a function. It is shown after the signature and is not
+        // What is added to the documentation of a function for the Lisp assistant. It is shown after the signature and is not
         // searched, so that it changes nothing for requests that are not about the function.
         QString note;
         QHash<QString, int> terms;
@@ -62,7 +62,7 @@ public:
         double score;
     };
 
-    static LispAiIndex &instance();
+    static LispIndex &instance();
     // Major and minor only, as a device reports no patch version
     static int compareVersions(const QString &a, const QString &b);
 
@@ -103,6 +103,11 @@ public:
     // The init function of a library that the code imports and calls functions of, when the code and the context
     // never call it
     QString libraryInit(const QString &code, const QString &context) const;
+    // If code cannot define a name: t, nil and the functions that LispBM and the device have. As a variable it stops the
+    // code with an error, and as a parameter the function is used in place of the argument.
+    bool isReserved(const QString &name, const QString &platform, const QString &firmware) const;
+    // What names from other Lisps and languages are here
+    static QString otherName(const QString &name);
     QString render(const Chunk *chunk, int maxChars) const;
     int size() const { return mChunks.size(); }
 
@@ -139,4 +144,4 @@ private:
     void addCode(const QString &code, const QString &source);
 };
 
-#endif // LISPAIINDEX_H
+#endif // LISPINDEX_H

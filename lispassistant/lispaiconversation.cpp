@@ -18,8 +18,8 @@
     */
 
 #include "lispaiconversation.h"
-#include "lispaiindex.h"
-#include "lispaitrial.h"
+#include "lispindex.h"
+#include "lisptrial.h"
 #include "llm/llmclient.h"
 #include <QJsonArray>
 #include <QJsonObject>
@@ -42,8 +42,8 @@ LispAiConversation::LispAiConversation(QObject *parent) : QObject(parent)
     });
     connect(mClient, &LlmClient::finished, this, &LispAiConversation::clientFinished);
 
-    mTrial = new LispAiTrial(this);
-    connect(mTrial, &LispAiTrial::finished, this, &LispAiConversation::trialFinished);
+    mTrial = new LispTrial(this);
+    connect(mTrial, &LispTrial::finished, this, &LispAiConversation::trialFinished);
 
     // What the user gets, for the log
     connect(this, &LispAiConversation::answered, this, [](const Answer &a) {
@@ -260,7 +260,7 @@ void LispAiConversation::tryFile(const QString &file)
     mOldTrialProblems.clear();
     mFileFacts.clear();
     mTriedFile.clear();
-    if (mTrialOf == NoTrial && canTry(file) && mTrial->start(file, LispAiTrial::defaultScenario(file, mTask.id))) {
+    if (mTrialOf == NoTrial && canTry(file) && mTrial->start(file, LispTrial::defaultScenario(file, mTask.id))) {
         mTriedFile = file;
         mTrialOf = FileTrial;
     }
@@ -271,8 +271,8 @@ QString LispAiConversation::fileFacts(const QString &file) const
 {
     QStringList found;
     // An explanation gets the result of the check in any case
-    for (const auto &i: mFixesFile && mTask.writesCode ? LispAiCheck::check(file, mContext, mPlatform, mFirmware) :
-                                                         QList<LispAiCheck::Issue>()) {
+    for (const auto &i: mFixesFile && mTask.writesCode ? LispCheck::check(file, mContext, mPlatform, mFirmware) :
+                                                         QList<LispCheck::Issue>()) {
         if (i.error && found.size() < 4) {
             found.append(i.text);
         }
@@ -319,8 +319,8 @@ void LispAiConversation::setEdit(const LispAiEdit &edit, const QString &context)
         return;
     }
 
-    auto issues = LispAiCheck::check(edit.file, context, mPlatform, mFirmware);
-    if (LispAiCheck::isSyntaxError(issues)) {
+    auto issues = LispCheck::check(edit.file, context, mPlatform, mFirmware);
+    if (LispCheck::isSyntaxError(issues)) {
         // Not finished, so the code is checked without the rest of the file
         mInFile = false;
         mContext += "\n" + edit.file;
@@ -353,13 +353,13 @@ static QString packageCode(const QString &code)
     while (it.hasNext()) {
         imports += it.next().captured() + "\n";
     }
-    return imports.isEmpty() ? QString() : LispAiCheck::importedCode(imports, QString(), 1);
+    return imports.isEmpty() ? QString() : LispCheck::importedCode(imports, QString(), 1);
 }
 
 // The trial run loads packages, but not other files
 bool LispAiConversation::canTry(const QString &code) const
 {
-    return LispAiTrial::isAvailable() && !LispAiCheck::needsContext(code + "\n" + packageCode(code), mContext);
+    return LispTrial::isAvailable() && !LispCheck::needsContext(code + "\n" + packageCode(code), mContext);
 }
 
 // What runs in the trial of an answer: the file with the code in it, or the code with what it uses
@@ -377,7 +377,7 @@ void LispAiConversation::startTrial()
     }
 
     const QString all = runCode();
-    if (mTrial->start(all, LispAiTrial::defaultScenario(all, mTask.id))) {
+    if (mTrial->start(all, LispTrial::defaultScenario(all, mTask.id))) {
         mTrialOf = AnswerTrial;
     } else {
         finishAnswer();
@@ -389,7 +389,7 @@ static bool isMissingInSimulation(const QString &error)
 {
     static const QRegularExpression rx("^variable_not_bound, In: ([^,\\s]+)");
     auto m = rx.match(error);
-    return m.hasMatch() && LispAiIndex::instance().function(m.captured(1));
+    return m.hasMatch() && LispIndex::instance().function(m.captured(1));
 }
 
 // What the errors of LispBM usually come from
@@ -398,7 +398,7 @@ static QString errorHint(const QString &error, const QString &code)
     // The form of the function that got something wrong says more than the kind of the error
     static const QRegularExpression inRx("\\bIn: ([^,\\s]+)");
     static const QRegularExpression formRx("The form of an? `[^`]+` expression is `(\\([^`]+\\))`");
-    auto f = LispAiIndex::instance().function(inRx.match(error).captured(1));
+    auto f = LispIndex::instance().function(inRx.match(error).captured(1));
     QString form = f ? (f->signature.isEmpty() ? formRx.match(f->text).captured(1) : f->signature) : QString();
     if (!form.isEmpty()) {
         form = " " + QObject::tr("The form of `%1` is `%2`.").arg(f->name, form);
@@ -435,12 +435,12 @@ static QString errorHint(const QString &error, const QString &code)
     return QString();
 }
 
-void LispAiConversation::trialFinished(const LispAiTrial::Result &r)
+void LispAiConversation::trialFinished(const LispTrial::Result &r)
 {
     auto trialOf = mTrialOf;
     mTrialOf = NoTrial;
     // The file does not have to do what the request is about
-    auto problems = LispAiTrial::problems(r, trialOf == FileTrial ? QString() : mTask.id);
+    auto problems = LispTrial::problems(r, trialOf == FileTrial ? QString() : mTask.id);
     // Not when the request is to drive without the throttle, or says itself which voltage means that it is released
     static const QRegularExpression restRx("\\b(cruise|constant|hold|keep|without (the )?throttle|invert\\w*|revers\\w*|swap"
                                            "\\w*|opposite|\\d+(\\.\\d+)? ?v(olts?)?)\\b",
@@ -503,11 +503,11 @@ QString LispAiConversation::contextOf(const QString &code) const
 }
 
 // The problems of the code of an answer, with the lines as they are in that code
-QList<LispAiCheck::Issue> LispAiConversation::checkCode(const QString &code)
+QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
 {
     const QString context = contextOf(code);
     if (!mInFile) {
-        return LispAiCheck::check(code, context, mPlatform, mFirmware);
+        return LispCheck::check(code, context, mPlatform, mFirmware);
     }
 
     auto parts = mEdit.parts(code, &mAnswer.where);
@@ -515,16 +515,16 @@ QList<LispAiCheck::Issue> LispAiConversation::checkCode(const QString &code)
     if (mAnswer.file == mEdit.file) {
         mAnswer.where = tr("nothing to do, the file has this code already");
     }
-    auto issues = LispAiCheck::check(mAnswer.file, context, mPlatform, mFirmware);
-    if (LispAiCheck::isSyntaxError(issues)) {
-        auto own = LispAiCheck::check(code, context, mPlatform, mFirmware);
-        if (LispAiCheck::isSyntaxError(own)) {
+    auto issues = LispCheck::check(mAnswer.file, context, mPlatform, mFirmware);
+    if (LispCheck::isSyntaxError(issues)) {
+        auto own = LispCheck::check(code, context, mPlatform, mFirmware);
+        if (LispCheck::isSyntaxError(own)) {
             return own;
         }
     }
 
     const QStringList lines = mAnswer.file.split('\n');
-    QList<LispAiCheck::Issue> res;
+    QList<LispCheck::Issue> res;
     for (const auto &name: mEdit.changedGlobals(parts)) {
         res.append({0, tr("`%1` is a global that the rest of the file uses with another value. Leave it as it is and use a "
                           "new name or the number itself in the selected code.").arg(name), true});
@@ -550,15 +550,15 @@ QList<LispAiCheck::Issue> LispAiConversation::checkCode(const QString &code)
     // VESC Minim, is moved there and not lost
     static const QRegularExpression outputRx("^(gpio-write|set-aux|pwm-set)");
     bool movedOutput = false;
-    for (const auto &name: LispAiIndex::symbols(code)) {
-        auto f = LispAiIndex::instance().function(name);
+    for (const auto &name: LispIndex::symbols(code)) {
+        auto f = LispIndex::instance().function(name);
         if (f && !f->hardware.isEmpty() && calls(code, name) > 0 && calls(replaced, name) == 0) {
             movedOutput = true;
         }
     }
     QStringList lost;
-    for (const auto &name: LispAiIndex::symbols(replaced)) {
-        if (name.contains(commandRx) && !mRequest.contains(name) && LispAiIndex::instance().function(name) &&
+    for (const auto &name: LispIndex::symbols(replaced)) {
+        if (name.contains(commandRx) && !mRequest.contains(name) && LispIndex::instance().function(name) &&
                 !(movedOutput && name.contains(outputRx))) {
             const int before = calls(replaced, name);
             const int now = calls(code, name);
@@ -672,12 +672,12 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
         // lists or text stays as it is, as the model would write C that only looks like it. So does a helper
         // function that the model took from its examples, which is right as it is.
         mAsksC = false;
-        const QString code = LispAiCheck::fixBrackets(LispAiCheck::extractCode(LispAiCheck::withCodeBlock(reply)));
-        if (LispAiCheck::onlyCalculates(code, mRequest) && !LispAiPrompt::isHelper(code, mRequest)) {
+        const QString code = LispAiFix::fixBrackets(LispAiFix::extractCode(LispAiFix::withCodeBlock(reply)));
+        if (LispAiFix::onlyCalculates(code, mRequest) && !LispAiPrompt::isHelper(code, mRequest)) {
             mInC = true;
             mLispReply = reply;
             // In C it is the same function, with the parameters of the request or else of this answer
-            mCName = LispAiCheck::requestedFunction(mRequest, code, &mCParams);
+            mCName = LispAiFix::requestedFunction(mRequest, code, &mCParams);
             mCMessages = QJsonArray({QJsonObject({{"role", "system"}, {"content", LispAiPrompt::cSystemPrompt()}}),
                                      QJsonObject({{"role", "user"}, {"content", LispAiPrompt::cMessage(mRequest, mCName, mCParams)}})});
             emit status(tr("Writing the function in C too..."));
@@ -686,7 +686,7 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
         }
     } else if (mInC) {
         QString reason;
-        const QString lisp = bad ? QString() : LispAiCheck::translateC(reply, mCName, mCParams, &reason);
+        const QString lisp = bad ? QString() : LispAiFix::translateC(reply, mCName, mCParams, &reason);
         if (lisp.isEmpty() && mCAttempt < 1 && !bad) {
             mCAttempt++;
             mCMessages.append(QJsonObject({{"role", "assistant"}, {"content", reply}}));
@@ -723,7 +723,7 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
     if (mCProgram && !bad) {
         // The model goes on with its code in C, and its translation is what is checked, tried and shown
         QString reason;
-        const QString lisp = LispAiCheck::translateCProgram(reply, &reason);
+        const QString lisp = LispAiFix::translateCProgram(reply, &reason);
         mCReply = reply;
         if (lisp.isEmpty() && mFixAttempt < maxFixAttempts()) {
             mFixAttempt++;
@@ -772,9 +772,9 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
     }
 
     mAnswer = Answer();
-    mAnswer.text = mTask.writesCode ? LispAiCheck::withCodeBlock(text) : text;
+    mAnswer.text = mTask.writesCode ? LispAiFix::withCodeBlock(text) : text;
     QString raw;
-    mAnswer.code = LispAiCheck::extractCode(mAnswer.text, &raw);
+    mAnswer.code = LispAiFix::extractCode(mAnswer.text, &raw);
     mAnswer.attempt = mFixAttempt;
     mAnswer.reviewed = mReviewed;
     mAnswer.fromC = mFromC;
@@ -792,11 +792,11 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
             a.issues = checkCode(code);
         };
         auto syntaxError = [&]() {
-            return LispAiCheck::isSyntaxError(a.issues);
+            return LispCheck::isSyntaxError(a.issues);
         };
 
         setCode(a.code);
-        QList<LispAiCheck::Issue> notes;
+        QList<LispCheck::Issue> notes;
         if (a.fromC) {
             notes.append({0, mCProgram ? tr("The model wrote this program in C, and VESC Tool translated it to "
                                             "LispBM.") :
@@ -805,12 +805,12 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
         }
         // A name in capitals that the C code does not define became a symbol. One that the documentation and the
         // examples do not have is made up, as a font is that was not imported.
-        const QString made = a.fromC && mCProgram ? LispAiCheck::madeUpSymbols(a.code) : QString();
+        const QString made = a.fromC && mCProgram ? LispAiFix::madeUpSymbols(a.code) : QString();
         if (!made.isEmpty()) {
             notes.append({0, made, true});
         }
         if (syntaxError()) {
-            QString fixed = LispAiCheck::fixBrackets(a.code);
+            QString fixed = LispAiFix::fixBrackets(a.code);
             if (!fixed.isEmpty() && fixed != a.code) {
                 setCode(fixed);
                 notes.append({0, tr("Some brackets did not match and were corrected from the indentation, so check "
@@ -825,7 +825,7 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
         }
 
         bool sleeps = false;
-        QString fixed = LispAiCheck::fixBodies(a.code, &sleeps);
+        QString fixed = LispAiFix::fixBodies(a.code, &sleeps);
         if (fixed != a.code && !syntaxError()) {
             setCode(fixed);
             if (sleeps) {
@@ -835,7 +835,7 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
         }
 
         QStringList renamed;
-        fixed = syntaxError() ? a.code : LispAiCheck::fixNames(a.code, mPlatform, mFirmware, &renamed);
+        fixed = syntaxError() ? a.code : LispAiFix::fixNames(a.code, mPlatform, mFirmware, &renamed);
         if (fixed != a.code) {
             setCode(fixed);
             notes.append({0, tr("`%1` cannot be the name of a variable in LispBM, as it has that itself. It got a 2 at "
@@ -856,7 +856,7 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
 
         // A library among the packages that the code uses without the lines that import it, which small models leave
         // out. Only for a whole program, as their place in a file is its start.
-        const QString imports = mInFile || syntaxError() ? QString() : LispAiIndex::instance().libraryImports(a.code);
+        const QString imports = mInFile || syntaxError() ? QString() : LispIndex::instance().libraryImports(a.code);
         if (!imports.isEmpty()) {
             setCode(imports + "\n" + a.code);
             notes.append({0, tr("The lines that import the library were added, as the code uses its functions."), false});
@@ -867,7 +867,7 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
         for (const auto &m: std::as_const(mMessages)) {
             shown += m.toObject().value("role").toString() == "user" ? m.toObject().value("content").toString() : QString();
         }
-        fixed = syntaxError() ? a.code : LispAiCheck::fixCalls(a.code, contextOf(a.code) + "\n" +
+        fixed = syntaxError() ? a.code : LispAiFix::fixCalls(a.code, contextOf(a.code) + "\n" +
                                                                (mInFile ? mEdit.file : QString()), &added, shown);
         if (fixed != a.code) {
             setCode(fixed);
@@ -883,7 +883,7 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
         for (const auto &i: std::as_const(a.issues)) {
             const QString name = unknownRx.match(i.text).captured(1);
             const QString close = name.size() < 8 || syntaxError() ? QString() :
-                                      LispAiIndex::instance().oneLetterFrom(name, mPlatform, mFirmware);
+                                      LispIndex::instance().oneLetterFrom(name, mPlatform, mFirmware);
             if (!close.isEmpty() && !spelled.contains(close)) {
                 fixed.replace(QRegularExpression("\\(" + QRegularExpression::escape(name) + "(?=[\\s)])"), "(" + close);
                 spelled.append(close);
@@ -903,7 +903,7 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
         }
         a.issues += notes;
 
-        if (!LispAiCheck::hasErrors(a.issues) && canTry(runCode())) {
+        if (!LispCheck::hasErrors(a.issues) && canTry(runCode())) {
             emit status(tr("Trial run in the simulation..."));
             mTried = true;
             startTrial();
@@ -939,14 +939,14 @@ void LispAiConversation::finishAnswer()
 
     // Another object, as the receiver can start the next answer
     Answer a = mAnswer;
-    if (LispAiCheck::hasErrors(a.issues) && mTask.writesCode && mFixAttempt < maxFixAttempts()) {
+    if (LispCheck::hasErrors(a.issues) && mTask.writesCode && mFixAttempt < maxFixAttempts()) {
         mFixAttempt++;
         a.fixing = true;
         a.attempt = mFixAttempt;
         emit answered(a);
-        QString request = LispAiCheck::repairRequest(a.issues);
+        QString request = LispAiFix::repairRequest(a.issues);
         if (mCProgram) {
-            request = LispAiCheck::inCTerms(request.replace("```lisp", "```c").replace(
+            request = LispAiFix::inCTerms(request.replace("```lisp", "```c").replace(
                                                 "I checked your code with the LispBM compiler",
                                                 "I translated your code to LispBM, ran it and checked it with the "
                                                 "LispBM compiler"));
@@ -962,7 +962,7 @@ void LispAiConversation::finishAnswer()
         return;
     }
 
-    if (mCProgram && mTask.writesCode && LispAiCheck::hasErrors(a.issues)) {
+    if (mCProgram && mTask.writesCode && LispCheck::hasErrors(a.issues)) {
         a.fixing = true;
         emit answered(a);
         askInLisp("Errors after the repairs");

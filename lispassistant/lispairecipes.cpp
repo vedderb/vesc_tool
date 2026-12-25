@@ -18,12 +18,12 @@
     */
 
 #include "lispairecipes.h"
-#include "lispaiparser.h"
+#include "lispparser.h"
 #include <QDir>
 #include <QFile>
 #include <algorithm>
 
-using namespace LispAiParser;
+using namespace LispParser;
 
 namespace LispAiRecipes {
 

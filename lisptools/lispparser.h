@@ -17,15 +17,16 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#ifndef LISPAIPARSER_H
-#define LISPAIPARSER_H
+#ifndef LISPPARSER_H
+#define LISPPARSER_H
 
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
 
-// The expressions of LispBM code with their places in it, for the check, the edits and the prompts of the assistant
-namespace LispAiParser {
+// The expressions of LispBM code with their places in it
+namespace LispParser {
 
 struct Node {
     enum Type { List, Array, Block, Symbol, Atom, Quote };
@@ -85,6 +86,27 @@ QString definedName(const Node &n);
 // places are not known
 QVector<Node> formsOf(const QString &file);
 
-} // namespace LispAiParser
+// The index of the first expression of the body in forms that only run one expression there, or 0
+int bodyIndex(const Node &n);
 
-#endif // LISPAIPARSER_H
+// All names that the code binds anywhere: globals, functions, parameters, locals and pattern variables. A
+// local name that is used outside of its scope is not found, which is left to the compiler and the tests.
+void collectNames(const Node &n, QSet<QString> &names, bool &nativeLib);
+
+// A place where code gives a name to a variable, a parameter or a function, and from where to where that name is it
+struct Binding {
+    QString name;
+    int line;
+    int start;
+    int from;
+    int to;
+    bool function;
+    bool guarded; // In an if, as a function is that the firmware of the device may not have
+    bool assigns = false; // Gives a value to what has to exist already, so it makes nothing
+};
+
+void findBindings(const Node &n, const Node *parent, QVector<Binding> &res, bool guarded = false);
+
+} // namespace LispParser
+
+#endif // LISPPARSER_H

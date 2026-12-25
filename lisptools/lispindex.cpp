@@ -17,7 +17,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#include "lispaiindex.h"
+#include "lispindex.h"
 #include "codeloader.h"
 #include <QDir>
 #include <QFile>
@@ -43,14 +43,14 @@ static void initQCodeEditorResources()
     Q_INIT_RESOURCE(qcodeeditor_resources);
 }
 
-LispAiIndex &LispAiIndex::instance()
+LispIndex &LispIndex::instance()
 {
-    static LispAiIndex index;
+    static LispIndex index;
     index.update();
     return index;
 }
 
-int LispAiIndex::compareVersions(const QString &a, const QString &b)
+int LispIndex::compareVersions(const QString &a, const QString &b)
 {
     auto pa = QString(a).remove('+').split('.');
     auto pb = QString(b).remove('+').split('.');
@@ -65,7 +65,7 @@ int LispAiIndex::compareVersions(const QString &a, const QString &b)
 }
 
 // Lowercase words without the common ones, with a light stemming so that plotting finds plot and filters filter
-QStringList LispAiIndex::words(const QString &text)
+QStringList LispIndex::words(const QString &text)
 {
     static const QSet<QString> stop = {
         "of", "to", "in", "is", "on", "or", "an", "be", "by", "it", "as", "at", "if", "no", "so", "do", "we", "up",
@@ -103,7 +103,7 @@ QStringList LispAiIndex::words(const QString &text)
 }
 
 // The symbols of code without its comments and strings, each once and in order
-QStringList LispAiIndex::symbols(const QString &code)
+QStringList LispIndex::symbols(const QString &code)
 {
     static const QRegularExpression comments("\"(\\\\.|[^\"\\\\])*\"|;[^\n]*");
     static const QRegularExpression symbol("[^\\s()\\[\\]{}\"'`,;]+");
@@ -151,7 +151,7 @@ static QString condense(QString md)
     return md.trimmed();
 }
 
-void LispAiIndex::update()
+void LispIndex::update()
 {
     QStringList docPaths = CodeLoader::lispDocPaths();
     QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -251,7 +251,7 @@ void LispAiIndex::update()
     }
 }
 
-const LispAiIndex::Chunk *LispAiIndex::section(const QString &name, const QString &platform) const
+const LispIndex::Chunk *LispIndex::section(const QString &name, const QString &platform) const
 {
     for (const auto &c: mChunks) {
         if (c.kind == Section && c.name == name && isAvailable(c, platform, QString())) {
@@ -261,7 +261,7 @@ const LispAiIndex::Chunk *LispAiIndex::section(const QString &name, const QStrin
     return nullptr;
 }
 
-bool LispAiIndex::isAvailable(const Chunk &chunk, const QString &platform, const QString &firmware)
+bool LispIndex::isAvailable(const Chunk &chunk, const QString &platform, const QString &firmware)
 {
     // The documentation does not have the BMS as a platform
     if (!platform.isEmpty() && platform != "BMS" && !chunk.platforms.isEmpty() &&
@@ -271,7 +271,7 @@ bool LispAiIndex::isAvailable(const Chunk &chunk, const QString &platform, const
     return firmware.isEmpty() || chunk.firmware.isEmpty() || compareVersions(firmware, chunk.firmware) >= 0;
 }
 
-void LispAiIndex::add(Chunk c)
+void LispIndex::add(Chunk c)
 {
     auto addWords = [&c](const QString &text, int weight) {
         for (const auto &w: words(text)) {
@@ -299,7 +299,7 @@ void LispAiIndex::add(Chunk c)
     }
 }
 
-void LispAiIndex::readDocs(const QStringList &paths)
+void LispIndex::readDocs(const QStringList &paths)
 {
     // A page about a controller also has the words that people search for what it has, such as lamp. Those that the
     // other pages use often, such as load, say nothing about the controller and are left out below.
@@ -492,7 +492,7 @@ void LispAiIndex::readDocs(const QStringList &paths)
     }
 }
 
-void LispAiIndex::readKnowledgeBase()
+void LispIndex::readKnowledgeBase()
 {
     QFile f(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/knowledge_base/data.json");
     if (!f.open(QIODevice::ReadOnly)) {
@@ -519,7 +519,7 @@ void LispAiIndex::readKnowledgeBase()
     }
 }
 
-void LispAiIndex::readExamples()
+void LispIndex::readExamples()
 {
     for (const auto &fi: QDir("://res/LispBM/Examples/").entryInfoList(QDir::Files, QDir::Name)) {
         QFile f(fi.absoluteFilePath());
@@ -556,7 +556,7 @@ void LispAiIndex::readExamples()
 }
 
 // The README of each library, which says what it is for, how it is imported and what its functions take
-void LispAiIndex::readLibraries()
+void LispIndex::readLibraries()
 {
     static const QRegularExpression headingRx("^#{1,4}\\s+(.+?)\\s*$", QRegularExpression::MultilineOption);
     static const QRegularExpression defunRx("\\(\\s*(?:defun|defunret|defmacro)\\s+([^\\s()]+)");
@@ -619,7 +619,7 @@ void LispAiIndex::readLibraries()
     }
 }
 
-QVector<const LispAiIndex::Chunk*> LispAiIndex::libraryParts(const QString &request) const
+QVector<const LispIndex::Chunk*> LispIndex::libraryParts(const QString &request) const
 {
     static const QRegularExpression libraryRx("\\b(lib|library|libraries|package|packages|driver|import)\\b",
                                               QRegularExpression::CaseInsensitiveOption);
@@ -678,7 +678,7 @@ QVector<const LispAiIndex::Chunk*> LispAiIndex::libraryParts(const QString &requ
     return res;
 }
 
-QString LispAiIndex::libraryImports(const QString &code) const
+QString LispIndex::libraryImports(const QString &code) const
 {
     QString res;
     const QStringList used = symbols(code);
@@ -698,7 +698,7 @@ QString LispAiIndex::libraryImports(const QString &code) const
     return res;
 }
 
-QString LispAiIndex::libraryInit(const QString &code, const QString &context) const
+QString LispIndex::libraryInit(const QString &code, const QString &context) const
 {
     auto calls = [](const QString &text, const QString &name) {
         return text.contains(QRegularExpression("\\(\\s*" + QRegularExpression::escape(name) + "[\\s)]"));
@@ -724,7 +724,7 @@ QString LispAiIndex::libraryInit(const QString &code, const QString &context) co
 }
 
 // Code in pieces of whole top-level forms with the comments right before them
-void LispAiIndex::addCode(const QString &code, const QString &source)
+void LispIndex::addCode(const QString &code, const QString &source)
 {
     QStringList forms;
     QString cur;
@@ -803,7 +803,7 @@ void LispAiIndex::addCode(const QString &code, const QString &source)
     flush(chunk);
 }
 
-const LispAiIndex::Chunk *LispAiIndex::function(const QString &name, const QString &platform) const
+const LispIndex::Chunk *LispIndex::function(const QString &name, const QString &platform) const
 {
     auto it = mFunctions.constFind(name.toLower());
     if (it == mFunctions.constEnd()) {
@@ -820,7 +820,7 @@ const LispAiIndex::Chunk *LispAiIndex::function(const QString &name, const QStri
     return res;
 }
 
-bool LispAiIndex::isKnown(const QString &name) const
+bool LispIndex::isKnown(const QString &name) const
 {
     static const QRegularExpression bufRx("^buf(get|set)-(bits-)?[iuf](8|16|24|32|64)?$");
     QString n = name.toLower();
@@ -846,7 +846,7 @@ static int editDistance(const QString &a, const QString &b)
 }
 
 // The function that a name is one letter from, when there is exactly one, as that is a slip and no other function
-QString LispAiIndex::oneLetterFrom(const QString &name, const QString &platform, const QString &firmware) const
+QString LispIndex::oneLetterFrom(const QString &name, const QString &platform, const QString &firmware) const
 {
     QString res;
     for (auto it = mFunctions.constBegin(); it != mFunctions.constEnd(); ++it) {
@@ -864,7 +864,7 @@ QString LispAiIndex::oneLetterFrom(const QString &name, const QString &platform,
 }
 
 // Documented names that are close to a name that is not, by spelling or by the parts between the dashes
-QStringList LispAiIndex::similar(const QString &name, int num, const QString &platform, const QString &firmware) const
+QStringList LispIndex::similar(const QString &name, int num, const QString &platform, const QString &firmware) const
 {
     QString n = name.toLower();
     QSet<QString> parts;
@@ -932,7 +932,7 @@ static bool isNamed(const QString &hardware, const QString &text)
     return hardware.isEmpty();
 }
 
-QString LispAiIndex::hardwareAbout(const QString &text, const QString &hardware) const
+QString LispIndex::hardwareAbout(const QString &text, const QString &hardware) const
 {
     QStringList res;
     for (auto it = mHardwareKeywords.constBegin(); it != mHardwareKeywords.constEnd(); ++it) {
@@ -954,7 +954,7 @@ QString LispAiIndex::hardwareAbout(const QString &text, const QString &hardware)
     return res.join(' ');
 }
 
-QString LispAiIndex::withoutHardware(QString text) const
+QString LispIndex::withoutHardware(QString text) const
 {
     for (auto it = mHardwareKeywords.constBegin(); it != mHardwareKeywords.constEnd(); ++it) {
         for (const auto &name: hardwareNames(it.key())) {
@@ -965,7 +965,7 @@ QString LispAiIndex::withoutHardware(QString text) const
     return text;
 }
 
-QVector<const LispAiIndex::Chunk*> LispAiIndex::hardwareFunctions(const QString &text) const
+QVector<const LispIndex::Chunk*> LispIndex::hardwareFunctions(const QString &text) const
 {
     QVector<const Chunk*> res;
     for (const auto &c: mChunks) {
@@ -977,7 +977,7 @@ QVector<const LispAiIndex::Chunk*> LispAiIndex::hardwareFunctions(const QString 
 }
 
 // BM25 over the terms of the chunks
-QVector<LispAiIndex::Hit> LispAiIndex::search(const QString &query, const QSet<Kind> &kinds, int num,
+QVector<LispIndex::Hit> LispIndex::search(const QString &query, const QSet<Kind> &kinds, int num,
                                               const QString &platform, const QString &firmware,
                                               const QString &hardware) const
 {
@@ -1026,7 +1026,7 @@ QVector<LispAiIndex::Hit> LispAiIndex::search(const QString &query, const QSet<K
     return hits;
 }
 
-QString LispAiIndex::render(const Chunk *chunk, int maxChars) const
+QString LispIndex::render(const Chunk *chunk, int maxChars) const
 {
     QString text;
     switch (chunk->kind) {
@@ -1054,4 +1054,55 @@ QString LispAiIndex::render(const Chunk *chunk, int maxChars) const
     }
 
     return text;
+}
+
+bool LispIndex::isReserved(const QString &name, const QString &platform, const QString &firmware) const
+{
+    // Those that are written in LispBM can be defined again
+    static const QSet<QString> lisp = {"abs", "filter", "foldl", "foldr", "iota", "second", "third", "str-cmp-asc",
+                                       "str-cmp-dsc", "str-merge", "unzip", "zipwith"};
+    if (name == "t" || name == "nil") {
+        return true;
+    }
+    auto f = function(name);
+    if (!f || f->library || lisp.contains(name)) {
+        return false;
+    }
+    if (f->platforms.isEmpty()) {
+        return true;
+    }
+    // An extension of VESC, which not every device has
+    const bool there = platform.isEmpty() ? f->platforms.contains("ESC") && f->platforms.contains("Express") :
+                                            f->platforms.contains(platform);
+    return there && (firmware.isEmpty() || f->firmware.isEmpty() ||
+                     compareVersions(firmware, f->firmware) >= 0);
+}
+
+QString LispIndex::otherName(const QString &name)
+{
+    static const QHash<QString, QString> names = {
+        {"elt", "(ix lst n)"}, {"nth", "(ix lst n)"}, {"list-ref", "(ix lst n)"}, {"vector-ref", "(ix lst n)"},
+        {"last", "(ix lst -1)"}, {"subseq", "(take (drop lst start) num)"},
+        {"when", "(if cond { ... })"}, {"unless", "(if (not cond) { ... })"}, {"begin", "{ ... }"},
+        {"do", "{ ... } or (loopwhile cond { ... })"}, {"while", "(loopwhile cond { ... })"},
+        {"for", "(looprange i 0 10 { ... })"}, {"dotimes", "(looprange i 0 10 { ... })"},
+        {"dolist", "(loopforeach x lst { ... })"}, {"let*", "let, or (var x value) in { }"},
+        {"set!", "setq"}, {"setf", "setq"}, {"incf", "(setq x (+ x 1))"}, {"decf", "(setq x (- x 1))"},
+        {"1+", "(+ x 1)"}, {"1-", "(- x 1)"},
+        {"min", "(if (< a b) a b)"}, {"max", "(if (> a b) a b)"},
+        {"clamp", "(cond ((< x lo) lo) ((> x hi) hi) (t x))"},
+        {"square", "(* x x)"}, {"oddp", "(= (mod x 2) 1)"}, {"evenp", "(= (mod x 2) 0)"},
+        {"odd", "(= (mod x 2) 1)"}, {"even", "(= (mod x 2) 0)"}, {"zerop", "(= x 0)"}, {"null", "(not x)"},
+        {"null?", "(not x)"}, {"sum", "(foldl + 0 lst)"}, {"reduce", "(foldl f init lst)"}, {"mapcar", "map"},
+        {"float", "to-float"}, {"to-f32", "to-float"}, {"to-f", "to-float"}, {"int", "to-i"}, {"to-int", "to-i"}, {"to-u8", "to-i"}, {"to-u16", "to-i"},
+        {"to-i8", "to-i"}, {"to-i16", "to-i"}, {"format", "(str-from-n x \"%.2f\")"},
+        {"printf", "(print (str-from-n x \"%.2f\"))"}, {"println", "print"}, {"display", "print"},
+        {"displayln", "print"}, {"concat", "(str-merge a b)"}, {"string-append", "(str-merge a b)"},
+        {"to-string", "(to-str x)"}, {"number-to-string", "(str-from-n x \"%.2f\")"},
+        {"delay", "(sleep seconds)"}, {"thread-sleep", "(sleep seconds)"},
+        {"millis", "(systime), and (secs-since start)"}, {"current-time", "(systime), and (secs-since start)"},
+        {"system-time", "(systime), and (secs-since start)"}, {"random", "rand"},
+        {"gpio-set", "(gpio-write pin state)"}, {"digital-write", "(gpio-write pin state)"},
+        {"digital-read", "(gpio-read pin)"}, {"analog-read", "(get-adc 0)"}};
+    return names.value(name);
 }

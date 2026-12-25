@@ -19,8 +19,8 @@
 
 #include "lispaicli.h"
 #include "lispaiconversation.h"
-#include "lispaiindex.h"
-#include "lispaitrial.h"
+#include "lispindex.h"
+#include "lisptrial.h"
 #include "utility.h"
 #include <QApplication>
 #include <QTextStream>
@@ -43,11 +43,11 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
     QString firmware = qEnvironmentVariable("LISPAI_FIRMWARE");
 
     if (!lispAiSearchQuery.isEmpty()) {
-        auto &index = LispAiIndex::instance();
+        auto &index = LispIndex::instance();
         out << index.size() << " pieces\n";
         const QStringList kinds = {"function", "section", "example", "glossary"};
         for (int k = 0; k < kinds.size(); k++) {
-            for (const auto &h: index.search(lispAiSearchQuery, {LispAiIndex::Kind(k)}, 6, platform, firmware,
+            for (const auto &h: index.search(lispAiSearchQuery, {LispIndex::Kind(k)}, 6, platform, firmware,
                                               qEnvironmentVariable("LISPAI_HARDWARE"))) {
                 out << kinds.at(k) << "\t" << QString::number(h.score, 'f', 2) << "\t" << h.chunk->source
                     << "\t" << h.chunk->name << "\n";
@@ -73,10 +73,10 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
         if (p.value(2) == "trial") {
             QFile fs(p.value(1));
             QJsonObject scenario = fs.open(QIODevice::ReadOnly) ?
-                        QJsonDocument::fromJson(fs.readAll()).object() : LispAiTrial::defaultScenario(code, p.value(3));
-            LispAiTrial trial;
-            LispAiTrial::Result r;
-            QObject::connect(&trial, &LispAiTrial::finished, [&](LispAiTrial::Result res) {
+                        QJsonDocument::fromJson(fs.readAll()).object() : LispTrial::defaultScenario(code, p.value(3));
+            LispTrial trial;
+            LispTrial::Result r;
+            QObject::connect(&trial, &LispTrial::finished, [&](LispTrial::Result res) {
                 r = res;
                 appTmp.quit();
             });
@@ -85,7 +85,7 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
             }
             appTmp.exec();
             out << QJsonDocument(QJsonObject({{"events", r.events}, {"errors", QJsonArray::fromStringList(r.errors)},
-                                              {"problems", QJsonArray::fromStringList(LispAiTrial::problems(r, p.value(3)))},
+                                              {"problems", QJsonArray::fromStringList(LispTrial::problems(r, p.value(3)))},
                                               {"incomplete", r.incomplete}, {"at_rest", r.drivesAtRest}, {"ran", r.ran}})).toJson(QJsonDocument::Compact);
             return 0;
         }
@@ -106,8 +106,8 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
 
         // file.lisp::fix prints the code with its brackets and function bodies fixed instead
         if (p.value(2) == "fix") {
-            QString fixed = LispAiCheck::fixBrackets(code);
-            fixed = LispAiCheck::fixCalls(LispAiCheck::fixNames(LispAiCheck::fixBodies(fixed), platform, firmware), QString());
+            QString fixed = LispAiFix::fixBrackets(code);
+            fixed = LispAiFix::fixCalls(LispAiFix::fixNames(LispAiFix::fixBodies(fixed), platform, firmware), QString());
             out << fixed;
             return fixed.isEmpty() ? 1 : 0;
         }
@@ -118,18 +118,18 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
             QFile r(p.value(3));
             QString reason;
             QStringList params;
-            const QString name = LispAiCheck::requestedFunction(r.open(QIODevice::ReadOnly) ?
+            const QString name = LispAiFix::requestedFunction(r.open(QIODevice::ReadOnly) ?
                                                                     QString::fromUtf8(r.readAll()) : QString(),
                                                                 QString(), &params);
-            out << LispAiCheck::translateC(code, name, params, &reason);
+            out << LispAiFix::translateC(code, name, params, &reason);
             if (!reason.isEmpty()) {
                 qCritical().noquote() << reason;
             }
             return reason.isEmpty() ? 0 : 1;
         }
 
-        QString imported = LispAiCheck::importedCode(code, QFileInfo(f).absolutePath());
-        for (const auto &i: LispAiCheck::check(code, imported, p.value(1), p.value(2))) {
+        QString imported = LispCheck::importedCode(code, QFileInfo(f).absolutePath());
+        for (const auto &i: LispCheck::check(code, imported, p.value(1), p.value(2))) {
             out << i.line << "\t" << (i.error ? "error" : "warning") << "\t" << i.text << "\n";
             error = error || i.error;
         }
@@ -263,7 +263,7 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
                 } else if (step != "insert" && !step.isEmpty()) {
                     here = LispAiEdit::fromMarked(readFile(step));
                 }
-                conv.followUp(requests.at(requestNow).trimmed(), here, LispAiCheck::importedCode(here.file, dir));
+                conv.followUp(requests.at(requestNow).trimmed(), here, LispCheck::importedCode(here.file, dir));
             }
         });
         QObject::connect(&conv, &LispAiConversation::failed, [&](QString text, QString error) {
@@ -282,7 +282,7 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
             code.clear();
         }
         conv.start(task, request, code, edit,
-                   LispAiCheck::importedCode(code + edit.file, dir), target, platform, firmware);
+                   LispCheck::importedCode(code + edit.file, dir), target, platform, firmware);
         appTmp.exec();
 
         result["task"] = task.id;
@@ -314,7 +314,7 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
                                                      hardware.isEmpty() ? QString() : "hardware " + hardware, platform,
                                                      firmware,
                                                      LispAiConversation::budget(), &docs,
-                                                     LispAiCheck::importedCode(code + edit.file,
+                                                     LispCheck::importedCode(code + edit.file,
                                                          QFileInfo(p.value(2)).absolutePath()), QString(), &inC);
             const QString system = inC ? LispAiPrompt::cProgramSystemPrompt() :
                                          LispAiPrompt::systemPrompt(edit.isInside() && task.writesCode,
@@ -325,7 +325,7 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
             if (LispAiConversation::cFunctions() && LispAiPrompt::asksForFunction(t, request, edit)) {
                 // What follows when the answer to the messages above only calculates
                 QStringList params;
-                const QString name = LispAiCheck::requestedFunction(request, QString(), &params);
+                const QString name = LispAiFix::requestedFunction(request, QString(), &params);
                 qDebug().noquote() << "Asked for in C too:" << LispAiPrompt::cSystemPrompt() << "\n" <<
                                       LispAiPrompt::cMessage(request, name, params);
             }

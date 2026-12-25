@@ -20,7 +20,7 @@
 #ifndef LISPAIEDIT_H
 #define LISPAIEDIT_H
 
-#include "lispaicheck.h"
+#include "lispcheck.h"
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -64,7 +64,7 @@ public:
     QString enclosing() const;
     // What the check finds in the selection or the whole file. outside gets the names that nothing here defines, as they
     // can come from another file of the project.
-    QList<LispAiCheck::Issue> problems(const QString &context, const QString &platform, const QString &firmware,
+    QList<LispCheck::Issue> problems(const QString &context, const QString &platform, const QString &firmware,
                                        QStringList *outside) const;
     // If the request is about something in the file, a selection or the expression with the cursor. Otherwise it can be
     // for something new, for which the model needs all of the reference.

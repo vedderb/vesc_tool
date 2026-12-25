@@ -17,10 +17,10 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#include "lispaicheck.h"
+#include "lispaifix.h"
 #include "ctolisp.h"
-#include "lispaiindex.h"
-#include "lispaiparser.h"
+#include "lispindex.h"
+#include "lispparser.h"
 #include "lispairecipes.h"
 #include <QHash>
 #include <QPair>
@@ -30,10 +30,10 @@
 #include <algorithm>
 #include <functional>
 
-using namespace LispAiParser;
+using namespace LispParser;
 using namespace LispAiRecipes;
 
-QString LispAiCheck::requestedFunction(const QString &request, const QString &code, QStringList *params)
+QString LispAiFix::requestedFunction(const QString &request, const QString &code, QStringList *params)
 {
     static const QString name = "[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*";
     static const QRegularExpression formRx("\\bfunctions?\\s+(?:called\\s+|named\\s+)?\\((" + name + ")((?:\\s+" + name +
@@ -58,9 +58,9 @@ QString LispAiCheck::requestedFunction(const QString &request, const QString &co
     return res;
 }
 
-int LispAiCheck::requestedForm(const QString &request, const QString &code, const QVector<Node> &forms)
+int LispAiFix::requestedForm(const QString &request, const QString &code, const QVector<Node> &forms)
 {
-    const QString name = LispAiCheck::requestedFunction(request, QString());
+    const QString name = LispAiFix::requestedFunction(request, QString());
     for (int i = 0; i < forms.size() && !name.isEmpty(); i++) {
         if (symbolAt(forms.at(i), 0).startsWith("defun") && symbolAt(forms.at(i), 1) == name) {
             return i;
@@ -166,7 +166,7 @@ static QString withConversions(const QString &lisp, const QHash<QString, QString
     return res;
 }
 
-QString LispAiCheck::translateCProgram(const QString &answer, QString *error)
+QString LispAiFix::translateCProgram(const QString &answer, QString *error)
 {
     static const QRegularExpression blockRx("```[ \\t]*[A-Za-z0-9_+-]*[ \\t]*\\n(.*?)(```|$)",
                                             QRegularExpression::DotMatchesEverythingOption);
@@ -193,7 +193,7 @@ QString LispAiCheck::translateCProgram(const QString &answer, QString *error)
     auto dashed = dashedRx.globalMatch(c);
     while (dashed.hasNext()) {
         const auto m = dashed.next();
-        if (LispAiIndex::instance().function(m.captured())) {
+        if (LispIndex::instance().function(m.captured())) {
             c.replace(m.capturedStart(), m.capturedLength(), m.captured().replace('-', '_'));
         }
     }
@@ -221,12 +221,12 @@ QString LispAiCheck::translateCProgram(const QString &answer, QString *error)
     return reason.isEmpty() ? lisp + "\n(main)\n" : QString();
 }
 
-QString LispAiCheck::madeUpSymbols(const QString &lisp)
+QString LispAiFix::madeUpSymbols(const QString &lisp)
 {
     static const QRegularExpression textRx("\"(?:[^\"\\\\]|\\\\.)*\"|^\\(import .*$",
                                            QRegularExpression::MultilineOption);
     static const QRegularExpression symbolRx("(?<=[\\s(])'\\(?([a-z][a-z0-9-]*)");
-    const QSet<QString> &known = LispAiIndex::instance().symbols();
+    const QSet<QString> &known = LispIndex::instance().symbols();
     QStringList made;
     QStringList similar;
     auto sym = symbolRx.globalMatch(QString(lisp).remove(textRx));
@@ -262,7 +262,7 @@ QString LispAiCheck::madeUpSymbols(const QString &lisp)
                                      "Symbols that exist: " + similar.join(", ") + ".");
 }
 
-QString LispAiCheck::inCTerms(QString text)
+QString LispAiFix::inCTerms(QString text)
 {
     static const QRegularExpression lineRx("\\bLine \\d+: ");
     static const QRegularExpression tickRx("`([^`]+)`|\\b(?:In|bound to): ([^\\s,.]+)");
@@ -307,7 +307,7 @@ QString LispAiCheck::inCTerms(QString text)
     return res + text.mid(last);
 }
 
-QString LispAiCheck::translateC(const QString &answer, const QString &name, const QStringList &params, QString *error)
+QString LispAiFix::translateC(const QString &answer, const QString &name, const QStringList &params, QString *error)
 {
     static const QRegularExpression blockRx("```[ \\t]*[A-Za-z0-9_+-]*[ \\t]*\\n(.*?)(```|$)",
                                             QRegularExpression::DotMatchesEverythingOption);
@@ -353,7 +353,7 @@ QString LispAiCheck::translateC(const QString &answer, const QString &name, cons
     return reason.isEmpty() ? withConversions(res.lisp.trimmed() + "\n", cConversions(c)) : QString();
 }
 
-bool LispAiCheck::onlyCalculates(const QString &code, const QString &request)
+bool LispAiFix::onlyCalculates(const QString &code, const QString &request)
 {
     // What the translation of C has too. Other names that the documentation has are of the device or work with
     // lists and text.
@@ -424,7 +424,7 @@ bool LispAiCheck::onlyCalculates(const QString &code, const QString &request)
         const QString head = n.type == Node::List ? symbolAt(n, 0) : QString();
         if (!head.isEmpty() && !same.contains(head) && !own.contains(head) && !elsewhere.contains(head) &&
                 !(buffers && ofLists.contains(head)) &&
-                (LispAiIndex::instance().function(head) || !values.contains(head))) {
+                (LispIndex::instance().function(head) || !values.contains(head))) {
             more = true;
         }
         for (int i = 0; i < n.kids.size(); i++) {

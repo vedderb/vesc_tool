@@ -17,7 +17,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#include "lispaiparser.h"
+#include "lispparser.h"
 #include "ctolisp.h"
 #include "lispbytecode.h"
 #include <QHash>
@@ -25,7 +25,7 @@
 #include <QRegularExpression>
 #include <QSet>
 
-namespace LispAiParser {
+namespace LispParser {
 
 QVector<Node> Reader::readAll()
 {
@@ -275,7 +275,7 @@ QString definedName(const Node &n)
 
 QVector<Node> formsOf(const QString &file)
 {
-    // The same few texts are asked for many times for one answer: the file, and the code of the model
+    // The same few texts are asked for many times, such as the file in the editor
     static QVector<QPair<QString, QVector<Node>>> last;
     for (const auto &l: last) {
         if (l.first == file) {
@@ -284,7 +284,7 @@ QVector<Node> formsOf(const QString &file)
     }
 
     QVector<Node> res;
-    if (LispBytecode::compile(file, "assistant").error.isEmpty()) {
+    if (LispBytecode::compile(file, "check").error.isEmpty()) {
         auto e = CToLisp::expandBlocks(file);
         if (e.error.isEmpty() && e.lisp == file) {
             res = Reader(file).readAll();
@@ -297,4 +297,147 @@ QVector<Node> formsOf(const QString &file)
     return res;
 }
 
-} // namespace LispAiParser
+int bodyIndex(const Node &n)
+{
+    static const QHash<QString, int> forms = {
+        {"defun", 3}, {"fn", 2}, {"lambda", 2}, {"let", 2}, {"loopwhile", 2}, {"loopwhile-thd", 3},
+        {"looprange", 4}, {"loopforeach", 3}, {"loopfor", 5}};
+    return n.type == Node::List && !n.kids.isEmpty() && n.kids.first().type == Node::Symbol ?
+                forms.value(n.kids.first().text) : 0;
+}
+
+void collectNames(const Node &n, QSet<QString> &names, bool &nativeLib)
+{
+    if (n.type == Node::List && !n.kids.isEmpty() && n.kids.first().type == Node::Symbol) {
+        static const QSet<QString> first = {"define", "def", "defun", "defunret", "defmacro", "setq", "set",
+                                            "setvar", "var", "looprange", "loopforeach", "loopfor"};
+        const QString h = n.kids.first().text;
+        auto addParams = [&](int ind) {
+            if (ind < n.kids.size()) {
+                const Node &p = n.kids.at(ind);
+                if (p.type == Node::Symbol) {
+                    names.insert(p.text);
+                }
+                for (const auto &k: p.kids) {
+                    if (k.type == Node::Symbol) {
+                        names.insert(k.text);
+                    }
+                }
+            }
+        };
+
+        // Destructuring binds every symbol of the pattern, as in (var (a b) (list 1 2))
+        std::function<void(const Node&)> addPattern = [&](const Node &p) {
+            if (p.type == Node::Symbol) {
+                names.insert(p.text);
+            }
+            for (const auto &k: p.kids) {
+                addPattern(k);
+            }
+        };
+
+        if (first.contains(h)) {
+            names.insert(symbolAt(n, 1));
+            if (n.kids.size() > 1 && n.kids.at(1).type == Node::List) {
+                addPattern(n.kids.at(1));
+            }
+        }
+        if (h == "import") {
+            names.insert(symbolAt(n, 2));
+        }
+        if (h == "defun" || h == "defunret" || h == "defmacro") {
+            addParams(2);
+        }
+        if (h == "lambda" || h == "closure" || h == "macro" || h == "fn") {
+            addParams(1);
+        }
+        if ((h == "let" || h == "loop") && n.kids.size() > 1) {
+            for (const auto &b: n.kids.at(1).kids) {
+                if (b.type == Node::List && !b.kids.isEmpty()) {
+                    addPattern(b.kids.first());
+                }
+            }
+        }
+        if (h == "load-native-lib") {
+            nativeLib = true;
+        }
+    }
+
+    // Pattern variables of match and recv, as (? x), (?i28 x) or ? x in a list
+    for (int i = 0; i + 1 < n.kids.size(); i++) {
+        if (n.kids.at(i).type == Node::Symbol && n.kids.at(i).text.startsWith('?') &&
+                n.kids.at(i + 1).type == Node::Symbol) {
+            names.insert(n.kids.at(i + 1).text);
+        }
+    }
+
+    for (const auto &k: n.kids) {
+        collectNames(k, names, nativeLib);
+    }
+}
+
+void findBindings(const Node &n, const Node *parent, QVector<Binding> &res, bool guarded)
+{
+    if (n.type == Node::Quote) {
+        return;
+    }
+
+    if (n.type == Node::List && !n.kids.isEmpty() && n.kids.first().type == Node::Symbol) {
+        static const QSet<QString> global = {"def", "define", "defun", "defunret", "defmacro", "setq", "set", "setvar"};
+        const QString &h = n.kids.first().text;
+        // Every symbol of a pattern gets a value, as in (var (a b) (list 1 2))
+        std::function<void(const Node&, int, int, bool)> add = [&](const Node &name, int from, int to, bool function) {
+            if (name.type == Node::Symbol) {
+                res.append({name.text, name.line, name.start, from, to, function, guarded});
+            } else if (name.type == Node::Quote) {
+                return;
+            }
+            for (const auto &k: name.kids) {
+                add(k, from, to, false);
+            }
+        };
+
+        const bool function = h == "defun" || h == "defunret" || h == "defmacro";
+        if (n.kids.size() > 1 && global.contains(h)) {
+            // The name can also be the result of an expression, which is not known here
+            if (!symbolAt(n, 1).isEmpty()) {
+                const Node &name = n.kids.at(1);
+                res.append({symbolAt(n, 1), name.line, name.type == Node::Quote ? name.kids.first().start : name.start,
+                            0, INT_MAX, function, guarded, h == "setq" || h == "set" || h == "setvar"});
+            }
+        } else if (h == "import" && !symbolAt(n, 2).isEmpty()) {
+            res.append({symbolAt(n, 2), n.line, n.kids.at(2).start, 0, INT_MAX, false, guarded});
+        } else if (n.kids.size() > 1 && (h == "looprange" || h == "loopforeach" || h == "loopfor")) {
+            add(n.kids.at(1), n.start, n.end, false);
+        } else if (n.kids.size() > 1 && h == "var") {
+            // Until the end of its block
+            add(n.kids.at(1), n.start, parent ? parent->end : INT_MAX, false);
+        } else if ((h == "let" || h == "loop") && n.kids.size() > 1) {
+            for (const auto &b: n.kids.at(1).kids) {
+                if (b.type == Node::List && !b.kids.isEmpty()) {
+                    add(b.kids.first(), n.start, n.end, false);
+                }
+            }
+        }
+        if (function && n.kids.size() > 2) {
+            add(n.kids.at(2), n.start, n.end, false);
+        } else if ((h == "fn" || h == "lambda" || h == "closure" || h == "macro") && n.kids.size() > 1) {
+            add(n.kids.at(1), n.start, n.end, false);
+        }
+    }
+
+    // Pattern variables of match and recv, which are where the pattern is
+    for (int i = 0; i + 1 < n.kids.size(); i++) {
+        if (n.kids.at(i).type == Node::Symbol && n.kids.at(i).text.startsWith('?') &&
+                n.kids.at(i + 1).type == Node::Symbol) {
+            res.append({n.kids.at(i + 1).text, n.kids.at(i + 1).line, n.kids.at(i + 1).start, 0, INT_MAX, false, guarded});
+        }
+    }
+
+    const QString head = n.type == Node::List ? symbolAt(n, 0) : QString();
+    for (const auto &k: n.kids) {
+        findBindings(k, &n, res, guarded || head == "if" || head == "cond" || head == "match");
+    }
+}
+
+} // namespace LispParser

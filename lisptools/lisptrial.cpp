@@ -17,7 +17,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#include "lispaitrial.h"
+#include "lisptrial.h"
 #include "codeloader.h"
 #include "ctolisp.h"
 #include <QRegularExpression>
@@ -29,18 +29,18 @@
 #include "lispBM/vl_api.h"
 #endif
 
-LispAiTrial::LispAiTrial(QObject *parent) : QObject(parent)
+LispTrial::LispTrial(QObject *parent) : QObject(parent)
 {
     mTimer.setInterval(20);
-    connect(&mTimer, &QTimer::timeout, this, &LispAiTrial::step);
+    connect(&mTimer, &QTimer::timeout, this, &LispTrial::step);
 }
 
-LispAiTrial::~LispAiTrial()
+LispTrial::~LispTrial()
 {
     stop();
 }
 
-bool LispAiTrial::isAvailable()
+bool LispTrial::isAvailable()
 {
 #ifdef HAS_LISPBM
     return true;
@@ -49,7 +49,7 @@ bool LispAiTrial::isAvailable()
 #endif
 }
 
-QJsonObject LispAiTrial::defaultScenario(const QString &code, const QString &taskId)
+QJsonObject LispTrial::defaultScenario(const QString &code, const QString &taskId)
 {
     auto points = [](std::initializer_list<double> v) {
         QJsonArray res;
@@ -95,7 +95,7 @@ QJsonObject LispAiTrial::defaultScenario(const QString &code, const QString &tas
     return {{"seconds", taskId == "hillhold" ? 4.0 : 2.5}, {"signals", signal}, {"frames", frames}};
 }
 
-QStringList LispAiTrial::problems(const Result &r, const QString &taskId)
+QStringList LispTrial::problems(const Result &r, const QString &taskId)
 {
     // The ranges of the commands, by their names in the simulation
     static const QHash<QString, QString> relative = {
@@ -182,7 +182,7 @@ QStringList LispAiTrial::problems(const Result &r, const QString &taskId)
     return res;
 }
 
-bool LispAiTrial::start(const QString &code, const QJsonObject &scenario)
+bool LispTrial::start(const QString &code, const QJsonObject &scenario)
 {
     // There is one runtime for all trials
     static std::atomic<bool> busy{false};
@@ -245,7 +245,7 @@ bool LispAiTrial::start(const QString &code, const QJsonObject &scenario)
     return false;
 }
 
-void LispAiTrial::stop()
+void LispTrial::stop()
 {
     mTimer.stop();
     mKeep = false;
@@ -259,7 +259,7 @@ void LispAiTrial::stop()
     }
 }
 
-void LispAiTrial::end()
+void LispTrial::end()
 {
     stop();
     saveScreens(1e9);
@@ -302,7 +302,7 @@ void LispAiTrial::end()
     emit finished(mResult);
 }
 
-double LispAiTrial::signal(const QString &name, double t, double def) const
+double LispTrial::signal(const QString &name, double t, double def) const
 {
     auto points = mScenario["signals"].toObject()[name].toArray();
     double res = def;
@@ -325,7 +325,7 @@ double LispAiTrial::signal(const QString &name, double t, double def) const
 // The wheel speed sensor of the VESC Minim gives a pulse for each turn of the wheel, which turns with the speed of the
 // scenario. As in the firmware a pulse counts when it comes more than 0.05 s after the last one, and the time of the
 // first one is that since the start.
-double LispAiTrial::wheel(bool age)
+double LispTrial::wheel(bool age)
 {
     const double circ = qMax(0.1, mScenario["wheel"].toDouble(1.6));
     const double now = mTime.elapsed() / 1000.0;
@@ -342,7 +342,7 @@ double LispAiTrial::wheel(bool age)
     return age ? now - mWheelPulse : mWheelPeriod;
 }
 
-void LispAiTrial::step()
+void LispTrial::step()
 {
     double t = mTime.elapsed() / 1000.0;
 
@@ -391,7 +391,7 @@ void LispAiTrial::step()
     }
 }
 
-void LispAiTrial::record(const QString &what, int id, double value, const QString &text)
+void LispTrial::record(const QString &what, int id, double value, const QString &text)
 {
     QMutexLocker locker(&mLock);
     if (mKeep && mResult.events.size() < 20000) {
@@ -399,9 +399,9 @@ void LispAiTrial::record(const QString &what, int id, double value, const QStrin
     }
 }
 
-void LispAiTrial::hostPrint(void *host, const char *str)
+void LispTrial::hostPrint(void *host, const char *str)
 {
-    auto t = static_cast<LispAiTrial*>(host);
+    auto t = static_cast<LispTrial*>(host);
     QString s = QString::fromUtf8(str);
     t->record("print", -1, 0.0, s);
     QMutexLocker locker(&t->mLock);
@@ -410,19 +410,19 @@ void LispAiTrial::hostPrint(void *host, const char *str)
     }
 }
 
-void LispAiTrial::hostSend(void *host, const char *what, int id, int arg, const uint8_t *data, int len)
+void LispTrial::hostSend(void *host, const char *what, int id, int arg, const uint8_t *data, int len)
 {
     Q_UNUSED(arg)
     QByteArray d(reinterpret_cast<const char*>(data), len);
     QString w(what);
     bool bytes = w == "send-data" || w == "uart-write" || w.startsWith("can");
-    static_cast<LispAiTrial*>(host)->record(w, id, 0.0, bytes ? QString(d.toHex()) : QString::fromUtf8(d));
+    static_cast<LispTrial*>(host)->record(w, id, 0.0, bytes ? QString(d.toHex()) : QString::fromUtf8(d));
 }
 
-double LispAiTrial::hostGet(void *host, const char *what, int id)
+double LispTrial::hostGet(void *host, const char *what, int id)
 {
     Q_UNUSED(id)
-    auto t = static_cast<LispAiTrial*>(host);
+    auto t = static_cast<LispTrial*>(host);
     const QString w(what);
     if (w == "systime-hz") {
         return 10000;
@@ -463,9 +463,9 @@ double LispAiTrial::hostGet(void *host, const char *what, int id)
     return t->signal(w, t->mTime.elapsed() / 1000.0, w.startsWith("bms-") ? bms.value(w, 0.5) : 0.0);
 }
 
-void LispAiTrial::hostSet(void *host, const char *what, int id, double value)
+void LispTrial::hostSet(void *host, const char *what, int id, double value)
 {
-    auto t = static_cast<LispAiTrial*>(host);
+    auto t = static_cast<LispTrial*>(host);
     if (strcmp(what, "stub") == 0) {
         QMutexLocker locker(&t->mLock);
         t->mResult.incomplete = true;
@@ -474,11 +474,11 @@ void LispAiTrial::hostSet(void *host, const char *what, int id, double value)
     t->record(what, id, value);
 }
 
-bool LispAiTrial::hostConf(void *host, const char *name, double *value, bool set, bool def)
+bool LispTrial::hostConf(void *host, const char *name, double *value, bool set, bool def)
 {
     Q_UNUSED(def)
     if (set) {
-        static_cast<LispAiTrial*>(host)->record(QString("conf-set ") + name, -1, *value);
+        static_cast<LispTrial*>(host)->record(QString("conf-set ") + name, -1, *value);
         return false;
     }
     static const QHash<QString, double> values = {
@@ -490,9 +490,9 @@ bool LispAiTrial::hostConf(void *host, const char *name, double *value, bool set
     return false;
 }
 
-bool LispAiTrial::hostEeprom(void *host, int addr, uint32_t *value, bool store)
+bool LispTrial::hostEeprom(void *host, int addr, uint32_t *value, bool store)
 {
-    auto t = static_cast<LispAiTrial*>(host);
+    auto t = static_cast<LispTrial*>(host);
     if (store) {
         float f;
         memcpy(&f, value, 4);
@@ -510,7 +510,7 @@ bool LispAiTrial::hostEeprom(void *host, int addr, uint32_t *value, bool store)
     return true;
 }
 
-void LispAiTrial::saveScreens(double time)
+void LispTrial::saveScreens(double time)
 {
     const auto screens = mScenario.value("screens").toArray();
     while (mScreensSaved < screens.size() && screens.at(mScreensSaved).toArray().at(0).toDouble() <= time) {
@@ -520,9 +520,9 @@ void LispAiTrial::saveScreens(double time)
 }
 
 // An image at a place, or without an image the color that the display is cleared with
-void LispAiTrial::hostDisplay(void *host, int x, int y, int w, int h, const uint32_t *rgb, uint32_t color)
+void LispTrial::hostDisplay(void *host, int x, int y, int w, int h, const uint32_t *rgb, uint32_t color)
 {
-    auto t = static_cast<LispAiTrial*>(host);
+    auto t = static_cast<LispTrial*>(host);
     t->record("display", -1, 0.0, QString("%1 %2 %3 %4").arg(x).arg(y).arg(w).arg(h));
 
     QMutexLocker locker(&t->mLock);

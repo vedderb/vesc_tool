@@ -98,7 +98,7 @@ private:
     void answered(const LispAiConversation::Answer &answer);
     void failed(const QString &text, const QString &error);
     void setCode(const QString &code);
-    static QString issueList(const QList<LispAiCheck::Issue> &issues);
+    static QString issueList(const QList<LispCheck::Issue> &issues);
     void render();
     void clear();
     void setBusy(bool busy);

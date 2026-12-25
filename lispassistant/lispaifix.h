@@ -17,36 +17,19 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#ifndef LISPAICHECK_H
-#define LISPAICHECK_H
+#ifndef LISPAIFIX_H
+#define LISPAIFIX_H
 
-#include "lispaiparser.h"
-#include <QList>
+#include "lispcheck.h"
+#include "lispparser.h"
 #include <QString>
 #include <QStringList>
 #include <QVector>
 
-// Problems in LispBM code that a language model wrote, found with the bytecode compiler and the documentation
-class LispAiCheck
+// Takes the code out of the answer of a language model, and fixes the mistakes that small models make all the time
+class LispAiFix
 {
 public:
-    struct Issue {
-        int line = 0;
-        QString text;
-        bool error = true;
-    };
-    // If the code could not be read, which is then the only issue, and if anything in the list is an error
-    static bool isSyntaxError(const QList<Issue> &issues);
-    static bool hasErrors(const QList<Issue> &issues);
-
-    // context is other code that is in scope, such as the rest of the file. platform is ESC or Express and
-    // firmware the version of the connected device, both empty when not known.
-    static QList<Issue> check(const QString &code, const QString &context,
-                              const QString &platform = QString(), const QString &firmware = QString());
-    // The code of the LispBM files and packages that code imports, and of their imports, with dir as the
-    // directory of relative paths. A comment with fileMark and the name is above the code of each file.
-    static QString fileMark() { return ";;; File: "; }
-    static QString importedCode(const QString &code, const QString &dir, int depth = 3);
     // Code with brackets that do not match, with the closing brackets where the indentation says that they belong,
     // as small models write the indentation right but lose count of the brackets. Empty when that does not help.
     static QString fixBrackets(const QString &code);
@@ -64,10 +47,8 @@ public:
     // that are in shown, the prompt that the model got. added gets the names of those.
     static QString fixCalls(const QString &code, const QString &context, QStringList *added = nullptr,
                             const QString &shown = QString());
-    // If code needs something that only context defines
-    static bool needsContext(const QString &code, const QString &context);
     // The issues as a request to the model to fix them
-    static QString repairRequest(const QList<Issue> &issues);
+    static QString repairRequest(const QList<LispCheck::Issue> &issues);
     // The code of the longest code block of a markdown answer. raw is the code as it is in the answer.
     static QString extractCode(const QString &answer, QString *raw = nullptr);
     // The answer with ``` around its code, which some models leave out
@@ -77,7 +58,7 @@ public:
     static QString requestedFunction(const QString &request, const QString &code, QStringList *params = nullptr);
     // The function of code that a request is for: the one with the name that the request gives, and else the one that
     // the code is there for. -1 without one.
-    static int requestedForm(const QString &request, const QString &code, const QVector<LispAiParser::Node> &forms);
+    static int requestedForm(const QString &request, const QString &code, const QVector<LispParser::Node> &forms);
     // The LispBM that VESC Tool makes of the program in C of an answer, with the call of its main function. Without
     // one the result is empty and error says why.
     static QString translateCProgram(const QString &answer, QString *error);
@@ -97,4 +78,4 @@ public:
     static bool onlyCalculates(const QString &code, const QString &request);
 };
 
-#endif // LISPAICHECK_H
+#endif // LISPAIFIX_H

@@ -20,10 +20,10 @@
 #ifndef LISPAICONVERSATION_H
 #define LISPAICONVERSATION_H
 
-#include "lispaicheck.h"
+#include "lispaifix.h"
 #include "lispaiedit.h"
 #include "lispaiprompt.h"
-#include "lispaitrial.h"
+#include "lisptrial.h"
 #include "llm/llmclient.h"
 #include <QJsonArray>
 #include <QList>
@@ -79,7 +79,7 @@ public:
         QString text;
         QString code;
         // The problems of the code. When fixing is set the model is asked to fix them, and another answer follows.
-        QList<LispAiCheck::Issue> issues;
+        QList<LispCheck::Issue> issues;
         bool fixing = false;
         int attempt = 0;
         // The code ran in the simulation without errors
@@ -106,7 +106,7 @@ signals:
 
 private:
     LlmClient *mClient;
-    LispAiTrial *mTrial;
+    LispTrial *mTrial;
     Answer mAnswer;
     QString mDbcCode;
     QJsonArray mMessages;
@@ -165,7 +165,7 @@ private:
     void review(const LispAiEdit &edit, const QString &context);
     bool mReviewed = false;
     bool mTried = false;
-    QList<LispAiCheck::Issue> mReview;
+    QList<LispCheck::Issue> mReview;
     enum TrialOf { NoTrial, FileTrial, AnswerTrial };
     TrialOf mTrialOf = NoTrial;
     bool mTrialWaits = false;
@@ -175,11 +175,11 @@ private:
     void send(const QString &file);
     QString fileFacts(const QString &file) const;
     QString contextOf(const QString &code) const;
-    QList<LispAiCheck::Issue> checkCode(const QString &code);
+    QList<LispCheck::Issue> checkCode(const QString &code);
     bool canTry(const QString &code) const;
     QString runCode() const;
     void startTrial();
-    void trialFinished(const LispAiTrial::Result &r);
+    void trialFinished(const LispTrial::Result &r);
     static QString problemKey(const QString &text);
     void begin(const LispAiTask &task, const QString &request, const QString &code, const LispAiEdit &edit,
                const QString &context, const QString &target, const QString &platform, const QString &firmware,

@@ -263,7 +263,7 @@ void LispAssistant::send()
     QString context = edit.isEmpty() ? file : QString();
     if (editor) {
         QFileInfo fi(editor->fileNow());
-        context += "\n" + LispAiCheck::importedCode(file, fi.exists() ? fi.absolutePath() : QDir::currentPath());
+        context += "\n" + LispCheck::importedCode(file, fi.exists() ? fi.absolutePath() : QDir::currentPath());
     }
     auto place = [&]() {
         if (edit.isEmpty()) {
@@ -313,7 +313,7 @@ void LispAssistant::send()
             newRequest();
             mConv->clear();
             setBusy(false);
-            auto issues = LispAiCheck::check(code, file, platform, firmware);
+            auto issues = LispCheck::check(code, file, platform, firmware);
             mTranscript += "```lisp\n" + code + "\n```\n\n";
             if (!issues.isEmpty()) {
                 mTranscript += "**" + tr("Check") + ":**" + issueList(issues);
@@ -492,7 +492,7 @@ LispAiEdit LispAssistant::editNow(ScriptEditor *editor) const
 }
 
 // The issues of a check as a list in markdown, which follows its heading
-QString LispAssistant::issueList(const QList<LispAiCheck::Issue> &issues)
+QString LispAssistant::issueList(const QList<LispCheck::Issue> &issues)
 {
     QString res = "\n\n";
     for (const auto &i: issues) {

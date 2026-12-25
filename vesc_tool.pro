@@ -283,6 +283,7 @@ ios: !lispbm: CONFIG += no_lispbm
     include(lispBM/lispbm.pri)
 }
 include(lispBM/lbmc.pri)
+include(lisptools/lisptools.pri)
 include(llm/llm.pri)
 # The Lisp assistant writes and explains LispBM code with a language model. CONFIG += no_lisp_assistant leaves it
 # out. The language model stays then, for the questions of the help panel.

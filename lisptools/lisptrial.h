@@ -17,8 +17,8 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#ifndef LISPAITRIAL_H
-#define LISPAITRIAL_H
+#ifndef LISPTRIAL_H
+#define LISPTRIAL_H
 
 #include <QObject>
 #include <QElapsedTimer>
@@ -34,7 +34,7 @@
 
 // Runs LispBM code for a few seconds in a runtime of the Virtual VESC of its own, with signals that change over
 // time, and records what the code does. That finds errors that only show when the code runs, without a motor.
-class LispAiTrial : public QObject
+class LispTrial : public QObject
 {
     Q_OBJECT
 
@@ -54,8 +54,8 @@ public:
         QImage screen;
     };
 
-    explicit LispAiTrial(QObject *parent = nullptr);
-    ~LispAiTrial();
+    explicit LispTrial(QObject *parent = nullptr);
+    ~LispTrial();
 
     static bool isAvailable();
     // The throttle goes up and down, the vehicle starts and stops and frames with the CAN IDs in the code arrive
@@ -74,7 +74,7 @@ public:
     void stop();
 
 signals:
-    void finished(LispAiTrial::Result result);
+    void finished(LispTrial::Result result);
 
 private:
     QThread *mThread = nullptr;
@@ -115,4 +115,4 @@ private:
     static void hostDisplay(void *host, int x, int y, int w, int h, const uint32_t *rgb, uint32_t color);
 };
 
-#endif // LISPAITRIAL_H
+#endif // LISPTRIAL_H

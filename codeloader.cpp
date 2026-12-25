@@ -34,7 +34,6 @@
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QScopeGuard>
-#include <QSaveFile>
 
 CodeLoader::CodeLoader(QObject *parent) : QObject(parent)
 {
@@ -1315,54 +1314,17 @@ QVariantList CodeLoader::reloadPackageArchive()
 
 bool CodeLoader::downloadPackageArchive(bool withLispDocs)
 {
-    bool res = false;
-
     QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if(!QDir(appDataLoc).exists()) {
-        QDir().mkpath(appDataLoc);
-    }
-    QString path = appDataLoc + "/vesc_pkg_all.rcc";
-    QSaveFile file(path);
+    QString error = Utility::downloadResource("http://home.vedder.se/vesc_pkg/vesc_pkg_all.rcc", appDataLoc + "/vesc_pkg_all.rcc",
+                                              [this](qint64 bytesReceived, qint64 bytesTotal) {
+        emit downloadProgress(bytesReceived, bytesTotal);
+    });
 
-    if (file.open(QIODevice::WriteOnly)) {
-        QUrl url("http://home.vedder.se/vesc_pkg/vesc_pkg_all.rcc");
-        QNetworkAccessManager manager;
-        QNetworkRequest request(url);
-        QNetworkReply *reply = manager.get(request);
-
-        connect(reply, &QNetworkReply::downloadProgress, [&file, reply, this](qint64 bytesReceived, qint64 bytesTotal) {
-            emit downloadProgress(bytesReceived, bytesTotal);
-            file.write(reply->read(reply->size()));
-        });
-
-        QEventLoop loop;
-        connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
-        loop.exec();
-        Utility::logDownload(reply, path);
-
-        if (reply->error() == QNetworkReply::NoError) {
-            file.write(reply->readAll());
-            res = true;
-
-            // Remove image cache
-            // QString cacheLoc = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-            // QDir(cacheLoc + "/img/").removeRecursively();
-        }
-
-        reply->abort();
-        reply->deleteLater();
-
-        if (res) {
-            QResource::unregisterResource(path);
-            res = file.commit();
-            QResource::registerResource(path);
-            if (withLispDocs) {
-                downloadLispDocs(appDataLoc + "/lispbm_doc/");
-            }
-        }
+    if (error.isEmpty() && withLispDocs) {
+        downloadLispDocs(appDataLoc + "/lispbm_doc/");
     }
 
-    return res;
+    return error.isEmpty();
 }
 
 void CodeLoader::downloadLispDocs(QString docDir)

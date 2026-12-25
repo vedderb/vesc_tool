@@ -86,6 +86,7 @@
 * Fixed LispBM upload in the mobile UI not erasing the old code first.
 * Cached files manager in the Developer menu and the mobile settings, listing downloaded firmware, configurations, packages, documentation and device caches with size and date. Deleting them reloads what was loaded from them.
 * A failed download of firmware, configurations or packages keeps the files from before.
+* Added the command line option --installPackageArchive to test a locally built package archive.
 
 ---
 

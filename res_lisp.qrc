@@ -88,6 +88,14 @@
         <file>res/LispBM/Assistant/bms_cells.lisp</file>
         <file>res/LispBM/Assistant/button_clicks.lisp</file>
         <file>res/LispBM/Assistant/can_other_esc.lisp</file>
+        <file>res/LispBM/Assistant/disp_bar.lisp</file>
+        <file>res/LispBM/Assistant/disp_blink.lisp</file>
+        <file>res/LispBM/Assistant/disp_gauge.lisp</file>
+        <file>res/LispBM/Assistant/disp_graph.lisp</file>
+        <file>res/LispBM/Assistant/disp_pages.lisp</file>
+        <file>res/LispBM/Assistant/disp_setup.lisp</file>
+        <file>res/LispBM/Assistant/disp_shapes.lisp</file>
+        <file>res/LispBM/Assistant/disp_text.lisp</file>
         <file>res/LispBM/Assistant/eeprom_count.lisp</file>
         <file>res/LispBM/Assistant/imu_angles.lisp</file>
         <file>res/LispBM/Assistant/log_values.lisp</file>

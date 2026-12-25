@@ -383,11 +383,17 @@ void LispAiIndex::readDocs(const QStringList &paths)
             c.platforms = "Express";
         }
 
+        // The form in the display reference leaves out the text
+        doc.replace("`(img-text image x1 y1 fg bg font)`", "`(img-text image x1 y1 fg bg font text)`");
         c.text = condense(doc);
 
         // What an entry leaves out and models then guess, such as 5 V for the whole range of an ADC pin
         static const QHash<QString, QString> notes = {
-            {"get-adc", "The result is a float in V: 0.0 to 3.3 over the whole range of the pin."}};
+            {"get-adc", "The result is a float in V: 0.0 to 3.3 over the whole range of the pin."},
+            {"canget-speed", "On VESC Express the result is the ERPM of the motor and not the speed, as it does not "
+                             "have the motor and wheel settings of the motor controller."},
+            {"canget-dist", "On VESC Express the result is the tachometer value and not meters, as it does not have "
+                            "the motor and wheel settings of the motor controller."}};
         c.note = notes.value(name);
         add(c);
     };
@@ -1441,6 +1447,9 @@ public:
     int inUnknown = 0; // Inside the arguments of something that can be a macro
     QList<LispAiCheck::Issue> issues;
     QSet<QString> defined;
+    // How many arguments the functions of the code take, -1 for one that is defined more than once, and their forms
+    QHash<QString, int> params;
+    QHash<QString, QString> forms;
     bool nativeLib = false;
     QString platform;
     QString firmware;
@@ -1619,6 +1628,13 @@ public:
             return;
         }
         if (h == "setq" || h == "set" || h == "setvar" || h == "var") {
+            // LispBM takes the first value and leaves the others out without an error
+            if (h == "var" && args > 2 && n.kids.at(1).type == Node::Symbol) {
+                issue(n.line, "var values " + QString::number(n.start),
+                      QString("Line %1: `var` takes one value, and this one has %2, of which only the first is used. "
+                              "Calculate with them, as in `(var %3 (* a b))`.")
+                      .arg(n.line).arg(args - 1).arg(n.kids.at(1).text), true);
+            }
             from(n, 2);
             return;
         }
@@ -1740,6 +1756,13 @@ public:
     void call(const Node &head, int args) {
         const QString &name = head.text;
         if (defined.contains(name)) {
+            // More are allowed, as a function gets them with rest-args. With fewer LispBM stops with an error that
+            // does not name the function.
+            if (args < params.value(name, -1) && !inUnknown) {
+                issue(head.line, "params " + name,
+                      QString("Line %1: `%2` is called with %3 argument(s), but it is defined with %4, as `%5`.")
+                      .arg(head.line).arg(name).arg(args).arg(params.value(name)).arg(forms.value(name)), true);
+            }
             return;
         }
 
@@ -1755,6 +1778,22 @@ public:
         auto f = index.function(name, platform);
         if (!f) {
             return;
+        }
+
+        // VESC Express does not have the motor and wheel settings, so its firmware gives the ERPM and the tachometer
+        // value where the motor controller calculates the speed and the distance. An answer that shows them as km/h
+        // on a display looks right and is not.
+        if (platform == "Express" && (name == "canget-speed" || name == "canget-dist")) {
+            issue(head.line, "express " + name,
+                  QString(name == "canget-speed" ?
+                              "Line %1: on VESC Express `canget-speed` gives the ERPM of the motor and not the speed, "
+                              "as VESC Express does not have the motor and wheel settings. Use `(canget-rpm id)` and "
+                              "calculate the speed in m/s with values that the code defines: ERPM / pole pairs / gear "
+                              "ratio / 60 * wheel diameter in m * 3.14159." :
+                              "Line %1: on VESC Express `canget-dist` gives the tachometer value and not meters, as "
+                              "VESC Express does not have the motor and wheel settings. The distance in m is the "
+                              "tachometer value / (pole pairs * 6) / gear ratio * wheel diameter in m * 3.14159, with "
+                              "values that the code defines.").arg(head.line), true);
         }
 
         if (!platform.isEmpty() && platform != "BMS" && !f->platforms.isEmpty() && !f->platforms.contains(platform)) {
@@ -1888,11 +1927,51 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
     auto contextForms = Reader(context).readAll();
     for (const auto &f: forms + contextForms) {
         collect(f, c.defined, c.nativeLib);
+        if (symbolAt(f, 0) == "defun" && f.kids.size() > 2 && f.kids.at(2).type == Node::List) {
+            const QString name = symbolAt(f, 1);
+            c.params.insert(name, c.params.contains(name) ? -1 : f.kids.at(2).kids.size());
+            QStringList form = {name};
+            for (const auto &k: f.kids.at(2).kids) {
+                form.append(k.text);
+            }
+            c.forms.insert(name, "(" + form.join(' ') + ")");
+        }
     }
     c.defined.remove(QString());
 
     for (const auto &f: forms) {
         c.expr(f);
+    }
+
+    // A display that the code loads is not started without disp-reset, which models leave out
+    static const QRegularExpression loadRx("\\((disp-load-[\\w-]+)");
+    const auto load = loadRx.match(code);
+    if (load.hasMatch() && !code.contains("(disp-reset")) {
+        const int line = code.left(load.capturedStart()).count('\n') + 1;
+        c.issue(line, "disp-reset", QString("Line %1: the display is not started. Call `(disp-reset)` once after `%2`.")
+                .arg(line).arg(load.captured(1)), true);
+    }
+
+    // A file that a package of VESC Tool does not have, such as a font in a size that the model made up. The upload
+    // stops at it, and so does a trial run.
+    static const QRegularExpression pkgRx("\\(import\\s+\"pkg::([^@\"]+)@(://vesc_packages/[^\"]+)\"");
+    auto pkgs = pkgRx.globalMatch(code);
+    while (pkgs.hasNext()) {
+        const auto m = pkgs.next();
+        CodeLoader loader; // Before the file is opened, as it loads the packages
+        QFile file(QFileInfo(m.captured(2)).absoluteFilePath());
+        QStringList has;
+        for (const auto &i: loader.lispUnpackImports(file.open(QIODevice::ReadOnly) ?
+                                                     loader.unpackVescPackage(file.readAll()).lispData :
+                                                     QByteArray()).second) {
+            has.append(i.first);
+        }
+        if (!has.isEmpty() && !has.contains(m.captured(1))) {
+            const int line = code.left(m.capturedStart()).count('\n') + 1;
+            c.issue(line, "import " + m.captured(1),
+                    QString("Line %1: the package has no file `%2` to import. It has `%3`.")
+                    .arg(line).arg(m.captured(1), has.join("`, `")), true);
+        }
     }
 
     // A library among the packages that is used but never started, as small models leave out the lines before the
@@ -2732,6 +2811,7 @@ QString LispAiCheck::fixBrackets(const QString &code)
 
 namespace {
 QVector<QPair<QString, QString>> helperFunctions();
+bool drawsOnDisplay(const QString &request);
 }
 
 bool LispAiCheck::isSyntaxError(const QList<Issue> &issues)
@@ -4246,7 +4326,8 @@ LispAiTask LispAiPrompt::taskFor(const LispAiTask &t, const QString &request, co
     static const QRegularExpression without("\\b(instead of|rather than|without|not|no|don'?t|remove|stop)\\b[^,.;]*", opt);
     const QString wanted = QString(request).remove(without);
     for (const auto &p: topics) {
-        if (p.second.match(wanted).hasMatch()) {
+        // A graph that the code draws on a display is not a plot in VESC Tool
+        if (p.second.match(wanted).hasMatch() && !(p.first == "plot" && drawsOnDisplay(wanted))) {
             return task(p.first);
         }
     }
@@ -4502,6 +4583,17 @@ private:
 
 // What common requests need. The words of a request often do not appear in the names or the documentation of the
 // functions, such as LED and gpio-write.
+// Whether a request is about drawing on a display. Not the verb, as in display the speed, and not a display that
+// gets its values over the CAN-bus.
+bool drawsOnDisplay(const QString &request)
+{
+    static const QRegularExpression rx(
+                "\\b(the|a|an|my|this|its|oled|lcd|tft|colou?r|small|round) (\\d+ ?x ?\\d+ )?(\\w+ )?"
+                "(display|screen)\\b(?! (over|via|on|with|through|by) (the )?(can|uart|serial|ble|bluetooth|wifi)\\b)|"
+                "(?<!fuel )\\b(gauge|speedometer)\\b", QRegularExpression::CaseInsensitiveOption);
+    return rx.match(request).hasMatch();
+}
+
 QStringList topicFunctions(const QString &request)
 {
     static const QVector<QPair<QString, QStringList>> topics = {
@@ -4544,6 +4636,9 @@ QStringList topicFunctions(const QString &request)
             res += t.second;
         }
     }
+    if (drawsOnDisplay(request)) {
+        res += QStringList({"img-buffer", "disp-render", "img-text"});
+    }
     res.removeDuplicates();
     return res;
 }
@@ -4557,6 +4652,9 @@ struct Recipe {
     QString code;
     // A function to use in code and not a way to do something, from a file with util_ at the start of its name
     bool helper = false;
+    // For drawing on a display, from a file with disp_ at the start of its name
+    bool display = false;
+    QString file;
 };
 
 const QVector<Recipe> &recipes()
@@ -4576,6 +4674,8 @@ const QVector<Recipe> &recipes()
                                         QRegularExpression::CaseInsensitiveOption);
             r.code = text.section('\n', 2).trimmed();
             r.helper = name.startsWith("util_");
+            r.display = name.startsWith("disp_");
+            r.file = name;
             res.append(r);
         }
         return res;
@@ -4616,6 +4716,27 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
         }
     }
     std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+
+    // An example for a display has all of a program, so the best one comes first. Next to it comes an example for what
+    // the display shows when more than one word of the request asks for it, and else a second one for a display.
+    // Not the example for another VESC: those for a display read its values themselves, and its handling of a VESC
+    // that is offline got mixed in. And no helper functions, as a display is on a VESC Express, which does not have
+    // the settings of the motor that the one for the speed reads.
+    for (int i = 0; i < found.size(); i++) {
+        if (found.at(i).second->display) {
+            found.move(i, 0);
+            for (int j = found.size() - 1; j > 0; j--) {
+                const Recipe &r = *found.at(j).second;
+                if (r.file == "can_other_esc.lisp" || (!r.display && (r.helper || found.at(j).first < 4))) {
+                    found.remove(j);
+                }
+            }
+            std::stable_sort(found.begin() + 1, found.end(), [](const auto &a, const auto &b) {
+                return !a.second->display && b.second->display;
+            });
+            break;
+        }
+    }
 
     // Helper functions come on top of the examples, as they are short and code often needs one of each. Not one
     // for what an example has a function for, as two versions of a function end up mixed in the answer.
@@ -4659,7 +4780,8 @@ QString unitsOf(const QString &request, const QString &code)
     static const QRegularExpression cubic("\\b(cubic|quadratic|squared?)\\b", opt);
     QStringList res;
     auto it = speed.globalMatch(request);
-    while (it.hasNext()) {
+    // Not for a display, which shows the speed in the unit of the request
+    while (it.hasNext() && !drawsOnDisplay(request)) {
         auto m = it.next();
         double v = m.captured(1).toDouble() / (m.captured(2).startsWith('m', Qt::CaseInsensitive) ? 2.23694 : 3.6);
         res.append("(get-speed) is in m/s, so " + m.captured(0) + " is " + QString::number(v, 'f', 3) + " there");
@@ -5054,7 +5176,8 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     static const QRegularExpression arrivesRe("\\b(can|uart|serial|frames?|messages?|receiv\\w*|arriv\\w*|remote|ble|"
                                               "bluetooth|esp-?now|wifi|app|qml|phone|ppm)\\b",
                                               QRegularExpression::CaseInsensitiveOption);
-    if (task.id == "ask" && !editing && drivesRe.match(request).hasMatch() && arrivesRe.match(request).hasMatch()) {
+    if (task.id == "ask" && !editing && drivesRe.match(request).hasMatch() && arrivesRe.match(request).hasMatch() &&
+            !drawsOnDisplay(request)) {
         msg += "\n\nThe code drives the motor, so command zero current when the input is gone or older than "
                "0.5 seconds.";
     }
@@ -5884,7 +6007,7 @@ QString LispAiConversation::problemKey(const QString &text)
 
 bool LispAiConversation::canTry(const QString &code) const
 {
-    return LispAiTrial::isAvailable() && !code.contains("(import ") && !LispAiCheck::needsContext(code, mContext);
+    return LispAiTrial::isAvailable() && !LispAiCheck::needsContext(code, mContext);
 }
 
 // What runs in the trial of an answer: the file with the code in it, or the code with what it uses
@@ -5920,7 +6043,20 @@ static bool isMissingInSimulation(const QString &error)
 // What the errors of LispBM usually come from
 static QString errorHint(const QString &error)
 {
-    if (error.contains("In: str-join") || error.contains("In: str-merge")) {
+    // The form of the function that got something wrong says more than the kind of the error
+    static const QRegularExpression inRx("\\bIn: ([^,\\s]+)");
+    static const QRegularExpression formRx("The form of an? `[^`]+` expression is `(\\([^`]+\\))`");
+    auto f = LispAiIndex::instance().function(inRx.match(error).captured(1));
+    QString form = f ? (f->signature.isEmpty() ? formRx.match(f->text).captured(1) : f->signature) : QString();
+    if (!form.isEmpty()) {
+        form = " " + QObject::tr("The form of `%1` is `%2`.").arg(f->name, form);
+    }
+
+    if (error.contains("In: str-from-n")) {
+        return QObject::tr("`str-from-n` takes a number and a format with one place for it, such as "
+                           "`(str-from-n x \"%.1f V\")`. For a float without decimals the format is \"%.0f\", and "
+                           "\"%d\" is only for a whole number such as `(to-i x)`.");
+    } else if (error.contains("In: str-join") || error.contains("In: str-merge")) {
         return QObject::tr("`str-merge` only takes text. Make text of a number with `(to-str x)`, or with "
                            "`(str-from-n x \"%.1f\")` for one decimal.");
     } else if (error.contains("In: hw-set-out")) {
@@ -5933,11 +6069,11 @@ static QString errorHint(const QString &error)
         return QObject::tr("Something that is not a function is called, often from an extra pair of brackets around a "
                            "value.");
     } else if (error.startsWith("type_error")) {
-        return QObject::tr("A function got the wrong type, such as nil or text instead of a number.");
+        return QObject::tr("A function got the wrong type, such as nil or text instead of a number.") + form;
     } else if (error.startsWith("variable_not_bound")) {
         return QObject::tr("Something is used before it is defined. Definitions go to the top.");
     } else if (error.contains("number of arguments")) {
-        return QObject::tr("A function was called with too few or too many arguments.");
+        return QObject::tr("A function was called with too few or too many arguments.") + form;
     }
     return QString();
 }
@@ -6271,6 +6407,12 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
             }
         }
 
+        // A function without arguments still has the list for them, which small models leave out before a block
+        static const QRegularExpression noArgsRx("\\(defun\\s+([^\\s(){}]+)\\s*\\{");
+        if (a.code.contains(noArgsRx)) {
+            setCode(QString(a.code).replace(noArgsRx, "(defun \\1 () {"));
+        }
+
         bool sleeps = false;
         QString fixed = LispAiCheck::fixBodies(a.code, &sleeps);
         if (fixed != a.code && !syntaxError()) {
@@ -6287,6 +6429,18 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
             setCode(fixed);
             notes.append({0, tr("`%1` cannot be the name of a variable in LispBM, as it has that itself. It got a 2 at "
                                 "its end.").arg(renamed.join("`, `")), false});
+        }
+
+        // An import as the value of a definition, which small models write for a font: import defines the name itself
+        static const QRegularExpression importRx(
+                    "\\(def\\s+([^\\s()]+)\\s+(?:\\(import\\s+(\"[^\"]+\")(?:\\s+'[^\\s()]+)?\\s*\\)|"
+                    "(\"pkg(?:::[\\w-]+)?@[^\"]+\"))\\s*\\)");
+        fixed = a.code;
+        fixed.replace(importRx, "(import \\2\\3 '\\1)");
+        if (fixed != a.code && !syntaxError()) {
+            setCode(fixed);
+            notes.append({0, tr("An import was written as the value of a definition, and was changed to the form of "
+                                "`import`, which takes the file and the name to define."), false});
         }
 
         // A library among the packages that the code uses without the lines that import it, which small models leave

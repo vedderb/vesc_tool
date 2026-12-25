@@ -195,9 +195,8 @@ SOURCES += main.cpp\
     bleuartdummy.cpp \
     codeloader.cpp \
     lispbytecode.cpp \
-    lispai.cpp \
+    llmclient.cpp \
     lispailocal.cpp \
-    lispaitrial.cpp \
     ctolisp.cpp \
     datatypes.cpp \
     dbcfile.cpp \
@@ -230,9 +229,8 @@ HEADERS  += mainwindow.h \
     bleuartdummy.h \
     codeloader.h \
     lispbytecode.h \
-    lispai.h \
+    llmclient.h \
     lispailocal.h \
-    lispaitrial.h \
     ctolisp.h \
     boardsetupwindow.h \
     packet.h \
@@ -289,6 +287,12 @@ ios: !lispbm: CONFIG += no_lispbm
     include(lispBM/lispbm.pri)
 }
 include(lispBM/lbmc.pri)
+# The Lisp assistant writes and explains LispBM code with a language model. CONFIG += no_lisp_assistant leaves it
+# out. The language model stays then, for the questions of the help panel.
+!no_lisp_assistant {
+    DEFINES += HAS_LISP_ASSISTANT
+    include(lispassistant/lispassistant.pri)
+}
 include(QCodeEditor/qcodeeditor.pri)
 include(esp32/esp32.pri)
 include(display_tool/display_tool.pri)

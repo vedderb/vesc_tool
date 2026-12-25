@@ -158,6 +158,7 @@ PageLisp::PageLisp(QWidget *parent) :
     ui->splitter->setSizes(QList<int>({1000, 300}));
     ui->splitter_2->setSizes(QList<int>({1000, 500}));
 
+#ifdef HAS_LISP_ASSISTANT
     // The assistant is between the editor and the side panel, and gets room when it is shown
     mAssistant = new LispAssistant(this);
     mAssistant->setEditorGetter([this]() {
@@ -171,7 +172,7 @@ PageLisp::PageLisp(QWidget *parent) :
     });
     ui->splitter->insertWidget(1, mAssistant);
     ui->splitter->setCollapsible(1, false);
-    mAssistant->setMinimumWidth(250);
+    mAssistant->setMinimumWidth(290);
     connect(ui->assistantButton, &QPushButton::toggled, this, [this](bool checked) {
         mAssistant->setVisible(checked);
         auto sizes = ui->splitter->sizes();
@@ -184,6 +185,9 @@ PageLisp::PageLisp(QWidget *parent) :
         ui->assistantButton->setChecked(false);
     });
     mAssistant->setVisible(false);
+#else
+    ui->assistantButton->setVisible(false);
+#endif
 
     // The experiment plot gets at least half of the height when its tab is opened
     connect(ui->tabWidget, &QTabWidget::currentChanged, [this]() {
@@ -271,7 +275,9 @@ void PageLisp::setVesc(VescInterface *vesc)
 {
     mVesc = vesc;
     mLoader.setVesc(vesc);
+#ifdef HAS_LISP_ASSISTANT
     mAssistant->setVesc(vesc);
+#endif
     ui->experimentPlot->setVesc(vesc);
 
     connect(mVesc->commands(), &Commands::lispPrintReceived, this, [this](QString str) {

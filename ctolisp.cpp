@@ -229,10 +229,15 @@ float gnss_height(void);
 float gnss_speed(void);
 float gnss_hdop(void);
 float gnss_age(void);
+
+int gpio_read(int pin);
+void gpio_write(int pin, int state);
+void gpio_configure(int pin, lbm_value mode);
 )";
 
-// Ordered like the LispBM type promotion on 32-bit targets
-enum class T { Void, Bool, Byte, I8, I16, U16, I, I32, U32, I64, U64, Float };
+// Ordered like the LispBM type promotion on 32-bit targets. Str is a text and Val any value of LispBM, such as an
+// image, a symbol or the result of a function that is not declared. Both are passed on as they are.
+enum class T { Void, Bool, Byte, I8, I16, U16, I, I32, U32, I64, U64, Float, Str, Val };
 
 struct TInfo {
     const char *suffix;
@@ -254,6 +259,8 @@ const TInfo tInfo[] = {
     {"i64", "to-i64", "", 8},
     {"u64", "to-u64", "", 8},
     {"", "to-float", "f32", 4},
+    {"", "", "", 0},
+    {"", "", "", 0},
 };
 
 const TInfo &info(T t) { return tInfo[int(t)]; }
@@ -282,7 +289,17 @@ struct CType {
     int len = 0;
     // A pointer parameter that is moved has an offset variable
     bool moved = false;
+    // Declared with *, which for char is a text of any length
+    bool ptr = false;
+    // With the names of LispBM a small array of numbers is a list, so that the code that comes out shows its values
+    bool list = false;
 };
+
+// An array of texts or values is a list, as a buffer only holds numbers
+bool isList(const CType &c) { return c.array && (c.list || c.t == T::Str || c.t == T::Val); }
+// Numbers of more than a byte. Bytes are a buffer, as that is what the functions for the CAN-bus and the UART take.
+bool isWide(T t) { return t != T::Byte && t != T::I8 && t != T::Bool && t != T::Str && t != T::Val && t != T::Void; }
+bool isText(const CType &c) { return c.array && !c.moved && (c.t == T::Byte || c.t == T::I8); }
 
 struct Err {
     int line;
@@ -317,6 +334,7 @@ struct Item {
     int line;
     bool func;
     Lines lines;
+    bool gap = false;
 };
 
 enum class Ctx { Loop, Wrapped, Switch };
@@ -324,7 +342,7 @@ enum class Ctx { Loop, Wrapped, Switch };
 const QSet<QString> typeWords = {
     "void", "char", "short", "int", "long", "float", "double", "signed", "unsigned", "bool", "_Bool",
     "const", "volatile", "static", "inline", "int8_t", "uint8_t", "int16_t", "uint16_t", "int32_t",
-    "uint32_t", "int64_t", "uint64_t", "size_t", "struct", "union", "enum", "typedef"
+    "uint32_t", "int64_t", "uint64_t", "size_t", "struct", "union", "enum", "typedef", "lbm_value"
 };
 
 const QHash<QString, int> binPrec = {
@@ -339,6 +357,32 @@ QString lispForm(const QString &c)
     int lead = 0;
     while (lead < l.size() && l[lead] == '_') lead++;
     return l.left(lead) + l.mid(lead).replace('_', '-');
+}
+
+// How many arguments a form has
+int operands(const QString &form)
+{
+    int depth = 0, n = 0;
+    bool text = false, word = false;
+    for (int i = 1; i < form.size() - 1; i++) {
+        QChar c = form[i];
+        if (c == '"' && form[i - 1] != '\\') {
+            text = !text;
+        }
+        bool space = !text && c.isSpace();
+        if (!space && !word && depth == 0) {
+            n++;
+        }
+        word = !space;
+        depth += text ? 0 : (c == '(' || c == '[') - (c == ')' || c == ']');
+    }
+    return n - 1;
+}
+
+bool isCaps(const QString &s)
+{
+    static const QRegularExpression rx("^[A-Z][A-Z0-9_]*$");
+    return rx.match(s).hasMatch();
 }
 
 bool isFloatLit(const QString &s)
@@ -389,6 +433,11 @@ QString lit(const QString &s, T t)
     if (t == T::I && (v > 0x7FFFFFF || v < -0x8000000)) {
         t = T::I32;
     }
+    // A color or a mask is easier to read as it was written
+    if (t == T::I && v >= 0 && s.startsWith("0x", Qt::CaseInsensitive)) {
+        return "0x" + QString::number(v, 16).rightJustified(s.size() - 2 - QString(s).remove(0, 2)
+                                                            .remove(QRegularExpression("[0-9a-fA-F]")).size(), '0');
+    }
     return QString::number(v) + info(t).suffix;
 }
 
@@ -424,13 +473,34 @@ void attach(Lines &l, const Lines &part)
     l += part.mid(1);
 }
 
-Lines braces(const QList<Lines> &s)
+// A comment that was at the end of a line of the C code goes to the end of the line that follows it here, when
+// that is all of a statement, and else stays on a line of its own
+QList<Lines> placed(const QList<Lines> &s)
 {
+    QList<Lines> out;
+    for (int i = 0; i < s.size(); i++) {
+        if (s[i].size() != 1 || !s[i][0].startsWith(";< ")) {
+            out << s[i];
+        } else if (i + 1 < s.size() && s[i + 1].size() == 1 && !s[i + 1][0].startsWith(";")) {
+            out << Lines{s[i + 1][0] + " ; " + s[i][0].mid(3)};
+            i++;
+        } else {
+            out << Lines{"; " + s[i][0].mid(3)};
+        }
+    }
+    return out;
+}
+
+Lines braces(const QList<Lines> &in)
+{
+    // A comment takes the rest of its line, so with one the statements are always on lines of their own
+    bool comments = std::any_of(in.begin(), in.end(), [](const Lines &l) { return l[0].startsWith(";"); });
+    const QList<Lines> s = comments ? placed(in) : in;
     if (s.isEmpty()) {
         return {"nil"};
     }
     // var is only allowed inside a progn
-    if (s.size() == 1 && !s[0][0].startsWith("(var ")) {
+    if (s.size() == 1 && !s[0][0].startsWith("(var ") && !comments) {
         return s[0];
     }
     Lines l = {"{"};
@@ -492,6 +562,7 @@ bool dropBreak(QList<Node *> &b)
 class Translator
 {
 public:
+    Translator(bool lispNames = false, bool comments = false) : mLispNames(lispNames), mKeepComments(comments) {}
     QList<Item> run(const QString &src);
 
 private:
@@ -509,6 +580,24 @@ private:
     QList<Ctx> mCtx;
     T mRet = T::Void;
     bool mNeedRet = false;
+    // A name that the code does not declare is one of LispBM then: a function that is called with its arguments as
+    // they are, and a name in capitals a symbol
+    bool mLispNames;
+    // The comments of the code, which go to the statements that they are at. Only when the translation is free to
+    // have other lines than the code.
+    struct Comment {
+        int line;
+        bool own;
+        QString text;
+        bool used;
+    };
+    bool mKeepComments;
+    // Files that are imported where they are used, with the names they get
+    QHash<QString, QString> mImports;
+    QStringList mImportOrder;
+    bool mRecord = false;
+    QList<Comment> mComments;
+    Lines commentsFor(int line, int *first = nullptr);
     int mTmp = 0;
     int mLine = 0;
 
@@ -547,7 +636,8 @@ private:
     qint64 constant(Node *n);
 
     QString conv(const E &e, T t);
-    QString as(Node *n, T t) { return n->kind == Node::Num ? lit(n->op, t) : conv(ex(n), t); }
+    QString as(Node *n, T t) { return n->kind == Node::Num && t < T::Str ? lit(n->op, t) : conv(ex(n), t); }
+    QString text(Node *n);
     E ex(Node *n);
     E arith(const QString &op, E a, E b);
     E unaryEx(Node *n);
@@ -557,9 +647,13 @@ private:
     QString exStmt(Node *e);
     E index(Node *n, QString *buf = nullptr, QString *off = nullptr);
     E call(Node *n);
+    QStringList formatParts(Node *n, int format, bool print);
     E printf(Node *n);
+    E sprintf(Node *n);
+    QString sprintfValue(Node *n);
 
     Lines decl(Node *d, bool global);
+    QString number(Node *a, bool flt);
     // The bytes of a constant initializer, or none when an element is not constant
     QStringList initBytes(Node *init, T t, int len);
     QList<Lines> stmts(const QList<Node *> &list, bool tail);
@@ -576,6 +670,7 @@ QList<Tok> Translator::lex(const QString &src, int line)
 {
     static const QStringList puncts = {"<<=", ">>=", "->", "++", "--", "<<", ">>", "<=", ">=", "==", "!=",
                                        "&&", "||", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^="};
+    static const QRegularExpression symbolRx("\\G'([A-Za-z][A-Za-z0-9_-]+)'?");
     QList<Tok> toks;
     bool lineStart = true;
     int i = 0;
@@ -592,7 +687,11 @@ QList<Tok> Translator::lex(const QString &src, int line)
             continue;
         }
         if (src.mid(i, 2) == "//") {
+            int s = i + 2;
             while (i < src.size() && src[i] != '\n') i++;
+            if (mRecord) {
+                mComments << Comment{line, lineStart, src.mid(s, i - s).trimmed(), false};
+            }
             continue;
         }
         if (src.mid(i, 2) == "/*") {
@@ -600,7 +699,15 @@ QList<Tok> Translator::lex(const QString &src, int line)
             if (e < 0) {
                 throw Err{line, "Unterminated comment"};
             }
-            line += src.mid(i, e - i).count('\n');
+            const QStringList parts = src.mid(i + 2, e - i - 2).split('\n');
+            for (int k = 0; mRecord && k < parts.size(); k++) {
+                QString text = parts[k].trimmed();
+                while (text.startsWith('*')) text = text.mid(1).trimmed();
+                if (!text.isEmpty()) {
+                    mComments << Comment{line + k, lineStart || k > 0, text, false};
+                }
+            }
+            line += parts.size() - 1;
             i = e + 2;
             continue;
         }
@@ -611,6 +718,9 @@ QList<Tok> Translator::lex(const QString &src, int line)
             while (i < src.size() && (src[i] != '\n' || src[i - 1] == '\\')) i++;
             t.kind = Tok::Pre;
             t.text = src.mid(s + 1, i - s - 1);
+            if (mRecord && t.text.contains("//")) {
+                mComments << Comment{line, false, t.text.section("//", 1).trimmed(), false};
+            }
             line += t.text.count('\n');
             t.text.replace("\\\n", " ");
         } else if (c.isLetter() || c == '_') {
@@ -621,6 +731,12 @@ QList<Tok> Translator::lex(const QString &src, int line)
             while (i < src.size() && (src[i].isLetterOrNumber() || src[i] == '.' ||
                                       (!hex && (src[i] == '+' || src[i] == '-') && src[i - 1].toLower() == 'e'))) i++;
             t.kind = Tok::Num;
+        } else if (mLispNames && c == '\'' && symbolRx.match(src, i).hasMatch()) {
+            // A symbol as LispBM writes it, which small models take from the documentation: 'pin-mode-in
+            const auto m = symbolRx.match(src, i);
+            i = m.capturedEnd();
+            t.kind = Tok::Id;
+            t.text = m.captured(1).toUpper().replace('-', '_');
         } else if (c == '"' || c == '\'') {
             i++;
             while (i < src.size() && src[i] != c && src[i] != '\n') i += src[i] == '\\' ? 2 : 1;
@@ -699,7 +815,11 @@ QList<Node *> Translator::program()
             continue;
         }
         if (!isType()) {
-            throw Err{peek().line, QString("Unexpected '%1'").arg(peek().text)};
+            // What small models write there is a statement that belongs in a function
+            bool statement = peek().kind == Tok::Id && peek(1).kind != Tok::Id;
+            throw Err{peek().line, statement ? "This line is outside of a function, where C only has declarations. "
+                                               "Put it in the function that should run it." :
+                                               QString("Unexpected '%1'").arg(peek().text)};
         }
 
         int start = mPos;
@@ -709,8 +829,11 @@ QList<Node *> Translator::program()
         int line = peek().line;
         QString name = expectId();
         if (accept("(")) {
-            if (ptr) {
+            if (ptr && t.t != T::Byte && t.t != T::I8 && t.t != T::Val) {
                 throw Err{line, "Functions cannot return pointers"};
+            }
+            if (ptr && t.t != T::Val) {
+                t.t = T::Str;
             }
             if (Node *f = function(t, name, line)) {
                 items << f;
@@ -850,6 +973,7 @@ Node *Translator::function(const CType &ret, const QString &name, int line)
             expect(",");
         }
         f->k << declarator(type(true), true);
+        f->k.last()->type.list = mLispNames && f->k.last()->type.array && isWide(f->k.last()->type.t);
     }
     expect(")");
     if (accept(";")) {
@@ -892,7 +1016,8 @@ CType Translator::type(bool local)
 
     CType c;
     bool u = w.contains("unsigned");
-    if (w.contains("void")) c.t = T::Void;
+    if (w.contains("lbm_value")) c.t = T::Val;
+    else if (w.contains("void")) c.t = T::Void;
     else if (w.contains("float") || w.contains("double")) c.t = T::Float;
     else if (w.contains("bool") || w.contains("_Bool")) c.t = T::Bool;
     else if (w.contains("char")) c.t = w.contains("signed") && !u ? T::I8 : T::Byte;
@@ -918,9 +1043,12 @@ Node *Translator::declarator(const CType &base, bool param)
     d->type = base;
     d->k = {nullptr, nullptr};
     // Pointers are only supported as arrays
-    while (accept("*")) d->type.array = true;
+    while (accept("*")) d->type.array = d->type.ptr = true;
     d->op = expectId();
     if (accept("[")) {
+        if (d->type.ptr && (d->type.t == T::Byte || d->type.t == T::I8)) {
+            d->type.t = T::Str;
+        }
         d->type.array = true;
         if (!is("]")) {
             d->k[1] = expr();
@@ -1128,10 +1256,31 @@ Node *Translator::unary()
         next();
         Node *n = mk(Node::Cast, line);
         n->type = type(true);
+        if (mLispNames && is("*")) {
+            // What a function of LispBM gave stays what it is, such as a text
+            while (accept("*")) {
+            }
+            expect(")");
+            return unary();
+        }
         if (is("*")) {
             throw Err{line, "Pointer casts are not supported"};
         }
+        if (mLispNames && accept("[")) {
+            expect("]");
+        }
         expect(")");
+        if (mLispNames && accept("{")) {
+            // A compound literal such as (uint8_t[]){1, 2} is a list, which the functions of LispBM take for bytes too
+            Node *l = mk(Node::Call, line, "list");
+            while (!accept("}")) {
+                if (!l->k.isEmpty()) {
+                    expect(",");
+                }
+                l->k << expr();
+            }
+            return l;
+        }
         n->k << unary();
         return n;
     }
@@ -1285,6 +1434,12 @@ QString Translator::conv(const E &e, T t)
     if (e.t == T::Void) {
         throw Err{mLine, "A void value is used"};
     }
+    if (t == T::Val || e.t == T::Val || (e.t == T::Str && t == T::Bool)) {
+        return e.s;
+    }
+    if (e.t == T::Str || t == T::Str) {
+        throw Err{mLine, e.t == T::Str ? "A text is used as a number" : "A number is used as a text"};
+    }
     // 0 is true in LispBM, only nil is false
     if (t == T::Bool) {
         return "(!= " + e.s + " 0)";
@@ -1321,8 +1476,12 @@ E Translator::ex(Node *n)
     }
     case Node::Id:
         if (const CType *c = find(n->op)) {
+            if (isList(*c) || isText(*c)) {
+                return {name(n->op), isList(*c) ? T::Val : T::Str};
+            }
             if (c->array) {
-                throw Err{n->line, QString("The array '%1' can only be indexed or passed to a function").arg(n->op)};
+                throw Err{n->line, QString("The array '%1' can only be indexed or passed to a function that takes "
+                                           "an array. A list for LispBM is declared as lbm_value %1[].").arg(n->op)};
             }
             return {name(n->op), c->t};
         }
@@ -1332,9 +1491,23 @@ E Translator::ex(Node *n)
         if (consts.contains(n->op)) {
             return {consts[n->op], T::Float};
         }
+        if (mLispNames && n->op == "FILLED") {
+            // The only option of the functions that draw which has no value, and options are lists
+            return {"'(filled)", T::Val};
+        }
+        if (mLispNames && (n->op == "TRUE" || n->op == "FALSE" || n->op == "NULL" || n->op == "nil")) {
+            return {n->op == "TRUE" ? "t" : "nil", n->op == "TRUE" || n->op == "FALSE" ? T::Bool : T::Val};
+        }
+        if (mLispNames && mFuncs.contains(n->op)) {
+            // A function as a value, as spawn takes it
+            return {name(n->op), T::Val};
+        }
+        if (mLispNames && isCaps(n->op)) {
+            return {"'" + lispForm(n->op), T::Val};
+        }
         throw Err{n->line, QString("Unknown name '%1'").arg(n->op)};
     case Node::Str:
-        throw Err{n->line, "Strings are only supported as printf formats"};
+        return {"\"" + n->op + "\"", T::Str};
     case Node::Unary:
         return unaryEx(n);
     case Node::Binary:
@@ -1380,7 +1553,14 @@ E Translator::arith(const QString &op, E a, E b)
         {"<<", "shl"}, {">>", "shr"}, {"==", "="}
     };
     bool cmp = QStringList({"==", "!=", "<", ">", "<=", ">="}).contains(op);
-    if (cmp && a.t == T::Bool && b.t == T::Bool) {
+    if (a.t == T::Str || b.t == T::Str) {
+        throw Err{mLine, "Texts cannot be calculated with or compared. strcmp(a, b) is 0 when they are the same."};
+    }
+    // = is only for numbers in LispBM, so symbols and other values are compared with eq. So is what is compared with
+    // NULL, also when it was declared as a number, as that asks if a function of LispBM gave a value.
+    bool values = (a.t == T::Val && b.t == T::Val) || a.s.startsWith('\'') || b.s.startsWith('\'') ||
+            (a.t == T::Val && a.s == "nil") || (b.t == T::Val && b.s == "nil");
+    if ((op == "==" || op == "!=") && ((a.t == T::Bool && b.t == T::Bool) || values)) {
         return {QString("(%1 %2 %3)").arg(op == "==" ? "eq" : "not-eq", a.s, b.s), T::Bool};
     }
     // C does arithmetic on small types as int, while LispBM keeps bytes as bytes
@@ -1392,6 +1572,10 @@ E Translator::arith(const QString &op, E a, E b)
     }
     // C promotes the small types to int
     T t = std::max(op == "<<" || op == ">>" ? a.t : std::max(a.t, b.t), T::I);
+    // (* (* a b) c) is (* a b c) in LispBM, which is easier to read. Not (- (- a) b), where the first is a sign.
+    if (QString("+-*/").contains(op) && a.t == t && b.t == t && a.s.startsWith("(" + op + " ") && operands(a.s) > 1) {
+        return {a.s.chopped(1) + " " + b.s + ")", t};
+    }
     return {QString("(%1 %2 %3)").arg(names.value(op, op), a.s, b.s), cmp ? T::Bool : t};
 }
 
@@ -1409,7 +1593,7 @@ E Translator::unaryEx(Node *n)
             return {as(x->k[0], T::Bool), T::Bool};
         }
         E e = ex(x);
-        return {e.t == T::Bool ? "(not " + e.s + ")" : "(= " + e.s + " 0)", T::Bool};
+        return {e.t == T::Bool || e.t >= T::Str ? "(not " + e.s + ")" : "(= " + e.s + " 0)", T::Bool};
     }
     if (n->op == "++" || n->op == "--") {
         return update(n->k[0], n->op.left(1), mOne);
@@ -1449,6 +1633,18 @@ E Translator::update(Node *target, const QString &op, Node *rhs, bool stmt)
         throw Err{target->line, "Only variables and array elements can be assigned"};
     }
     const CType *c = target->kind == Node::Id ? find(target->op) : nullptr;
+    if (c && (isText(*c) || isList(*c)) && op.isEmpty() && rhs->kind != Node::Num) {
+        E v = ex(rhs);
+        if (v.t == T::Str || v.t == T::Val) {
+            return {"(setq " + name(target->op) + " " + v.s + ")", isList(*c) ? T::Val : T::Str};
+        }
+    }
+    const CType *l = target->kind == Node::Index && target->k[0]->kind == Node::Id ? find(target->k[0]->op) : nullptr;
+    if (l && isList(*l)) {
+        E cur = index(target);
+        return {QString("(setix %1 %2 %3)").arg(name(target->k[0]->op), as(target->k[1], T::I),
+                                               newValue(cur, op, rhs)), T::Void};
+    }
     if (c && c->array) {
         if (!c->moved || (op != "+" && op != "-")) {
             throw Err{target->line, "Pointers can only be moved with ++, --, += and -="};
@@ -1482,6 +1678,9 @@ QString Translator::exStmt(Node *e)
 E Translator::index(Node *n, QString *buf, QString *off)
 {
     Node *a = n->k[0], *i = n->k[1];
+    if (const CType *l = a->kind == Node::Id ? find(a->op) : nullptr; l && isList(*l)) {
+        return {QString("(ix %1 %2)").arg(name(a->op), as(i, T::I)), l->t};
+    }
     // The element index is the sum of the terms, from *p++, *(p + n), the offset of a moved pointer and p[i]
     QStringList terms;
     bool inc = a->kind == Node::PostInc || (a->kind == Node::Unary && (a->op == "++" || a->op == "--"));
@@ -1494,7 +1693,17 @@ E Translator::index(Node *n, QString *buf, QString *off)
         a = a->k[0];
     }
     const CType *c = a->kind == Node::Id ? find(a->op) : nullptr;
+    if (c && isList(*c)) {
+        throw Err{n->line, "A list can only be indexed with [ ], and not be used as a pointer"};
+    }
     if (!c || !c->array) {
+        // What a function of LispBM gave is a list
+        if (terms.isEmpty() && (c ? c->t == T::Val : a->kind == Node::Call)) {
+            E e = ex(a);
+            if (e.t == T::Val) {
+                return {QString("(ix %1 %2)").arg(e.s, as(i, T::I)), T::Val};
+            }
+        }
         throw Err{n->line, "Only arrays and pointers can be indexed"};
     }
     if (c->moved && !inc) {
@@ -1542,6 +1751,30 @@ E Translator::call(Node *n)
     if (n->op == "printf") {
         return printf(n);
     }
+    // A file of a package that is imported where it is used. LispBM imports at the top of the code, with a name.
+    if (mLispNames && n->op == "import" && !mFuncs.contains("import") && n->k.size() == 1 &&
+            n->k[0]->kind == Node::Str) {
+        const QString path = n->k[0]->op;
+        if (!mImports.contains(path)) {
+            static const QRegularExpression otherRx("[^A-Za-z0-9_]");
+            QString base = path.section('@', 0, 0).section("::", -1).section('/', -1).section('.', 0, 0);
+            base = base.remove(otherRx).isEmpty() ? "file" : base;
+            mImportOrder << path;
+            mImports[path] = lispForm(mScopes.value(0).contains(base) || mFuncs.contains(base) ? base + "_file" : base);
+        }
+        return {mImports[path], T::Val};
+    }
+    if (!mFuncs.contains(n->op)) {
+        if (n->op == "sprintf" || n->op == "snprintf") {
+            return sprintf(n);
+        }
+        if (n->op == "strlen" && n->k.size() == 1) {
+            return {"(str-len " + text(n->k[0]) + ")", T::I};
+        }
+        if (n->op == "strcmp" && n->k.size() == 2) {
+            return {QString("(str-cmp %1 %2)").arg(text(n->k[0]), text(n->k[1])), T::I};
+        }
+    }
 
     if (Node *f = mFuncs.value(n->op)) {
         QStringList counts;
@@ -1565,7 +1798,15 @@ E Translator::call(Node *n)
                 continue;
             }
             const CType *c = a->kind == Node::Id ? find(a->op) : nullptr;
-            if (!c || !c->array || c->t != ps[i]->type.t) {
+            // A text or a list can also be written where it is used, or be the result of a function
+            if ((!c || !c->array) && (isList(ps[i]->type) || isText(ps[i]->type))) {
+                E e = ex(a);
+                if (e.t == T::Str || e.t == T::Val) {
+                    s << e.s;
+                    continue;
+                }
+            }
+            if (!c || !c->array || c->t != ps[i]->type.t || c->list != ps[i]->type.list) {
                 throw Err{a->line, QString("Argument %1 of '%2' must be an array of its type").arg(i + 1).arg(n->op)};
             }
             if (c->moved) {
@@ -1589,24 +1830,80 @@ E Translator::call(Node *n)
         E a = ex(n->k[0]);
         return {"(abs " + a.s + ")", a.t};
     }
+    if (mLispNames) {
+        // A name in capitals with arguments is a list that starts with a symbol, such as an option for drawing
+        bool caps = isCaps(n->op), numbers = true;
+        QStringList s;
+        for (Node *a: n->k) {
+            E e = ex(a);
+            s << (e.t == T::Bool ? conv(e, T::I) : e.s);
+            numbers = numbers && a->kind == Node::Num;
+        }
+        if (caps) {
+            s.prepend((numbers ? "" : "'") + lispForm(n->op));
+            return {(numbers ? "'(" : "(list ") + s.join(" ") + ")", T::Val};
+        }
+        s.prepend(lispForm(n->op));
+        return {"(" + s.join(" ") + ")", T::Val};
+    }
     throw Err{n->line, QString("Unknown function '%1'. A declaration such as float %1(float x); calls the LispBM "
                                "function %2.").arg(n->op, lispForm(n->op))};
 }
 
-E Translator::printf(Node *n)
+QString Translator::text(Node *n)
 {
-    if (n->k.isEmpty() || n->k[0]->kind != Node::Str) {
-        throw Err{n->line, "printf needs a string literal as format"};
+    E e = ex(n);
+    if (e.t != T::Str && e.t != T::Val) {
+        throw Err{n->line, "Expected a text"};
+    }
+    return e.s;
+}
+
+// A number for a place in a format. str-from-n takes a float for %f and an integer for %d, while C code that small
+// models write has %d for a float as well, and a value of LispBM can be either.
+QString Translator::number(Node *a, bool flt)
+{
+    if (a->kind == Node::Num && flt) {
+        return as(a, T::Float);
+    }
+    E e = ex(a);
+    if (e.t == T::Str) {
+        throw Err{a->line, "A text is given where the format has a number. %s is the place for a text."};
+    }
+    if (flt) {
+        return e.t == T::Val ? "(to-float " + e.s + ")" : conv(e, T::Float);
+    }
+    return e.t == T::Float || e.t == T::Val ? "(to-i " + e.s + ")" : conv(e, std::max(e.t, T::I));
+}
+
+// The texts and numbers that a format and the arguments after it make
+QStringList Translator::formatParts(Node *n, int format, bool print)
+{
+    if (n->k.size() <= format || n->k[format]->kind != Node::Str) {
+        throw Err{n->line, n->op + " needs a string literal as format"};
     }
     // print always ends the line
-    QString f = n->k[0]->op;
-    if (f.endsWith("\\n")) {
+    QString f = n->k[format]->op;
+    if (print && f.endsWith("\\n")) {
         f.chop(2);
+    }
+
+    // A format with one number in it is what str-from-n takes
+    static const QRegularExpression specRx("%[-+ #0-9.hljzt]*([a-zA-Z%])");
+    QStringList specs;
+    auto it = specRx.globalMatch(f);
+    while (it.hasNext()) {
+        specs << it.next().captured(1);
+    }
+    specs.removeAll("%");
+    if (specs.size() == 1 && n->k.size() == format + 2 && QString("diuxXfFeEgG").contains(specs[0])) {
+        return {QString("(str-from-n %1 \"%2\")").arg(number(n->k[format + 1], QString("fFeEgG").contains(specs[0])),
+                                                      QString(f).remove(QRegularExpression("(?<=[%0-9.])[hljzt]+")))};
     }
 
     QStringList parts;
     QString text;
-    int arg = 1;
+    int arg = format + 1;
     for (int i = 0; i < f.size(); i++) {
         if (f[i] != '%') {
             text += f[i];
@@ -1620,7 +1917,7 @@ E Translator::printf(Node *n)
         int s = i;
         while (i < f.size() && !QString("diuxXfFeEgGcs").contains(f[i])) i++;
         if (i >= f.size() || arg >= n->k.size()) {
-            throw Err{n->line, "printf format and arguments do not match"};
+            throw Err{n->line, n->op + " format and arguments do not match"};
         }
         if (!text.isEmpty()) {
             parts << "\"" + text + "\"";
@@ -1629,21 +1926,40 @@ E Translator::printf(Node *n)
         QString spec = f.mid(s, i - s + 1).remove(QRegularExpression("[hljzt]"));
         Node *a = n->k[arg++];
         if (f[i] == 's') {
-            if (a->kind != Node::Str) {
-                throw Err{n->line, "%s is only supported with string literals"};
-            }
-            parts << "\"" + a->op + "\"";
-        } else if (QString("fFeEgG").contains(f[i])) {
-            parts << QString("(str-from-n %1 \"%2\")").arg(as(a, T::Float), spec);
+            parts << this->text(a);
         } else {
-            E e = ex(a);
-            parts << QString("(str-from-n %1 \"%2\")").arg(conv(e, std::max(e.t, T::I)), spec);
+            parts << QString("(str-from-n %1 \"%2\")").arg(number(a, QString("fFeEgG").contains(f[i])), spec);
         }
     }
     if (!text.isEmpty() || parts.isEmpty()) {
         parts << "\"" + text + "\"";
     }
-    return {"(print " + parts.join(" ") + ")", T::Void};
+    return parts;
+}
+
+E Translator::printf(Node *n)
+{
+    const QStringList parts = formatParts(n, 0, true);
+    // On a device print puts each of its arguments on a line of its own, where a whole program means one line
+    return {mLispNames && parts.size() > 1 ? "(print (str-merge " + parts.join(" ") + "))" :
+                                              "(print " + parts.join(" ") + ")", T::Void};
+}
+
+// The text that sprintf or snprintf writes to its first argument
+QString Translator::sprintfValue(Node *n)
+{
+    const CType *c = !n->k.isEmpty() && n->k[0]->kind == Node::Id ? find(n->k[0]->op) : nullptr;
+    if (!c || !isText(*c)) {
+        throw Err{n->line, n->op + " needs a char array to write to"};
+    }
+    QStringList parts = formatParts(n, n->op == "snprintf" ? 2 : 1, false);
+    return parts.size() == 1 ? parts[0] : "(str-merge " + parts.join(" ") + ")";
+}
+
+E Translator::sprintf(Node *n)
+{
+    QString v = sprintfValue(n);
+    return {"(setq " + name(n->k[0]->op) + " " + v + ")", T::Void};
 }
 
 Lines Translator::decl(Node *d, bool global)
@@ -1656,13 +1972,56 @@ Lines Translator::decl(Node *d, bool global)
         throw Err{d->line, "void variables are not supported"};
     }
 
+    // A file of a package, which LispBM imports with the name of the variable
+    if (init && init->kind == Node::Call && init->op == "import" && !mFuncs.contains("import")) {
+        bool file = !c.array && init->k.size() == 1 && init->k[0]->kind == Node::Str;
+        if (!file || (!global && !mLispNames)) {
+            throw Err{d->line, "import takes the file as a string literal and is for a variable outside of functions"};
+        }
+        if (global) {
+            declare(d->op, c);
+            return {QString("(import \"%1\" '%2)").arg(init->k[0]->op, n)};
+        }
+    }
+
     if (!c.array) {
         if (init && init->kind == Node::List) {
             throw Err{d->line, "Braces can only initialize arrays"};
         }
-        Lines l = {head + (init ? as(init, c.t) : lit("0", c.t)) + ")"};
+        Lines l = {head + (init ? as(init, c.t) : c.t == T::Val ? "nil" : lit("0", c.t)) + ")"};
         declare(d->op, c);
         return l;
+    }
+
+    // An array of many numbers stays a buffer, which takes a quarter of the memory
+    const int count = c.array && d->k[1] ? int(constant(d->k[1])) : 0;
+    c.list = mLispNames && c.array && isWide(c.t) && (init ? init->kind == Node::List : count <= 32);
+    if (isList(c)) {
+        if (init && init->kind != Node::List) {
+            throw Err{d->line, "Lists can only be initialized with braces"};
+        }
+        QStringList values;
+        for (Node *e: init ? init->k : QList<Node *>()) {
+            values << as(e, c.t);
+        }
+        while (c.list && values.size() < count) {
+            values << lit("0", c.t);
+        }
+        c.len = values.size();
+        declare(d->op, c);
+        return {head + (values.isEmpty() ? "nil" : "(list " + values.join(" ") + ")") + ")"};
+    }
+    // A text is the array of its characters. One that is declared with * can get any text later.
+    if (isText(c) && init && init->kind != Node::List) {
+        QString v = text(init);
+        c.len = qMax(d->k[1] ? int(constant(d->k[1])) : 0, init->kind == Node::Str ? int(init->op.size()) + 1 : 1);
+        declare(d->op, c);
+        return {head + v + ")"};
+    }
+    if (isText(c) && c.ptr && !init && !d->k[1]) {
+        c.len = 1;
+        declare(d->op, c);
+        return {head + "\"\")"};
     }
 
     if (!info(c.t).buf[0]) {
@@ -1724,6 +2083,23 @@ QList<Lines> Translator::stmts(const QList<Node *> &list, bool tail)
 {
     QList<Lines> out;
     for (int i = 0; i < list.size(); i++) {
+        for (const QString &c: commentsFor(list[i]->line)) {
+            out << Lines{c};
+        }
+        Node *next = i + 1 < list.size() && list[i + 1]->kind == Node::Expr ? list[i + 1]->k[0] : nullptr;
+        if (list[i]->kind == Node::Decls && list[i]->k.size() == 1 && !list[i]->k[0]->k[0] && next &&
+                next->kind == Node::Call && (next->op == "sprintf" || next->op == "snprintf") &&
+                !mFuncs.contains(next->op) && !next->k.isEmpty() && next->k[0]->kind == Node::Id &&
+                next->k[0]->op == list[i]->k[0]->op && isText(list[i]->k[0]->type)) {
+            // The text that sprintf makes right after a char array is declared is the value it is defined with
+            Node *d = list[i]->k[0];
+            CType c = d->type;
+            c.len = d->k[1] ? int(constant(d->k[1])) : 1;
+            declare(d->op, c);
+            out << Lines{"(var " + name(d->op) + " " + sprintfValue(next) + ")"};
+            i++;
+            continue;
+        }
         if (list[i]->kind == Node::Decls) {
             for (Node *d: list[i]->k) {
                 for (const QString &l: decl(d, false)) {
@@ -1938,6 +2314,24 @@ Lines Translator::switchStmt(Node *n, bool tail)
     return braces(out);
 }
 
+// The comments before a line that no statement has got yet, and the one at the end of that line with a mark for
+// placed(). Names in them are written as LispBM has them.
+Lines Translator::commentsFor(int line, int *first)
+{
+    static const QRegularExpression nameRx("(?<=[a-z0-9])_(?=[a-z0-9])");
+    Lines res;
+    for (Comment &c: mComments) {
+        if (!c.used && (c.line < line || (c.line == line && !c.own))) {
+            c.used = true;
+            if (first && res.isEmpty()) {
+                *first = c.line;
+            }
+            res << (c.line == line ? ";< " : "; ") + QString(c.text).replace(nameRx, "-");
+        }
+    }
+    return res;
+}
+
 Lines Translator::functionDef(Node *f)
 {
     mScopes << QHash<QString, CType>();
@@ -1976,14 +2370,24 @@ QList<Item> Translator::run(const QString &src)
     program();
     // Their parameter names are not in the code, so they must not cause renames
     mIds.clear();
+    mRecord = mKeepComments;
     mToks = preprocess(lex(src, 1));
+    mRecord = false;
     mPos = 0;
     QList<Node *> nodes = program();
+    const Lines srcLines = src.split('\n');
 
     mScopes = {QHash<QString, CType>()};
     QList<Item> items;
     for (Node *n: nodes) {
         Item it{n->line, n->kind == Node::Func, {}};
+        int first = n->line;
+        QList<Lines> parts;
+        for (const QString &c: commentsFor(n->line, &first)) {
+            parts << Lines{c};
+        }
+        // An empty line before it in the code is one here too, as that is how the code is grouped
+        it.gap = mKeepComments && first >= 2 && srcLines.value(first - 2).trimmed().isEmpty();
         if (it.func) {
             it.lines = functionDef(n);
         } else if (n->kind == Node::Define) {
@@ -1995,7 +2399,48 @@ QList<Item> Translator::run(const QString &src)
                 it.lines += decl(d, true);
             }
         }
+        parts << it.lines;
+        it.lines.clear();
+        for (const Lines &l: placed(parts)) {
+            it.lines += l;
+        }
         items << it;
+    }
+    // A function with one of these names gets the events of its kind, for which LispBM needs a thread that receives
+    // them
+    static const QList<QPair<QString, QString>> events = {
+        {"on_can_sid", "((event-can-sid . ((? id) . (? data))) (%1 id data))"},
+        {"on_can_eid", "((event-can-eid . ((? id) . (? data))) (%1 id data))"},
+        {"on_data_rx", "((event-data-rx . (? data)) (%1 data))"}
+    };
+    Lines cases, enables;
+    for (const auto &e: events) {
+        const bool defined = std::any_of(nodes.begin(), nodes.end(), [&](Node *n) {
+            return n->kind == Node::Func && n->op == e.first;
+        });
+        if (mLispNames && defined) {
+            cases << "            " + e.second.arg(name(e.first));
+            enables << "(event-enable '" + e.second.section(' ', 0, 0).mid(2) + ")";
+        }
+    }
+    if (!cases.isEmpty()) {
+        Item it{nodes.last()->line + 1, false, {}};
+        it.lines << "(defun event-handler ()" << "    (loopwhile t" << "        (recv";
+        it.lines += cases;
+        it.lines << "            (_ nil))))" << "" << "(event-register-handler (spawn event-handler))";
+        it.lines += enables;
+        it.gap = true;
+        items << it;
+    }
+    if (!mImportOrder.isEmpty()) {
+        Item it{0, false, {}};
+        for (const QString &path: std::as_const(mImportOrder)) {
+            it.lines << QString("(import \"%1\" '%2)").arg(path, mImports[path]);
+        }
+        if (!items.isEmpty()) {
+            items[0].gap = true;
+        }
+        items.prepend(it);
     }
     return items;
 }
@@ -2027,7 +2472,7 @@ QString format(const QList<Item> &items)
     Lines out;
     bool lastFunc = false;
     for (const Item &it: items) {
-        if (!out.isEmpty() && (it.func || lastFunc)) {
+        if (!out.isEmpty() && (it.func || lastFunc || it.gap)) {
             out << "";
         }
         lastFunc = it.func;
@@ -2038,11 +2483,11 @@ QString format(const QList<Item> &items)
 
 }
 
-CToLisp CToLisp::translate(const QString &c)
+CToLisp CToLisp::translate(const QString &c, bool lispNames)
 {
     CToLisp res;
     try {
-        res.lisp = format(Translator().run(c));
+        res.lisp = format(Translator(lispNames, true).run(c));
     } catch (const Err &e) {
         res.error = e.msg;
         res.errorLine = e.line;

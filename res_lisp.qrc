@@ -81,47 +81,6 @@
         <file>res/LispBM/doc/images/ttf-img3.png</file>
         <file>res/LispBM/doc/images/ttf-img4.png</file>
         <file>res/LispBM/doc/images/ttf-img5.png</file>
-        <file>res/LispBM/Assistant/can_receive.lisp</file>
-        <file>res/LispBM/Assistant/can_send.lisp</file>
-        <file>res/LispBM/Assistant/can_timeout.lisp</file>
-        <file>res/LispBM/Assistant/adc_override.lisp</file>
-        <file>res/LispBM/Assistant/bms_cells.lisp</file>
-        <file>res/LispBM/Assistant/button_clicks.lisp</file>
-        <file>res/LispBM/Assistant/can_other_esc.lisp</file>
-        <file>res/LispBM/Assistant/eeprom_count.lisp</file>
-        <file>res/LispBM/Assistant/imu_angles.lisp</file>
-        <file>res/LispBM/Assistant/log_values.lisp</file>
-        <file>res/LispBM/Assistant/map_voltage.lisp</file>
-        <file>res/LispBM/Assistant/play_tones.lisp</file>
-        <file>res/LispBM/Assistant/qml_data.lisp</file>
-        <file>res/LispBM/Assistant/ride_modes.lisp</file>
-        <file>res/LispBM/Assistant/ride_modes_speed.lisp</file>
-        <file>res/LispBM/Assistant/uart_frames.lisp</file>
-        <file>res/LispBM/Assistant/util_angle.lisp</file>
-        <file>res/LispBM/Assistant/util_checksum.lisp</file>
-        <file>res/LispBM/Assistant/util_clamp.lisp</file>
-        <file>res/LispBM/Assistant/util_deadband.lisp</file>
-        <file>res/LispBM/Assistant/util_interpolate.lisp</file>
-        <file>res/LispBM/Assistant/util_lowpass.lisp</file>
-        <file>res/LispBM/Assistant/util_map_range.lisp</file>
-        <file>res/LispBM/Assistant/util_middle_of_3.lisp</file>
-        <file>res/LispBM/Assistant/util_speed.lisp</file>
-        <file>res/LispBM/Assistant/util_step_towards.lisp</file>
-        <file>res/LispBM/Assistant/eeprom.lisp</file>
-        <file>res/LispBM/Assistant/gpio_button.lisp</file>
-        <file>res/LispBM/Assistant/gpio_output.lisp</file>
-        <file>res/LispBM/Assistant/hill_hold.lisp</file>
-        <file>res/LispBM/Assistant/lowpass.lisp</file>
-        <file>res/LispBM/Assistant/once_when.lisp</file>
-        <file>res/LispBM/Assistant/pid_limit.lisp</file>
-        <file>res/LispBM/Assistant/plot_time.lisp</file>
-        <file>res/LispBM/Assistant/plot_xy.lisp</file>
-        <file>res/LispBM/Assistant/print_values.lisp</file>
-        <file>res/LispBM/Assistant/throttle_adc.lisp</file>
-        <file>res/LispBM/Assistant/throttle_ppm.lisp</file>
-        <file>res/LispBM/Assistant/throttle_points.lisp</file>
-        <file>res/LispBM/Assistant/warn_limited.lisp</file>
-        <file>res/LispBM/Assistant/window.lisp</file>
         <file>res/LispBM/Examples/c_block_crc.lbm</file>
         <file>res/LispBM/Examples/c_block_throttle.lbm</file>
         <file>res/LispBM/Examples/can_pos_follow.lbm</file>

@@ -2,7 +2,9 @@
 ; when: \bcanget\w*|\b(other|another|second|slave|master|rear|front) (esc|vesc|controller|motor)s?\b|\b(esc|vesc|controller|motor|device) (with|on|at) (the )?(can[- ])?id\b|\bcan[- ]id \d+\b|\boffline\b
 
 ; The other VESC has to send its status messages, or canget-rpm and the others give 0. They are selected
-; in VESC Tool on that VESC: App Settings > General > Can Messages Rate 1.
+; in VESC Tool on that VESC: App Settings > General > Can Messages Rate 1. The other values are canget-current
+; for the motor current, canget-current-in for the current from the battery, canget-duty, canget-temp-fet and
+; canget-temp-motor.
 (def other-id 10) ; The CAN ID of the other VESC
 
 (loopwhile t {

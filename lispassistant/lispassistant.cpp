@@ -18,9 +18,9 @@
     */
 
 #include "lispassistant.h"
-#include "lispaimodels.h"
+#include "widgets/lispaimodels.h"
 #include "lispailocal.h"
-#include "scripteditor.h"
+#include "widgets/scripteditor.h"
 #include "vescinterface.h"
 #include "dbcfile.h"
 #include "utility.h"
@@ -103,6 +103,12 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
     mNewTabButton->setToolTip(tr("Open the code of the last answer in a new tab"));
     mCopyButton = new QPushButton(tr("Copy"));
     mCopyButton->setToolTip(tr("Copy the code of the last answer"));
+    mRetryButton = new QPushButton(tr("Try Again"));
+    mRetryButton->setToolTip(tr("Ask for the last answer again when it is not right. The model starts over without the "
+                                "answer that it gave, and a new program is written in another way. What is written in "
+                                "the request field goes with it as what is wrong with the answer. Code of the answer "
+                                "that was inserted is taken out of the file first, unless the file was changed after "
+                                "that."));
 
     auto codeBar = new QHBoxLayout;
     codeBar->setContentsMargins(0, 0, 0, 0);
@@ -111,6 +117,7 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
     codeBar->addWidget(mNewTabButton);
     codeBar->addWidget(mCopyButton);
     codeBar->addStretch();
+    codeBar->addWidget(mRetryButton);
 
     mInput = new QPlainTextEdit;
     mInput->setMaximumHeight(fontMetrics().lineSpacing() * 5);
@@ -159,6 +166,7 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
     connect(mTaskBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, updatePlaceholder);
 
     connect(mSendButton, &QPushButton::clicked, this, &LispAssistant::send);
+    connect(mRetryButton, &QPushButton::clicked, this, &LispAssistant::retry);
     connect(mClearButton, &QToolButton::clicked, this, &LispAssistant::clear);
     connect(mSettingsButton, &QToolButton::clicked, this, [this]() { LispAiModels::open(this); });
 
@@ -183,6 +191,7 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
     connect(mConv, &LispAiConversation::failed, this, &LispAssistant::failed);
 
     setCode(QString());
+    setBusy(false);
     render();
 }
 
@@ -295,6 +304,7 @@ void LispAssistant::send()
         // Without a request the code from the DBC file is the answer
         if (request.isEmpty()) {
             mConv->clear();
+            setBusy(false);
             auto issues = LispAiCheck::check(code, file, platform, firmware);
             mTranscript += "```lisp\n" + code + "\n```\n\n";
             if (!issues.isEmpty()) {
@@ -330,6 +340,29 @@ void LispAssistant::send()
     setBusy(true);
     render();
     mConv->start(t, request, code, edit, context, tgt, platform, firmware);
+}
+
+// Asks the last request again, when its answer is not what was asked for
+void LispAssistant::retry()
+{
+    if (!mConv->canRetry()) {
+        return;
+    }
+
+    // The request is about the file as it was, so the code of the answer goes out of it again
+    auto editor = mEditor ? mEditor() : nullptr;
+    if (editor && !mInserted.isEmpty() && editor->codeEditor()->toPlainText() == mInserted) {
+        editor->codeEditor()->undo();
+    }
+    mInserted.clear();
+
+    const QString hint = mInput->toPlainText().trimmed();
+    mTranscript += "**" + tr("Try again") + (hint.isEmpty() ? "**" : ":** " + hint.toHtmlEscaped()) + "\n\n";
+    mInput->clear();
+    mAnswer.clear();
+    setBusy(true);
+    render();
+    mConv->retry(hint);
 }
 
 // Puts the code of the last answer in the file as it was checked, in one step to undo
@@ -418,6 +451,7 @@ void LispAssistant::insert()
     code->setTextCursor(cursor);
     code->centerCursor();
     code->setFocus();
+    mInserted = code->toPlainText();
 }
 
 // Where the code of the last answer goes: in place of the selection that the request was about, also when that was
@@ -513,6 +547,7 @@ void LispAssistant::failed(const QString &text, const QString &error)
 void LispAssistant::setCode(const QString &code)
 {
     mLastCode = code;
+    mInserted.clear();
     // Of the request that the code answers, as a later request can be about another place and get no code
     mCodeEdit = mEdit;
     mInsertButton->setEnabled(!code.isEmpty());
@@ -569,6 +604,7 @@ void LispAssistant::setBusy(bool busy)
     mSendButton->setText(busy ? tr("Stop") : tr("Send"));
     mTaskBox->setEnabled(!busy);
     mClearButton->setEnabled(!busy);
+    mRetryButton->setEnabled(!busy && mConv->canRetry());
 }
 
 bool LispAssistant::codeFromDbc(QString *code)

@@ -18,6 +18,7 @@
     */
 
 #include "lispaitrial.h"
+#include "codeloader.h"
 #include "ctolisp.h"
 #include <QRegularExpression>
 #include <QSet>
@@ -195,6 +196,14 @@ bool LispAiTrial::start(const QString &code, const QJsonObject &scenario)
     auto expanded = CToLisp::expandBlocks(code);
     mCode = (expanded.error.isEmpty() ? expanded.lisp : code).toUtf8();
     mCode.append('\0');
+    if (code.contains("(import ")) {
+        // As the upload packs it, without the two bytes of flags at the start
+        mCode = CodeLoader().lispPackImports(code).mid(2);
+        if (mCode.isEmpty()) {
+            busy = false;
+            return false;
+        }
+    }
     mScenario = scenario;
     mResult = Result();
     mEeprom.clear();
@@ -202,6 +211,9 @@ bool LispAiTrial::start(const QString &code, const QJsonObject &scenario)
     mWheelTurn = 0.0;
     mWheelPulse = 0.0;
     mWheelPeriod = 0.0;
+    mScreen = QImage();
+    mScreenColor = Qt::black;
+    mScreensSaved = 0;
     mNextFrame.clear();
     for (const auto &f: scenario["frames"].toArray()) {
         mNextFrame.append(f.toObject()["from"].toDouble());
@@ -250,6 +262,8 @@ void LispAiTrial::stop()
 void LispAiTrial::end()
 {
     stop();
+    saveScreens(1e9);
+    mResult.screen = mScreen;
 
     // LispBM prints an error in several parts, from the line with Error to the line in its source
     static const QRegularExpression startRx("^\\s*Error: ");
@@ -419,7 +433,7 @@ double LispAiTrial::hostGet(void *host, const char *what, int id)
     } else if (w == "fault") {
         return 0;
     } else if (w == "vin") {
-        return 50.4;
+        return t->signal(w, t->mTime.elapsed() / 1000.0, 50.4);
     } else if (w == "gpio") {
         return round(t->signal(w, t->mTime.elapsed() / 1000.0, 1.0));
     } else if (w == "speed-last-time" || w == "speed-age") {
@@ -443,8 +457,8 @@ double LispAiTrial::hostGet(void *host, const char *what, int id)
     static const QHash<QString, double> bms = {{"bms-cell-num", 12.0}, {"bms-v-cell", 3.9}, {"bms-v-tot", 46.8},
                                                {"bms-temp-adc-num", 4.0}, {"bms-temps-adc", 25.0}, {"bms-temp-ic", 30.0},
                                                {"bms-temp-cell-max", 26.0}, {"bms-i-in", 2.0}, {"bms-i-in-ic", 2.0}};
-    // Values of other devices, which are the same as those of this one
-    return w.startsWith("bms-") ? bms.value(w, 0.5) : t->signal(w, t->mTime.elapsed() / 1000.0, 0.0);
+    // Or what the scenario has for it. Values of other devices are the same as those of this one.
+    return t->signal(w, t->mTime.elapsed() / 1000.0, w.startsWith("bms-") ? bms.value(w, 0.5) : 0.0);
 }
 
 void LispAiTrial::hostSet(void *host, const char *what, int id, double value)
@@ -494,9 +508,44 @@ bool LispAiTrial::hostEeprom(void *host, int addr, uint32_t *value, bool store)
     return true;
 }
 
+void LispAiTrial::saveScreens(double time)
+{
+    const auto screens = mScenario.value("screens").toArray();
+    while (mScreensSaved < screens.size() && screens.at(mScreensSaved).toArray().at(0).toDouble() <= time) {
+        mScreen.save(screens.at(mScreensSaved).toArray().at(1).toString());
+        mScreensSaved++;
+    }
+}
+
+// An image at a place, or without an image the color that the display is cleared with
 void LispAiTrial::hostDisplay(void *host, int x, int y, int w, int h, const uint32_t *rgb, uint32_t color)
 {
-    Q_UNUSED(rgb)
-    Q_UNUSED(color)
-    static_cast<LispAiTrial*>(host)->record("display", -1, 0.0, QString("%1 %2 %3 %4").arg(x).arg(y).arg(w).arg(h));
+    auto t = static_cast<LispAiTrial*>(host);
+    t->record("display", -1, 0.0, QString("%1 %2 %3 %4").arg(x).arg(y).arg(w).arg(h));
+
+    QMutexLocker locker(&t->mLock);
+    if (!t->mKeep) {
+        return;
+    }
+    t->saveScreens(t->mTime.elapsed() / 1000.0);
+    if (!rgb) {
+        t->mScreenColor = QColor::fromRgb(color);
+        t->mScreen.fill(t->mScreenColor);
+        return;
+    }
+    if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 2000 || y + h > 2000) {
+        return;
+    }
+
+    if (x + w > t->mScreen.width() || y + h > t->mScreen.height()) {
+        const QImage old = t->mScreen;
+        t->mScreen = QImage(qMax(old.width(), x + w), qMax(old.height(), y + h), QImage::Format_RGB32);
+        t->mScreen.fill(t->mScreenColor);
+        for (int j = 0; j < old.height(); j++) {
+            memcpy(t->mScreen.scanLine(j), old.constScanLine(j), 4 * size_t(old.width()));
+        }
+    }
+    for (int j = 0; j < h; j++) {
+        memcpy(t->mScreen.scanLine(y + j) + 4 * x, rgb + j * w, 4 * size_t(w));
+    }
 }

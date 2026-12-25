@@ -20,7 +20,7 @@
 #include "helppanel.h"
 #include "helpdialog.h"
 #include "helpask.h"
-#include "lispai.h"
+#include "llmclient.h"
 #include "lispailocal.h"
 #include "vescinterface.h"
 #include "utility.h"

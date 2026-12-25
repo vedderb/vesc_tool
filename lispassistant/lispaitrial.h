@@ -25,6 +25,8 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QColor>
+#include <QImage>
 #include <QMutex>
 #include <QThread>
 #include <QTimer>
@@ -48,6 +50,8 @@ public:
         // The code reads a throttle, and drives with a lot of current when that is released in the default scenario
         bool drivesAtRest = false;
         bool ran = false;
+        // What the code had drawn on the display when the trial ended, which is null when it drew nothing
+        QImage screen;
     };
 
     explicit LispAiTrial(QObject *parent = nullptr);
@@ -62,7 +66,10 @@ public:
     static QStringList problems(const Result &r, const QString &taskId = QString());
 
     // The scenario has seconds, signals as points of time and value for each name, and frames. It can also have wheel,
-    // the circumference in m of the wheel with the speed sensor.
+    // the circumference in m of the wheel with the speed sensor, and screens, a list of a time and a file name each,
+    // to save what the code has drawn on the display until then as an image.
+    // Imports come with the code as in an upload, so libraries and fonts among the packages are there. With an
+    // import that is not found there is no trial.
     bool start(const QString &code, const QJsonObject &scenario);
     void stop();
 
@@ -86,11 +93,17 @@ private:
     double mWheelTurn = 0.0;
     double mWheelPulse = 0.0;
     double mWheelPeriod = 0.0;
+    // What the code has drawn on the display, which is as large as what was drawn, the color that the code cleared
+    // it with, and how many of the screens of the scenario are saved
+    QImage mScreen;
+    QColor mScreenColor;
+    int mScreensSaved = 0;
 
     void step();
     double signal(const QString &name, double t, double def) const;
     double wheel(bool age);
     void record(const QString &what, int id, double value, const QString &text = QString());
+    void saveScreens(double time);
     void end();
 
     static void hostPrint(void *host, const char *str);

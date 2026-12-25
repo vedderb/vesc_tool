@@ -55,7 +55,6 @@ HEADERS += \
     $$PWD/nrfpair.h \
     $$PWD/scripteditor.h \
     $$PWD/lispaimodels.h \
-    $$PWD/lispassistant.h \
     $$PWD/vtextbrowser.h \
     $$PWD/parameditstring.h \
     $$PWD/paramdialog.h \
@@ -102,7 +101,6 @@ SOURCES += \
     $$PWD/nrfpair.cpp \
     $$PWD/scripteditor.cpp \
     $$PWD/lispaimodels.cpp \
-    $$PWD/lispassistant.cpp \
     $$PWD/vtextbrowser.cpp \
     $$PWD/parameditstring.cpp \
     $$PWD/paramdialog.cpp \

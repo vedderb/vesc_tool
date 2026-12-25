@@ -24,11 +24,13 @@
 #include "ctolisp.h"
 #include <QLispCompleter>
 #include <QLanguage>
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
 #include <QStandardPaths>
 #include <QSettings>
+#include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -220,6 +222,15 @@ void LispAiIndex::update()
     }
     mAvgLength = mChunks.isEmpty() ? 1.0 : double(total) / mChunks.size();
 
+    static const QRegularExpression symbolRx("'\\(?([a-z][a-z0-9-]*)");
+    mSymbols.clear();
+    for (const auto &c: std::as_const(mChunks)) {
+        auto it = symbolRx.globalMatch(c.text);
+        while (it.hasNext()) {
+            mSymbols.insert(it.next().captured(1));
+        }
+    }
+
     // Examples run where all the functions that they use are
     for (auto &c: mChunks) {
         if (c.kind != Example) {
@@ -383,11 +394,17 @@ void LispAiIndex::readDocs(const QStringList &paths)
             c.platforms = "Express";
         }
 
+        // The form in the display reference leaves out the text
+        doc.replace("`(img-text image x1 y1 fg bg font)`", "`(img-text image x1 y1 fg bg font text)`");
         c.text = condense(doc);
 
         // What an entry leaves out and models then guess, such as 5 V for the whole range of an ADC pin
         static const QHash<QString, QString> notes = {
-            {"get-adc", "The result is a float in V: 0.0 to 3.3 over the whole range of the pin."}};
+            {"get-adc", "The result is a float in V: 0.0 to 3.3 over the whole range of the pin."},
+            {"canget-speed", "On VESC Express the result is the ERPM of the motor and not the speed, as it does not "
+                             "have the motor and wheel settings of the motor controller."},
+            {"canget-dist", "On VESC Express the result is the tachometer value and not meters, as it does not have "
+                            "the motor and wheel settings of the motor controller."}};
         c.note = notes.value(name);
         add(c);
     };
@@ -828,6 +845,24 @@ static int editDistance(const QString &a, const QString &b)
         std::swap(prev, cur);
     }
     return prev[b.size()];
+}
+
+// The function that a name is one letter from, when there is exactly one, as that is a slip and no other function
+QString LispAiIndex::oneLetterFrom(const QString &name, const QString &platform, const QString &firmware) const
+{
+    QString res;
+    for (auto it = mFunctions.constBegin(); it != mFunctions.constEnd(); ++it) {
+        const Chunk &chunk = mChunks.at(it.value());
+        if (qAbs(it.key().size() - name.size()) > 1 || !chunk.hardware.isEmpty() ||
+                !isAvailable(chunk, platform, firmware) || editDistance(name, it.key()) != 1) {
+            continue;
+        }
+        if (!res.isEmpty()) {
+            return QString();
+        }
+        res = it.key();
+    }
+    return res;
 }
 
 // Documented names that are close to a name that is not, by spelling or by the parts between the dashes
@@ -1441,6 +1476,9 @@ public:
     int inUnknown = 0; // Inside the arguments of something that can be a macro
     QList<LispAiCheck::Issue> issues;
     QSet<QString> defined;
+    // How many arguments the functions of the code take, -1 for one that is defined more than once, and their forms
+    QHash<QString, int> params;
+    QHash<QString, QString> forms;
     bool nativeLib = false;
     QString platform;
     QString firmware;
@@ -1619,6 +1657,13 @@ public:
             return;
         }
         if (h == "setq" || h == "set" || h == "setvar" || h == "var") {
+            // LispBM takes the first value and leaves the others out without an error
+            if (h == "var" && args > 2 && n.kids.at(1).type == Node::Symbol) {
+                issue(n.line, "var values " + QString::number(n.start),
+                      QString("Line %1: `var` takes one value, and this one has %2, of which only the first is used. "
+                              "Calculate with them, as in `(var %3 (* a b))`.")
+                      .arg(n.line).arg(args - 1).arg(n.kids.at(1).text), true);
+            }
             from(n, 2);
             return;
         }
@@ -1740,6 +1785,13 @@ public:
     void call(const Node &head, int args) {
         const QString &name = head.text;
         if (defined.contains(name)) {
+            // More are allowed, as a function gets them with rest-args. With fewer LispBM stops with an error that
+            // does not name the function.
+            if (args < params.value(name, -1) && !inUnknown) {
+                issue(head.line, "params " + name,
+                      QString("Line %1: `%2` is called with %3 argument(s), but it is defined with %4, as `%5`.")
+                      .arg(head.line).arg(name).arg(args).arg(params.value(name)).arg(forms.value(name)), true);
+            }
             return;
         }
 
@@ -1755,6 +1807,22 @@ public:
         auto f = index.function(name, platform);
         if (!f) {
             return;
+        }
+
+        // VESC Express does not have the motor and wheel settings, so its firmware gives the ERPM and the tachometer
+        // value where the motor controller calculates the speed and the distance. An answer that shows them as km/h
+        // on a display looks right and is not.
+        if (platform == "Express" && (name == "canget-speed" || name == "canget-dist")) {
+            issue(head.line, "express " + name,
+                  QString(name == "canget-speed" ?
+                              "Line %1: on VESC Express `canget-speed` gives the ERPM of the motor and not the speed, "
+                              "as VESC Express does not have the motor and wheel settings. Use `(canget-rpm id)` and "
+                              "calculate the speed in m/s with values that the code defines: ERPM / pole pairs / gear "
+                              "ratio / 60 * wheel diameter in m * 3.14159." :
+                              "Line %1: on VESC Express `canget-dist` gives the tachometer value and not meters, as "
+                              "VESC Express does not have the motor and wheel settings. The distance in m is the "
+                              "tachometer value / (pole pairs * 6) / gear ratio * wheel diameter in m * 3.14159, with "
+                              "values that the code defines.").arg(head.line), true);
         }
 
         if (!platform.isEmpty() && platform != "BMS" && !f->platforms.isEmpty() && !f->platforms.contains(platform)) {
@@ -1888,11 +1956,63 @@ QList<LispAiCheck::Issue> LispAiCheck::check(const QString &codeIn, const QStrin
     auto contextForms = Reader(context).readAll();
     for (const auto &f: forms + contextForms) {
         collect(f, c.defined, c.nativeLib);
+        if (symbolAt(f, 0) == "defun" && f.kids.size() > 2 && f.kids.at(2).type == Node::List) {
+            const QString name = symbolAt(f, 1);
+            c.params.insert(name, c.params.contains(name) ? -1 : f.kids.at(2).kids.size());
+            QStringList form = {name};
+            for (const auto &k: f.kids.at(2).kids) {
+                form.append(k.text);
+            }
+            c.forms.insert(name, "(" + form.join(' ') + ")");
+        }
     }
     c.defined.remove(QString());
 
     for (const auto &f: forms) {
         c.expr(f);
+    }
+
+    // A number or a symbol as the font of a text, which models write when they did not import a font
+    static const QRegularExpression fontRx("\\(img-text(?:\\s+[^\\s()\"']+|\\s+\\((?:[^()]|\\([^()]*\\))*\\)){5}\\s+"
+                                           "(-?\\d[\\w.]*|'[\\w-]+|nil)[\\s)]");
+    const auto font = fontRx.match(code);
+    if (font.hasMatch()) {
+        c.issue(code.left(font.capturedStart()).count('\n') + 1, "img-text-font",
+                QString("Line %1: `%2` is not a font for `img-text`. The file library has one that is imported at the "
+                        "start of the code and then given by its name: `(import \"pkg::font_16_26@://vesc_packages/"
+                        "lib_files/files.vescpkg\" 'font)`. Each of its characters is 16 wide and 26 high.")
+                .arg(code.left(font.capturedStart()).count('\n') + 1).arg(font.captured(1)), true);
+    }
+
+    // A display that the code loads is not started without disp-reset, which models leave out
+    static const QRegularExpression loadRx("\\((disp-load-[\\w-]+)");
+    const auto load = loadRx.match(code);
+    if (load.hasMatch() && !code.contains("(disp-reset")) {
+        const int line = code.left(load.capturedStart()).count('\n') + 1;
+        c.issue(line, "disp-reset", QString("Line %1: the display is not started. Call `(disp-reset)` once after `%2`.")
+                .arg(line).arg(load.captured(1)), true);
+    }
+
+    // A file that a package of VESC Tool does not have, such as a font in a size that the model made up. The upload
+    // stops at it, and so does a trial run.
+    static const QRegularExpression pkgRx("\\(import\\s+\"pkg::([^@\"]+)@(://vesc_packages/[^\"]+)\"");
+    auto pkgs = pkgRx.globalMatch(code);
+    while (pkgs.hasNext()) {
+        const auto m = pkgs.next();
+        CodeLoader loader; // Before the file is opened, as it loads the packages
+        QFile file(QFileInfo(m.captured(2)).absoluteFilePath());
+        QStringList has;
+        for (const auto &i: loader.lispUnpackImports(file.open(QIODevice::ReadOnly) ?
+                                                     loader.unpackVescPackage(file.readAll()).lispData :
+                                                     QByteArray()).second) {
+            has.append(i.first);
+        }
+        if (!has.isEmpty() && !has.contains(m.captured(1))) {
+            const int line = code.left(m.capturedStart()).count('\n') + 1;
+            c.issue(line, "import " + m.captured(1),
+                    QString("Line %1: the package has no file `%2` to import. It has `%3`.")
+                    .arg(line).arg(m.captured(1), has.join("`, `")), true);
+        }
     }
 
     // A library among the packages that is used but never started, as small models leave out the lines before the
@@ -2732,6 +2852,8 @@ QString LispAiCheck::fixBrackets(const QString &code)
 
 namespace {
 QVector<QPair<QString, QString>> helperFunctions();
+bool drawsOnDisplay(const QString &request);
+bool recipeHasSymbol(const QString &name);
 }
 
 bool LispAiCheck::isSyntaxError(const QList<Issue> &issues)
@@ -3193,6 +3315,147 @@ static QString withConversions(const QString &lisp, const QHash<QString, QString
         }
     }
     return res;
+}
+
+QString LispAiCheck::translateCProgram(const QString &answer, QString *error)
+{
+    static const QRegularExpression blockRx("```[ \\t]*[A-Za-z0-9_+-]*[ \\t]*\\n(.*?)(```|$)",
+                                            QRegularExpression::DotMatchesEverythingOption);
+    QString c;
+    auto it = blockRx.globalMatch(answer);
+    while (it.hasNext()) {
+        const QString block = it.next().captured(1).trimmed();
+        if (block.size() > c.size()) {
+            c = block;
+        }
+    }
+
+    // Without a fence the code starts at the first line that C can start with
+    static const QRegularExpression startRx("^(?:lbm_value|u?int\\d*(?:_t)?|float|double|bool|char|void|unsigned|"
+                                            "static|const|#define|//) ",
+                                            QRegularExpression::MultilineOption);
+    const auto start = startRx.match(answer);
+    if (c.isEmpty() && !answer.contains("```") && start.hasMatch() && answer.contains("main(")) {
+        c = answer.mid(start.capturedStart()).trimmed();
+    }
+
+    // A function that is called by its name in LispBM, with the - that C takes for a minus
+    static const QRegularExpression dashedRx("\\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+(?=\\()");
+    auto dashed = dashedRx.globalMatch(c);
+    while (dashed.hasNext()) {
+        const auto m = dashed.next();
+        if (LispAiIndex::instance().function(m.captured())) {
+            c.replace(m.capturedStart(), m.capturedLength(), m.captured().replace('-', '_'));
+        }
+    }
+
+    QString reason;
+    QString lisp;
+    if (c.isEmpty()) {
+        reason = "There is no code in a ```c block in the answer.";
+    } else {
+        const CToLisp res = CToLisp::translate(c, true);
+        lisp = res.lisp.trimmed() + "\n";
+        // The line as the model wrote it, as it does not count lines well
+        reason = res.error.isEmpty() ? QString() :
+                                       QString("%1 In this line: %2")
+                                       .arg(res.error, c.section('\n', res.errorLine - 1, res.errorLine - 1).trimmed());
+    }
+    // LispBM runs a file from its start, so the function where a program in C starts is called at its end
+    static const QRegularExpression mainRx("^\\((?:defun|defunret) main \\(\\)", QRegularExpression::MultilineOption);
+    if (reason.isEmpty() && !lisp.contains(mainRx)) {
+        reason = "There is no void main(void) in the code, which is where the script starts.";
+    }
+    if (error) {
+        *error = reason;
+    }
+    return reason.isEmpty() ? lisp + "\n(main)\n" : QString();
+}
+
+QString LispAiCheck::madeUpSymbols(const QString &lisp)
+{
+    static const QRegularExpression textRx("\"(?:[^\"\\\\]|\\\\.)*\"|^\\(import .*$",
+                                           QRegularExpression::MultilineOption);
+    static const QRegularExpression symbolRx("(?<=[\\s(])'\\(?([a-z][a-z0-9-]*)");
+    const QSet<QString> &known = LispAiIndex::instance().symbols();
+    QStringList made;
+    QStringList similar;
+    auto sym = symbolRx.globalMatch(QString(lisp).remove(textRx));
+    while (sym.hasNext()) {
+        const QString name = sym.next().captured(1);
+        if (known.contains(name) || recipeHasSymbol(name) || made.contains("`'" + name + "`")) {
+            continue;
+        }
+        made.append("`'" + name + "`");
+        // Those of the same group, such as the values of the BMS, with the ones that share most words first
+        const QStringList words = name.split('-');
+        QList<QPair<int, QString>> group;
+        for (const QString &k: known) {
+            if (k.startsWith(words.first() + "-")) {
+                const QStringList other = k.split('-');
+                group.append({-int(std::count_if(other.begin(), other.end(), [&](const QString &w) {
+                    return words.contains(w);
+                })), k});
+            }
+        }
+        std::sort(group.begin(), group.end());
+        for (const auto &g: group.mid(0, 10)) {
+            similar.append("`'" + g.second + "`");
+        }
+    }
+    if (made.isEmpty()) {
+        return QString();
+    }
+    similar.removeDuplicates();
+    return QString("%1 %2 not defined in the code and %3 of the reference. %4")
+            .arg(made.join(", "), made.size() > 1 ? "are" : "is", made.size() > 1 ? "no symbols" : "not a symbol",
+                 similar.isEmpty() ? "Use what the reference or an example has in that place." :
+                                     "Symbols that exist: " + similar.join(", ") + ".");
+}
+
+QString LispAiCheck::inCTerms(QString text)
+{
+    static const QRegularExpression lineRx("\\bLine \\d+: ");
+    static const QRegularExpression tickRx("`([^`]+)`|\\b(?:In|bound to): ([^\\s,.]+)");
+    static const QRegularExpression callRx("^\\(([^\\s()']+)((?: [^\\s()]+)*)\\)$");
+    static const QRegularExpression symbolRx("'([a-z][a-z0-9-]*)");
+    static const QRegularExpression dashRx("(?<=[A-Za-z0-9])-(?=[A-Za-z])");
+    text.remove(lineRx);
+
+    QString res;
+    int last = 0;
+    auto it = tickRx.globalMatch(text);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        const int group = m.captured(1).isEmpty() ? 2 : 1;
+        QString s = m.captured(group);
+        // A symbol is in capitals in C
+        auto sym = symbolRx.globalMatch(s);
+        QString caps;
+        int at = 0;
+        while (sym.hasNext()) {
+            const auto q = sym.next();
+            caps += s.mid(at, q.capturedStart() - at) + q.captured(1).toUpper();
+            at = q.capturedEnd();
+        }
+        s = caps + s.mid(at);
+        static const QRegularExpression importRx("^\\(import (\"[^\"]+\") ([A-Za-z][A-Za-z0-9-]*)\\)$");
+        const auto import = importRx.match(s);
+        const auto call = callRx.match(s);
+        if (import.hasMatch()) {
+            // A file is imported with a declaration in C
+            s = QString("lbm_value %1 = import(%2);").arg(import.captured(2).toLower().replace('-', '_'),
+                                                         import.captured(1));
+        } else {
+            if (call.hasMatch()) {
+                s = call.captured(1) + "(" + call.captured(2).trimmed().split(' ', Qt::SkipEmptyParts).join(", ") + ")";
+            }
+            s.replace(dashRx, "_");
+        }
+        res += text.mid(last, m.capturedStart(group) - last) + s;
+        last = m.capturedEnd(group);
+    }
+    return res + text.mid(last);
 }
 
 QString LispAiCheck::translateC(const QString &answer, const QString &name, const QStringList &params, QString *error)
@@ -4246,11 +4509,48 @@ LispAiTask LispAiPrompt::taskFor(const LispAiTask &t, const QString &request, co
     static const QRegularExpression without("\\b(instead of|rather than|without|not|no|don'?t|remove|stop)\\b[^,.;]*", opt);
     const QString wanted = QString(request).remove(without);
     for (const auto &p: topics) {
-        if (p.second.match(wanted).hasMatch()) {
+        // A graph that the code draws on a display is not a plot in VESC Tool
+        if (p.second.match(wanted).hasMatch() && !(p.first == "plot" && drawsOnDisplay(wanted))) {
             return task(p.first);
         }
     }
     return t;
+}
+
+namespace {
+// A text of the prompts for a model that writes C: what is in ( ) and starts with a function of the reference is a call
+// of LispBM, which gets the form of C
+QString proseInC(const QString &text)
+{
+    static const QRegularExpression callRx("\\(([^\\s()]+)(?: [^()]*)?\\)");
+    QString res;
+    int last = 0;
+    auto it = callRx.globalMatch(text);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        const bool call = LispAiIndex::instance().function(m.captured(1));
+        res += text.mid(last, m.capturedStart() - last) + (call ? "`" + m.captured() + "`" : m.captured());
+        last = m.capturedEnd();
+    }
+    return LispAiCheck::inCTerms(res + text.mid(last)).remove('`');
+}
+
+QString commonSignals()
+{
+    return "Common signals and commands of a motor controller:\n"
+           "- (get-speed) is the vehicle speed in m/s, times 3.6 is km/h. (get-rpm) is the ERPM.\n"
+           "- (get-current) is the motor current and (get-current-in) the battery current in A. (get-vin) is the "
+           "battery voltage. Battery power in W is (* (get-vin) (get-current-in)).\n"
+           "- (get-duty) is -1.0 to 1.0, times 100 is percent. (get-batt) is the battery level from 0.0 to 1.0.\n"
+           "- (get-temp-mot) and (get-temp-fet) are in degrees C.\n"
+           "- (get-adc 0) is the voltage on ADC1 and (get-adc 1) that on ADC2. (get-adc-decoded 0) is not a voltage "
+           "but the throttle from 0.0 to 1.0. (get-ppm) is -1.0 to 1.0.\n"
+           "- (set-current-rel x) drives with -1.0 to 1.0 of the maximum current, so divide percent by 100.0. "
+           "(set-current x) drives in A, "
+           "(set-brake x) brakes in A and (set-handbrake x) holds in A at standstill.\n"
+           "- (conf-set 'l-current-max-scale x) scales the maximum motor current with 0.0 to 1.0.\n"
+           "- Functions that start with canget- and canset- are only for other devices on the CAN-bus.\n\n";
+}
 }
 
 QString LispAiPrompt::systemPrompt(bool edit, bool explain)
@@ -4275,20 +4575,7 @@ QString LispAiPrompt::systemPrompt(bool edit, bool explain)
            "- Comments start with ; and are one short line. They say what the code does, never what you consider "
            "or doubt.\n"
            "- There is no setf, incf, defvar, dotimes, format or other function from Common Lisp, Scheme or "
-           "Clojure unless the reference lists it.\n\n"
-           "Common signals and commands of a motor controller:\n"
-           "- (get-speed) is the vehicle speed in m/s, times 3.6 is km/h. (get-rpm) is the ERPM.\n"
-           "- (get-current) is the motor current and (get-current-in) the battery current in A. (get-vin) is the "
-           "battery voltage. Battery power in W is (* (get-vin) (get-current-in)).\n"
-           "- (get-duty) is -1.0 to 1.0, times 100 is percent. (get-batt) is the battery level from 0.0 to 1.0.\n"
-           "- (get-temp-mot) and (get-temp-fet) are in degrees C.\n"
-           "- (get-adc 0) is the voltage on ADC1 and (get-adc 1) that on ADC2. (get-adc-decoded 0) is not a voltage "
-           "but the throttle from 0.0 to 1.0. (get-ppm) is -1.0 to 1.0.\n"
-           "- (set-current-rel x) drives with -1.0 to 1.0 of the maximum current, so divide percent by 100.0. "
-           "(set-current x) drives in A, "
-           "(set-brake x) brakes in A and (set-handbrake x) holds in A at standstill.\n"
-           "- (conf-set 'l-current-max-scale x) scales the maximum motor current with 0.0 to 1.0.\n"
-           "- Functions that start with canget- and canset- are only for other devices on the CAN-bus.\n\n";
+           "Clojure unless the reference lists it.\n\n" + commonSignals();
     if (explain) {
         // The reference is never complete, and small models call everything that is not in it undefined
         return res + "The reference that you get is a small part of the documentation. LispBM and VESC have many more "
@@ -4324,6 +4611,9 @@ public:
         mBudget(budget), mUsed(used), mPlatform(platform), mFirmware(firmware), mHardware(hardware) {}
 
     QString text;
+    // If it has something that only a controller has, or a library among the packages. The documentation of those has
+    // its examples in LispBM.
+    bool lispOnly = false;
 
     void add(const LispAiIndex::Chunk *c, int maxChars) {
         // Of a function with an entry for each platform, the one for this platform
@@ -4343,6 +4633,7 @@ public:
         }
         mHave.insert(c);
         text += r + "\n\n";
+        lispOnly = lispOnly || !c->hardware.isEmpty();
         if (mUsed) {
             mUsed->append(key);
         }
@@ -4363,6 +4654,7 @@ public:
     void addLibraries(const QString &request) {
         for (const auto &c: mIndex.libraryParts(request)) {
             add(c, 900);
+            lispOnly = true;
         }
     }
 
@@ -4502,6 +4794,17 @@ private:
 
 // What common requests need. The words of a request often do not appear in the names or the documentation of the
 // functions, such as LED and gpio-write.
+// Whether a request is about drawing on a display. Not the verb, as in display the speed, and not a display that
+// gets its values over the CAN-bus.
+bool drawsOnDisplay(const QString &request)
+{
+    static const QRegularExpression rx(
+                "\\b(the|a|an|my|this|its|oled|lcd|tft|colou?r|small|round) (\\d+ ?x ?\\d+ )?(\\w+ )?"
+                "(display|screen)\\b(?! (over|via|on|with|through|by) (the )?(can|uart|serial|ble|bluetooth|wifi)\\b)|"
+                "(?<!fuel )\\b(gauge|speedometer)\\b", QRegularExpression::CaseInsensitiveOption);
+    return rx.match(request).hasMatch();
+}
+
 QStringList topicFunctions(const QString &request)
 {
     static const QVector<QPair<QString, QStringList>> topics = {
@@ -4544,6 +4847,9 @@ QStringList topicFunctions(const QString &request)
             res += t.second;
         }
     }
+    if (drawsOnDisplay(request)) {
+        res += QStringList({"img-buffer", "disp-render", "img-text"});
+    }
     res.removeDuplicates();
     return res;
 }
@@ -4557,6 +4863,11 @@ struct Recipe {
     QString code;
     // A function to use in code and not a way to do something, from a file with util_ at the start of its name
     bool helper = false;
+    // For drawing on a display, from a file with disp_ at the start of its name
+    bool display = false;
+    QString file;
+    // The same in C, from a file with the same name that ends with .c, for requests that are answered in C
+    QString c;
 };
 
 const QVector<Recipe> &recipes()
@@ -4576,11 +4887,25 @@ const QVector<Recipe> &recipes()
                                         QRegularExpression::CaseInsensitiveOption);
             r.code = text.section('\n', 2).trimmed();
             r.helper = name.startsWith("util_");
+            r.display = name.startsWith("disp_");
+            r.file = name;
+            QFile c(dir.filePath(QString(name).replace(".lisp", ".c")));
+            if (c.open(QIODevice::ReadOnly)) {
+                r.c = QString::fromUtf8(c.readAll()).trimmed();
+            }
             res.append(r);
         }
         return res;
     }();
     return list;
+}
+
+// If one of the recipes has the name as a symbol
+bool recipeHasSymbol(const QString &name)
+{
+    return std::any_of(recipes().begin(), recipes().end(), [&](const Recipe &r) {
+        return r.code.contains("'" + name) || r.code.contains("'(" + name);
+    });
 }
 
 // The functions of the helper recipes by their names
@@ -4597,11 +4922,14 @@ QVector<QPair<QString, QString>> helperFunctions()
     return res;
 }
 
-QString recipesFor(const QString &request, const QString &taskId, int num, const QString &platform)
+QString recipesFor(const QString &request, const QString &taskId, int num, const QString &platform, bool inC = false)
 {
     // Those that match the most of the request
     QVector<QPair<int, const Recipe*>> found;
     for (const auto &r: recipes()) {
+        if (inC && r.c.isEmpty()) {
+            continue;
+        }
         int score = r.when.match(taskId).hasMatch() ? 5 : 0;
         QSet<QString> words;
         auto it = r.when.globalMatch(request);
@@ -4616,6 +4944,27 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
         }
     }
     std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+
+    // An example for a display has all of a program, so the best one comes first. Next to it comes an example for what
+    // the display shows when more than one word of the request asks for it, and else a second one for a display.
+    // Not the example for another VESC: those for a display read its values themselves, and its handling of a VESC
+    // that is offline got mixed in. And no helper functions, as a display is on a VESC Express, which does not have
+    // the settings of the motor that the one for the speed reads.
+    for (int i = 0; i < found.size(); i++) {
+        if (found.at(i).second->display) {
+            found.move(i, 0);
+            for (int j = found.size() - 1; j > 0; j--) {
+                const Recipe &r = *found.at(j).second;
+                if (r.file == "can_other_esc.lisp" || (!r.display && (r.helper || found.at(j).first < 4))) {
+                    found.remove(j);
+                }
+            }
+            std::stable_sort(found.begin() + 1, found.end(), [](const auto &a, const auto &b) {
+                return !a.second->display && b.second->display;
+            });
+            break;
+        }
+    }
 
     // Helper functions come on top of the examples, as they are short and code often needs one of each. Not one
     // for what an example has a function for, as two versions of a function end up mixed in the answer.
@@ -4636,13 +4985,16 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
             }
             // The pins of VESC Express are numbers. It does not have the names of the pins of the motor controllers,
             // which end up in its code otherwise.
-            QString code = r.code;
+            QString code = inC ? r.c : r.code;
             if (platform == "Express") {
-                code.replace("'pin-rx", "3");
+                code.replace(inC ? "PIN_RX" : "'pin-rx", "3");
             }
             // Or the model calls the function as if LispBM had it
-            res += "### " + r.title + (helper ? ". Not a part of LispBM, so code that uses it has to define it like this" :
-                                                "") + "\n```lisp\n" + code + "\n```\n\n";
+            res += "### " + r.title + (!helper ? "" : inC ? ". Not a function of the device, so code that uses it has "
+                                                            "to define it like this" :
+                                                      ". Not a part of LispBM, so code that uses it has to define it "
+                                                      "like this") +
+                    (inC ? "\n```c\n" : "\n```lisp\n") + code + "\n```\n\n";
             (helper ? helpers : num) += helper ? 1 : -1;
             defined += names;
         }
@@ -4659,7 +5011,8 @@ QString unitsOf(const QString &request, const QString &code)
     static const QRegularExpression cubic("\\b(cubic|quadratic|squared?)\\b", opt);
     QStringList res;
     auto it = speed.globalMatch(request);
-    while (it.hasNext()) {
+    // Not for a display, which shows the speed in the unit of the request
+    while (it.hasNext() && !drawsOnDisplay(request)) {
         auto m = it.next();
         double v = m.captured(1).toDouble() / (m.captured(2).startsWith('m', Qt::CaseInsensitive) ? 2.23694 : 3.6);
         res.append("(get-speed) is in m/s, so " + m.captured(0) + " is " + QString::number(v, 'f', 3) + " there");
@@ -4942,7 +5295,7 @@ static bool asksOnlyToExplain(const QString &request)
 QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request, const QString &code,
                                   const LispAiEdit &edit, const QString &target, const QString &platform,
                                   const QString &firmware, int budgetChars, QStringList *usedDocs,
-                                  const QString &context, const QString &facts)
+                                  const QString &context, const QString &facts, bool *inC)
 {
     auto &index = LispAiIndex::instance();
     QString file = edit.isAbout(request) ? edit.view(fileChars(), request) : QString();
@@ -4963,6 +5316,12 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     ref.addHardware(request, code + edit.file);
     ref.addLibraries(request);
     ref.addTopics(topicFunctions(request));
+    // An answer in C would have to write the examples of a controller or a library again in C, and the lists that
+    // their functions take have no form there
+    if (inC && ref.lispOnly) {
+        *inC = false;
+    }
+    const bool asC = inC && *inC;
     const bool inFile = !file.isEmpty() && task.writesCode;
     const bool editing = inFile && edit.isInside();
 
@@ -4982,8 +5341,8 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
 
     // What the search finds is only partly useful, so there is less of it when there is something better
     // Selected code is the example for its new version.
-    QString examples = task.writesCode && !edit.hasSelection() ? recipesFor(request, task.id, editing ? 1 : 2, platform) :
-                                                                 QString();
+    QString examples = task.writesCode && !edit.hasSelection() ?
+                recipesFor(request, task.id, editing ? 1 : 2, platform, asC) : QString();
     if (!task.writesCode) {
         // Only for what the request asks about, as examples from other files end up in the explanation
         if (!request.trimmed().isEmpty()) {
@@ -5030,18 +5389,19 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
         msg += "Task: Answer the request about the code in a few sentences. Take numbers and units from the code, and "
                "leave out what the request does not ask about.\n\n";
     } else if (!task.instruction.isEmpty()) {
-        msg += "Task: " + task.instruction + "\n\n";
+        msg += "Task: " + (asC ? proseInC(QString(task.instruction).remove(" made with def")) : task.instruction) +
+                "\n\n";
     }
 
     if (!request.trimmed().isEmpty()) {
         msg += "Request: " + request.trimmed();
         QString timing = task.writesCode ? timingOf(request) : QString();
         if (!timing.isEmpty()) {
-            msg += "\n" + timing;
+            msg += "\n" + (asC ? proseInC(timing) : timing);
         }
         QString units = task.writesCode ? unitsOf(request, edit.selection()) : QString();
         if (!units.isEmpty()) {
-            msg += "\n" + units;
+            msg += "\n" + (asC ? proseInC(units) : units);
         }
     }
 
@@ -5054,7 +5414,8 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     static const QRegularExpression arrivesRe("\\b(can|uart|serial|frames?|messages?|receiv\\w*|arriv\\w*|remote|ble|"
                                               "bluetooth|esp-?now|wifi|app|qml|phone|ppm)\\b",
                                               QRegularExpression::CaseInsensitiveOption);
-    if (task.id == "ask" && !editing && drivesRe.match(request).hasMatch() && arrivesRe.match(request).hasMatch()) {
+    if (task.id == "ask" && !editing && drivesRe.match(request).hasMatch() && arrivesRe.match(request).hasMatch() &&
+            !drawsOnDisplay(request)) {
         msg += "\n\nThe code drives the motor, so command zero current when the input is gone or older than "
                "0.5 seconds.";
     }
@@ -5119,6 +5480,70 @@ bool LispAiPrompt::isHelper(const QString &code, const QString &request)
     return false;
 }
 
+bool LispAiPrompt::asksForCProgram(const LispAiTask &task, const QString &request, const QString &code,
+                                   const LispAiEdit &edit)
+{
+    // Only a new program. A change follows the code that is there, which is LispBM.
+    if (!task.writesCode || task.usesCode || !edit.isEmpty() || !code.trimmed().isEmpty()) {
+        return false;
+    }
+    if (task.id == "ask" && drawsOnDisplay(request)) {
+        return true;
+    }
+    // Not what is about LispBM itself or what it has that C does not, and not a single function, which has a step
+    // through C of its own
+    static const QRegularExpression lispRx("\\b(lists?|macros?|lambdas?|closures?|symbols?|assoc\\w*|"
+                                           "quoted?|mailbox\\w*|recv|foldl)\\b",
+                                           QRegularExpression::CaseInsensitiveOption);
+    return !lispRx.match(request).hasMatch() && !asksForFunction(task, request, edit);
+}
+
+QString LispAiPrompt::cProgramSystemPrompt()
+{
+    return "You are an assistant in VESC Tool, the configuration tool for VESC motor controllers. You write C code "
+           "for scripts that run on VESC motor controllers (ESC) and on VESC Express. VESC Tool translates the C "
+           "code to LispBM, the language of the scripts, so use only this subset of C:\n"
+           "- Globals, functions and void main(void), which runs once when the script starts. A script that keeps "
+           "running has an endless loop in main. Every endless loop must sleep. sleep takes seconds: sleep(1.0) "
+           "runs the loop once per second and sleep(0.01) at 100 Hz. sleep only pauses the script, the motor "
+           "control continues.\n"
+           "- The types int, float, bool, uint32_t for what systime() gives and char * for a text. Bytes, as CAN "
+           "frames and the UART have them, are an array: uint8_t tx[8]; Any other value of the device, such as an "
+           "image or a font, is an lbm_value, which is NULL where the reference says nil. A list is an array of "
+           "them: lbm_value colors[] = {0x000000, 0xffffff};\n"
+           "- if, else, for, while, switch, return and the usual operators. 1 is an integer and 1.0 is a float. "
+           "Division of integers truncates, so use floats for math.\n"
+           "- The functions of the device are those of LispBM, which the reference shows in the form of LispBM. In C "
+           "the name has _ for - and the arguments are in ( ) with commas: (canget-rpm 10) is canget_rpm(10) and "
+           "(img-clear img) is img_clear(img).\n"
+           "- A name that the reference writes with ' is a symbol, which is in capitals in C: 'indexed4 is INDEXED4 "
+           "and 'pin-mode-in-pu is PIN_MODE_IN_PU. An option such as '(thickness 3) is THICKNESS(3), and '(filled) "
+           "is FILLED.\n"
+           "- A text with a number in it is made with sprintf: char txt[16]; sprintf(txt, \"%.1f V\", volts); "
+           "strlen(txt) is its length, and printf prints a line.\n"
+           "- The functions of math.h for float, such as sinf, cosf, sqrtf, fabsf, powf and floorf.\n"
+           "- A second loop that has to keep a rate of its own is a function with an endless loop, which main "
+           "starts as a thread with spawn(150, name); where 150 is the size of its stack.\n"
+           "- What arrives is given to a function with a fixed name, which you define when the code needs it: "
+           "void on_can_sid(int id, uint8_t *data) for each CAN frame with a standard ID, on_can_eid for those "
+           "with an extended ID and void on_data_rx(uint8_t *data) for data from a QML page.\n"
+           "- No includes, no structs, no pointers other than char * and uint8_t *, and no malloc.\n"
+           "- Comments are one short line. They say what the code does, never what you consider or doubt.\n\n" +
+           // The signals of a motor controller as the other prompt has them, in the form of C
+           proseInC(commonSignals()).replace("(* get_vin() get_current_in())", "get_vin() * get_current_in()")
+               .replace("canget- and canset-", "canget_ and canset_").trimmed() + "\n"
+           "- VESC Express does not have these. It gets the values of a motor controller from its status messages on "
+           "the CAN-bus, with its CAN ID: canget_rpm(id) is the ERPM, canget_current(id) the motor current and "
+           "canget_current_in(id) the battery current in A, canget_vin(id) the battery voltage, canget_duty(id) the "
+           "duty cycle from -1.0 to 1.0, canget_temp_fet(id) the temperature of the controller and "
+           "canget_temp_motor(id) that of the motor in degrees C.\n\n"
+           "Only use functions that are in this text, in the reference that you get or that the code defines. If "
+           "something cannot be done with them, say so instead of making up a function.\n"
+           "When you write code, first say in two to four short lines which signals in which units, which numbers "
+           "and which timing the request needs. Then give the complete code in one ```c block, and nothing after it. "
+           "Write the shortest code that does what is asked, without extra features.";
+}
+
 QString LispAiPrompt::cSystemPrompt()
 {
     return "You write C functions for a VESC motor controller. VESC Tool translates the C code to LispBM, so use only "
@@ -5174,482 +5599,6 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Client
-// ---------------------------------------------------------------------------------------------------------------
-
-LispAiClient::LispAiClient(QObject *parent) : QObject(parent)
-{
-    mHealthTimer.setInterval(500);
-    connect(&mHealthTimer, &QTimer::timeout, this, &LispAiClient::checkHealth);
-    connect(LispAiLocal::instance(), &LispAiLocal::changed, this, [this]() {
-        mNoGpu = false;
-        if (mModelsReply) {
-            mModelsReply->abort();
-        }
-    });
-    connect(LispAiLocal::instance(), &LispAiLocal::stopServers, this, [this](const QString &reason) {
-#ifndef Q_OS_IOS
-        if (isBusy() && mServer && mServer->state() != QProcess::NotRunning) {
-            // The request that runs would only say that the connection was closed
-            abort();
-            stopServer();
-            fail(reason);
-            return;
-        }
-#endif
-        stopServer();
-    });
-}
-
-void LispAiClient::checkHealth()
-{
-    if (!mWaitingForServer) {
-        mHealthTimer.stop();
-        return;
-    }
-
-    if (mServerStarted.elapsed() > 300000) {
-        fail(tr("llama-server did not get ready in 5 minutes.\n\n%1").arg(mServerLog.right(2000)));
-        return;
-    }
-
-    if (mHealthReply) {
-        // The question before this one has no answer yet
-        return;
-    }
-
-    QNetworkRequest req(QUrl(settingUrl() + "/health"));
-    mHealthReply = mNet.get(req);
-    connect(mHealthReply, &QNetworkReply::finished, this, [this]() {
-        auto reply = mHealthReply;
-        mHealthReply = nullptr;
-        reply->deleteLater();
-        if (!mWaitingForServer) {
-            return;
-        }
-        if (reply->error() == QNetworkReply::NoError) {
-            mWaitingForServer = false;
-            mHealthTimer.stop();
-            send();
-        } else if (!reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid()) {
-            // Nothing answers there. A server that is loading its model answers with an error, and is waited for.
-#ifndef Q_OS_IOS
-            if (!mServer || mServer->state() == QProcess::NotRunning) {
-                startServerAndSend();
-            }
-#endif
-        }
-    });
-}
-
-LispAiClient::~LispAiClient()
-{
-    stopServer();
-}
-
-QString LispAiClient::settingUrl()
-{
-    if (!LispAiLocal::used().id.isEmpty()) {
-        return LispAiLocal::url();
-    }
-
-    // The environment can override the settings, for running evaluations from the command line
-    QString url = qEnvironmentVariable("LISPAI_URL", QSettings().value("lispAi/url", "http://127.0.0.1:8080")
-                                       .toString()).trimmed();
-    while (url.endsWith('/')) {
-        url.chop(1);
-    }
-    if (url.endsWith("/v1")) {
-        url.chop(3);
-    }
-    return url;
-}
-
-bool LispAiClient::settingStartServer()
-{
-    return !LispAiLocal::used().id.isEmpty() ||
-            (!qEnvironmentVariableIsSet("LISPAI_URL") && QSettings().value("lispAi/startServer", false).toBool());
-}
-
-void LispAiClient::checkAvailable()
-{
-    if (mModelsReply) {
-        return;
-    }
-
-    const auto model = LispAiLocal::used();
-    if (!model.id.isEmpty()) {
-        emit available(model.name, true);
-        return;
-    }
-
-    QSettings s;
-    const QUrl url(settingUrl());
-    const bool here = url.host() == "127.0.0.1" || url.host() == "localhost";
-    const QString file = QFileInfo(s.value("lispAi/modelPath").toString().trimmed()).completeBaseName();
-    if (settingStartServer() && here && !file.isEmpty()) {
-        emit available(file, true);
-        return;
-    }
-
-    QNetworkRequest req(QUrl(settingUrl() + "/v1/models"));
-    req.setTransferTimeout(3000);
-    const QString key = qEnvironmentVariable("LISPAI_KEY", s.value("lispAi/apiKey").toString()).trimmed();
-    if (!key.isEmpty()) {
-        req.setRawHeader("Authorization", "Bearer " + key.toUtf8());
-    }
-    mModelsReply = mNet.get(req);
-    connect(mModelsReply, &QNetworkReply::finished, this, [this, here]() {
-        auto reply = mModelsReply;
-        mModelsReply = nullptr;
-        reply->deleteLater();
-
-        // Something else can answer on the address, so it has to be a list of models
-        const auto models = QJsonDocument::fromJson(reply->readAll()).object()["data"].toArray();
-        QString name;
-        if (reply->error() == QNetworkReply::NoError && !models.isEmpty()) {
-            name = qEnvironmentVariable("LISPAI_MODEL", QSettings().value("lispAi/model").toString()).trimmed();
-            if (name.isEmpty()) {
-                // llama-server has the path of the file as name
-                name = models.first().toObject()["id"].toString().section('/', -1).section('\\', -1);
-                if (name.endsWith(".gguf")) {
-                    name.chop(5);
-                }
-            }
-            if (name.isEmpty()) {
-                name = tr("Language model");
-            }
-        }
-        emit available(name, here);
-    });
-}
-
-void LispAiClient::chat(const QJsonArray &messages, double temperature, double frequencyPenalty)
-{
-    abort();
-    mPending = messages;
-    mTemperature = temperature;
-    mFrequencyPenalty = frequencyPenalty;
-    mText.clear();
-    mInThink = false;
-    mThought = false;
-    mBuffer.clear();
-    mOther.clear();
-    mStats.clear();
-    mCutOff = false;
-    mStreamError.clear();
-
-    QUrl url(settingUrl());
-    bool local = url.host() == "127.0.0.1" || url.host() == "localhost";
-    if (settingStartServer() && local) {
-        // Something may already answer on the address, such as a server that was started before
-        mWaitingForServer = true;
-        mServerStarted.start();
-        emit status(tr("Connecting to the server..."));
-        mHealthTimer.start();
-        checkHealth();
-    } else {
-        send();
-    }
-}
-
-void LispAiClient::startServerAndSend()
-{
-#ifndef Q_OS_IOS
-    QSettings s;
-    const bool local = !LispAiLocal::used().id.isEmpty();
-    QString program = local ? LispAiLocal::program() :
-                              s.value("lispAi/serverPath", "llama-server").toString().trimmed();
-    QString model = s.value("lispAi/modelPath").toString().trimmed();
-
-    if (model.isEmpty() && !local) {
-        fail(tr("No model file is set for starting llama-server. Choose a GGUF file in the settings."));
-        return;
-    }
-
-    if (!mServer) {
-        mServer = new QProcess(this);
-        mServer->setProcessChannelMode(QProcess::MergedChannels);
-        connect(mServer, &QProcess::readyRead, this, [this]() {
-            mServerLog += QString::fromUtf8(mServer->readAll());
-            if (mServerLog.size() > 50000) {
-                mServerLog = mServerLog.right(30000);
-            }
-        });
-        connect(mServer, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
-            if (e == QProcess::FailedToStart && mWaitingForServer) {
-                fail(tr("Could not start llama-server: %1").arg(mServer->errorString()));
-            }
-        });
-        connect(mServer, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
-                [this](int code, QProcess::ExitStatus) {
-            if (mWaitingForServer && !mNoGpu && LispAiLocal::useGpu() && !LispAiLocal::used().id.isEmpty()) {
-                // Too little memory or a problem of the driver, which the processor does not have
-                mNoGpu = true;
-                emit status(tr("The model did not start on the graphics card. Trying the processor..."));
-                QTimer::singleShot(0, this, [this]() {
-                    if (mWaitingForServer) {
-                        startServerAndSend();
-                    }
-                });
-                return;
-            }
-            if (mWaitingForServer) {
-                fail(tr("llama-server stopped with code %1.\n\n%2").arg(code).arg(mServerLog.right(2000)));
-            }
-        });
-    }
-
-    if (mServer->state() != QProcess::NotRunning) {
-        return;
-    }
-
-    QUrl url(settingUrl());
-    QStringList args = {"-m", model, "--host", "127.0.0.1", "--port", QString::number(url.port(8080))};
-    args += QProcess::splitCommand(s.value("lispAi/serverArgs", "-c 8192").toString());
-    if (local) {
-        args = LispAiLocal::arguments(LispAiLocal::useGpu() && !mNoGpu);
-    }
-    mServer->setProcessEnvironment(local ? LispAiLocal::environment() : QProcessEnvironment::systemEnvironment());
-
-    mServerLog.clear();
-    if (!mNoGpu) {
-        emit status(tr("Starting llama-server and loading the model..."));
-    }
-    mServer->start(program, args);
-#endif
-}
-
-void LispAiClient::stopServer()
-{
-#ifndef Q_OS_IOS
-    if (mServer && mServer->state() != QProcess::NotRunning) {
-#ifdef Q_OS_WIN
-        // Programs without a window do not get the request to close there
-        mServer->kill();
-#else
-        mServer->terminate();
-#endif
-        if (!mServer->waitForFinished(3000)) {
-            mServer->kill();
-            mServer->waitForFinished(1000);
-        }
-    }
-#endif
-}
-
-void LispAiClient::send()
-{
-    QSettings s;
-    QJsonObject body;
-    body["messages"] = mPending;
-    body["stream"] = true;
-    body["temperature"] = mTemperature >= 0.0 ? mTemperature : s.value("lispAi/temperature", 0.2).toDouble();
-    if (mFrequencyPenalty != 0.0) {
-        body["frequency_penalty"] = mFrequencyPenalty;
-    }
-    body["max_tokens"] = qEnvironmentVariableIsSet("LISPAI_MAX_TOKENS") ?
-                qEnvironmentVariableIntValue("LISPAI_MAX_TOKENS") : s.value("lispAi/maxTokens", 1500).toInt();
-
-    const bool local = !LispAiLocal::used().id.isEmpty();
-    QString model = qEnvironmentVariable("LISPAI_MODEL", s.value("lispAi/model").toString()).trimmed();
-    if (!model.isEmpty() && !local) {
-        body["model"] = model;
-    }
-
-    // Answers come faster without thinking first, which models such as Qwen 3 do by default
-    bool think = !s.value("lispAi/noThinking", true).toBool() || qEnvironmentVariableIsSet("LISPAI_THINK");
-    body["chat_template_kwargs"] = QJsonObject({{"enable_thinking", think}});
-
-    QNetworkRequest req(QUrl(settingUrl() + "/v1/chat/completions"));
-    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    QString key = local ? LispAiLocal::key() :
-                          qEnvironmentVariable("LISPAI_KEY", s.value("lispAi/apiKey").toString()).trimmed();
-    if (!key.isEmpty()) {
-        req.setRawHeader("Authorization", "Bearer " + key.toUtf8());
-    }
-
-    emit status(tr("Waiting for the model..."));
-    mRequestTime.start();
-    mReply = mNet.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
-
-    connect(mReply, &QNetworkReply::readyRead, this, [this]() {
-        mBuffer += mReply->readAll();
-        int nl;
-        while ((nl = mBuffer.indexOf('\n')) >= 0) {
-            QByteArray line = mBuffer.left(nl).trimmed();
-            if (line.startsWith("data:")) {
-                processLine(line);
-            } else {
-                // An answer that is not a stream, such as an error, which is read when it is complete
-                mOther += mBuffer.left(nl + 1);
-            }
-            mBuffer.remove(0, nl + 1);
-        }
-    });
-
-    connect(mReply, &QNetworkReply::finished, this, [this]() {
-        auto reply = mReply;
-        mReply = nullptr;
-        reply->deleteLater();
-
-        QByteArray rest = mOther + mBuffer + reply->readAll();
-        mBuffer.clear();
-        mOther.clear();
-
-        // A server that does not stream answers with one JSON object
-        auto json = QJsonDocument::fromJson(rest.trimmed()).object();
-        if (mText.isEmpty() && json.contains("choices")) {
-            auto choice = json["choices"].toArray().first().toObject();
-            mText = choice["message"].toObject()["content"].toString();
-            mCutOff = choice["finish_reason"].toString() == "length";
-            emit token(mText);
-        } else {
-            for (const auto &line: rest.split('\n')) {
-                processLine(line.trimmed());
-            }
-        }
-
-        if (reply->error() != QNetworkReply::NoError && reply->error() != QNetworkReply::OperationCanceledError) {
-            QString msg = json["error"].toObject()["message"].toString();
-            if (msg.isEmpty()) {
-                msg = json["error"].toString();
-            }
-            fail(reply->errorString() + (msg.isEmpty() ? QString() : "\n\n" + msg));
-            return;
-        }
-
-        if (!mStreamError.isEmpty()) {
-            fail(mStreamError);
-            return;
-        }
-
-        if (mCutOff && mThought && mText.trimmed().isEmpty()) {
-            fail(tr("The model used the whole answer for thinking and did not get to the code. Ask it not to think in "
-                    "the settings, or allow longer answers."));
-            return;
-        }
-
-        if (mCutOff) {
-            fail(tr("The answer was cut off at the longest answer in the settings, or the context of the model is "
-                    "full. Ask for less at a time or allow longer answers."));
-            return;
-        }
-
-        if (mText.trimmed().isEmpty()) {
-            fail(mThought ? tr("The model only thought and gave no answer. Send the request again, or ask it not to "
-                               "think in the settings.") : tr("The model gave an empty answer. Send the request again."));
-            return;
-        }
-
-        if (!mStats.isEmpty()) {
-            emit status(mStats);
-        } else {
-            double secs = mRequestTime.elapsed() / 1000.0;
-            emit status(tr("Done in %1 s").arg(secs, 0, 'f', 1));
-        }
-        emit finished(mText, QString());
-    });
-}
-
-void LispAiClient::processLine(const QByteArray &line)
-{
-    if (!line.startsWith("data:")) {
-        return;
-    }
-
-    QByteArray payload = line.mid(5).trimmed();
-    if (payload == "[DONE]" || payload.isEmpty()) {
-        return;
-    }
-
-    auto obj = QJsonDocument::fromJson(payload).object();
-    if (obj.contains("error")) {
-        auto e = obj["error"];
-        mStreamError = e.isObject() ? e.toObject()["message"].toString() : e.toString();
-        if (mStreamError.isEmpty()) {
-            mStreamError = tr("The server reported an error while it was answering.");
-        }
-        return;
-    }
-
-    auto choice = obj["choices"].toArray().first().toObject();
-    auto delta = choice["delta"].toObject();
-    mCutOff = mCutOff || choice["finish_reason"].toString() == "length";
-    QString text = delta["content"].toString();
-
-    if (!delta["reasoning_content"].toString().isEmpty()) {
-        mThought = true;
-        emit status(tr("The model is thinking..."));
-    }
-
-    // Thinking in the text of the answer is left out
-    QString out;
-    while (!text.isEmpty()) {
-        if (mInThink) {
-            int end = text.indexOf("</think>");
-            if (end < 0) {
-                text.clear();
-            } else {
-                text = text.mid(end + 8);
-                mInThink = false;
-            }
-        } else {
-            int start = text.indexOf("<think>");
-            if (start < 0) {
-                out += text;
-                text.clear();
-            } else {
-                out += text.left(start);
-                text = text.mid(start + 7);
-                mInThink = true;
-                mThought = true;
-                emit status(tr("The model is thinking..."));
-            }
-        }
-    }
-
-    if (!out.isEmpty()) {
-        if (mText.isEmpty()) {
-            emit status(tr("Writing..."));
-        }
-        mText += out;
-        emit token(out);
-    }
-
-    auto timings = obj["timings"].toObject();
-    if (!timings.isEmpty()) {
-        mStats = tr("Prompt %1 tokens at %2 t/s, answer %3 tokens at %4 t/s")
-                .arg(timings["prompt_n"].toInt())
-                .arg(timings["prompt_per_second"].toDouble(), 0, 'f', 0)
-                .arg(timings["predicted_n"].toInt())
-                .arg(timings["predicted_per_second"].toDouble(), 0, 'f', 1);
-    }
-}
-
-void LispAiClient::abort()
-{
-    mWaitingForServer = false;
-    mHealthTimer.stop();
-    for (auto r: {&mReply, &mHealthReply}) {
-        if (*r) {
-            auto reply = *r;
-            *r = nullptr;
-            disconnect(reply, nullptr, this, nullptr);
-            reply->abort();
-            reply->deleteLater();
-        }
-    }
-}
-
-void LispAiClient::fail(const QString &error)
-{
-    abort();
-    emit status(tr("Error"));
-    emit finished(mText, error);
-}
-
-// ---------------------------------------------------------------------------------------------------------------
 // Conversation
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -5671,6 +5620,22 @@ LispAiConversation::LispAiConversation(QObject *parent) : QObject(parent)
 
     mTrial = new LispAiTrial(this);
     connect(mTrial, &LispAiTrial::finished, this, &LispAiConversation::trialFinished);
+
+    // What the user gets, for the log
+    connect(this, &LispAiConversation::answered, this, [](const Answer &a) {
+        if (!LispAiLog::enabled()) {
+            return;
+        }
+        QJsonArray issues;
+        for (const auto &i: a.issues) {
+            issues.append(QJsonObject({{"line", i.line}, {"text", i.text}, {"error", i.error}}));
+        }
+        LispAiLog::add("answer", {{"code", a.code}, {"issues", issues}, {"askedToFix", a.fixing},
+                                  {"attempt", a.attempt}, {"tried", a.tried}, {"fromC", a.fromC}, {"where", a.where}});
+    });
+    connect(this, &LispAiConversation::failed, this, [](const QString &, const QString &error) {
+        LispAiLog::add("failed", {{"error", error}});
+    });
 }
 
 int LispAiConversation::budget()
@@ -5685,6 +5650,12 @@ int LispAiConversation::maxFixAttempts()
                                                               QSettings().value("lispAi/fixAttempts", 2).toInt();
 }
 
+bool LispAiConversation::cPrograms()
+{
+    return qEnvironmentVariableIsSet("LISPAI_CPROG") ? qEnvironmentVariableIntValue("LISPAI_CPROG") > 0 :
+                                                       QSettings().value("lispAi/cPrograms", true).toBool();
+}
+
 bool LispAiConversation::cFunctions()
 {
     return qEnvironmentVariableIsSet("LISPAI_C") ? qEnvironmentVariableIntValue("LISPAI_C") > 0 :
@@ -5694,6 +5665,37 @@ bool LispAiConversation::cFunctions()
 void LispAiConversation::start(const LispAiTask &task, const QString &request, const QString &code,
                                const LispAiEdit &edit, const QString &context, const QString &target,
                                const QString &platform, const QString &firmware)
+{
+    mTriedC = false;
+    mTriedLisp = false;
+    mCFailed = false;
+    mLastInC = false;
+    mAgain = [this, task, request, code, edit, context, target, platform, firmware]
+            (Way way, const QString &hint) {
+        begin(task, request, code, edit, context, target, platform, firmware, way, hint);
+    };
+    mAgain(AsSet, QString());
+}
+
+// What the user says about an answer that was not right goes after the request that is asked again
+static QString withHint(const QString &message, const QString &hint)
+{
+    return hint.trimmed().isEmpty() ? message : message + "\n\nAn earlier answer to this request was not right. The "
+                                                          "user says about it: " + hint.trimmed();
+}
+
+void LispAiConversation::retry(const QString &hint)
+{
+    if (canRetry()) {
+        // A new program the other way than the answer that the user has, unless C gave no program that could be
+        // used for this request
+        mAgain(mLastInC || mCFailed ? InLisp : InC, hint);
+    }
+}
+
+void LispAiConversation::begin(const LispAiTask &task, const QString &request, const QString &code,
+                               const LispAiEdit &edit, const QString &context, const QString &target,
+                               const QString &platform, const QString &firmware, Way way, const QString &hint)
 {
     // Until the request is sent, which can wait for a trial run of the file
     mMessages = QJsonArray();
@@ -5705,8 +5707,13 @@ void LispAiConversation::start(const LispAiTask &task, const QString &request, c
     mUsedDocs.clear();
     mRequest = request.trimmed();
     mFileShown = !task.writesCode || (!edit.isEmpty() && edit.isAbout(request));
+    LispAiLog::add("request", {{"task", mTask.id}, {"request", mRequest}, {"target", target}, {"platform", platform},
+                               {"firmware", firmware}, {"inFile", !edit.isEmpty()}, {"again", way != AsSet},
+                               {"hint", hint}});
     setEdit(edit, context);
-    mAsksC = cFunctions() && LispAiPrompt::asksForFunction(mTask, request, edit);
+    mCProgram = (way == InC || (way == AsSet && cPrograms())) &&
+            LispAiPrompt::asksForCProgram(mTask, request, code, edit);
+    mAsksC = !mCProgram && cFunctions() && LispAiPrompt::asksForFunction(mTask, request, edit);
     mInC = false;
     mFromC = false;
     mCAttempt = 0;
@@ -5716,19 +5723,46 @@ void LispAiConversation::start(const LispAiTask &task, const QString &request, c
         mEdit = LispAiEdit(code, 0, 0);
     }
 
-    mSend = [this, task, request, code, edit, context, target]() {
-        QString user = LispAiPrompt::userMessage(mTask, request, code, edit, target, mPlatform, mFirmware, budget(),
-                                                 &mUsedDocs, context, fileFacts(mEdit.file));
+    mSend = [this, task, request, code, edit, context, target, hint]() {
+        QString user = withHint(LispAiPrompt::userMessage(mTask, request, code, edit, target, mPlatform, mFirmware,
+                                                          budget(), &mUsedDocs, context, fileFacts(mEdit.file),
+                                                          &mCProgram), hint);
         review(mEdit, context);
-        QString system = LispAiPrompt::systemPrompt(mInFile && edit.isInside(), !task.writesCode);
+        QString system = mCProgram ? LispAiPrompt::cProgramSystemPrompt() :
+                                     LispAiPrompt::systemPrompt(mInFile && edit.isInside(), !task.writesCode);
+        if (mCProgram) {
+            mLispUser = withHint(LispAiPrompt::userMessage(mTask, request, code, edit, target, mPlatform, mFirmware,
+                                                           budget(), nullptr, context, fileFacts(mEdit.file)), hint);
+        }
+        // Asked the same way as before, the answer has to vary more to be another one
+        const bool vary = mCProgram ? mTriedC : mTriedLisp;
+        (mCProgram ? mTriedC : mTriedLisp) = true;
         mMessages = QJsonArray({QJsonObject({{"role", "system"}, {"content", system}}),
                                 QJsonObject({{"role", "user"}, {"content", user}})});
-        mClient->chat(mMessages, -1.0, mTask.writesCode ? 0.0 : 0.5);
+        mClient->chat(mMessages, vary ? 0.7 : -1.0, mTask.writesCode ? 0.0 : 0.5);
     };
     send(mEdit.file);
 }
 
 void LispAiConversation::followUp(const QString &request, const LispAiEdit &edit, const QString &context)
+{
+    // Asked again it starts from the conversation as it is now
+    const QJsonArray messages = mMessages;
+    const QStringList docs = mUsedDocs;
+    const LispAiTask task = mTask;
+    const bool shown = mFileShown;
+    mAgain = [this, messages, docs, task, shown, request, edit, context](Way, const QString &hint) {
+        mMessages = messages;
+        mUsedDocs = docs;
+        mTask = task;
+        mFileShown = shown;
+        follow(request, edit, context, true, hint);
+    };
+    follow(request, edit, context, false, QString());
+}
+
+void LispAiConversation::follow(const QString &request, const LispAiEdit &edit, const QString &context, bool again,
+                                const QString &hint)
 {
     // The model has seen the file, but not what changed in it since. For code it also needs the place as it is now,
     // and the file when this request is the first that is about it.
@@ -5745,14 +5779,16 @@ void LispAiConversation::followUp(const QString &request, const LispAiEdit &edit
             mTask = t;
         }
     }
+    LispAiLog::add("request", {{"task", mTask.id}, {"request", mRequest}, {"followUp", true},
+                               {"inFile", !edit.isEmpty()}, {"again", again}, {"hint", hint}});
     setEdit(edit, context);
 
-    mSend = [this, request, edit, context, withFile]() {
+    mSend = [this, request, edit, context, withFile, again, hint]() {
         QString user = LispAiPrompt::followUpMessage(mTask, request, edit, withFile, mPlatform, mFirmware, budget() / 2,
                                                      &mUsedDocs, context, fileFacts(edit.file));
         review(withFile ? edit : LispAiEdit(), context);
-        mMessages.append(QJsonObject({{"role", "user"}, {"content", user}}));
-        mClient->chat(mMessages, -1.0, mTask.writesCode ? 0.0 : 0.5);
+        mMessages.append(QJsonObject({{"role", "user"}, {"content", withHint(user, hint)}}));
+        mClient->chat(mMessages, again ? 0.7 : -1.0, mTask.writesCode ? 0.0 : 0.5);
     };
     send(edit.file);
 }
@@ -5886,7 +5922,7 @@ QString LispAiConversation::problemKey(const QString &text)
 
 bool LispAiConversation::canTry(const QString &code) const
 {
-    return LispAiTrial::isAvailable() && !code.contains("(import ") && !LispAiCheck::needsContext(code, mContext);
+    return LispAiTrial::isAvailable() && !LispAiCheck::needsContext(code, mContext);
 }
 
 // What runs in the trial of an answer: the file with the code in it, or the code with what it uses
@@ -5922,7 +5958,20 @@ static bool isMissingInSimulation(const QString &error)
 // What the errors of LispBM usually come from
 static QString errorHint(const QString &error)
 {
-    if (error.contains("In: str-join") || error.contains("In: str-merge")) {
+    // The form of the function that got something wrong says more than the kind of the error
+    static const QRegularExpression inRx("\\bIn: ([^,\\s]+)");
+    static const QRegularExpression formRx("The form of an? `[^`]+` expression is `(\\([^`]+\\))`");
+    auto f = LispAiIndex::instance().function(inRx.match(error).captured(1));
+    QString form = f ? (f->signature.isEmpty() ? formRx.match(f->text).captured(1) : f->signature) : QString();
+    if (!form.isEmpty()) {
+        form = " " + QObject::tr("The form of `%1` is `%2`.").arg(f->name, form);
+    }
+
+    if (error.contains("In: str-from-n")) {
+        return QObject::tr("`str-from-n` takes a number and a format with one place for it, such as "
+                           "`(str-from-n x \"%.1f V\")`. For a float without decimals the format is \"%.0f\", and "
+                           "\"%d\" is only for a whole number such as `(to-i x)`.");
+    } else if (error.contains("In: str-join") || error.contains("In: str-merge")) {
         return QObject::tr("`str-merge` only takes text. Make text of a number with `(to-str x)`, or with "
                            "`(str-from-n x \"%.1f\")` for one decimal.");
     } else if (error.contains("In: hw-set-out")) {
@@ -5935,11 +5984,11 @@ static QString errorHint(const QString &error)
         return QObject::tr("Something that is not a function is called, often from an extra pair of brackets around a "
                            "value.");
     } else if (error.startsWith("type_error")) {
-        return QObject::tr("A function got the wrong type, such as nil or text instead of a number.");
+        return QObject::tr("A function got the wrong type, such as nil or text instead of a number.") + form;
     } else if (error.startsWith("variable_not_bound")) {
         return QObject::tr("Something is used before it is defined. Definitions go to the top.");
     } else if (error.contains("number of arguments")) {
-        return QObject::tr("A function was called with too few or too many arguments.");
+        return QObject::tr("A function was called with too few or too many arguments.") + form;
     }
     return QString();
 }
@@ -6171,6 +6220,7 @@ void LispAiConversation::stop()
 void LispAiConversation::clear()
 {
     stop();
+    mAgain = nullptr;
     mMessages = QJsonArray();
     mTask = LispAiTask();
     mTaskId.clear();
@@ -6222,6 +6272,55 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
     }
     mAsksC = false;
 
+    if (mCProgram && bad && mClient->cutOff()) {
+        // A program in C that the model did not end
+        askInLisp("The answer was cut off");
+        return;
+    }
+    if (mCProgram && !bad && mFixAttempt == 0 && !reply.contains("```") && !reply.contains("main(")) {
+        // An answer without code, as to a question, is shown as it is. What follows is asked as if the request
+        // had been answered in LispBM.
+        mCProgram = false;
+        mMessages = QJsonArray({QJsonObject({{"role", "system"}, {"content", LispAiPrompt::systemPrompt()}}),
+                                QJsonObject({{"role", "user"}, {"content", mLispUser}})});
+    }
+    if (mCProgram && !bad) {
+        // The model goes on with its code in C, and its translation is what is checked, tried and shown
+        QString reason;
+        const QString lisp = LispAiCheck::translateCProgram(reply, &reason);
+        mCReply = reply;
+        if (lisp.isEmpty() && mFixAttempt < maxFixAttempts()) {
+            mFixAttempt++;
+            mMessages.append(QJsonObject({{"role", "assistant"}, {"content", reply}}));
+            mMessages.append(QJsonObject({{"role", "user"}, {"content", "VESC Tool cannot translate this C code to "
+                                          "LispBM. " + reason + "\n\nGive the complete code again without that."}}));
+            emit discarded();
+            emit status(tr("The C code could not be translated, asking again..."));
+            mClient->chat(mMessages, -1.0, 0.0);
+            return;
+        }
+        if (lisp.isEmpty()) {
+            askInLisp(reason);
+            return;
+        }
+        mFromC = true;
+        // What the model says before its code stays, with the names as LispBM has them, unless it is about the C
+        static const QRegularExpression aboutCRx("\\b(main|s?n?printf|u?int\\d+_t|lbm_value|in C|C code)\\b");
+        static const QRegularExpression nameRx("\\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\\b");
+        QString said = reply.contains("```") ? reply.section("```", 0, 0).trimmed() : QString();
+        if (said.contains(aboutCRx)) {
+            said.clear();
+        }
+        auto names = nameRx.globalMatch(said);
+        while (names.hasNext()) {
+            const auto m = names.next();
+            said.replace(m.capturedStart(), m.capturedLength(), m.captured().replace('_', '-'));
+        }
+        text = (said.isEmpty() ? QString() : said + "\n\n") + "```lisp\n" + lisp + "```";
+        emit discarded();
+        emit token(text);
+    }
+
     if (bad) {
         if (text.isEmpty() && !mMessages.isEmpty()) {
             // The request can be sent again
@@ -6244,6 +6343,7 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
     mAnswer.reviewed = mReviewed;
     mAnswer.fromC = mFromC;
     mAnswer.replaced = mFromC ? mLispReply : QString();
+    mAnswer.c = mCProgram ? mCReply : QString();
     mFromC = false;
     mTried = false;
     mAnswer.issues = mReview;
@@ -6262,7 +6362,16 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
         setCode(a.code);
         QList<LispAiCheck::Issue> notes;
         if (a.fromC) {
-            notes.append({0, tr("The model wrote this function in C, and VESC Tool translated it to LispBM."), false});
+            notes.append({0, mCProgram ? tr("The model wrote this program in C, and VESC Tool translated it to "
+                                            "LispBM.") :
+                                         tr("The model wrote this function in C, and VESC Tool translated it to "
+                                            "LispBM."), false});
+        }
+        // A name in capitals that the C code does not define became a symbol. One that the documentation and the
+        // examples do not have is made up, as a font is that was not imported.
+        const QString made = a.fromC && mCProgram ? LispAiCheck::madeUpSymbols(a.code) : QString();
+        if (!made.isEmpty()) {
+            notes.append({0, made, true});
         }
         if (syntaxError()) {
             QString fixed = LispAiCheck::fixBrackets(a.code);
@@ -6271,6 +6380,12 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
                 notes.append({0, tr("Some brackets did not match and were corrected from the indentation, so check "
                                     "that the parts of the code are where they should be."), false});
             }
+        }
+
+        // A function without arguments still has the list for them, which small models leave out before a block
+        static const QRegularExpression noArgsRx("\\(defun\\s+([^\\s(){}]+)\\s*\\{");
+        if (a.code.contains(noArgsRx)) {
+            setCode(QString(a.code).replace(noArgsRx, "(defun \\1 () {"));
         }
 
         bool sleeps = false;
@@ -6289,6 +6404,18 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
             setCode(fixed);
             notes.append({0, tr("`%1` cannot be the name of a variable in LispBM, as it has that itself. It got a 2 at "
                                 "its end.").arg(renamed.join("`, `")), false});
+        }
+
+        // An import as the value of a definition, which small models write for a font: import defines the name itself
+        static const QRegularExpression importRx(
+                    "\\(def\\s+([^\\s()]+)\\s+(?:\\(import\\s+(\"[^\"]+\")(?:\\s+'[^\\s()]+)?\\s*\\)|"
+                    "(\"pkg(?:::[\\w-]+)?@[^\"]+\"))\\s*\\)");
+        fixed = a.code;
+        fixed.replace(importRx, "(import \\2\\3 '\\1)");
+        if (fixed != a.code && !syntaxError()) {
+            setCode(fixed);
+            notes.append({0, tr("An import was written as the value of a definition, and was changed to the form of "
+                                "`import`, which takes the file and the name to define."), false});
         }
 
         // A library among the packages that the code uses without the lines that import it, which small models leave
@@ -6313,6 +6440,25 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
             }
         }
 
+        // A long name with one letter wrong, such as disp-load-ss1306, when only one function is that close to it
+        static const QRegularExpression unknownRx("`([^`]+)` is not a LispBM or VESC function and it is not defined");
+        fixed = a.code;
+        QStringList spelled;
+        for (const auto &i: std::as_const(a.issues)) {
+            const QString name = unknownRx.match(i.text).captured(1);
+            const QString close = name.size() < 8 || syntaxError() ? QString() :
+                                      LispAiIndex::instance().oneLetterFrom(name, mPlatform, mFirmware);
+            if (!close.isEmpty() && !spelled.contains(close)) {
+                fixed.replace(QRegularExpression("\\(" + QRegularExpression::escape(name) + "(?=[\\s)])"), "(" + close);
+                spelled.append(close);
+            }
+        }
+        if (fixed != a.code) {
+            setCode(fixed);
+            notes.append({0, tr("The name of a function was one letter off, and was changed to `%1`.")
+                          .arg(spelled.join("`, `")), false});
+        }
+
         // An endless loop at the top level would stop the rest of the file from running
         fixed = mInFile && !syntaxError() ? mEdit.withThreads(a.code) : a.code;
         if (fixed != a.code) {
@@ -6332,9 +6478,28 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
     finishAnswer();
 }
 
+// The request again in LispBM, when the program in C could not be translated or still has errors after the repairs.
+// It starts over without the C, which the model would otherwise keep repairing. Needed for a few requests in a
+// hundred.
+void LispAiConversation::askInLisp(const QString &why)
+{
+    LispAiLog::add("inLisp", {{"why", why}});
+    mCProgram = false;
+    mCFailed = true;
+    mTriedLisp = true;
+    mFixAttempt = 0;
+    mLostAttempt = -1;
+    mFailedCode.clear();
+    mMessages = QJsonArray({QJsonObject({{"role", "system"}, {"content", LispAiPrompt::systemPrompt()}}),
+                            QJsonObject({{"role", "user"}, {"content", mLispUser}})});
+    emit discarded();
+    emit status(tr("The program in C did not work, asking for it in LispBM..."));
+    mClient->chat(mMessages, -1.0, 0.0);
+}
+
 void LispAiConversation::finishAnswer()
 {
-    mMessages.append(QJsonObject({{"role", "assistant"}, {"content", mAnswer.text}}));
+    mMessages.append(QJsonObject({{"role", "assistant"}, {"content", mCProgram ? mCReply : mAnswer.text}}));
 
     // Another object, as the receiver can start the next answer
     Answer a = mAnswer;
@@ -6344,6 +6509,12 @@ void LispAiConversation::finishAnswer()
         a.attempt = mFixAttempt;
         emit answered(a);
         QString request = LispAiCheck::repairRequest(a.issues);
+        if (mCProgram) {
+            request = LispAiCheck::inCTerms(request.replace("```lisp", "```c").replace(
+                                                "I checked your code with the LispBM compiler",
+                                                "I translated your code to LispBM, ran it and checked it with the "
+                                                "LispBM compiler"));
+        }
         // The same code again means that the model is stuck, so let it vary more
         bool stuck = mFixAttempt > 1 && a.code.simplified() == mFailedCode.simplified();
         if (stuck) {
@@ -6353,6 +6524,23 @@ void LispAiConversation::finishAnswer()
         mMessages.append(QJsonObject({{"role", "user"}, {"content", request}}));
         mClient->chat(mMessages, stuck ? 0.7 : -1.0);
         return;
+    }
+
+    if (mCProgram && mTask.writesCode && LispAiCheck::hasErrors(a.issues)) {
+        a.fixing = true;
+        emit answered(a);
+        askInLisp("Errors after the repairs");
+        return;
+    }
+
+    mLastInC = mCProgram;
+    if (mCProgram) {
+        // What follows is about the code in LispBM that the user has, so the conversation goes on as if it had
+        // been in LispBM
+        mCProgram = false;
+        mMessages = QJsonArray({QJsonObject({{"role", "system"}, {"content", LispAiPrompt::systemPrompt()}}),
+                                QJsonObject({{"role", "user"}, {"content", mLispUser}}),
+                                QJsonObject({{"role", "assistant"}, {"content", a.text}})});
     }
 
     if (mTried) {

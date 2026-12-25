@@ -48,6 +48,7 @@ int main(void) {
 	printf("map %.3f\n", map_range(512, 0, 1023, -1.0, 1.0));
 	printf("trig %.4f %.4f %.4f\n", sinf(M_PI / 6), cosf(0.5f), atan2f(1.0f, 2.0f));
 	printf("misc %.3f %.3f %.3f %.3f\n", sqrtf(2), powf(2, 10), floorf(-1.5f), fabsf(-3.25f));
+	printf("mod %.3f %.3f\n", fmodf(5.5f, 2), fmodf(-5.5f, 2.0f));
 	printf("close %d %d\n", is_close(1.0f, 1.0001f), is_close(1.0f, 1.1f));
 	return 0;
 }

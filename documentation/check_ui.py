@@ -3,7 +3,7 @@
 
 check_ui.py [folder of vesc_tool]
 
-The folder has to be next to bldc and vesc_pkg.
+The folder has to be next to bldc, vesc_express and vesc_pkg.
 
 - Every name in bold has to be a text in the user interface, a setting or a page.
 - Every menu path (A > B > C) has to exist part by part, and settings have to be in the group that the path says.
@@ -12,6 +12,7 @@ The folder has to be next to bldc and vesc_pkg.
 - The faults and their numbers, the encoder types and the faults that each type gives have to be the ones in the firmware.
 - No page, also about CAN, calls a controller in general a VESC.
 - What the pages say about VESC Labs controllers has to be so for each of them in bldc/hwconf/vesc.
+- The pins of the VESC Express have to be the ones of the hardware in vesc_express/main/hwconf.
 - The numbers in FACTS have to be the ones in the code and stand in the page.
 """
 import glob, os, re, sys
@@ -298,6 +299,11 @@ FACTS = [
     ("encoders/setup.md", "`(get-adc 20)` for sin and `(get-adc 21)` for cos", "../bldc/lispBM/lispif_vesc_extensions.c", r"case 20: return lbm_enc_float\(ENCODER_SIN_VOLTS\);\s*case 21: return lbm_enc_float\(ENCODER_COS_VOLTS\);"),
     ("encoders/setup.md", "stores the table with `appy-error-map` and turns it on", "res/LispBM/Examples/test_encoder.lbm", r"defun appy-error-map \(\)[\s\S]*?\(enc-corr-en 1\)\s*\(conf-store\)"),
     ("controllers/minim.md", "less than 0.05 s after", "../bldc/hwconf/vesc/minim/hw_minim_core.c", r"if \(time > 0\.05\)"),
+    ("controllers/vesc-express-pins.md", "The number can be 0 to 4 and is the same as the GPIO", "../vesc_express/main/hwconf/hw.h", r"HW_ADC_CH0\s+ADC_CHANNEL_0\b[\s\S]*HW_ADC_CH4\s+ADC_CHANNEL_4\b"),
+    ("controllers/vesc-express-pins.md", "The number of bits is 2 to 14, and 10 when it is left out", "../vesc_express/main/lispif_vesc_extensions.c", r"int bits = 10;[\s\S]{0,120}bits < 2 \|\| bits > 14"),
+    ("controllers/vesc-express-pins.md", "`Invalid bit and frequency combination`", "../vesc_express/main/lispif_vesc_extensions.c", r'"Invalid bit and frequency combination"'),
+    ("controllers/vesc-express-pins.md", "SDA 7 and SCL 6", "../vesc_express/main/lispif_vesc_extensions.c", r"ext_i2c_start\([\s\S]{0,900}= 7;[\s\S]{0,200}= 6;"),
+    ("controllers/vesc-express-pins.md", "after the script has started", "../vesc_express/main/main.c", r"lispif_init\(\);[\s\S]*ublox_init\([\s\S]*init_done = true;"),
     ("encoders/setup.md", "rounds the ratio to a whole number", "../bldc/motor/mcpwm_foc.c", r"\*ratio = roundf\("),
     ("encoders/troubleshooting.md", "Below 0.7 and above 1.3", "../bldc/encoder/enc_sincos.c", r"SINCOS_MIN_AMPLITUDE\s+0\.7[\s\S]*SINCOS_MAX_AMPLITUDE\s+1\.3"),
     ("encoders/troubleshooting.md", "more than 15 degrees for more than 0.5 s", "../bldc/encoder/encoder.c", r"gap > 15\.0[\s\S]{0,400}elapsed_ms > 500\)[\s\S]{0,120}FAULT_CODE_ENCODER_SLIP"),
@@ -384,11 +390,62 @@ for name in ("throttle", "sensors", "lights", "switches"):
             said = order[int(row[0])].replace("motor temperature sensor", "temp").split(" ")
             check(row[1].lower().split(" ")[0] in said, "39-pin-%s.svg: pin %s is %s, and %s in the list" % (name, row[0], row[1], " ".join(said)))
 
+# The pins of the VESC Express, for each hardware in the table and in the picture
+page, hw = read(HERE + "/controllers/vesc-express-pins.md"), {}
+for f in glob.glob(WS + "/vesc_express/main/hwconf/**/hw_*.h", recursive=True):
+    d = dict(re.findall(r"^\s*#define (\w+)[ \t]+\"?(.*?)\"?[ \t]*(?://.*)?$", read(f), re.M))
+    d.update((n, "") for n in re.findall(r"^\s*#define (\w+)[ \t]*$", read(f), re.M))
+    hw[d.get("HW_NAME")] = d
+span = lambda text: {n for a, b in re.findall(r"(\d+)(?: to (\d+))?", text) for n in range(int(a), int(b or a) + 1)}
+lines, taken = ([[c.strip() for c in l.strip("|").split("|")] for l in re.search(r"(?:^\|.*\n)+", page.split("## %s\n" % h)[1].split("\n## ")[0], re.M).group(0).strip().split("\n")[2:]]
+                for h in ("Pins on the connectors", "Pins that are taken"))
+boards = {name: span(pins) for name, pins in lines}
+check(boards and list(boards) == [r[0] for r in taken][:len(boards)], "vesc-express-pins.md: the two tables have other hardware")
+# The connectors are from the datasheets. The text about each board has the pins of the table, and none of them is used for CAN or the SD card.
+for name, said in re.findall(r"^- \*\*(.+?)\*\*(.*)$", page.split("## Pins on the connectors\n")[1].split("\n## ")[0], re.M):
+    found = set().union(*(span(m) for m in re.findall(r"GPIO (\d+(?:(?:, | and | to )\d+(?!\d|\.\d))*)", said)))
+    check(found == boards.get(name), "vesc-express-pins.md: pins of %s are %s in the text and %s in the table" % (name, found, boards.get(name)))
+gnss = re.search(r"#ifdef HW_UART_COMM\s+comm_uart_init\([\s\S]*?#else\s+ublox_init\(", read(WS + "/vesc_express/main/main.c"))
+check(gnss, "vesc-express-pins.md: what the UART is used for")
+uarts = page.split("- UART: ")[1].split(" have it on RX 20 and TX 21.")[0]
+for name, can, sd in taken:
+    d = hw.get(name, {})
+    pins = lambda *names: ", ".join(d[n] for n in names if n in d) or "none"
+    check(d.get("HW_TARGET") == "esp32c3", "vesc-express-pins.md: %s is no ESP32-C3" % name)
+    check(can == pins("CAN_TX_GPIO_NUM", "CAN_RX_GPIO_NUM"), "vesc-express-pins.md: CAN of %s" % name)
+    check(sd == pins(*("SD_PIN_" + n for n in ("MOSI", "MISO", "SCK", "CS"))), "vesc-express-pins.md: SD card of %s" % name)
+    uart = pins("UART_TX", "UART_RX")
+    check(uart == ("21, 20" if name.removesuffix(" Expr") in uarts else "none") and (uart == "none") == ("HW_NO_UART" in d), "vesc-express-pins.md: UART of %s" % name)
+    check(("HW_UART_COMM" in d) == (name == "Devkit C3"), "vesc-express-pins.md: %s and the VESC protocol on the UART" % name)
+    leds = {"VESC Express T": "2, 3", "Duet Expr": "3"}.get(name, "none")
+    check(pins("LED_RED_PIN", "LED_BLUE_PIN") == leds, "vesc-express-pins.md: LEDs of %s" % name)
+    check(not [n for n in d if n.startswith("HW_ADC_CH")], "vesc-express-pins.md: other ADC pins on %s" % name)
+    check(not boards.get(name, set()) & (span(can) | span(sd) | span(leds)), "vesc-express-pins.md: a pin of %s is on a connector and taken" % name)
+    if name == "VL Link":
+        used = span(can) | span(sd) | {int(n) for n in re.findall(r"^\(def (?:pin-\w+|modem-[rt]x) +(\d+)\)", read(WS + "/vesc_pkg/vl_link_status/code.lbm"), re.M)}
+        check(used == set(range(11)) | {20, 21}, "vesc-express-pins.md: the VL Link does not use all of its pins")
+for f in ("rmcore/demo_scooter.lbm", "wcore/test_hw.lbm"):
+    code = read(WS + "/vesc_express/main/hwconf/vesc/" + f)
+    check("(gpio-write 10 1)" in code and "(rgbled-init 2)" in code and "(rgbled-buffer 2 " in code, "vesc-express-pins.md: 5 V and LEDs in " + f)
+uses = {n: use for pins, use in re.findall(r"^\| ([\d, to]+) \| (.+) \|$", page.split("## What each pin can do")[1].split("## ")[0], re.M) for n in span(pins)}
+drawn = {n: name for _, pins in draw_images.PINS_EXPRESS.values() for n, name in pins.items()}
+check(sorted(uses) == sorted(drawn) == list(range(22)), "vesc-express-pins.md: the pins are %s, and %s in the picture" % (sorted(uses), sorted(drawn)))
+words = {"ADC": "reading a voltage with the ADC", "Digital": "but not the ADC", "Boot": "boot pin", "Flash": "flash memory", "USB D-": "USB D-",
+         "USB D+": "D+", "UART RX": "RX", "UART TX": "TX"}
+for n, name in drawn.items():
+    check(words[name] in uses.get(n, ""), "express-pins.svg: pin %d is %s, and '%s' on the page" % (n, name, uses.get(n)))
+for name, tx, rx in (("ESP32", "1", "3"), ("ESP32-C6", "16", "17"), ("ESP32-S3", "43", "44")):
+    kits = [d for n, d in hw.items() if n and n.startswith("Devkit") and re.fullmatch(name.lower().replace("-", "") + r"(_\w+)?", d.get("HW_TARGET", ""))]
+    check(kits and all((d["UART_TX"], d["UART_RX"]) == (tx, rx) for d in kits), "vesc-express-pins.md: UART of " + name)
+    check(re.search(r"^\| %s \|.*\| %s, %s \|$" % (name, tx, rx), page, re.M), "vesc-express-pins.md: UART of %s in the table" % name)
+    check(all(pins == ("16", "17") if name == "ESP32-S3" else pins == (None, None) for pins in ((d.get("CAN_TX_GPIO_NUM"), d.get("CAN_RX_GPIO_NUM")) for d in kits)), "vesc-express-pins.md: CAN of " + name)
+
 print("%d pages, %d checks, %d bad" % (len(pages), checks, bad))
 sys.exit(1 if bad else 0)
 
 SAID_LIST = """
 rt
+str365 io
 pack shows 0 v and there are no cells
 the buttons do nothing
 it turns the motor

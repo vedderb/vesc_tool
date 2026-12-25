@@ -20,11 +20,13 @@
         <file>controllers/39-pin-connector.md</file>
         <file>controllers/README.md</file>
         <file>controllers/minim.md</file>
+        <file>controllers/vesc-express-pins.md</file>
         <file>controllers/img/39-pin-lights.svg</file>
         <file>controllers/img/39-pin-map.svg</file>
         <file>controllers/img/39-pin-sensors.svg</file>
         <file>controllers/img/39-pin-switches.svg</file>
         <file>controllers/img/39-pin-throttle.svg</file>
+        <file>controllers/img/express-pins.svg</file>
         <file>controllers/img/minim-outputs.svg</file>
         <file>data-analysis/README.md</file>
         <file>data-analysis/bms-data.md</file>

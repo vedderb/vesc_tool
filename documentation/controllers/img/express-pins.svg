@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="241" viewBox="0 0 320 241" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="241" rx="8" fill="#26282c"/>
+<rect x="9.75" y="9" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="9.75" y="9" width="25.5" height="17" rx="3" fill="#57ab5a"/>
+<text x="22.5" y="22" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">0</text>
+<text transform="translate(18.5 31) rotate(90)" fill="#e4e4e4" font-size="12">ADC</text>
+<rect x="37.25" y="9" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="37.25" y="9" width="25.5" height="17" rx="3" fill="#57ab5a"/>
+<text x="50" y="22" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">1</text>
+<text transform="translate(46 31) rotate(90)" fill="#e4e4e4" font-size="12">ADC</text>
+<rect x="64.75" y="9" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="64.75" y="9" width="25.5" height="17" rx="3" fill="#57ab5a"/>
+<text x="77.5" y="22" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">2</text>
+<text transform="translate(73.5 31) rotate(90)" fill="#e4e4e4" font-size="12">ADC</text>
+<rect x="92.25" y="9" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="92.25" y="9" width="25.5" height="17" rx="3" fill="#57ab5a"/>
+<text x="105" y="22" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">3</text>
+<text transform="translate(101 31) rotate(90)" fill="#e4e4e4" font-size="12">ADC</text>
+<rect x="119.75" y="9" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="119.75" y="9" width="25.5" height="17" rx="3" fill="#57ab5a"/>
+<text x="132.5" y="22" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">4</text>
+<text transform="translate(128.5 31) rotate(90)" fill="#e4e4e4" font-size="12">ADC</text>
+<rect x="147.25" y="9" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="147.25" y="9" width="25.5" height="17" rx="3" fill="#539bf5"/>
+<text x="160" y="22" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">5</text>
+<text transform="translate(156 31) rotate(90)" fill="#e4e4e4" font-size="12">Digital</text>
+<rect x="174.75" y="9" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="174.75" y="9" width="25.5" height="17" rx="3" fill="#539bf5"/>
+<text x="187.5" y="22" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">6</text>
+<text transform="translate(183.5 31) rotate(90)" fill="#e4e4e4" font-size="12">Digital</text>
+<rect x="202.25" y="9" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="202.25" y="9" width="25.5" height="17" rx="3" fill="#539bf5"/>
+<text x="215" y="22" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">7</text>
+<text transform="translate(211 31) rotate(90)" fill="#e4e4e4" font-size="12">Digital</text>
+<rect x="229.75" y="9" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="229.75" y="9" width="25.5" height="17" rx="3" fill="#539bf5"/>
+<text x="242.5" y="22" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">8</text>
+<text transform="translate(238.5 31) rotate(90)" fill="#e4e4e4" font-size="12">Digital</text>
+<rect x="284.75" y="9" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="284.75" y="9" width="25.5" height="17" rx="3" fill="#539bf5"/>
+<text x="297.5" y="22" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">10</text>
+<text transform="translate(293.5 31) rotate(90)" fill="#e4e4e4" font-size="12">Digital</text>
+<rect x="257.25" y="9" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="257.25" y="9" width="25.5" height="17" rx="3" fill="#d9b44a"/>
+<text x="270" y="22" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">9</text>
+<text transform="translate(266 31) rotate(90)" fill="#e4e4e4" font-size="12">Boot</text>
+<rect x="257.25" y="91" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="257.25" y="91" width="25.5" height="17" rx="3" fill="#b083f0"/>
+<text x="270" y="104" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">20</text>
+<text transform="translate(266 113) rotate(90)" fill="#e4e4e4" font-size="12">UART RX</text>
+<rect x="284.75" y="91" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="284.75" y="91" width="25.5" height="17" rx="3" fill="#b083f0"/>
+<text x="297.5" y="104" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">21</text>
+<text transform="translate(293.5 113) rotate(90)" fill="#e4e4e4" font-size="12">UART TX</text>
+<rect x="202.25" y="91" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="202.25" y="91" width="25.5" height="17" rx="3" fill="#39a99b"/>
+<text x="215" y="104" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">18</text>
+<text transform="translate(211 113) rotate(90)" fill="#e4e4e4" font-size="12">USB D-</text>
+<rect x="229.75" y="91" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="229.75" y="91" width="25.5" height="17" rx="3" fill="#39a99b"/>
+<text x="242.5" y="104" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">19</text>
+<text transform="translate(238.5 113) rotate(90)" fill="#e4e4e4" font-size="12">USB D+</text>
+<rect x="9.75" y="91" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="9.75" y="91" width="25.5" height="17" rx="3" fill="#8b929c"/>
+<text x="22.5" y="104" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">11</text>
+<text transform="translate(18.5 113) rotate(90)" fill="#e4e4e4" font-size="12">Flash</text>
+<rect x="37.25" y="91" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="37.25" y="91" width="25.5" height="17" rx="3" fill="#8b929c"/>
+<text x="50" y="104" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">12</text>
+<text transform="translate(46 113) rotate(90)" fill="#e4e4e4" font-size="12">Flash</text>
+<rect x="64.75" y="91" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="64.75" y="91" width="25.5" height="17" rx="3" fill="#8b929c"/>
+<text x="77.5" y="104" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">13</text>
+<text transform="translate(73.5 113) rotate(90)" fill="#e4e4e4" font-size="12">Flash</text>
+<rect x="92.25" y="91" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="92.25" y="91" width="25.5" height="17" rx="3" fill="#8b929c"/>
+<text x="105" y="104" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">14</text>
+<text transform="translate(101 113) rotate(90)" fill="#e4e4e4" font-size="12">Flash</text>
+<rect x="119.75" y="91" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="119.75" y="91" width="25.5" height="17" rx="3" fill="#8b929c"/>
+<text x="132.5" y="104" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">15</text>
+<text transform="translate(128.5 113) rotate(90)" fill="#e4e4e4" font-size="12">Flash</text>
+<rect x="147.25" y="91" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="147.25" y="91" width="25.5" height="17" rx="3" fill="#8b929c"/>
+<text x="160" y="104" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">16</text>
+<text transform="translate(156 113) rotate(90)" fill="#e4e4e4" font-size="12">Flash</text>
+<rect x="174.75" y="91" width="25.5" height="77" rx="3" fill="#34373d"/>
+<rect x="174.75" y="91" width="25.5" height="17" rx="3" fill="#8b929c"/>
+<text x="187.5" y="104" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">17</text>
+<text transform="translate(183.5 113) rotate(90)" fill="#e4e4e4" font-size="12">Flash</text>
+<rect x="10" y="180" width="12" height="12" rx="3" fill="#57ab5a"/>
+<text x="28" y="190" text-anchor="start" fill="#e4e4e4" font-size="12">Digital, PWM, ADC</text>
+<rect x="160" y="180" width="12" height="12" rx="3" fill="#539bf5"/>
+<text x="178" y="190" text-anchor="start" fill="#e4e4e4" font-size="12">Digital, PWM</text>
+<rect x="10" y="199" width="12" height="12" rx="3" fill="#d9b44a"/>
+<text x="28" y="209" text-anchor="start" fill="#e4e4e4" font-size="12">Digital, PWM, boot</text>
+<rect x="160" y="199" width="12" height="12" rx="3" fill="#b083f0"/>
+<text x="178" y="209" text-anchor="start" fill="#e4e4e4" font-size="12">Digital, PWM, UART</text>
+<rect x="10" y="218" width="12" height="12" rx="3" fill="#39a99b"/>
+<text x="28" y="228" text-anchor="start" fill="#e4e4e4" font-size="12">USB</text>
+<rect x="160" y="218" width="12" height="12" rx="3" fill="#8b929c"/>
+<text x="178" y="228" text-anchor="start" fill="#e4e4e4" font-size="12">Flash, not usable</text>
+</svg>

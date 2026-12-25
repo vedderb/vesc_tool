@@ -55,6 +55,21 @@ class Picture:
             self.text(x - 94, y + 4, number, color=MUTED)
         self.text(x - 9, y + 4, name, "end")
 
+    def tile(self, x, y, w, h, number, name, color):
+        """A pin seen from the front, with its number at the top and its name downwards below that"""
+        self.out.append('<rect x="%g" y="%g" width="%g" height="%g" rx="3" fill="%s"/>' % (x + 1, y + 1, w - 2, h - 5, BOX))
+        self.out.append('<rect x="%g" y="%g" width="%g" height="17" rx="3" fill="%s"/>' % (x + 1, y + 1, w - 2, color))
+        self.text(x + w / 2, y + 14, str(number), "middle", BACK, 12, True)
+        self.out.append('<text transform="translate(%g %g) rotate(90)" fill="%s" font-size="12">%s</text>' % (x + w / 2 - 4, y + 23, TEXT, name))
+
+    def legend(self, y, groups):
+        """What the colors mean, in two columns. groups: {color: (title, pins)}. Returns the height of the picture."""
+        for i, (color, (title, _)) in enumerate(groups.items()):
+            left, top = 10 + 150 * (i % 2), y + 19 * (i // 2)
+            self.out.append('<rect x="%g" y="%g" width="12" height="12" rx="3" fill="%s"/>' % (left, top, color))
+            self.text(left + 18, top + 10, title, size=12)
+        return y + 19 * ((len(groups) + 1) // 2) + 4
+
     def svg(self, height):
         # VESC Tool uses its own font, and other viewers the first that they have
         return ('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" '
@@ -154,16 +169,28 @@ def pins39():
     for color, (_, pins) in PINS39.items():
         for n, name in pins.items():
             # From right to left, with 1, 14 and 27 to the right
-            x, y = left + w * (12 - (n - 1) % 13), top + h * ((n - 1) // 13)
-            p.out.append('<rect x="%g" y="%g" width="%g" height="%g" rx="3" fill="%s"/>' % (x + 1, y + 1, w - 2, h - 5, BOX))
-            p.out.append('<rect x="%g" y="%g" width="%g" height="17" rx="3" fill="%s"/>' % (x + 1, y + 1, w - 2, color))
-            p.text(x + w / 2, y + 14, str(n), "middle", BACK, 12, True)
-            p.out.append('<text transform="translate(%g %g) rotate(90)" fill="%s" font-size="12">%s</text>' % (x + w / 2 - 4, y + 23, TEXT, name))
-    for i, (color, (title, _)) in enumerate(PINS39.items()):
-        x, y = 10 + 150 * (i % 2), bottom + 18 + 19 * (i // 2)
-        p.out.append('<rect x="%g" y="%g" width="12" height="12" rx="3" fill="%s"/>' % (x, y, color))
-        p.text(x + 18, y + 10, title, size=12)
-    return p.svg(bottom + 18 + 19 * 4 + 4)
+            p.tile(left + w * (12 - (n - 1) % 13), top + h * ((n - 1) // 13), w, h, n, name, color)
+    return p.svg(p.legend(bottom + 18, PINS39))
+
+
+# The ESP32-C3, which most hardware with VESC Express has
+PINS_EXPRESS = {
+    GREEN: ("Digital, PWM, ADC", {n: "ADC" for n in range(5)}),
+    BLUE: ("Digital, PWM", {n: "Digital" for n in (5, 6, 7, 8, 10)}),
+    YELLOW: ("Digital, PWM, boot", {9: "Boot"}),
+    VIOLET: ("Digital, PWM, UART", {20: "UART RX", 21: "UART TX"}),
+    TEAL: ("USB", {18: "USB D-", 19: "USB D+"}),
+    GREY: ("Flash, not usable", {n: "Flash" for n in range(11, 18)}),
+}
+
+
+def pins_express():
+    """The pins of the ESP32-C3 by their GPIO number, and not as they are on a board"""
+    p, w, h = Picture(), 27.5, 82
+    for color, (_, pins) in PINS_EXPRESS.items():
+        for n, name in pins.items():
+            p.tile(8.75 + w * (n % 11), 8 + h * (n // 11), w, h, n, name, color)
+    return p.svg(p.legend(8 + 2 * h + 8, PINS_EXPRESS))
 
 
 NAMES = 14 # Between the lines of a name in a frame
@@ -495,6 +522,7 @@ PICTURES = {
         ("7", "Temp", "Temp. sensor", VIOLET)])]),
     "controllers/img/39-pin-lights.svg": lights,
     "controllers/img/39-pin-switches.svg": switches,
+    "controllers/img/express-pins.svg": pins_express,
 }
 
 TEMPERATURES = (None, ("Cutoff", "Start"), None, ("Cutoff", "End"))

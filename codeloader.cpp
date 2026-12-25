@@ -1452,10 +1452,11 @@ QStringList CodeLoader::lispDocPaths()
         res.append(QFile::exists(dir + doc.first) ? dir + doc.first : ":/res/LispBM/doc/" + doc.first);
     }
 
-    // The pages about controllers have the functions that only those have, in the same format
+    // The pages about controllers have the functions that only those have, in the same format. The one about the pins of
+    // the VESC Express has none, and is only for the help.
     const QDir pages(":/documentation/controllers");
     for (const auto &name: pages.entryList({"*.md"}, QDir::Files, QDir::Name)) {
-        if (name != "README.md") {
+        if (name != "README.md" && name != "vesc-express-pins.md") {
             res.append(pages.filePath(name));
         }
     }

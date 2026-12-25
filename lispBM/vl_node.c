@@ -673,7 +673,8 @@ static lbm_value vx_throttle_curve(lbm_value *args, lbm_uint argn) {
     X(27, "set-odometer") X(28, "override-speed") X(29, "override-temp-motor") X(30, "can-cmd") \
     X(31, "icu-start") X(32, "esp-now-start") X(33, "esp-now-add-peer") X(34, "esp-now-send") \
     X(35, "rgbled-init") X(36, "rgbled-deinit") X(37, "rgbled-color") X(38, "rgbled-update") \
-    X(39, "set-bms-chg-allowed") X(40, "send-bms-can") X(41, "stats-reset") X(42, "shutdown-hold")
+    X(39, "set-bms-chg-allowed") X(40, "send-bms-can") X(41, "stats-reset") X(42, "shutdown-hold") \
+    X(43, "hw-reg5-en")
 
 static void vl_trace(const char *name, lbm_value *args, lbm_uint argn) {
     char buf[300];
@@ -749,6 +750,13 @@ static lbm_value vx_trace_speed_age(lbm_value *args, lbm_uint argn) {
     (void)args; (void)argn;
     return lbm_enc_float((float)fns->get(host, "speed-age", 0));
 }
+
+// The supplies for accessories of VESC Maxim, Maxim+ and Pronto
+#define SUPPLY_LIST X(v, "hw-reg-v") X(i, "hw-reg-i") X(t, "hw-reg-t") X(v5, "hw-reg5-v")
+#define X(n, name) static lbm_value vx_trace_supply_##n(lbm_value *args, lbm_uint argn) { \
+    (void)args; (void)argn; return vl_get(name, 0); }
+SUPPLY_LIST
+#undef X
 
 static lbm_value vx_trace_stub(lbm_value *args, lbm_uint argn) {
     (void)args; (void)argn;
@@ -908,6 +916,9 @@ static bool vl_init(const vl_host_t *f, void *h) {
     lbm_add_extension("hw-set-out", vx_trace_hw_set_out);
     lbm_add_extension("speed-last-time", vx_trace_speed_last_time);
     lbm_add_extension("speed-age", vx_trace_speed_age);
+#define X(n, name) lbm_add_extension(name, vx_trace_supply_##n);
+    SUPPLY_LIST
+#undef X
     for (int i = 0;i < EXT_MAX;i++) {
         if (vl_extensions[i].fptr == ext_stub) {
             vl_extensions[i].fptr = vx_trace_stub;

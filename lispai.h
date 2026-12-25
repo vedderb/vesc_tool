@@ -50,9 +50,12 @@ public:
         // Of functions that have them in their documentation, and of examples from the functions they use
         QString platforms;
         QString firmware;
-        // The controller that a page is about, when no other has what is in it
+        // The controllers that a page is about, with commas between their names, when no other has what is in it
         QString hardware;
         QString signature;
+        // What the assistant adds to the documentation of a function. It is shown after the signature and is not
+        // searched, so that it changes nothing for requests that are not about the function.
+        QString note;
         QHash<QString, int> terms;
         // The words of the name of a function or a section, which say more than the words of the text
         QSet<QString> nameTerms;
@@ -68,7 +71,9 @@ public:
 
     // Reads the documents again when they or the package archive changed
     void update();
-    const Chunk *function(const QString &name) const;
+    // A function that differs between the platforms, as uart-start, has an entry for each of them. The platform
+    // chooses among them, and without one it is the first.
+    const Chunk *function(const QString &name, const QString &platform = QString()) const;
     const Chunk *section(const QString &name, const QString &platform) const;
     bool isKnown(const QString &name) const;
     // If the documentation has it as the name of a pin, such as pin-ppm
@@ -83,8 +88,20 @@ public:
     // The controllers that hardware names and that have something for what the text is about, by the search words
     // of their pages that the other pages seldom use, such as lamp for the outputs of one
     QString hardwareAbout(const QString &text, const QString &hardware) const;
+    // The text without the names of the controllers that have a page
+    QString withoutHardware(QString text) const;
     // The functions that only the controllers have that the text names
     QVector<const Chunk*> hardwareFunctions(const QString &text) const;
+    // The documentation of the libraries among the packages, such as lib_tca9535, that the request names, by their
+    // name or one of their functions: what each is and how it is imported first, then what fits the request best.
+    // Code that uses a library does not bring it, as most requests about such code are about something else.
+    QVector<const Chunk*> libraryParts(const QString &request) const;
+    // The lines that import the libraries whose functions the code calls without importing them, as their
+    // documentation has them
+    QString libraryImports(const QString &code) const;
+    // The init function of a library that the code imports and calls functions of, when the code and the context
+    // never call it
+    QString libraryInit(const QString &code, const QString &context) const;
     QString render(const Chunk *chunk, int maxChars) const;
     int size() const { return mChunks.size(); }
 
@@ -94,17 +111,28 @@ public:
 private:
     QVector<Chunk> mChunks;
     QHash<QString, int> mFunctions;
+    QMultiHash<QString, int> mOtherEntries;
     QSet<QString> mKeywords;
     QHash<QString, int> mDocFreq;
     QSet<QString> mPins;
     // Of each controller with a page, what people search for that the page is about
     QHash<QString, QStringList> mHardwareKeywords;
+    // A library among the packages with its documentation by heading. They are not among the chunks, so that
+    // they are only found by their names and change nothing for other requests.
+    struct Library {
+        QString name;
+        QString import;
+        QStringList functions;
+        QVector<Chunk> parts;
+    };
+    QVector<Library> mLibraries;
     double mAvgLength = 1.0;
     QString mKey;
 
     void add(Chunk c);
     void readDocs(const QStringList &paths);
     void readKnowledgeBase();
+    void readLibraries();
     void readExamples();
     void addCode(const QString &code, const QString &source);
 };
@@ -460,6 +488,7 @@ private:
     void tryFile(const QString &file);
     void send(const QString &file);
     QString fileFacts(const QString &file) const;
+    QString contextOf(const QString &code) const;
     QList<LispAiCheck::Issue> checkCode(const QString &code);
     bool canTry(const QString &code) const;
     QString runCode() const;

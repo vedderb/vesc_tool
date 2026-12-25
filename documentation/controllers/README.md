@@ -96,7 +96,7 @@ The name that VESC Tool shows, and the highest voltage that the firmware accepts
 - Encoders: ABI, sin/cos and AS5047
 - VESC Express built in, with Wi-Fi, Bluetooth and storage for logs
 - 5 V output with 2 A, and a 12 V output with 5 A that can be switched
-- XT90 for the battery, 5.5 mm bullet connectors for the motor and one connector with 39 pins for the rest
+- XT90 for the battery, 5.5 mm bullet connectors for the motor and one [connector with 39 pins](39-pin-connector.md) for the rest
 - The UART is on the same pins as the sensors
 
 ## VESC Maxim and Maxim+
@@ -111,7 +111,7 @@ The name that VESC Tool shows, and the highest voltage that the firmware accepts
 - Encoders: ABI, sin/cos and AS5047
 - VESC Express built in, with Wi-Fi, Bluetooth and 512 MB for logs
 - 5 V output with 2 A, and a 12 V output with 5 A that can be switched
-- M6 screws for the battery and the motor, and one connector with 39 pins for the rest
+- M6 screws for the battery and the motor, and one [connector with 39 pins](39-pin-connector.md) for the rest
 - A fuse is installed, 250 A in the Maxim 150V and 350 A in the others
 - The UART is on the same pins as the sensors
 

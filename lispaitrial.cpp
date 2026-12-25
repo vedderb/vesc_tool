@@ -424,6 +424,11 @@ double LispAiTrial::hostGet(void *host, const char *what, int id)
         return round(t->signal(w, t->mTime.elapsed() / 1000.0, 1.0));
     } else if (w == "speed-last-time" || w == "speed-age") {
         return t->wheel(w == "speed-age");
+    } else if (w.startsWith("hw-reg")) {
+        // The 12 V supply with a small load and the 5 V supply, when the scenario has no signal for them
+        static const QHash<QString, double> supply = {{"hw-reg-v", 12.0}, {"hw-reg-i", 0.5}, {"hw-reg-t", 30.0},
+                                                      {"hw-reg5-v", 5.0}};
+        return t->signal(w, t->mTime.elapsed() / 1000.0, supply.value(w));
     } else if (w == "can-msg-age" || w == "bms-msg-age") {
         return 0.01;
     } else if (w.startsWith("stat-")) {

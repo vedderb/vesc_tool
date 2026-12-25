@@ -95,6 +95,7 @@
         <file>res/LispBM/Assistant/play_tones.lisp</file>
         <file>res/LispBM/Assistant/qml_data.lisp</file>
         <file>res/LispBM/Assistant/ride_modes.lisp</file>
+        <file>res/LispBM/Assistant/ride_modes_speed.lisp</file>
         <file>res/LispBM/Assistant/uart_frames.lisp</file>
         <file>res/LispBM/Assistant/util_angle.lisp</file>
         <file>res/LispBM/Assistant/util_checksum.lisp</file>
@@ -193,5 +194,8 @@
         <file>res/LispBM/Examples/minim_brake_light.lbm</file>
         <file>res/LispBM/Examples/minim_temp_light.lbm</file>
         <file>res/LispBM/Examples/minim_wheel_speed.lbm</file>
+        <file>res/LispBM/Examples/drive_modes_button.lbm</file>
+        <file>res/LispBM/Examples/drive_modes_can.lbm</file>
+        <file>res/LispBM/Examples/drive_modes_express_39pin.lbm</file>
     </qresource>
 </RCC>

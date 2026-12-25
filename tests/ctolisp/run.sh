@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs every C program in cases/ natively and translated in the LispBM REPL and compares the output.
 # Usage: run.sh [path to LispBM repl]
-# Cases in cases/errors/ must be rejected by the translator instead.
+# Cases in cases/errors/ must be rejected by the translator instead, and those in cases/lisp/ use the names of
+# LispBM, so they are not C that a compiler takes and have the output they print next to them.
 
 set -e
 cd "$(dirname "$0")"
@@ -51,6 +52,24 @@ for l in cases/blocks/*.lbm; do
     else
         echo "FAIL $n"
         diff "cases/blocks/$n.expected" "$OUT/$n.actual" | head -20
+        fail=$((fail + 1))
+    fi
+done
+
+for c in cases/lisp/*.c; do
+    n=$(basename "$c" .c)
+    if ! "$OUT/ctolisp" --lisp "$c" > "$OUT/$n.lisp"; then
+        echo "FAIL $n (translation)"
+        fail=$((fail + 1))
+        continue
+    fi
+    echo "(main)" >> "$OUT/$n.lisp"
+    timeout 20 "$REPL" --silent --terminate -s "$OUT/$n.lisp" > "$OUT/$n.actual" 2>&1 || true
+    if diff -q "cases/lisp/$n.expected" "$OUT/$n.actual" > /dev/null; then
+        pass=$((pass + 1))
+    else
+        echo "FAIL $n"
+        diff "cases/lisp/$n.expected" "$OUT/$n.actual" | head -20
         fail=$((fail + 1))
     fi
 done

@@ -93,10 +93,34 @@ LispBM symbols are lower case and words are separated with `-`, so `_` becomes `
 | `bool` | `t` and `nil` |
 | `char`, `uint8_t` | `byte` |
 | `int8_t`, `int16_t`, `uint16_t`, `short` | `i`, wrapped to their width like in C |
+| `char *` | a text |
+| `lbm_value` | any value of LispBM, passed on as it is |
 
 Arithmetic follows C: integer division truncates, unsigned types wrap around and narrow types are promoted to `int`. Note that `int` is only 28 bits, so use `int32_t` where the full range is needed.
 
 Arrays become byte arrays, and arrays initialized with constants become byte array literals. Pointer parameters are byte arrays too, and the pointer can be moved with `p++`, `p += n` and `*p++`.
+
+### Texts and Lists
+
+A `char *` is a text, and so is a `char` array that gets its content from a string literal or from `sprintf`. `strlen` gives its length and `strcmp` compares two of them. A format with one number becomes one `str-from-n`, and other formats are put together with `str-merge`:
+
+```
+char *names[] = {"Motor", "Battery"};
+
+void show(int page, float volts) {
+    char txt[16];
+    sprintf(txt, "%.1f V", volts);          // (var txt (str-from-n volts "%.1f V"))
+    printf("%s: %s\n", names[page], txt);   // (print (ix names page) ": " txt)
+}
+```
+
+An array of `char *` or of `lbm_value` is a list, which is read with `x[i]` and changed with `x[i] = value`. `lbm_value` is the type for everything that is not a number or a text, such as an image, a list or what a LispBM function gives that C code only passes on:
+
+```
+lbm_value colors[] = {0x000000, 0xffffff};   // (define colors (list 0x000000 0xffffff))
+```
+
+A file is imported with `lbm_value font = import("font.bin");` outside of functions, which becomes `(import "font.bin" 'font)`.
 
 ### Calling C from LispBM
 
@@ -136,12 +160,14 @@ Most VESC extensions that take and return numbers or byte arrays are declared al
 - One-dimensional arrays and pointer parameters
 - `#define` of constants, `#if`, `#ifdef`, `#ifndef`, `#elif`, `#else` and `#endif`
 - `printf`, and the functions of `math.h` that LispBM has, such as `sinf`, `sqrtf` and `fabsf`
+- Texts with `char *`, `sprintf`, `snprintf`, `strlen` and `strcmp`, and lists as arrays of `char *` or `lbm_value`
+- Comments, which are kept when C is pasted as LispBM
 
 ### Not Supported
 
 - Structs, unions, enums and typedefs
 - Local pointer variables, pointer assignment, `&` and multi-dimensional arrays
 - `switch` with fall-through, `goto`, function-like macros and `#undef`
-- Strings other than in `printf`
+- Changing single characters of a text
 - Reading LispBM variables
-- Passing lists, strings or symbols to LispBM functions
+- Symbols

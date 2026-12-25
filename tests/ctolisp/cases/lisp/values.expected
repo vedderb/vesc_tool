@@ -1,0 +1,12 @@
+mode-eco
+sport
+not eco
+65 2
+(thickness 3)
+(filled)
+(rounded 65)
+eco-sport
+both
+32.500000f32
+5.0 A
+5 10.0

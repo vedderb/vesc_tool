@@ -336,6 +336,20 @@ public:
     static QString cMessage(const QString &request, const QString &name, const QStringList &params);
 };
 
+// A file with what the assistant is asked and what it answers, for finding out why an answer was not good. It is
+// only written when the setting lispAi/log is on or LISPAI_LOG names a file. Each line is a JSON object with the
+// time and a kind: request is what the user asked, model is one request to the model with all its messages and
+// what came back, answer is what the user got with the result of the check and the trial run, and failed is an
+// error in place of an answer. The messages have the code of the user in them, and never the key of the server.
+class LispAiLog
+{
+public:
+    static bool enabled();
+    // Where it is written when it is on. At 20 MB it starts over, and the file before stays next to it as .old
+    static QString file();
+    static void add(const QString &kind, QJsonObject entry);
+};
+
 // A client for the chat completions of an OpenAI-compatible server, such as llama-server of llama.cpp,
 // Ollama or LM Studio. It can start llama-server itself with a model file.
 class LispAiClient : public QObject
@@ -396,6 +410,7 @@ private:
     void startServerAndSend();
     void processLine(const QByteArray &line);
     void fail(const QString &error);
+    void log(const QString &error) const;
 };
 
 // A conversation with the model about a task: the prompt, the answers, the check of their code and the requests

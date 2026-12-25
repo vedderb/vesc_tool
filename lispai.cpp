@@ -29,6 +29,7 @@
 #include <QDir>
 #include <QStandardPaths>
 #include <QSettings>
+#include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -5597,6 +5598,44 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Log
+// ---------------------------------------------------------------------------------------------------------------
+
+bool LispAiLog::enabled()
+{
+    // LISPAI_LOG without a value turns it off for a run
+    return qEnvironmentVariableIsSet("LISPAI_LOG") ? !qEnvironmentVariable("LISPAI_LOG").isEmpty() :
+                                                     QSettings().value("lispAi/log", false).toBool();
+}
+
+QString LispAiLog::file()
+{
+    const QString env = qEnvironmentVariable("LISPAI_LOG");
+    return !env.isEmpty() ? env : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
+                                  "/lispai_log.jsonl";
+}
+
+void LispAiLog::add(const QString &kind, QJsonObject entry)
+{
+    if (!enabled()) {
+        return;
+    }
+    const QString path = file();
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    if (QFileInfo(path).size() > 20 * 1024 * 1024) {
+        QFile::remove(path + ".old");
+        QFile::rename(path, path + ".old");
+    }
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Append)) {
+        return;
+    }
+    entry.insert("time", QDateTime::currentDateTime().toString(Qt::ISODate));
+    entry.insert("kind", kind);
+    f.write(QJsonDocument(entry).toJson(QJsonDocument::Compact) + "\n");
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Client
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -5969,8 +6008,26 @@ void LispAiClient::send()
             double secs = mRequestTime.elapsed() / 1000.0;
             emit status(tr("Done in %1 s").arg(secs, 0, 'f', 1));
         }
+        log(QString());
         emit finished(mText, QString());
     });
+}
+
+void LispAiClient::log(const QString &error) const
+{
+    if (!LispAiLog::enabled()) {
+        return;
+    }
+    const QString local = LispAiLocal::used().id;
+    LispAiLog::add("model", {
+                       {"model", !local.isEmpty() ? local : qEnvironmentVariable(
+                        "LISPAI_MODEL", QSettings().value("lispAi/model").toString()).trimmed()},
+                       {"messages", mPending},
+                       {"reply", mText},
+                       {"error", error},
+                       {"seconds", mRequestTime.isValid() ? mRequestTime.elapsed() / 1000.0 : 0.0},
+                       {"speed", mStats}
+                   });
 }
 
 void LispAiClient::processLine(const QByteArray &line)
@@ -6067,6 +6124,7 @@ void LispAiClient::fail(const QString &error)
 {
     abort();
     emit status(tr("Error"));
+    log(error);
     emit finished(mText, error);
 }
 
@@ -6092,6 +6150,22 @@ LispAiConversation::LispAiConversation(QObject *parent) : QObject(parent)
 
     mTrial = new LispAiTrial(this);
     connect(mTrial, &LispAiTrial::finished, this, &LispAiConversation::trialFinished);
+
+    // What the user gets, for the log
+    connect(this, &LispAiConversation::answered, this, [](const Answer &a) {
+        if (!LispAiLog::enabled()) {
+            return;
+        }
+        QJsonArray issues;
+        for (const auto &i: a.issues) {
+            issues.append(QJsonObject({{"line", i.line}, {"text", i.text}, {"error", i.error}}));
+        }
+        LispAiLog::add("answer", {{"code", a.code}, {"issues", issues}, {"askedToFix", a.fixing},
+                                  {"attempt", a.attempt}, {"tried", a.tried}, {"fromC", a.fromC}, {"where", a.where}});
+    });
+    connect(this, &LispAiConversation::failed, this, [](const QString &, const QString &error) {
+        LispAiLog::add("failed", {{"error", error}});
+    });
 }
 
 int LispAiConversation::budget()
@@ -6132,6 +6206,8 @@ void LispAiConversation::start(const LispAiTask &task, const QString &request, c
     mUsedDocs.clear();
     mRequest = request.trimmed();
     mFileShown = !task.writesCode || (!edit.isEmpty() && edit.isAbout(request));
+    LispAiLog::add("request", {{"task", mTask.id}, {"request", mRequest}, {"target", target}, {"platform", platform},
+                               {"firmware", firmware}, {"inFile", !edit.isEmpty()}});
     setEdit(edit, context);
     mCProgram = cPrograms() && LispAiPrompt::asksForCProgram(mTask, request, code, edit);
     mAsksC = !mCProgram && cFunctions() && LispAiPrompt::asksForFunction(mTask, request, edit);
@@ -6178,6 +6254,8 @@ void LispAiConversation::followUp(const QString &request, const LispAiEdit &edit
             mTask = t;
         }
     }
+    LispAiLog::add("request", {{"task", mTask.id}, {"request", mRequest}, {"followUp", true},
+                               {"inFile", !edit.isEmpty()}});
     setEdit(edit, context);
 
     mSend = [this, request, edit, context, withFile]() {

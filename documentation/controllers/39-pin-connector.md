@@ -1,7 +1,7 @@
 ---
 title: The 39-pin connector of VESC Maxim, Maxim+ and Pronto
 hardware: Maxim, Maximp, Pronto, STR365 IO
-keywords: 39-pin, 39 pin, 39p, connector, pinout, maxim, maxim+, pronto, str365 io, tca9535, io expander, expander, switch inputs, indicator, blinker, turn signal, hazard, high beam, headlight, lights, lamp, brake light, brake switch, horn, sidestand, kickstand, park switch, 12 v, 12v, aux output, set-aux, output 1, output 2, output 3, output 4, hw-reg-v, hw-reg-i, hw-reg-t, hw-reg5-v, hw-reg5-en, 5 v supply, 5 v output, vl bike, vl io 39p, lib_io_39p, io-39p, io-init, io-read, io-write, io-pwm, io-stream, io-age, event handler, event-register-handler, event-can-sid, io-set-handler, io-set-state-handler, dim, pwm, noise
+keywords: 39-pin, 39 pin, 39p, connector, pinout, maxim, maxim+, pronto, str365 io, tca9535, io expander, expander, switch inputs, indicator, blinker, turn signal, hazard, high beam, headlight, lights, lamp, brake light, brake switch, horn, sidestand, kickstand, park switch, 12 v, 12v, aux output, set-aux, output 1, output 2, output 3, output 4, hw-reg-v, hw-reg-i, hw-reg-t, hw-reg5-v, hw-reg5-en, 5 v supply, 5 v output, 5v, maximum current, how many amps, current rating, fade, vl bike, vl io 39p, lib_io_39p, io-39p, io-init, io-read, io-write, io-pwm, io-stream, io-age, event handler, event-register-handler, event-can-sid, io-set-handler, io-set-state-handler, dim, pwm, noise
 sources: bldc hwconf/vesc/maxim/hw_maxim_core.h AUX_ON AUX2_ON ADC_IND_EXT5 HW_ADC_EXT2_PIN HW_UART_RX_PIN HW_I2C_SDA_PIN HW_HALL_ENC_PIN1 HW_ICU_PIN, bldc hwconf/vesc/maxim/hw_maxim_core.c hw-reg-v hw-reg-i hw-reg-t hw-reg5-v, bldc hwconf/vesc/maximp/hw_maximp_core.c hw-reg5-en REG_5V_ON, bldc hwconf/vesc/pronto/hw_pronto_core.c hw-reg-t, bldc lispBM/lispif_vesc_extensions.c ext_get_adc ext_set_aux OUT_AUX_MODE_UNUSED, vesc_express main/hwconf/vesc/hw_str365.h HW_NAME, vesc_express main/lispif_vesc_extensions.c ext_pwm_start ext_i2c_start, vesc_pkg lib_io_39p/io_39p.lisp io-bits io-outs io-init io-read io-write io-pwm io-stream io-age io-set-handler io-set-state-handler io-proc-sid 390 391 get-ppm hw-reg5-en, vesc_pkg vl_io_39p/io_39p_esp.lbm io-read-inputs io-set-output io-start io-inputs io-rate io-set-handler io-proc-sid 390 391, vesc_pkg vl_io_39p/pkgdesc.qml pkgName, vesc_pkg vl_bike_39p/pkgdesc.qml pkgName, vesc_pkg lib_tca9535/tca9535.lisp tca9535-read-pins
 ---
 
@@ -192,6 +192,26 @@ The left indicator on output 2 blinks while its switch on pin 12 is closed. Outp
 })
 ```
 
+### Example: fade a light up and down
+
+Output 1 on pin 18 goes from 0 to 100 % in one second and back in the next one, over and over:
+
+```clj
+; Runs on the motor controller
+(import "pkg@://vesc_packages/lib_io_39p/io_39p.vescpkg" 'io-39p)
+(read-eval-program io-39p)
+
+(io-init 2) ; CAN ID of the Express that is built in
+
+(def start (systime))
+
+(loopwhile-thd 150 t {
+    (var pos (mod (secs-since start) 2.0)) ; 0.0 to 2.0
+    (io-pwm 18 500 (if (< pos 1.0) pos (- 2.0 pos)))
+    (sleep 0.02)
+})
+```
+
 ## When the Express or the script stops
 
 - The Express stops: its pins read as they were last, and `io-age` goes up. A script should do what is safe then, as in the example with the sidestand. `io-write` and `io-pwm` do not tell that it is gone.
@@ -270,6 +290,18 @@ The pins of the motor controller can be used without the library, with the funct
 | 6 | AUX 2 | `(set-aux 2 1)` |
 
 SWDIO on pin 2 is an analog input after `(gpio-configure 'pin-swdio 'pin-mode-in)`.
+
+## Maximum current of the 5 V, 12 V and light outputs
+
+The same on the Maxim, Maxim+ and Pronto:
+
+| Output | Pins | Maximum current |
+|---|---|---|
+| 5 V out | 20, 33 | 2 A |
+| 12 V out | 17, 30 | 5 A |
+| Outputs 1 to 4 | 18, 19, 31, 32 | 2 A each |
+
+The two pins of a supply share its current. `(hw-reg-i)` shows the current of the 12 V supply.
 
 ## 12 V and 5 V for accessories
 

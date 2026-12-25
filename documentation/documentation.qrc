@@ -2,6 +2,7 @@
     <qresource prefix="/documentation">
         <file>can/README.md</file>
         <file>can/bms.md</file>
+        <file>can/lispbm.md</file>
         <file>can/long-packets.md</file>
         <file>can/motor-control.md</file>
         <file>can/other-messages.md</file>

@@ -10,7 +10,7 @@ A motor controller can send its values by itself at a fixed rate. This is the ea
 
 **No status messages are sent until they are selected.** In VESC Tool, go to **App Settings > General**, select the messages in **Can Messages Rate 1** or **Can Messages Rate 2**, and set the rates. The rates are 50 Hz and 5 Hz by default. Two rates make it possible to send speed and current often, and temperatures and energy rarely. The CAN mode has to be **VESC**.
 
-The CAN ID is `(command << 8) | ID of the sender`. From VESC ID 23, status 1 has the CAN ID `0x00000917`.
+The CAN ID is `(command << 8) | ID of the sender`. From VESC ID 23, status 1 has the CAN ID `0x00000917`. A LispBM script does not have to decode the messages, see [LispBM scripts](lispbm.md#values-of-another-motor-controller).
 
 ### CAN_PACKET_STATUS (9)
 

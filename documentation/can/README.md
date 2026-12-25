@@ -16,6 +16,7 @@ How VESC-based devices talk over CAN: motor controllers, BMS, VESC Express and o
 | [Long packets](long-packets.md) | Everything that does not fit in one frame, such as reading all values or the fault code |
 | [BMS messages](bms.md) | Cell voltages, state of charge, balancing and temperatures |
 | [Other messages](other-messages.md) | Finding devices, limits, detection, GNSS, IO boards, power switches, baud rate |
+| [LispBM scripts](lispbm.md) | Receiving, printing and sending CAN messages with a script, values of another controller |
 | [Troubleshooting](troubleshooting.md) | Nothing is received, the motor stops, values are wrong |
 
 ## All commands

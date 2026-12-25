@@ -155,6 +155,6 @@
         <file>res/LispBM/Examples/minim_wheel_speed.lbm</file>
         <file>res/LispBM/Examples/drive_modes_button.lbm</file>
         <file>res/LispBM/Examples/drive_modes_can.lbm</file>
-        <file>res/LispBM/Examples/drive_modes_express_39pin.lbm</file>
+        <file>res/LispBM/Examples/drive_modes_39pin.lbm</file>
     </qresource>
 </RCC>

@@ -18,7 +18,8 @@
     */
 
 #include "lispaicli.h"
-#include "lispai.h"
+#include "lispaiconversation.h"
+#include "lispaiindex.h"
 #include "lispaitrial.h"
 #include "utility.h"
 #include <QApplication>
@@ -143,9 +144,9 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
 
     if (!lispAiRunArgs.isEmpty() && p.value(0) == "raw") {
         // raw:requestFile:systemFile sends only those two to the model, for trying another way to ask it
-        LispAiClient client;
+        LlmClient client;
         QString text;
-        QObject::connect(&client, &LispAiClient::finished, [&](QString answer, QString error) {
+        QObject::connect(&client, &LlmClient::finished, [&](QString answer, QString error) {
             text = answer;
             if (!error.isEmpty()) {
                 qCritical().noquote() << error;

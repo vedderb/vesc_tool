@@ -20,8 +20,8 @@
 #include "helppanel.h"
 #include "helpdialog.h"
 #include "helpask.h"
-#include "llmclient.h"
-#include "lispailocal.h"
+#include "llm/llmclient.h"
+#include "llm/llmlocal.h"
 #include "vescinterface.h"
 #include "utility.h"
 #include <QApplication>
@@ -139,7 +139,7 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mNewButton = new QPushButton;
     mModelLabel = new QLabel;
     mAsk = new HelpAsk(this);
-    mModel = new LispAiClient(this);
+    mModel = new LlmClient(this);
     mAnswerTimer = new QTimer(this);
     auto home = new QToolButton;
 
@@ -295,19 +295,19 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
         }
     });
 
-    connect(mModel, &LispAiClient::available, this, [this](const QString &name, bool onThisComputer) {
+    connect(mModel, &LlmClient::available, this, [this](const QString &name, bool onThisComputer) {
         // The name of a file has how it is compressed at the end, such as Q4_K_M
         static const QRegularExpression rxFile("([-_.](UD|GGUF|I?Q\\d\\w*|F16|BF16))+$",
                                                QRegularExpression::CaseInsensitiveOption);
         const QString model = QString(name).remove(rxFile).toHtmlEscaped();
         const QString host = onThisComputer ? tr("this computer") :
-                                              QUrl(LispAiClient::settingUrl()).host().toHtmlEscaped();
+                                              QUrl(LlmClient::settingUrl()).host().toHtmlEscaped();
         mModelLabel->setText(name.isEmpty() ? QString() : QString("<span style=\"color:%1\">\u25cf</span> %2").
                              arg(Utility::getAppHexColor("positive"), tr("%1 on %2").arg(model, host)));
         mModelLabel->setToolTip(tr("This language model answers questions from the help"));
         updateAsk();
     });
-    connect(LispAiLocal::instance(), &LispAiLocal::changed, mModel, &LispAiClient::checkAvailable);
+    connect(LlmLocal::instance(), &LlmLocal::changed, mModel, &LlmClient::checkAvailable);
 
     mAnswerTimer->setSingleShot(true);
     mAnswerTimer->setInterval(100);

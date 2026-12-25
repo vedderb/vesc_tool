@@ -36,7 +36,7 @@
 
 class VescInterface;
 class HelpAsk;
-class LispAiClient;
+class LlmClient;
 
 class HelpPanel : public QDockWidget
 {
@@ -118,7 +118,7 @@ private:
     HelpSearch mIndex;
     bool mIndexValid = false;
     HelpAsk *mAsk;
-    LispAiClient *mModel;
+    LlmClient *mModel;
     int mQuestion = 0;
     // The last question stays in view while its answer gets longer, until the user scrolls
     bool mFollowAnswer = false;

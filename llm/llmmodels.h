@@ -17,8 +17,8 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#ifndef LISPAIMODELS_H
-#define LISPAIMODELS_H
+#ifndef LLMMODELS_H
+#define LLMMODELS_H
 
 #include <QDialog>
 #include <QHash>
@@ -35,17 +35,17 @@ class QSpinBox;
 class QDoubleSpinBox;
 class QTabBar;
 class QStackedWidget;
-class LispAiSpeed;
+class LlmSpeed;
 
 // All settings of the language model for the Lisp Assistant and the help: downloads a model to this computer, chooses
 // between it and a server, how the model answers, and the log of what it is asked. A choice is used at once. A
 // download goes on when the window is closed.
-class LispAiModels : public QDialog
+class LlmModels : public QDialog
 {
     Q_OBJECT
 
 public:
-    explicit LispAiModels(QWidget *parent = nullptr);
+    explicit LlmModels(QWidget *parent = nullptr);
     // The window that is open already comes to the front
     static void open(QWidget *parent);
 
@@ -86,7 +86,7 @@ private:
 
     // On the page with the settings
     QCheckBox *mGpu;
-    LispAiSpeed *mSpeed;
+    LlmSpeed *mSpeed;
     QPushButton *mSpeedButton;
     QLabel *mSpeedText;
     // Which model the text is about
@@ -120,4 +120,4 @@ private:
     void showLog();
 };
 
-#endif // LISPAIMODELS_H
+#endif // LLMMODELS_H

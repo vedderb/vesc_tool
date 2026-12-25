@@ -1,0 +1,86 @@
+/*
+    Copyright 2026 Benjamin Vedder	benjamin@vedder.se
+
+    This file is part of VESC Tool.
+
+    VESC Tool is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    VESC Tool is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+    */
+
+#ifndef LISPAIPROMPT_H
+#define LISPAIPROMPT_H
+
+#include "lispaiedit.h"
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+struct LispAiTask
+{
+    QString id;
+    // Those without a name are not in the panel, but are chosen from the request
+    QString name;
+    QString placeholder;
+    QString instruction;
+    QStringList symbols;
+    QStringList sections;
+    // The selection or file is put in the prompt
+    bool usesCode = false;
+    // The answer is code that is checked
+    bool writesCode = true;
+};
+
+class LispAiPrompt
+{
+public:
+    static QList<LispAiTask> tasks();
+    static LispAiTask task(const QString &id);
+    // The task with more specific help for a request to write code, such as for a plot, or the same task
+    static LispAiTask taskFor(const LispAiTask &task, const QString &request, const LispAiEdit &edit);
+    // edit is for a change of something in a file and explain for tasks that write no code
+    static QString systemPrompt(bool edit = false, bool explain = false);
+    // The first message of a conversation: the reference, the code and the request. context is other code that is in
+    // scope, such as that of the imports. facts is what VESC Tool found in the file, as text that ends with an empty
+    // line. inC is if the answer is to be a program in C, which gives the examples in C. It is set to false when
+    // the request is about what only a controller has or about a library among the packages, as their documentation
+    // has its examples in LispBM.
+    static QString userMessage(const LispAiTask &task, const QString &request, const QString &code,
+                               const LispAiEdit &edit, const QString &target, const QString &platform,
+                               const QString &firmware, int budgetChars, QStringList *usedDocs = nullptr,
+                               const QString &context = QString(), const QString &facts = QString(),
+                               bool *inC = nullptr);
+    // A later message of a conversation, with reference that the earlier ones did not have
+    static QString followUpMessage(const LispAiTask &task, const QString &request, const LispAiEdit &edit, bool withFile,
+                                   const QString &platform, const QString &firmware, int budgetChars,
+                                   QStringList *usedDocs, const QString &context = QString(),
+                                   const QString &facts = QString());
+    // If the request is for a new function that may only calculate with numbers and bytes. Small models write those
+    // better in C, which VESC Tool translates to LispBM.
+    static bool asksForFunction(const LispAiTask &task, const QString &request, const LispAiEdit &edit);
+    // If the function of code that the request is for is one of the helper functions word for word
+    static bool isHelper(const QString &code, const QString &request);
+    // If the request is for a new program, which small models write better in C: VESC Tool translates the answer to
+    // LispBM, which is what is checked, tried and shown. The first message then has its examples in C, and the system
+    // prompt is the one for a program in C. Not a change of code that is there, a single function or a request that
+    // is about what only LispBM has, such as lists.
+    // When the program in C cannot be translated or still has errors after the repairs, the request is asked once
+    // more in LispBM.
+    static bool asksForCProgram(const LispAiTask &task, const QString &request, const QString &code,
+                                const LispAiEdit &edit);
+    static QString cProgramSystemPrompt();
+    // The messages that ask for such a function in C
+    static QString cSystemPrompt();
+    static QString cMessage(const QString &request, const QString &name, const QStringList &params);
+};
+
+#endif // LISPAIPROMPT_H

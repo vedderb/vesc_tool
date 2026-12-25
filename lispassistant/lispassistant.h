@@ -23,7 +23,7 @@
 #include <QWidget>
 #include <QTimer>
 #include <functional>
-#include "lispai.h"
+#include "lispaiconversation.h"
 
 class QComboBox;
 class QTextBrowser;

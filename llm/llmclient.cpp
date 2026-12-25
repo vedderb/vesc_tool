@@ -18,7 +18,7 @@
     */
 
 #include "llmclient.h"
-#include "lispailocal.h"
+#include "llmlocal.h"
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -39,19 +39,19 @@
 // Log
 // ---------------------------------------------------------------------------------------------------------------
 
-bool LispAiLog::enabled()
+bool LlmLog::enabled()
 {
     // LISPAI_LOG without a value turns it off for a run
     return qEnvironmentVariableIsSet("LISPAI_LOG") ? !qEnvironmentVariable("LISPAI_LOG").isEmpty() :
                                                      QSettings().value("lispAi/log", false).toBool();
 }
 
-void LispAiLog::setEnabled(bool on)
+void LlmLog::setEnabled(bool on)
 {
     QSettings().setValue("lispAi/log", on);
 }
 
-QString LispAiLog::dir()
+QString LlmLog::dir()
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/lispai_logs";
 }
@@ -59,10 +59,10 @@ QString LispAiLog::dir()
 // Their names start with the time, so the oldest is first
 static QStringList logFiles()
 {
-    return QDir(LispAiLog::dir()).entryList({"*.jsonl"}, QDir::Files, QDir::Name);
+    return QDir(LlmLog::dir()).entryList({"*.jsonl"}, QDir::Files, QDir::Name);
 }
 
-QString LispAiLog::file()
+QString LlmLog::file()
 {
     const QString env = qEnvironmentVariable("LISPAI_LOG");
     if (!env.isEmpty()) {
@@ -86,7 +86,7 @@ QString LispAiLog::file()
     return path;
 }
 
-void LispAiLog::add(const QString &kind, QJsonObject entry)
+void LlmLog::add(const QString &kind, QJsonObject entry)
 {
     if (!enabled()) {
         return;
@@ -102,7 +102,7 @@ void LispAiLog::add(const QString &kind, QJsonObject entry)
     f.write(QJsonDocument(entry).toJson(QJsonDocument::Compact) + "\n");
 }
 
-int LispAiLog::count(qint64 *bytes)
+int LlmLog::count(qint64 *bytes)
 {
     const QFileInfoList files = QDir(dir()).entryInfoList({"*.jsonl"}, QDir::Files);
     if (bytes) {
@@ -114,7 +114,7 @@ int LispAiLog::count(qint64 *bytes)
     return files.size();
 }
 
-void LispAiLog::clear()
+void LlmLog::clear()
 {
     for (const auto &name: logFiles()) {
         QFile::remove(dir() + "/" + name);
@@ -143,7 +143,7 @@ static quint32 zipCrc(const QByteArray &data)
 
 // Qt has no class for writing zip files that a program may use, and what a zip file with a few files needs is
 // little: for each file a header and its data, compressed as qCompress does it, then the list of the files.
-bool LispAiLog::exportZip(const QString &path)
+bool LlmLog::exportZip(const QString &path)
 {
     QFile zip(path);
     if (!zip.open(QIODevice::WriteOnly)) {
@@ -224,17 +224,17 @@ bool LispAiLog::exportZip(const QString &path)
 // Client
 // ---------------------------------------------------------------------------------------------------------------
 
-LispAiClient::LispAiClient(QObject *parent) : QObject(parent)
+LlmClient::LlmClient(QObject *parent) : QObject(parent)
 {
     mHealthTimer.setInterval(500);
-    connect(&mHealthTimer, &QTimer::timeout, this, &LispAiClient::checkHealth);
-    connect(LispAiLocal::instance(), &LispAiLocal::changed, this, [this]() {
+    connect(&mHealthTimer, &QTimer::timeout, this, &LlmClient::checkHealth);
+    connect(LlmLocal::instance(), &LlmLocal::changed, this, [this]() {
         mNoGpu = false;
         if (mModelsReply) {
             mModelsReply->abort();
         }
     });
-    connect(LispAiLocal::instance(), &LispAiLocal::stopServers, this, [this](const QString &reason) {
+    connect(LlmLocal::instance(), &LlmLocal::stopServers, this, [this](const QString &reason) {
 #ifndef Q_OS_IOS
         if (isBusy() && mServer && mServer->state() != QProcess::NotRunning) {
             // The request that runs would only say that the connection was closed
@@ -248,7 +248,7 @@ LispAiClient::LispAiClient(QObject *parent) : QObject(parent)
     });
 }
 
-void LispAiClient::checkHealth()
+void LlmClient::checkHealth()
 {
     if (!mWaitingForServer) {
         mHealthTimer.stop();
@@ -289,15 +289,15 @@ void LispAiClient::checkHealth()
     });
 }
 
-LispAiClient::~LispAiClient()
+LlmClient::~LlmClient()
 {
     stopServer();
 }
 
-QString LispAiClient::settingUrl()
+QString LlmClient::settingUrl()
 {
-    if (!LispAiLocal::used().id.isEmpty()) {
-        return LispAiLocal::url();
+    if (!LlmLocal::used().id.isEmpty()) {
+        return LlmLocal::url();
     }
 
     // The environment can override the settings, for running evaluations from the command line
@@ -312,19 +312,19 @@ QString LispAiClient::settingUrl()
     return url;
 }
 
-bool LispAiClient::settingStartServer()
+bool LlmClient::settingStartServer()
 {
-    return !LispAiLocal::used().id.isEmpty() ||
+    return !LlmLocal::used().id.isEmpty() ||
             (!qEnvironmentVariableIsSet("LISPAI_URL") && QSettings().value("lispAi/startServer", false).toBool());
 }
 
-void LispAiClient::checkAvailable()
+void LlmClient::checkAvailable()
 {
     if (mModelsReply) {
         return;
     }
 
-    const auto model = LispAiLocal::used();
+    const auto model = LlmLocal::used();
     if (!model.id.isEmpty()) {
         emit available(model.name, true);
         return;
@@ -371,7 +371,7 @@ void LispAiClient::checkAvailable()
     });
 }
 
-void LispAiClient::chat(const QJsonArray &messages, double temperature, double frequencyPenalty)
+void LlmClient::chat(const QJsonArray &messages, double temperature, double frequencyPenalty)
 {
     abort();
     mPending = messages;
@@ -400,12 +400,12 @@ void LispAiClient::chat(const QJsonArray &messages, double temperature, double f
     }
 }
 
-void LispAiClient::startServerAndSend()
+void LlmClient::startServerAndSend()
 {
 #ifndef Q_OS_IOS
     QSettings s;
-    const bool local = !LispAiLocal::used().id.isEmpty();
-    QString program = local ? LispAiLocal::program() :
+    const bool local = !LlmLocal::used().id.isEmpty();
+    QString program = local ? LlmLocal::program() :
                               s.value("lispAi/serverPath", "llama-server").toString().trimmed();
     QString model = s.value("lispAi/modelPath").toString().trimmed();
 
@@ -430,7 +430,7 @@ void LispAiClient::startServerAndSend()
         });
         connect(mServer, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
                 [this](int code, QProcess::ExitStatus) {
-            if (mWaitingForServer && !mNoGpu && LispAiLocal::useGpu() && !LispAiLocal::used().id.isEmpty()) {
+            if (mWaitingForServer && !mNoGpu && LlmLocal::useGpu() && !LlmLocal::used().id.isEmpty()) {
                 // Too little memory or a problem of the driver, which the processor does not have
                 mNoGpu = true;
                 emit status(tr("The model did not start on the graphics card. Trying the processor..."));
@@ -455,9 +455,9 @@ void LispAiClient::startServerAndSend()
     QStringList args = {"-m", model, "--host", "127.0.0.1", "--port", QString::number(url.port(8080))};
     args += QProcess::splitCommand(s.value("lispAi/serverArgs", "-c 8192").toString());
     if (local) {
-        args = LispAiLocal::arguments(LispAiLocal::useGpu() && !mNoGpu);
+        args = LlmLocal::arguments(LlmLocal::useGpu() && !mNoGpu);
     }
-    mServer->setProcessEnvironment(local ? LispAiLocal::environment() : QProcessEnvironment::systemEnvironment());
+    mServer->setProcessEnvironment(local ? LlmLocal::environment() : QProcessEnvironment::systemEnvironment());
 
     mServerLog.clear();
     if (!mNoGpu) {
@@ -467,7 +467,7 @@ void LispAiClient::startServerAndSend()
 #endif
 }
 
-void LispAiClient::stopServer()
+void LlmClient::stopServer()
 {
 #ifndef Q_OS_IOS
     if (mServer && mServer->state() != QProcess::NotRunning) {
@@ -485,7 +485,7 @@ void LispAiClient::stopServer()
 #endif
 }
 
-void LispAiClient::send()
+void LlmClient::send()
 {
     QSettings s;
     QJsonObject body;
@@ -498,7 +498,7 @@ void LispAiClient::send()
     body["max_tokens"] = qEnvironmentVariableIsSet("LISPAI_MAX_TOKENS") ?
                 qEnvironmentVariableIntValue("LISPAI_MAX_TOKENS") : s.value("lispAi/maxTokens", 1500).toInt();
 
-    const bool local = !LispAiLocal::used().id.isEmpty();
+    const bool local = !LlmLocal::used().id.isEmpty();
     QString model = qEnvironmentVariable("LISPAI_MODEL", s.value("lispAi/model").toString()).trimmed();
     if (!model.isEmpty() && !local) {
         body["model"] = model;
@@ -510,7 +510,7 @@ void LispAiClient::send()
 
     QNetworkRequest req(QUrl(settingUrl() + "/v1/chat/completions"));
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    QString key = local ? LispAiLocal::key() :
+    QString key = local ? LlmLocal::key() :
                           qEnvironmentVariable("LISPAI_KEY", s.value("lispAi/apiKey").toString()).trimmed();
     if (!key.isEmpty()) {
         req.setRawHeader("Authorization", "Bearer " + key.toUtf8());
@@ -600,13 +600,13 @@ void LispAiClient::send()
     });
 }
 
-void LispAiClient::log(const QString &error) const
+void LlmClient::log(const QString &error) const
 {
-    if (!LispAiLog::enabled()) {
+    if (!LlmLog::enabled()) {
         return;
     }
-    const QString local = LispAiLocal::used().id;
-    LispAiLog::add("model", {
+    const QString local = LlmLocal::used().id;
+    LlmLog::add("model", {
                        {"model", !local.isEmpty() ? local : qEnvironmentVariable(
                         "LISPAI_MODEL", QSettings().value("lispAi/model").toString()).trimmed()},
                        {"messages", mPending},
@@ -617,7 +617,7 @@ void LispAiClient::log(const QString &error) const
                    });
 }
 
-void LispAiClient::processLine(const QByteArray &line)
+void LlmClient::processLine(const QByteArray &line)
 {
     if (!line.startsWith("data:")) {
         return;
@@ -692,7 +692,7 @@ void LispAiClient::processLine(const QByteArray &line)
     }
 }
 
-void LispAiClient::abort()
+void LlmClient::abort()
 {
     mWaitingForServer = false;
     mHealthTimer.stop();
@@ -707,7 +707,7 @@ void LispAiClient::abort()
     }
 }
 
-void LispAiClient::fail(const QString &error)
+void LlmClient::fail(const QString &error)
 {
     abort();
     emit status(tr("Error"));

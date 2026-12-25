@@ -17,7 +17,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#include "lispailocal.h"
+#include "llmlocal.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -41,29 +41,29 @@
 #include <QProcess>
 #endif
 
-LispAiLocal::LispAiLocal(QObject *parent) : QObject(parent)
+LlmLocal::LlmLocal(QObject *parent) : QObject(parent)
 {
-    connect(this, &LispAiLocal::changed, this, [this]() {
+    connect(this, &LlmLocal::changed, this, [this]() {
         emit stopServers(tr("Stopped, as the language model was changed in the settings."));
     });
 }
 
-LispAiLocal::~LispAiLocal()
+LlmLocal::~LlmLocal()
 {
     disconnect();
     cancel();
 }
 
-LispAiLocal *LispAiLocal::instance()
+LlmLocal *LlmLocal::instance()
 {
-    static QPointer<LispAiLocal> local;
+    static QPointer<LlmLocal> local;
     if (!local) {
-        local = new LispAiLocal(QCoreApplication::instance());
+        local = new LlmLocal(QCoreApplication::instance());
     }
     return local;
 }
 
-QList<LispAiLocal::Model> &LispAiLocal::models()
+QList<LlmLocal::Model> &LlmLocal::models()
 {
     // The files are those of one revision, as the checksums are
     static QList<Model> list = {
@@ -80,7 +80,7 @@ QList<LispAiLocal::Model> &LispAiLocal::models()
     return list;
 }
 
-LispAiLocal::Model LispAiLocal::model(const QString &id)
+LlmLocal::Model LlmLocal::model(const QString &id)
 {
     for (const auto &m: models()) {
         if (m.id == id) {
@@ -94,12 +94,12 @@ LispAiLocal::Model LispAiLocal::model(const QString &id)
     return Model();
 }
 
-QString LispAiLocal::ownFile()
+QString LlmLocal::ownFile()
 {
     return QSettings().value("lispAi/localFile").toString();
 }
 
-QString LispAiLocal::setOwnFile(const QString &path)
+QString LlmLocal::setOwnFile(const QString &path)
 {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly) || f.read(4) != "GGUF") {
@@ -115,12 +115,12 @@ QString LispAiLocal::setOwnFile(const QString &path)
     return QString();
 }
 
-QString LispAiLocal::path(const Model &model)
+QString LlmLocal::path(const Model &model)
 {
     return model.id == ownId() ? ownFile() : dir() + "/" + model.file.name;
 }
 
-LispAiLocal::File &LispAiLocal::server()
+LlmLocal::File &LlmLocal::server()
 {
     // Those with Vulkan and Metal also run on the processor when there is no graphics card
     static File file = []() {
@@ -146,13 +146,13 @@ LispAiLocal::File &LispAiLocal::server()
     return file;
 }
 
-QString LispAiLocal::dir()
+QString LlmLocal::dir()
 {
     // The same as for the other downloads, except on Windows, where that one can be copied to other computers at login
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/llm";
 }
 
-QString LispAiLocal::programIn(const QString &path)
+QString LlmLocal::programIn(const QString &path)
 {
 #ifdef Q_OS_WIN
     const QString name = "llama-server.exe";
@@ -163,7 +163,7 @@ QString LispAiLocal::programIn(const QString &path)
     return it.hasNext() ? it.next() : QString();
 }
 
-QString LispAiLocal::program()
+QString LlmLocal::program()
 {
     // Another version works until the right one is downloaded, which needs internet
     QString res = programIn(dir() + "/" + server().name.section(".", 0, 0));
@@ -178,14 +178,14 @@ QString LispAiLocal::program()
     return res;
 }
 
-bool LispAiLocal::isInstalled(const QString &id)
+bool LlmLocal::isInstalled(const QString &id)
 {
     const Model m = model(id);
     const QFileInfo file(path(m));
     return !m.id.isEmpty() && file.isFile() && file.size() == m.file.size && !program().isEmpty();
 }
 
-qint64 LispAiLocal::missingBytes(const QString &id)
+qint64 LlmLocal::missingBytes(const QString &id)
 {
     qint64 res = 0;
     const File f = model(id).file;
@@ -198,7 +198,7 @@ qint64 LispAiLocal::missingBytes(const QString &id)
     return qMax(res, qint64(0));
 }
 
-LispAiLocal::Model LispAiLocal::used()
+LlmLocal::Model LlmLocal::used()
 {
     // The environment can override the settings, for running evaluations from the command line
     QSettings s;
@@ -215,7 +215,7 @@ LispAiLocal::Model LispAiLocal::used()
     return !id.isEmpty() && !qEnvironmentVariableIsSet("LISPAI_URL") && isInstalled(id) ? model(id) : Model();
 }
 
-void LispAiLocal::setUsed(const QString &id)
+void LlmLocal::setUsed(const QString &id)
 {
     const QString before = used().id;
     QSettings().setValue("lispAi/localModel", id);
@@ -224,12 +224,12 @@ void LispAiLocal::setUsed(const QString &id)
     }
 }
 
-bool LispAiLocal::useGpu()
+bool LlmLocal::useGpu()
 {
     return QSettings().value("lispAi/localGpu", true).toBool();
 }
 
-void LispAiLocal::setUseGpu(bool use)
+void LlmLocal::setUseGpu(bool use)
 {
     if (useGpu() != use) {
         QSettings().setValue("lispAi/localGpu", use);
@@ -237,12 +237,12 @@ void LispAiLocal::setUseGpu(bool use)
     }
 }
 
-QString LispAiLocal::url()
+QString LlmLocal::url()
 {
     return "http://127.0.0.1:" + QString::number(used().port);
 }
 
-QString LispAiLocal::key()
+QString LlmLocal::key()
 {
     // Keeps web pages and other programs from using the server. All windows of VESC Tool share it.
     QSettings s;
@@ -256,7 +256,7 @@ QString LispAiLocal::key()
     return key;
 }
 
-QStringList LispAiLocal::arguments(bool gpu, int port)
+QStringList LlmLocal::arguments(bool gpu, int port)
 {
     const Model m = used();
     // One request at a time with room for the longest prompts, and without the cache for more of them, which can take
@@ -269,7 +269,7 @@ QStringList LispAiLocal::arguments(bool gpu, int port)
     return res;
 }
 
-QProcessEnvironment LispAiLocal::environment()
+QProcessEnvironment LlmLocal::environment()
 {
     auto env = QProcessEnvironment::systemEnvironment();
     // Not as an argument, as all users can see those
@@ -284,7 +284,7 @@ QProcessEnvironment LispAiLocal::environment()
     return env;
 }
 
-QString LispAiLocal::sizeText(qint64 bytes)
+QString LlmLocal::sizeText(qint64 bytes)
 {
     return bytes >= 1000000000 ? QLocale().toString(bytes / 1.0e9, 'f', 1) + " GB" :
                                  QString::number((bytes + 500000) / 1000000) + " MB";
@@ -294,7 +294,7 @@ QString LispAiLocal::sizeText(qint64 bytes)
 // Download
 // ---------------------------------------------------------------------------------------------------------------
 
-void LispAiLocal::download(const QString &id)
+void LlmLocal::download(const QString &id)
 {
     if (isBusy() || !isSupported() || model(id).id.isEmpty()) {
         return;
@@ -335,7 +335,7 @@ void LispAiLocal::download(const QString &id)
     next();
 }
 
-void LispAiLocal::cancel()
+void LlmLocal::cancel()
 {
     if (!isBusy()) {
         return;
@@ -365,7 +365,7 @@ void LispAiLocal::cancel()
     end(QString());
 }
 
-void LispAiLocal::end(const QString &error)
+void LlmLocal::end(const QString &error)
 {
     mPart.close();
     mQueue.clear();
@@ -374,7 +374,7 @@ void LispAiLocal::end(const QString &error)
     emit finished(id, error);
 }
 
-void LispAiLocal::next()
+void LlmLocal::next()
 {
     if (mQueue.isEmpty()) {
         setUsed(mId);
@@ -387,7 +387,7 @@ void LispAiLocal::next()
     get();
 }
 
-void LispAiLocal::get()
+void LlmLocal::get()
 {
     const File &f = mQueue.head();
     if (mPart.size() > f.size) {
@@ -407,11 +407,11 @@ void LispAiLocal::get()
     }
     mReply = mNet.get(req);
     mReply->setReadBufferSize(8000000);
-    connect(mReply, &QNetworkReply::readyRead, this, &LispAiLocal::receive);
-    connect(mReply, &QNetworkReply::finished, this, &LispAiLocal::replyFinished);
+    connect(mReply, &QNetworkReply::readyRead, this, &LlmLocal::receive);
+    connect(mReply, &QNetworkReply::finished, this, &LlmLocal::replyFinished);
 }
 
-void LispAiLocal::receive()
+void LlmLocal::receive()
 {
     const int code = mReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (code != 200 && code != 206) {
@@ -447,7 +447,7 @@ void LispAiLocal::receive()
     showProgress(tr("Downloading"));
 }
 
-void LispAiLocal::replyFinished()
+void LlmLocal::replyFinished()
 {
     receive();
     if (!mReply || !isBusy()) {
@@ -480,7 +480,7 @@ void LispAiLocal::replyFinished()
     end(tr("Could not download %1: %2").arg(mQueue.head().name, reply->errorString()));
 }
 
-void LispAiLocal::verify()
+void LlmLocal::verify()
 {
     showProgress(tr("Checking the file..."));
     mStopHash = false;
@@ -518,7 +518,7 @@ void LispAiLocal::verify()
     mHash->start();
 }
 
-void LispAiLocal::fileDone()
+void LlmLocal::fileDone()
 {
     const File &f = mQueue.head();
     if (f.name == server().name) {
@@ -537,7 +537,7 @@ void LispAiLocal::fileDone()
     next();
 }
 
-void LispAiLocal::unpack()
+void LlmLocal::unpack()
 {
 #ifndef Q_OS_IOS
     showProgress(tr("Unpacking llama-server..."));
@@ -565,7 +565,7 @@ void LispAiLocal::unpack()
 #endif
 }
 
-void LispAiLocal::unpacked(bool ok, const QString &log)
+void LlmLocal::unpacked(bool ok, const QString &log)
 {
 #ifndef Q_OS_IOS
     mUnpack->deleteLater();
@@ -596,7 +596,7 @@ void LispAiLocal::unpacked(bool ok, const QString &log)
 #endif
 }
 
-void LispAiLocal::showProgress(const QString &what)
+void LlmLocal::showProgress(const QString &what)
 {
     const bool downloading = mPart.isOpen();
     if (downloading && mShown.isValid() && mShown.elapsed() < 250) {
@@ -620,7 +620,7 @@ void LispAiLocal::showProgress(const QString &what)
     emit progress(text, mTotal > 0 ? double(now) / mTotal : 0.0);
 }
 
-bool LispAiLocal::remove(const QString &id)
+bool LlmLocal::remove(const QString &id)
 {
     if (busyId() == id) {
         cancel();
@@ -642,7 +642,7 @@ bool LispAiLocal::remove(const QString &id)
     return (others || removeAll()) && res;
 }
 
-bool LispAiLocal::removeAll()
+bool LlmLocal::removeAll()
 {
     cancel();
     setUsed(QString());
@@ -653,31 +653,31 @@ bool LispAiLocal::removeAll()
 // Speed test
 // ---------------------------------------------------------------------------------------------------------------
 
-LispAiSpeed::LispAiSpeed(QObject *parent) : QObject(parent)
+LlmSpeed::LlmSpeed(QObject *parent) : QObject(parent)
 {
     mPoll.setInterval(300);
-    connect(&mPoll, &QTimer::timeout, this, &LispAiSpeed::checkReady);
-    connect(LispAiLocal::instance(), &LispAiLocal::changed, this, &LispAiSpeed::stop);
+    connect(&mPoll, &QTimer::timeout, this, &LlmSpeed::checkReady);
+    connect(LlmLocal::instance(), &LlmLocal::changed, this, &LlmSpeed::stop);
 }
 
-LispAiSpeed::~LispAiSpeed()
+LlmSpeed::~LlmSpeed()
 {
     stop();
 }
 
-void LispAiSpeed::start()
+void LlmSpeed::start()
 {
-    if (mRunning || LispAiLocal::used().id.isEmpty()) {
+    if (mRunning || LlmLocal::used().id.isEmpty()) {
         return;
     }
     mRunning = true;
     mGpu = Result();
     mCpu = Result();
-    emit LispAiLocal::instance()->stopServers(tr("Stopped, as the speed test was started."));
+    emit LlmLocal::instance()->stopServers(tr("Stopped, as the speed test was started."));
     findGpu();
 }
 
-void LispAiSpeed::stop()
+void LlmSpeed::stop()
 {
     mRunning = false;
     mPoll.stop();
@@ -687,7 +687,7 @@ void LispAiSpeed::stop()
     stopServer();
 }
 
-void LispAiSpeed::stopServer()
+void LlmSpeed::stopServer()
 {
 #ifndef Q_OS_IOS
     if (mServer) {
@@ -700,13 +700,13 @@ void LispAiSpeed::stopServer()
 #endif
 }
 
-void LispAiSpeed::findGpu()
+void LlmSpeed::findGpu()
 {
 #ifndef Q_OS_IOS
     emit status(tr("Looking for a graphics card..."));
     mServer = new QProcess(this);
     mServer->setProcessChannelMode(QProcess::MergedChannels);
-    mServer->setProcessEnvironment(LispAiLocal::environment());
+    mServer->setProcessEnvironment(LlmLocal::environment());
     auto listed = [this]() {
         if (!mServer) {
             return;
@@ -724,11 +724,11 @@ void LispAiSpeed::findGpu()
             listed();
         }
     });
-    mServer->start(LispAiLocal::program(), {"--list-devices"});
+    mServer->start(LlmLocal::program(), {"--list-devices"});
 #endif
 }
 
-void LispAiSpeed::measure(bool gpu)
+void LlmSpeed::measure(bool gpu)
 {
 #ifndef Q_OS_IOS
     mIsGpu = gpu;
@@ -743,7 +743,7 @@ void LispAiSpeed::measure(bool gpu)
     mLog.clear();
     mServer = new QProcess(this);
     mServer->setProcessChannelMode(QProcess::MergedChannels);
-    mServer->setProcessEnvironment(LispAiLocal::environment());
+    mServer->setProcessEnvironment(LlmLocal::environment());
     connect(mServer, &QProcess::readyRead, this, [this]() {
         mLog = (mLog + QString::fromUtf8(mServer->readAll())).right(2000);
     });
@@ -756,12 +756,12 @@ void LispAiSpeed::measure(bool gpu)
         }
     });
     mTime.start();
-    mServer->start(LispAiLocal::program(), LispAiLocal::arguments(gpu, mPort));
+    mServer->start(LlmLocal::program(), LlmLocal::arguments(gpu, mPort));
     mPoll.start();
 #endif
 }
 
-void LispAiSpeed::checkReady()
+void LlmSpeed::checkReady()
 {
     if (mTime.elapsed() > 180000) {
         done(tr("it takes more than 3 minutes"));
@@ -778,7 +778,7 @@ void LispAiSpeed::checkReady()
     }
 }
 
-void LispAiSpeed::ask()
+void LlmSpeed::ask()
 {
     // Text as in a real question. The answer has a fixed length, so that both do the same.
     QFile file("://documentation/faults/current.md");
@@ -787,7 +787,7 @@ void LispAiSpeed::ask()
                             {"ignore_eos", true}, {"cache_prompt", false}, {"temperature", 0.0}});
     QNetworkRequest req(QUrl(QString("http://127.0.0.1:%1/completion").arg(mPort)));
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    req.setRawHeader("Authorization", "Bearer " + LispAiLocal::key().toUtf8());
+    req.setRawHeader("Authorization", "Bearer " + LlmLocal::key().toUtf8());
     mReply = mNet.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
     auto reply = mReply.data();
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
@@ -805,7 +805,7 @@ void LispAiSpeed::ask()
 }
 
 // error is empty when the values are there
-void LispAiSpeed::done(const QString &error)
+void LlmSpeed::done(const QString &error)
 {
     if (!mRunning) {
         return;

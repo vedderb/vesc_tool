@@ -18,19 +18,19 @@
     */
 
 #include "helpask.h"
-#include "llmclient.h"
+#include "llm/llmclient.h"
 
 HelpAsk::HelpAsk(QObject *parent) : QObject(parent)
 {
-    mClient = new LispAiClient(this);
-    connect(mClient, &LispAiClient::status, this, &HelpAsk::status);
-    connect(mClient, &LispAiClient::token, this, [this](const QString &token) {
+    mClient = new LlmClient(this);
+    connect(mClient, &LlmClient::status, this, &HelpAsk::status);
+    connect(mClient, &LlmClient::token, this, [this](const QString &token) {
         if (mStep == Answer) {
             mText += token;
             emit text(mText);
         }
     });
-    connect(mClient, &LispAiClient::finished, this, [this](const QString &text, const QString &error) {
+    connect(mClient, &LlmClient::finished, this, [this](const QString &text, const QString &error) {
         if (mStep == Words && error.isEmpty()) {
             answer(text);
         } else if (mStep != Idle) {

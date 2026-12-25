@@ -44,7 +44,7 @@ for f in glob.glob(ROOT + "/*.ui") + glob.glob(ROOT + "/pages/*.ui") + glob.glob
     for e in ET.parse(f).getroot().iter("string"):
         texts.add(norm(e.text or ""))
 for f in (glob.glob(ROOT + "/*.cpp") + glob.glob(ROOT + "/pages/*.cpp") + glob.glob(ROOT + "/widgets/*.cpp") +
-          glob.glob(ROOT + "/mobile/*.qml") + glob.glob(ROOT + "/res/qml/*.qml")):
+          glob.glob(ROOT + "/llm/*.cpp") + glob.glob(ROOT + "/mobile/*.qml") + glob.glob(ROOT + "/res/qml/*.qml")):
     texts.update(norm(m) for m in re.findall(r'"((?:[^"\\\n]|\\.)*)"', read(f)))
 texts.update(norm(os.path.basename(f)) for f in glob.glob(ROOT + "/res/qml/Examples/*"))
 for f in glob.glob(WS + "/vesc_pkg/*/pkgdesc.qml"):

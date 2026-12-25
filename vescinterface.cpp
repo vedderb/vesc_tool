@@ -35,7 +35,7 @@
 #include <cmath>
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
-#include "lispailocal.h"
+#include "llm/llmlocal.h"
 #include "utility.h"
 #include "heatshrink/heatshrinkif.h"
 
@@ -4680,7 +4680,7 @@ QVariantList VescInterface::cachedFiles()
         files.append(img);
     }
     // In another place than the rest on Windows
-    QFileInfo llm(LispAiLocal::dir());
+    QFileInfo llm(LlmLocal::dir());
     if (llm.exists() && llm.absolutePath() != QFileInfo(dataDir).absoluteFilePath()) {
         files.append(llm);
     }
@@ -4721,7 +4721,7 @@ bool VescInterface::removeCachedFile(QString path)
     }
 
     // The server that runs the language model has to stop first
-    bool res = fi.fileName() == "llm" ? LispAiLocal::instance()->removeAll() :
+    bool res = fi.fileName() == "llm" ? LlmLocal::instance()->removeAll() :
                                         fi.isDir() ? QDir(path).removeRecursively() : QFile::remove(path);
 
     if (fi.fileName() == "res_config.rcc") {

@@ -32,7 +32,7 @@
 #include "heatshrink/heatshrinkif.h"
 #include "minimp3/qminimp3.h"
 #include "virtualvesc.h"
-#include "llmclient.h"
+#include "llm/llmclient.h"
 #ifdef HAS_LISP_ASSISTANT
 #include "lispassistant/lispaicli.h"
 #endif
@@ -1125,11 +1125,11 @@ int main(int argc, char *argv[])
         QCoreApplication appTmp(argc, argv);
         QTextStream out(stdout);
         if (lispAiLogArg == "on" || lispAiLogArg == "off") {
-            LispAiLog::setEnabled(lispAiLogArg == "on");
+            LlmLog::setEnabled(lispAiLogArg == "on");
         } else if (lispAiLogArg == "clear") {
-            LispAiLog::clear();
+            LlmLog::clear();
         } else if (lispAiLogArg.startsWith("zip:")) {
-            if (!LispAiLog::exportZip(lispAiLogArg.mid(4))) {
+            if (!LlmLog::exportZip(lispAiLogArg.mid(4))) {
                 qCritical() << "Could not write" << lispAiLogArg.mid(4);
                 return 1;
             }
@@ -1138,9 +1138,9 @@ int main(int argc, char *argv[])
             return 1;
         }
         qint64 bytes = 0;
-        const int num = LispAiLog::count(&bytes);
-        out << "The log is " << (LispAiLog::enabled() ? "on" : "off") << ". " << num << " files with "
-            << QString::number(double(bytes) / (1024.0 * 1024.0), 'f', 2) << " MB in " << LispAiLog::dir() << "\n";
+        const int num = LlmLog::count(&bytes);
+        out << "The log is " << (LlmLog::enabled() ? "on" : "off") << ". " << num << " files with "
+            << QString::number(double(bytes) / (1024.0 * 1024.0), 'f', 2) << " MB in " << LlmLog::dir() << "\n";
         return 0;
     }
 

@@ -23,7 +23,7 @@
 #include <QObject>
 #include "helpsearch.h"
 
-class LispAiClient;
+class LlmClient;
 
 // Answers a question from the help with a language model. The model first says which words to search for, which also
 // finds what is called something else in the help or was asked in another language, and then answers from what they and
@@ -56,7 +56,7 @@ signals:
 private:
     enum Step { Idle, Words, Answer };
 
-    LispAiClient *mClient;
+    LlmClient *mClient;
     const HelpSearch *mSearch = nullptr;
     QString mQuestion;
     QVector<HelpSearch::Turn> mEarlier;

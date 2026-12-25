@@ -37,7 +37,7 @@
 #include "widgets/experimentplot.h"
 #include "widgets/helpdialog.h"
 #include "widgets/motorcalculator.h"
-#include "widgets/lispaimodels.h"
+#include "llm/llmmodels.h"
 #include "widgets/helppanel.h"
 #include "widgets/cachemanager.h"
 #include "widgets/scripteditor.h"
@@ -2600,7 +2600,7 @@ void MainWindow::on_actionMotorCalculator_triggered()
 
 void MainWindow::on_actionLanguageModel_triggered()
 {
-    LispAiModels::open(this);
+    LlmModels::open(this);
 }
 
 void MainWindow::on_actionParameterEditorInfo_triggered()

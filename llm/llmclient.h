@@ -33,7 +33,7 @@
 class QProcess;
 
 // The language model as the help panel and the Lisp assistant use it: the client of its server, and the log of
-// what it is asked. The names and the settings are those of the Lisp assistant, which they were written for.
+// what it is asked. The settings have the names of the Lisp assistant, which they were made for.
 
 // Files with what the assistant is asked and what it answers, for finding out why an answer was not good. They are
 // only written when the setting lispAi/log is on. Each run of VESC Tool that asks something writes a file of its
@@ -44,7 +44,7 @@ class QProcess;
 // failed is an error in place of an answer. The questions of the help panel are
 // in it too, as requests to the model. The messages have the code of the user in them, and never the key of the
 // server.
-class LispAiLog
+class LlmLog
 {
 public:
     static bool enabled();
@@ -63,13 +63,13 @@ public:
 
 // A client for the chat completions of an OpenAI-compatible server, such as llama-server of llama.cpp,
 // Ollama or LM Studio. It can start llama-server itself with a model file.
-class LispAiClient : public QObject
+class LlmClient : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit LispAiClient(QObject *parent = nullptr);
-    ~LispAiClient();
+    explicit LlmClient(QObject *parent = nullptr);
+    ~LlmClient();
 
     // temperature overrides the one in the settings when it is not negative. frequencyPenalty keeps text from repeating
     // itself. It is not for code, which has to.

@@ -17,8 +17,8 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#ifndef LISPAILOCAL_H
-#define LISPAILOCAL_H
+#ifndef LLMLOCAL_H
+#define LLMLOCAL_H
 
 #include <QObject>
 #include <QList>
@@ -35,9 +35,9 @@
 class QThread;
 class QProcess;
 
-// Language models for the Lisp Assistant that run on this computer: the files to download, where they are and how
-// llama-server is started with them. LispAiClient starts it for the first request.
-class LispAiLocal : public QObject
+// Language models for the help and the Lisp Assistant that run on this computer: the files to download, where they
+// are and how llama-server is started with them. LlmClient starts it for the first request.
+class LlmLocal : public QObject
 {
     Q_OBJECT
 
@@ -58,7 +58,7 @@ public:
         File file;
     };
 
-    static LispAiLocal *instance();
+    static LlmLocal *instance();
 
     // If there is a llama-server for this platform
     static bool isSupported() { return !server().url.isEmpty(); }
@@ -114,8 +114,8 @@ signals:
     void stopServers(QString reason);
 
 private:
-    explicit LispAiLocal(QObject *parent = nullptr);
-    ~LispAiLocal();
+    explicit LlmLocal(QObject *parent = nullptr);
+    ~LlmLocal();
 
     QNetworkAccessManager mNet;
     QPointer<QNetworkReply> mReply;
@@ -148,7 +148,7 @@ private:
 };
 
 // Measures how fast the model that is used reads and writes on the graphics card and on the processor, one after the other
-class LispAiSpeed : public QObject
+class LlmSpeed : public QObject
 {
     Q_OBJECT
 
@@ -166,8 +166,8 @@ public:
         double questionSeconds() const { return isValid() ? 1500.0 / read + 60.0 / write : 0.0; }
     };
 
-    explicit LispAiSpeed(QObject *parent = nullptr);
-    ~LispAiSpeed();
+    explicit LlmSpeed(QObject *parent = nullptr);
+    ~LlmSpeed();
 
     bool isRunning() const { return mRunning; }
     void start();
@@ -202,4 +202,4 @@ private:
     void stopServer();
 };
 
-#endif // LISPAILOCAL_H
+#endif // LLMLOCAL_H

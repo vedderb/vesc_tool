@@ -17,9 +17,9 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
-#include "lispaimodels.h"
+#include "llmmodels.h"
 #include "llmclient.h"
-#include "lispailocal.h"
+#include "llmlocal.h"
 #include "utility.h"
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -75,11 +75,11 @@ static QLabel *newLabel(const char *kind)
     return label;
 }
 
-void LispAiModels::open(QWidget *parent)
+void LlmModels::open(QWidget *parent)
 {
-    static QPointer<LispAiModels> window;
+    static QPointer<LlmModels> window;
     if (!window) {
-        window = new LispAiModels(parent->window());
+        window = new LlmModels(parent->window());
         window->setAttribute(Qt::WA_DeleteOnClose);
     }
     window->show();
@@ -87,16 +87,16 @@ void LispAiModels::open(QWidget *parent)
     window->activateWindow();
 }
 
-LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
+LlmModels::LlmModels(QWidget *parent) : QDialog(parent)
 {
     setWindowTitle(tr("Language Model"));
-    auto local = LispAiLocal::instance();
+    auto local = LlmLocal::instance();
 
     auto title = new QLabel(tr("Language Model"));
     title->setProperty("dialogTitle", true);
     auto about = newLabel("muted");
     QString text = tr("Writes LispBM code and answers questions in the help.");
-    if (LispAiLocal::isSupported()) {
+    if (LlmLocal::isSupported()) {
         text += " " + tr("A model on this computer works without internet, and nothing that you write leaves the "
                          "computer.");
     }
@@ -119,10 +119,10 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
     auto layout = addPage(tr("Model"));
 
     auto group = new QButtonGroup(this);
-    QList<LispAiLocal::Model> models;
-    if (LispAiLocal::isSupported()) {
-        models = LispAiLocal::models();
-        models.append({LispAiLocal::ownId(), tr("Own model file"), QString(), 0, {}});
+    QList<LlmLocal::Model> models;
+    if (LlmLocal::isSupported()) {
+        models = LlmLocal::models();
+        models.append({LlmLocal::ownId(), tr("Own model file"), QString(), 0, {}});
     }
     for (const auto &m: models) {
         const QString id = m.id;
@@ -172,7 +172,7 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
     if (!mRows.isEmpty()) {
         auto folder = newLabel("muted");
         folder->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        folder->setText(tr("Folder of the models: %1").arg(QDir::toNativeSeparators(LispAiLocal::dir())));
+        folder->setText(tr("Folder of the models: %1").arg(QDir::toNativeSeparators(LlmLocal::dir())));
         layout->addWidget(folder);
     }
     layout->addStretch();
@@ -181,11 +181,11 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
     layout->addWidget(logSettings());
     auto logFolder = newLabel("muted");
     logFolder->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    logFolder->setText(tr("Folder of the log: %1").arg(QDir::toNativeSeparators(LispAiLog::dir())));
+    logFolder->setText(tr("Folder of the log: %1").arg(QDir::toNativeSeparators(LlmLog::dir())));
     layout->addWidget(logFolder);
     layout->addStretch();
     // Requests are made while the window is open
-    connect(mTabs, &QTabBar::currentChanged, this, &LispAiModels::showLog);
+    connect(mTabs, &QTabBar::currentChanged, this, &LlmModels::showLog);
     auto logTimer = new QTimer(this);
     connect(logTimer, &QTimer::timeout, this, [this]() {
         if (mLogText->isVisible()) {
@@ -207,10 +207,10 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
     window->addLayout(bottom);
 
     // A text is used when the cursor leaves its field, which it does not have to when the window is closed
-    connect(this, &QDialog::finished, this, &LispAiModels::save);
+    connect(this, &QDialog::finished, this, &LlmModels::save);
 
-    connect(local, &LispAiLocal::changed, this, &LispAiModels::update);
-    connect(local, &LispAiLocal::progress, this, [this, local](const QString &text, double part) {
+    connect(local, &LlmLocal::changed, this, &LlmModels::update);
+    connect(local, &LlmLocal::progress, this, [this, local](const QString &text, double part) {
         const Row r = mRows.value(local->busyId());
         if (!r.use) {
             return;
@@ -222,13 +222,13 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
         r.progress->setText(text);
         r.bar->setValue(int(part * 1000.0));
     });
-    connect(local, &LispAiLocal::finished, this, [this](const QString &id, const QString &error) {
+    connect(local, &LlmLocal::finished, this, [this](const QString &id, const QString &error) {
         update();
         if (!error.isEmpty()) {
             showError(error);
-        } else if (LispAiLocal::isInstalled(id)) {
+        } else if (LlmLocal::isInstalled(id)) {
             mStatus->setText(tr("%1 is ready and is used now. It starts with the first request, which takes a bit "
-                                "longer.").arg(LispAiLocal::model(id).name));
+                                "longer.").arg(LlmLocal::model(id).name));
         }
     });
 
@@ -241,7 +241,7 @@ LispAiModels::LispAiModels(QWidget *parent) : QDialog(parent)
 }
 
 // A tab with a page that scrolls when it is higher than the window
-QVBoxLayout *LispAiModels::addPage(const QString &name)
+QVBoxLayout *LlmModels::addPage(const QString &name)
 {
     auto scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
@@ -256,7 +256,7 @@ QVBoxLayout *LispAiModels::addPage(const QString &name)
 }
 
 // A choice with its button on a card, and its text below in line with the name. More can be added to the card.
-QVBoxLayout *LispAiModels::addCard(QVBoxLayout *layout, QRadioButton *use, QLabel *badge, QPushButton *button, QLabel *info)
+QVBoxLayout *LlmModels::addCard(QVBoxLayout *layout, QRadioButton *use, QLabel *badge, QPushButton *button, QLabel *info)
 {
     QFont f = use->font();
     f.setWeight(QFont::DemiBold);
@@ -287,12 +287,12 @@ QVBoxLayout *LispAiModels::addCard(QVBoxLayout *layout, QRadioButton *use, QLabe
     return inside;
 }
 
-QWidget *LispAiModels::serverSettings()
+QWidget *LlmModels::serverSettings()
 {
     QSettings s;
     auto edit = [this, &s](const QString &key, const QString &def = QString()) {
         auto res = new QLineEdit(s.value(key, def).toString());
-        connect(res, &QLineEdit::editingFinished, this, &LispAiModels::save);
+        connect(res, &QLineEdit::editingFinished, this, &LlmModels::save);
         return res;
     };
     auto browse = [this](QLineEdit *edit, const QString &filter) {
@@ -344,7 +344,7 @@ QWidget *LispAiModels::serverSettings()
     auto net = new QNetworkAccessManager(this);
     connect(testButton, &QPushButton::clicked, this, [this, net, testLabel]() {
         save();
-        QNetworkRequest req(QUrl(LispAiClient::settingUrl() + "/v1/models"));
+        QNetworkRequest req(QUrl(LlmClient::settingUrl() + "/v1/models"));
         const QString key = mKey->text().trimmed();
         if (!key.isEmpty()) {
             req.setRawHeader("Authorization", "Bearer " + key.toUtf8());
@@ -403,23 +403,23 @@ QWidget *LispAiModels::serverSettings()
     return mServerSettings;
 }
 
-QWidget *LispAiModels::moreSettings()
+QWidget *LlmModels::moreSettings()
 {
     QSettings s;
     auto number = [this](QSpinBox *box, int min, int max, int value) {
         box->setRange(min, max);
         box->setValue(value);
-        connect(box, QOverload<int>::of(&QSpinBox::valueChanged), this, &LispAiModels::save);
+        connect(box, QOverload<int>::of(&QSpinBox::valueChanged), this, &LlmModels::save);
     };
 
     mGpu = new QCheckBox(tr("Use the graphics card"));
     mGpu->setToolTip(tr("For a model on this computer, when there is a graphics card. Turn this off if the card has too "
                         "little memory or makes trouble."));
-    mGpu->setChecked(LispAiLocal::useGpu());
-    connect(mGpu, &QCheckBox::clicked, this, [](bool checked) { LispAiLocal::instance()->setUseGpu(checked); });
+    mGpu->setChecked(LlmLocal::useGpu());
+    connect(mGpu, &QCheckBox::clicked, this, [](bool checked) { LlmLocal::instance()->setUseGpu(checked); });
 
     // Which one is faster depends on both. The graphics of a laptop can be slower than its processor.
-    mSpeed = new LispAiSpeed(this);
+    mSpeed = new LlmSpeed(this);
     mSpeedButton = new QPushButton;
     mSpeedButton->setAutoDefault(false);
     mSpeedText = newLabel("muted");
@@ -441,22 +441,22 @@ QWidget *LispAiModels::moreSettings()
         if (mSpeed->isRunning()) {
             mSpeed->stop();
         } else {
-            const auto used = LispAiLocal::used();
-            mSpeedModel = LispAiLocal::path(used);
+            const auto used = LlmLocal::used();
+            mSpeedModel = LlmLocal::path(used);
             mSpeed->start();
         }
         update();
     });
-    connect(mSpeed, &LispAiSpeed::status, this, [this](const QString &text) {
+    connect(mSpeed, &LlmSpeed::status, this, [this](const QString &text) {
         mSpeedText->setText(text);
         fit();
     });
-    connect(mSpeed, &LispAiSpeed::finished, this, [this]() {
+    connect(mSpeed, &LlmSpeed::finished, this, [this]() {
         showSpeed();
         update();
     });
     connect(mSpeedText, &QLabel::linkActivated, this, [this](const QString &link) {
-        LispAiLocal::instance()->setUseGpu(link == "gpu");
+        LlmLocal::instance()->setUseGpu(link == "gpu");
         showSpeed();
         update();
     });
@@ -465,13 +465,13 @@ QWidget *LispAiModels::moreSettings()
     mNoThinking->setToolTip(tr("Small models can think for thousands of words even about simple requests, which takes "
                                "minutes and often does not get to an answer."));
     mNoThinking->setChecked(s.value("lispAi/noThinking", true).toBool());
-    connect(mNoThinking, &QCheckBox::clicked, this, &LispAiModels::save);
+    connect(mNoThinking, &QCheckBox::clicked, this, &LlmModels::save);
 
     mCFunctions = new QCheckBox(tr("Ask for functions that only calculate in C too"));
     mCFunctions->setToolTip(tr("Small models make fewer mistakes in C. VESC Tool translates the function to LispBM and "
                                "uses it instead of the first answer. That takes one more request."));
     mCFunctions->setChecked(s.value("lispAi/cFunctions", true).toBool());
-    connect(mCFunctions, &QCheckBox::clicked, this, &LispAiModels::save);
+    connect(mCFunctions, &QCheckBox::clicked, this, &LlmModels::save);
 
     mMaxTokens = new QSpinBox;
     mMaxTokens->setSuffix(tr(" tokens"));
@@ -483,7 +483,7 @@ QWidget *LispAiModels::moreSettings()
     mTemperature->setValue(s.value("lispAi/temperature", 0.2).toDouble());
     mTemperature->setToolTip(tr("How much the code of the Lisp Assistant varies between answers to the same request. Low "
                                 "values are better for code."));
-    connect(mTemperature, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &LispAiModels::save);
+    connect(mTemperature, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &LlmModels::save);
 
     mContext = new QSpinBox;
     mContext->setSingleStep(1000);
@@ -512,13 +512,13 @@ QWidget *LispAiModels::moreSettings()
 
 // If a log is kept of what the model is asked and what it answers, how much there is of it, and what removes it or
 // writes it to a file that can be sent to someone
-QWidget *LispAiModels::logSettings()
+QWidget *LlmModels::logSettings()
 {
     mLog = new QCheckBox(tr("Keep a log of what the language model is asked and what it answers"));
-    mLog->setChecked(LispAiLog::enabled());
+    mLog->setChecked(LlmLog::enabled());
     // LISPAI_LOG decides for the run that has it
     mLog->setEnabled(!qEnvironmentVariableIsSet("LISPAI_LOG"));
-    connect(mLog, &QCheckBox::clicked, this, [](bool checked) { LispAiLog::setEnabled(checked); });
+    connect(mLog, &QCheckBox::clicked, this, [](bool checked) { LlmLog::setEnabled(checked); });
 
     auto info = newLabel("muted");
     info->setContentsMargins(kIndent, 0, 0, 0);
@@ -542,7 +542,7 @@ QWidget *LispAiModels::logSettings()
         if (!path.endsWith(".zip", Qt::CaseInsensitive)) {
             path += ".zip";
         }
-        if (LispAiLog::exportZip(path)) {
+        if (LlmLog::exportZip(path)) {
             mStatus->setText(tr("The log is in %1").arg(QDir::toNativeSeparators(path)));
             fit();
         } else {
@@ -552,7 +552,7 @@ QWidget *LispAiModels::logSettings()
     connect(mLogClear, &QPushButton::clicked, this, [this]() {
         if (QMessageBox::question(this, tr("Clear Log"), tr("Remove all files of the log from this computer?")) ==
                 QMessageBox::Yes) {
-            LispAiLog::clear();
+            LlmLog::clear();
             mStatus->clear();
             showLog();
         }
@@ -576,10 +576,10 @@ QWidget *LispAiModels::logSettings()
     return card;
 }
 
-void LispAiModels::showLog()
+void LlmModels::showLog()
 {
     qint64 bytes = 0;
-    const int num = LispAiLog::count(&bytes);
+    const int num = LlmLog::count(&bytes);
     // A log is small next to a model
     const QString size = bytes < 1000000 ? QString::number((bytes + 500) / 1000) + " kB" :
                                            QLocale().toString(bytes / 1.0e6, 'f', 1) + " MB";
@@ -590,7 +590,7 @@ void LispAiModels::showLog()
 }
 
 // Only what is different, so that the defaults can change and an empty choice stays one
-void LispAiModels::save()
+void LlmModels::save()
 {
     QSettings s;
     auto set = [&s](const QString &key, const QVariant &value, const QVariant &def = QString()) {
@@ -618,41 +618,41 @@ void LispAiModels::save()
     set("lispAi/fixAttempts", mFixes->value(), 2);
 
     if (server) {
-        emit LispAiLocal::instance()->changed();
+        emit LlmLocal::instance()->changed();
     }
 }
 
-void LispAiModels::showError(const QString &error)
+void LlmModels::showError(const QString &error)
 {
     mStatus->setText(QString("<span style=\"color:%1\">%2</span>")
                      .arg(Utility::getAppHexColor("dangerText"), error.toHtmlEscaped().replace('\n', "<br>")));
     fit();
 }
 
-void LispAiModels::update()
+void LlmModels::update()
 {
-    auto local = LispAiLocal::instance();
-    const QString used = LispAiLocal::used().id;
+    auto local = LlmLocal::instance();
+    const QString used = LlmLocal::used().id;
 
-    if (mRows.contains(LispAiLocal::ownId())) {
-        const QString id = LispAiLocal::ownId();
+    if (mRows.contains(LlmLocal::ownId())) {
+        const QString id = LlmLocal::ownId();
         const Row r = mRows.value(id);
-        const bool installed = LispAiLocal::isInstalled(id);
+        const bool installed = LlmLocal::isInstalled(id);
         const bool busy = local->busyId() == id;
         QString text = tr("Another model in the GGUF format, for example from Hugging Face.");
-        if (LispAiLocal::program().isEmpty()) {
+        if (LlmLocal::program().isEmpty()) {
             text = tr("A GGUF file. The program that runs it is downloaded first, %1.").
-                    arg(LispAiLocal::sizeText(LispAiLocal::server().size));
+                    arg(LlmLocal::sizeText(LlmLocal::server().size));
         }
         if (installed) {
-            text = QString("%1, %2").arg(QFileInfo(LispAiLocal::ownFile()).fileName(),
-                                         LispAiLocal::sizeText(LispAiLocal::model(id).file.size));
+            text = QString("%1, %2").arg(QFileInfo(LlmLocal::ownFile()).fileName(),
+                                         LlmLocal::sizeText(LlmLocal::model(id).file.size));
         }
-        if (!LispAiLocal::ownFile().isEmpty() && !QFile::exists(LispAiLocal::ownFile())) {
-            text = tr("%1 is gone.").arg(QDir::toNativeSeparators(LispAiLocal::ownFile())) + " " + text;
+        if (!LlmLocal::ownFile().isEmpty() && !QFile::exists(LlmLocal::ownFile())) {
+            text = tr("%1 is gone.").arg(QDir::toNativeSeparators(LlmLocal::ownFile())) + " " + text;
         }
         r.info->setText(text.toHtmlEscaped());
-        r.info->setToolTip(QDir::toNativeSeparators(LispAiLocal::ownFile()));
+        r.info->setToolTip(QDir::toNativeSeparators(LlmLocal::ownFile()));
         r.use->setEnabled(installed);
         r.use->setChecked(used == id);
         r.badge->setText(used == id ? tr("IN USE") : QString());
@@ -662,37 +662,37 @@ void LispAiModels::update()
         r.download->setVisible(busy);
     }
 
-    for (const auto &m: LispAiLocal::models()) {
+    for (const auto &m: LlmLocal::models()) {
         const Row r = mRows.value(m.id);
         if (!r.use) {
             continue;
         }
-        const bool installed = LispAiLocal::isInstalled(m.id);
+        const bool installed = LlmLocal::isInstalled(m.id);
         const bool busy = local->busyId() == m.id;
-        const qint64 missing = LispAiLocal::missingBytes(m.id);
+        const qint64 missing = LlmLocal::missingBytes(m.id);
         const bool started = !installed && missing < m.file.size;
         r.use->setEnabled(installed);
         r.use->setChecked(used == m.id);
         r.badge->setText(used == m.id ? tr("IN USE") : installed ? tr("DOWNLOADED") : QString());
         r.badge->setVisible(!r.badge->text().isEmpty());
         r.button->setText(busy ? tr("Stop") : installed ? tr("Remove") :
-                          started ? tr("Continue, %1 left").arg(LispAiLocal::sizeText(missing)) :
-                                    tr("Download %1").arg(LispAiLocal::sizeText(m.file.size)));
+                          started ? tr("Continue, %1 left").arg(LlmLocal::sizeText(missing)) :
+                                    tr("Download %1").arg(LlmLocal::sizeText(m.file.size)));
         r.button->setEnabled(busy || !local->isBusy());
         // The first model is the one to get when there is none
-        r.button->setProperty("primary", !installed && !busy && used.isEmpty() && m.id == LispAiLocal::models().first().id);
+        r.button->setProperty("primary", !installed && !busy && used.isEmpty() && m.id == LlmLocal::models().first().id);
         r.button->style()->unpolish(r.button);
         r.button->style()->polish(r.button);
         r.download->setVisible(busy);
     }
 
-    mGpu->setChecked(LispAiLocal::useGpu());
+    mGpu->setChecked(LlmLocal::useGpu());
     mSpeedButton->setText(mSpeed->isRunning() ? tr("Stop") : tr("Compare GPU and CPU Speed"));
     mSpeedButton->setEnabled(!used.isEmpty());
     mSpeedButton->setToolTip(used.isEmpty() ? tr("For a model on this computer") :
                                               tr("Runs the model once on each. That takes about a minute, and stops an "
                                                  "answer that is being written."));
-    if (mSpeedModel != LispAiLocal::path(LispAiLocal::used())) {
+    if (mSpeedModel != LlmLocal::path(LlmLocal::used())) {
         mSpeedText->clear();
     }
     mSpeedText->setVisible(!mSpeedText->text().isEmpty());
@@ -708,7 +708,7 @@ void LispAiModels::update()
 
 // As high as the higher one of the pages, so that it stays the same when the tab changes. Pages that need more than
 // kMaxHeight scroll, and the window can be made higher or lower by hand.
-void LispAiModels::fit()
+void LlmModels::fit()
 {
     // A change further inside is otherwise only known after the events
     const auto widgets = findChildren<QWidget*>();
@@ -738,7 +738,7 @@ void LispAiModels::fit()
 }
 
 // What was opened can be below the part of the page that shows
-void LispAiModels::scrollTo(QWidget *widget)
+void LlmModels::scrollTo(QWidget *widget)
 {
     QTimer::singleShot(0, widget, [this, widget]() {
         if (widget->isVisible()) {
@@ -748,7 +748,7 @@ void LispAiModels::scrollTo(QWidget *widget)
 }
 
 // Enter is for the field that is written in, and not for Close
-void LispAiModels::keyPressEvent(QKeyEvent *event)
+void LlmModels::keyPressEvent(QKeyEvent *event)
 {
     if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) &&
             (qobject_cast<QLineEdit*>(focusWidget()) || qobject_cast<QAbstractSpinBox*>(focusWidget()))) {
@@ -758,24 +758,24 @@ void LispAiModels::keyPressEvent(QKeyEvent *event)
     QDialog::keyPressEvent(event);
 }
 
-void LispAiModels::clicked(const QString &id)
+void LlmModels::clicked(const QString &id)
 {
-    auto local = LispAiLocal::instance();
+    auto local = LlmLocal::instance();
     if (local->busyId() == id) {
         local->cancel();
         return;
     }
 
-    if (id == LispAiLocal::ownId()) {
+    if (id == LlmLocal::ownId()) {
         chooseFile();
         return;
     }
 
-    if (LispAiLocal::isInstalled(id)) {
-        const auto m = LispAiLocal::model(id);
+    if (LlmLocal::isInstalled(id)) {
+        const auto m = LlmLocal::model(id);
         if (QMessageBox::question(this, tr("Remove Model"),
                                   tr("Remove %1 from this computer? That frees %2, and it has to be downloaded again to "
-                                     "be used.").arg(m.name, LispAiLocal::sizeText(m.file.size))) == QMessageBox::Yes) {
+                                     "be used.").arg(m.name, LlmLocal::sizeText(m.file.size))) == QMessageBox::Yes) {
             const bool ok = local->remove(id);
             update();
             if (!ok) {
@@ -792,21 +792,21 @@ void LispAiModels::clicked(const QString &id)
     }
 }
 
-void LispAiModels::chooseFile()
+void LlmModels::chooseFile()
 {
-    auto local = LispAiLocal::instance();
-    const QString path = QFileDialog::getOpenFileName(this, tr("Model File"), LispAiLocal::ownFile(),
+    auto local = LlmLocal::instance();
+    const QString path = QFileDialog::getOpenFileName(this, tr("Model File"), LlmLocal::ownFile(),
                                                       tr("Models (*.gguf)"));
     if (path.isEmpty()) {
         return;
     }
 
     const QString error = local->setOwnFile(path);
-    if (error.isEmpty() && LispAiLocal::program().isEmpty()) {
+    if (error.isEmpty() && LlmLocal::program().isEmpty()) {
         // It is used when llama-server is there
-        local->download(LispAiLocal::ownId());
+        local->download(LlmLocal::ownId());
     } else if (error.isEmpty()) {
-        local->setUsed(LispAiLocal::ownId());
+        local->setUsed(LlmLocal::ownId());
     }
     update();
     if (!error.isEmpty()) {
@@ -814,11 +814,11 @@ void LispAiModels::chooseFile()
     }
 }
 
-void LispAiModels::showSpeed()
+void LlmModels::showSpeed()
 {
     const auto gpu = mSpeed->gpu();
     const auto cpu = mSpeed->cpu();
-    auto line = [](const QString &name, const LispAiSpeed::Result &r) {
+    auto line = [](const QString &name, const LlmSpeed::Result &r) {
         const auto number = [](double v) { return QLocale().toString(v, 'f', v < 20.0 ? 1 : 0); };
         return tr("%1: ").arg(name) + (r.isValid() ? tr("reads %1 and writes %2 tokens per second").
                                                      arg(number(r.read), number(r.write)) : r.error);
@@ -835,11 +835,11 @@ void LispAiModels::showSpeed()
         text.append(tr("A question to the help takes about %1 s on the graphics card and %2 s on the processor.").
                     arg(qRound(g)).arg(qRound(c)));
         // The one that is used stays when there is not much of a difference
-        if (qMin(g, c) < 0.9 * qMax(g, c) && LispAiLocal::useGpu() != (g < c)) {
+        if (qMin(g, c) < 0.9 * qMax(g, c) && LlmLocal::useGpu() != (g < c)) {
             text.append(g < c ? QString("<a href=\"gpu\">%1</a>").arg(tr("Use the graphics card")) :
                                 QString("<a href=\"cpu\">%1</a>").arg(tr("Use the processor")));
         }
-    } else if (cpu.isValid() && !gpu.name.isEmpty() && LispAiLocal::useGpu()) {
+    } else if (cpu.isValid() && !gpu.name.isEmpty() && LlmLocal::useGpu()) {
         text.append(QString("<a href=\"cpu\">%1</a>").arg(tr("Use the processor")));
     }
     mSpeedText->setText(text.join("<br>"));

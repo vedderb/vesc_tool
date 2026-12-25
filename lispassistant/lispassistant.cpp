@@ -18,8 +18,8 @@
     */
 
 #include "lispassistant.h"
-#include "widgets/lispaimodels.h"
-#include "lispailocal.h"
+#include "llm/llmmodels.h"
+#include "llm/llmlocal.h"
 #include "widgets/scripteditor.h"
 #include "vescinterface.h"
 #include "dbcfile.h"
@@ -88,12 +88,12 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
     mView->setOpenLinks(false);
     connect(mView, &QTextBrowser::anchorClicked, this, [this](const QUrl &link) {
         if (link.scheme() == "local") {
-            LispAiModels::open(this);
+            LlmModels::open(this);
         } else {
             QDesktopServices::openUrl(link);
         }
     });
-    connect(LispAiLocal::instance(), &LispAiLocal::changed, this, &LispAssistant::render);
+    connect(LlmLocal::instance(), &LlmLocal::changed, this, &LispAssistant::render);
 
     mInsertButton = new QPushButton(tr("Insert"));
     mInsertButton->setToolTip(tr("Put the code of the last answer in the file: at the cursor, or in place of the code "
@@ -168,7 +168,7 @@ LispAssistant::LispAssistant(QWidget *parent) : QWidget(parent)
     connect(mSendButton, &QPushButton::clicked, this, &LispAssistant::send);
     connect(mRetryButton, &QPushButton::clicked, this, &LispAssistant::retry);
     connect(mClearButton, &QToolButton::clicked, this, &LispAssistant::clear);
-    connect(mSettingsButton, &QToolButton::clicked, this, [this]() { LispAiModels::open(this); });
+    connect(mSettingsButton, &QToolButton::clicked, this, [this]() { LlmModels::open(this); });
 
     connect(mInsertButton, &QPushButton::clicked, this, &LispAssistant::insert);
     connect(mNewTabButton, &QPushButton::clicked, this, [this]() { emit openInNewTab(mLastCode); });
@@ -578,7 +578,7 @@ void LispAssistant::render()
 {
     QString md = mTranscript + mAnswer;
     if (md.isEmpty()) {
-        const QString local = LispAiLocal::used().name;
+        const QString local = LlmLocal::used().name;
         QString model;
         if (!local.isEmpty()) {
             model = tr("The assistant uses the language model **%1** on this computer. [Change that](local:models).")
@@ -586,8 +586,8 @@ void LispAssistant::render()
         } else {
             model = tr("The assistant uses a language model, now the one at **%1**. That can be any OpenAI-compatible "
                        "server, such as llama-server of llama.cpp, Ollama or LM Studio; change it under settings (the "
-                       "gear).").arg(LispAiClient::settingUrl().toHtmlEscaped());
-            if (LispAiLocal::isSupported()) {
+                       "gear).").arg(LlmClient::settingUrl().toHtmlEscaped());
+            if (LlmLocal::isSupported()) {
                 model += " " + tr("[Download a model](local:models) to run it on this computer instead, which works "
                                   "without internet.");
             }

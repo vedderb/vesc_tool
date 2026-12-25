@@ -107,7 +107,7 @@ for f in pages:
             continue
         if word in ("vesc_tool", "bldc", "vesc_express", "vesc_pkg"):
             repo, files = os.path.join(WS, word) if word != "vesc_tool" else ROOT, ""
-        elif re.search(r"\.(cpp|h|c|qml|xml)$", word) or word in ("res/config", "lispBM", "sampled_data", "logui"):
+        elif re.search(r"\.(cpp|h|c|qml|xml|lbm|lisp)$", word) or word in ("res/config", "lispBM", "sampled_data", "logui"):
             paths = [os.path.join(repo, word), os.path.join(ROOT, word), os.path.join(os.path.dirname(conf), word)]
             check(any(map(os.path.exists, paths)), "%s: the source %s does not exist" % (page, word))
             files += "".join(read(p) for p in paths if os.path.isfile(p))

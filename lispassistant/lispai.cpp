@@ -359,12 +359,18 @@ void LispAiIndex::readDocs(const QStringList &paths)
         }
     }
 
+    // The pages have a table of platforms for each function of the firmware. One without it is from a library.
+    auto isLibrary = [&](const QString &path, const QString &entry) {
+        return path.startsWith(":/documentation/") && !platformRx.match(entry).hasMatch();
+    };
+
     auto addEntry = [&](const QString &name, const QString &path, QString doc) {
         Chunk c;
         c.kind = Function;
         c.name = name;
         c.source = QFileInfo(path).fileName();
         c.hardware = hardware.value(path);
+        c.library = isLibrary(path, doc);
 
         doc.replace(QRegularExpression("^#{1,4}\\s+[^\\n]*"), "### " + name);
         auto m = platformRx.match(doc);
@@ -442,18 +448,18 @@ void LispAiIndex::readDocs(const QStringList &paths)
         }
 
         for (int i = 0; i < heads.size(); i++) {
+            int start = heads[i].capturedEnd();
+            int end = i + 1 < heads.size() ? heads[i + 1].capturedStart() : text.size();
+            QString body = text.mid(start, end - start);
+
             QString name = heads[i].captured(2).remove('`').remove(htmlTags()).trimmed();
             if (!name.contains(' ') && name.toLower() == name) {
                 // Entries that the completer leaves out, such as the operators, are still known names
-                if (!name.isEmpty() && !name.contains('\\')) {
+                if (!name.isEmpty() && !name.contains('\\') && !isLibrary(path, body)) {
                     mKeywords.insert(name);
                 }
                 continue;
             }
-
-            int start = heads[i].capturedEnd();
-            int end = i + 1 < heads.size() ? heads[i + 1].capturedStart() : text.size();
-            QString body = text.mid(start, end - start);
 
             Chunk c;
             auto m = platformRx.match(body);
@@ -828,7 +834,9 @@ bool LispAiIndex::isKnown(const QString &name) const
 {
     static const QRegularExpression bufRx("^buf(get|set)-(bits-)?[iuf](8|16|24|32|64)?$");
     QString n = name.toLower();
-    return mFunctions.contains(n) || mKeywords.contains(n) || bufRx.match(n).hasMatch();
+    auto f = mFunctions.constFind(n);
+    return (f != mFunctions.constEnd() && !mChunks.at(f.value()).library) || mKeywords.contains(n) ||
+            bufRx.match(n).hasMatch();
 }
 
 static int editDistance(const QString &a, const QString &b)
@@ -1459,7 +1467,7 @@ bool isReserved(const QString &name, const QString &platform, const QString &fir
         return true;
     }
     auto f = LispAiIndex::instance().function(name);
-    if (!f || lisp.contains(name)) {
+    if (!f || f->library || lisp.contains(name)) {
         return false;
     }
     if (f->platforms.isEmpty()) {

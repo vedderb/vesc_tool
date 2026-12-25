@@ -53,6 +53,9 @@ public:
         QString firmware;
         // The controllers that a page is about, with commas between their names, when no other has what is in it
         QString hardware;
+        // A function of a library among the packages that a page describes, such as io-read. Code has to import it, so
+        // its name is not known without that.
+        bool library = false;
         QString signature;
         // What the assistant adds to the documentation of a function. It is shown after the signature and is not
         // searched, so that it changes nothing for requests that are not about the function.

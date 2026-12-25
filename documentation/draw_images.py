@@ -106,11 +106,11 @@ def lights():
 
 
 def switches():
-    """A switch to plus with the inputs pulled down, and a switch to GND with the inputs pulled up"""
+    """A switch to plus and a switch to GND, which the library reads in the same way"""
     p, y = Picture(), 10
     for number, name, to, color, line1, line2 in (
-            ("26", "Sidestand", "12 V", RED, "TCA9535 pin 17 at 0", "Pulled down: closed reads 1"),
-            ("24", "Neutral", "GND", GREY, "TCA9535 pin 17 at 1", "Pulled up: closed reads 0")):
+            ("26", "Sidestand", "12 V", RED, "Switch to 12 V", "(io-read 26): closed reads 1"),
+            ("24", "Neutral", "GND", GREY, "Switch to GND", "(io-read 24): closed reads 1")):
         row = y + 44
         p.box(10, y, 116, 64, "39-pin")
         p.line(YELLOW, (126, row), (178, row))

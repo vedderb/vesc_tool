@@ -1,8 +1,8 @@
 ; Drive modes that a display or another device sets over the CAN-bus, as in
 ; the VL Bike package: reverse, neutral and three modes for driving, each
 ; with a part of the motor current and a top speed.
-; The mode is byte 0 of the CAN frame with ID 201. The script
-; drive_modes_express_39pin.lbm sends it from switches.
+; The mode is byte 0 of the CAN frame with ID 201. To take it from switches on
+; a VESC Maxim, Maxim+ or Pronto see drive_modes_39pin.lbm.
 ; The ADC app reads the throttle. In neutral it does nothing. In reverse the
 ; script presses the reverse button of the ADC app, so use a control mode
 ; with a reverse button there, and the speed is at most 10 km/h.

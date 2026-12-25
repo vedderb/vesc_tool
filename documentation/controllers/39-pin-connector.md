@@ -1,17 +1,30 @@
 ---
 title: The 39-pin connector of VESC Maxim, Maxim+ and Pronto
 hardware: Maxim, Maximp, Pronto, STR365 IO
-keywords: 39-pin, 39 pin, 39p, connector, pinout, maxim, maxim+, pronto, str365 io, tca9535, io expander, expander, switch inputs, indicator, blinker, turn signal, hazard, high beam, headlight, lights, lamp, brake light, brake switch, horn, sidestand, kickstand, park switch, 12 v, 12v, aux output, set-aux, output 1, output 2, output 3, output 4, hw-reg-v, hw-reg-i, hw-reg-t, hw-reg5-v, hw-reg5-en, 5 v supply, 5 v output, vl bike
-sources: bldc hwconf/vesc/maxim/hw_maxim_core.h AUX_ON AUX2_ON ADC_IND_EXT5 HW_ADC_EXT2_PIN HW_UART_RX_PIN HW_I2C_SDA_PIN HW_HALL_ENC_PIN1 HW_ICU_PIN, bldc hwconf/vesc/maxim/hw_maxim_core.c hw-reg-v hw-reg-i hw-reg-t hw-reg5-v, bldc hwconf/vesc/maximp/hw_maximp_core.c hw-reg5-en REG_5V_ON, bldc hwconf/vesc/pronto/hw_pronto_core.c hw-reg-t, bldc lispBM/lispif_vesc_extensions.c ext_get_adc ext_set_aux OUT_AUX_MODE_UNUSED, vesc_express main/hwconf/vesc/hw_str365.h HW_NAME, vesc_express main/lispif_vesc_extensions.c ext_pwm_start ext_i2c_start, vesc_pkg vl_bike_39p/code_esp.lbm io-pin-sidestand pin-brake-light tca9535-init, vesc_pkg vl_bike_39p/code_stm.lbm set-aux pin-swdio l-current-max-scale, vesc_pkg lib_tca9535/tca9535.lisp tca9535-read-pins
+keywords: 39-pin, 39 pin, 39p, connector, pinout, maxim, maxim+, pronto, str365 io, tca9535, io expander, expander, switch inputs, indicator, blinker, turn signal, hazard, high beam, headlight, lights, lamp, brake light, brake switch, horn, sidestand, kickstand, park switch, 12 v, 12v, aux output, set-aux, output 1, output 2, output 3, output 4, hw-reg-v, hw-reg-i, hw-reg-t, hw-reg5-v, hw-reg5-en, 5 v supply, 5 v output, vl bike, vl io 39p, lib_io_39p, io-39p, io-init, io-read, io-write, io-pwm, io-stream, io-age, event handler, event-register-handler, event-can-sid, io-set-handler, io-set-state-handler, dim, pwm, noise
+sources: bldc hwconf/vesc/maxim/hw_maxim_core.h AUX_ON AUX2_ON ADC_IND_EXT5 HW_ADC_EXT2_PIN HW_UART_RX_PIN HW_I2C_SDA_PIN HW_HALL_ENC_PIN1 HW_ICU_PIN, bldc hwconf/vesc/maxim/hw_maxim_core.c hw-reg-v hw-reg-i hw-reg-t hw-reg5-v, bldc hwconf/vesc/maximp/hw_maximp_core.c hw-reg5-en REG_5V_ON, bldc hwconf/vesc/pronto/hw_pronto_core.c hw-reg-t, bldc lispBM/lispif_vesc_extensions.c ext_get_adc ext_set_aux OUT_AUX_MODE_UNUSED, vesc_express main/hwconf/vesc/hw_str365.h HW_NAME, vesc_express main/lispif_vesc_extensions.c ext_pwm_start ext_i2c_start, vesc_pkg lib_io_39p/io_39p.lisp io-bits io-outs io-init io-read io-write io-pwm io-stream io-age io-set-handler io-set-state-handler io-proc-sid 390 391 get-ppm hw-reg5-en, vesc_pkg vl_io_39p/io_39p_esp.lbm io-read-inputs io-set-output io-start io-inputs io-rate io-set-handler io-proc-sid 390 391, vesc_pkg vl_io_39p/pkgdesc.qml pkgName, vesc_pkg lib_tca9535/tca9535.lisp tca9535-read-pins
 ---
 
 # The 39-pin connector of VESC Maxim, Maxim+ and Pronto
 
 The Maxim, Maxim+ and Pronto have one 39-pin connector for everything but the battery and the motor phases: throttle, brake, motor sensors, switches, lights, supply for accessories, CAN and USB.
 
-Two processors share the pins. One is the motor controller. The other is a VESC Express that is built in, which VESC Tool shows as a device of its own on the CAN-bus with the hardware name STR365 IO. Each runs its own LispBM script, and a script only reaches the pins of the processor that it runs on. The two talk over the CAN-bus.
+Two processors share the pins. One is the motor controller. The other is a VESC Express that is built in, which VESC Tool shows as a device of its own on the CAN-bus with the hardware name STR365 IO. The switch inputs and outputs 1 to 4 belong to the Express, and most of the other signals to the motor controller.
 
-The datasheet of the controller shows what each pin can take. Every signal is on the same pin on the Maxim, Maxim+ and Pronto.
+With the package **VL IO 39P** on the Express and the library IO 39P in a script on the motor controller, one script uses all of them by the number of the pin on the connector:
+
+```clj
+; Runs on the motor controller
+(import "pkg@://vesc_packages/lib_io_39p/io_39p.vescpkg" 'io-39p)
+(read-eval-program io-39p)
+
+(io-init 2)    ; CAN ID of the Express that is built in
+(io-stream 50) ; It sends the state of its pins 50 times per second
+
+(io-write 18 1)      ; Output 1 on pin 18 on
+(sleep 0.1)          ; Until the first state has come
+(print (io-read 26)) ; 1 when the switch on pin 26 is closed
+```
 
 ## Pins in order
 
@@ -21,27 +34,209 @@ The picture shows the connector on the controller from the front, with the tabs 
 
 1 SWCLK, 2 SWDIO, 3 GND, 4 CAN H, 5 CAN L, 6 switched output AUX 2, 7 motor temperature sensor, 8 Hall 1, 9 ADC1, 10 GND, 11 right indicator switch, 12 left indicator switch, 13 hazard button, 14 USB D+, 15 USB D-, 16 GND, 17 12 V out, 18 output 1, 19 output 2, 20 5 V out, 21 Hall 2, 22 ADC2, 23 GND, 24 neutral or park switch, 25 cruise button, 26 sidestand switch, 27 pin 9 of the Express, 28 power switch, 29 battery plus for the power switch, 30 12 V out, 31 output 3, 32 output 4, 33 5 V out, 34 Hall 3, 35 servo input, 36 GND, 37 reverse switch, 38 mode switch, 39 high beam switch.
 
-The names of the switches are what they are meant for. A script can use the switch inputs and outputs for anything.
+Every signal is on the same pin on the Maxim, Maxim+ and Pronto. The datasheet of the controller shows what each pin can take.
 
-## Pins of the motor controller
+## What the pins are meant for
 
-A script on the motor controller reads and sets these pins. The apps of the firmware use them too, for example the ADC app for a throttle on ADC1.
+The names of the pins are from the datasheet and only a convention. Nothing in the firmware ties a switch input or an output to its name, so a script can use them for anything that fits what the pin can do. With the library IO 39P:
 
-| Pin | Signal | In a script on the motor controller |
+| Pin | Meant for | In a script |
 |---|---|---|
-| 9 | ADC1, the throttle of the ADC app | `(get-adc 0)` |
-| 22 | ADC2, the brake of the ADC app | `(get-adc 1)` |
-| 35 | Servo, the input of the PPM app | `(get-ppm)`, `'pin-ppm` |
-| 8 | Hall 1, also UART RX and I2C SDA | `'pin-hall1`, `'pin-rx`, `(get-adc 4)` |
-| 21 | Hall 2, also UART TX and I2C SCL | `'pin-hall2`, `'pin-tx`, `(get-adc 2)` |
-| 34 | Hall 3 | `'pin-hall3` |
-| 7 | Motor temperature sensor | `(get-temp-mot)`, `(get-adc 3)` |
-| 2 | SWDIO | `'pin-swdio`, `(get-adc 5)` |
-| 1 | SWCLK | `'pin-swclk` |
-| 17, 30 | 12 V out | `(set-aux 1 1)` |
-| 6 | Switched output AUX 2 | `(set-aux 2 1)` |
+| 11 | Right indicator switch | `(io-read 11)`, 1 when closed |
+| 12 | Left indicator switch | `(io-read 12)` |
+| 13 | Hazard button | `(io-read 13)` |
+| 24 | Neutral or park switch | `(io-read 24)` |
+| 25 | Cruise button | `(io-read 25)` |
+| 26 | Sidestand switch | `(io-read 26)` |
+| 37 | Reverse switch | `(io-read 37)` |
+| 38 | Mode switch | `(io-read 38)` |
+| 39 | High beam switch | `(io-read 39)` |
+| 18, 19, 31, 32 | Output 1, 2, 3, 4 for lights | `(io-write 18 1)`, `(io-pwm 18 500 0.3)` |
+| 9 | ADC1, throttle | `(io-read 9)` in V |
+| 22 | ADC2, brake | `(io-read 22)` in V |
+| 7 | Motor temperature | `(io-read 7)` in °C |
+| 8, 21, 34 | Hall 1, 2, 3 | `(io-read 8)`, 1 when connected to GND |
+| 35 | Servo input | `(io-read 35)`, -1.0 to 1.0 from a PPM signal |
+| 2 | SWDIO | `(io-read 2)` in V |
+| 1 | SWCLK | `(io-read 1)`, 1 when connected to GND |
+| 6 | AUX 2 | `(io-write 6 1)` |
+| 17, 30 | 12 V out | `(io-write 17 1)`, `(io-read 17)` in V |
+| 20, 33 | 5 V out | `(io-read 20)` in V, [not on all](#how-the-three-controllers-differ) |
 
-### Throttle, brake and motor sensors
+- There is no input that is only for a brake switch. Use one of the switch inputs that is free.
+- Pins 1, 2 and 35 can be outputs too, with `io-write`, and pin 35 also with `io-pwm`. They are signals of the processor with 3.3 V, so they cannot drive a load.
+- The apps of the firmware use pins 9, 22, 35 and the motor sensors without a script, for example the ADC app for a throttle on ADC1.
+
+## VL IO 39P and the library IO 39P
+
+1. Connect to the Express, which is the device STR365 IO in the list of CAN devices, and install the package **VL IO 39P** from **VESC Packages**. Nothing else has to be done on the Express. A package that was installed there before is replaced.
+2. Write the script on the motor controller, with the two lines that load the library and `io-init` with the CAN ID of the Express.
+
+After `io-stream` the Express sends the state of its pins over the CAN-bus all the time, so reading does not wait. Writing does not wait either: the new value is sent at once, and the library repeats all outputs 10 times per second in case a frame is lost. The pins of the motor controller are read and written directly. The motor controller and the Express both need firmware 7.00 or later.
+
+### io-init
+
+`(io-init 2)` turns on the 12 V on pins 17 and 30, which the switches use, turns outputs 1 to 4 off and starts the communication with the Express that has CAN ID 2. It does not wait for the Express, which can start later than the script.
+
+### io-stream
+
+`(io-stream 50)` lets the Express send the state of its pins 50 times per second. It can be 1 to 200, and 0 stops it. The Express takes about 140 samples per second, so with 200 it sends after every sample. It is off after `io-init`, and has to be on to read the switch inputs and outputs 1 to 4. The first state comes some ms after the call.
+
+### io-read
+
+`(io-read 26)` reads pin 26. What a pin returns is in the [table](#what-the-pins-are-meant-for). The switch inputs and outputs 1 to 4 are from the last state that the Express sent, or -1 when nothing has come yet, as without `io-stream`. When the Express stops they stay as they were, so a script has to check `io-age`.
+
+### io-age
+
+`(io-age)` is how many seconds ago the last state came from the Express. It is normally below 0.03 with `(io-stream 50)`.
+
+### io-write
+
+`(io-write 18 1)` turns on pin 18 and `(io-write 18 0)` turns it off.
+
+### io-pwm
+
+`(io-pwm 31 500 0.3)` switches pin 31 on and off with 500 Hz, where it is on 30 % of the time. Outputs 1 to 4 can have 10 to 8000 Hz, each with its own frequency and duty cycle.
+
+## Switch inputs
+
+A switch connects its pin to 12 V or to GND. Both work on all nine switch inputs, and `io-read` is 1 when the switch is closed and 0 when it is open:
+
+![A switch to 12 V and a switch to GND](img/39-pin-switches.svg)
+
+- The inputs take at most 12 V, for example from pins 17 and 30 of the connector.
+- There is almost always noise on the wires. The Express samples the inputs all the time and uses what at least two of the last three samples say, so a script does not have to filter. With `(io-stream 50)` a change is seen after about 22 ms on average and 40 ms at most, and with `(io-stream 200)` after 16 ms and 25 ms.
+- If a lamp or something else is on the same wire as the switch, an open switch can look closed. Then tell which side counts: `(io-read 13 'high)` is only 1 with 12 V on the pin, and `(io-read 13 'low)` only with GND.
+
+### Example: no throttle while the sidestand is down
+
+The switch of the sidestand is on pin 26 of the 39-pin connector and closed while the stand is down. The throttle of the ADC app does nothing then, and also not when nothing has come from the Express for 0.2 s:
+
+```clj
+; Runs on the motor controller
+(import "pkg@://vesc_packages/lib_io_39p/io_39p.vescpkg" 'io-39p)
+(read-eval-program io-39p)
+
+(io-init 2)    ; CAN ID of the Express that is built in
+(io-stream 50) ; It sends the state of its pins 50 times per second
+
+(loopwhile-thd 150 t {
+    ; 0 is up, 1 is down and -1 is not known. The apps get no output for the next 0.1 s.
+    (if (or (!= (io-read 26) 0) (> (io-age) 0.2)) (app-disable-output 100))
+    (sleep 0.01)
+})
+```
+
+### Example: high beam directly with the switch
+
+A loop reads a switch only when it is its turn, which adds to the delay. The function that is given with `io-set-state-handler` is called each time a new state has come from the Express, and reads the pins with `io-read`. Here the high beam on output 1 follows its switch on pin 39:
+
+```clj
+; Runs on the motor controller
+(import "pkg@://vesc_packages/lib_io_39p/io_39p.vescpkg" 'io-39p)
+(read-eval-program io-39p)
+
+(def beam -1) ; Last state of the high beam switch, -1 is not known
+
+(defun on-state () {
+    (var new (io-read 39))
+    (if (!= new beam) {
+        (setq beam new)
+        (io-write 18 (if (= new 1) 1 0))
+    })
+})
+
+(io-init 2) ; CAN ID of the Express that is built in
+(io-set-state-handler on-state)
+(io-stream 200) ; The Express sends after every sample
+```
+
+- The function is not called when the Express stops. What has to be safe then, such as the sidestand, also needs a loop that checks `io-age`.
+- The function should not wait, and only write when something has changed. An error in it is printed and does not stop the library.
+
+## Outputs for lights
+
+Outputs 1 to 4 on pins 18, 19, 31 and 32 switch 12 V to loads such as lights and a horn, with up to 2 A each. A load is connected between the output and GND.
+
+![Lights on outputs 1 to 4](img/39-pin-lights.svg)
+
+`(io-read 18)` is 1 when there is voltage on output 1, so a script can check it. That is of no use while the output has PWM, as it changes all the time.
+
+### Example: indicator, dimmed light and brake light
+
+The left indicator on output 2 blinks while its switch on pin 12 is closed. Output 3 is a light at 30 %, and output 4 is the brake light, which is on while the brake on ADC2 is above 1 V:
+
+```clj
+; Runs on the motor controller
+(import "pkg@://vesc_packages/lib_io_39p/io_39p.vescpkg" 'io-39p)
+(read-eval-program io-39p)
+
+(io-init 2)    ; CAN ID of the Express that is built in
+(io-stream 50) ; It sends the state of its pins 50 times per second
+
+(io-pwm 31 500 0.3) ; Output 3 at 30 % with 500 Hz
+
+(loopwhile-thd 150 t {
+    (if (= (io-read 12) 1) {
+        (io-write 19 1)
+        (sleep 0.4)
+    })
+    (io-write 19 0)
+    (sleep 0.4)
+})
+
+(loopwhile-thd 150 t {
+    (io-write 32 (if (> (io-read 22) 1.0) 1 0))
+    (sleep 0.02)
+})
+```
+
+## When the Express or the script stops
+
+- The Express stops: its pins read as they were last, and `io-age` goes up. A script should do what is safe then, as in the example with the sidestand. `io-write` and `io-pwm` do not tell that it is gone.
+- The Express was restarted, or starts later than the script: it gets the state of the outputs and the rate of `io-stream` within about 0.1 s.
+- A CAN frame is lost: an output changes about 0.1 s later.
+- The script on the motor controller stops: outputs 1 to 4 stay as they are, and the Express goes on sending the state of its pins. `io-init` turns both off, so they are off when the script starts again.
+
+The library repeats the outputs by itself, so a script only has to call `io-write` and `io-pwm` when something changes.
+
+## Several controllers on one CAN-bus
+
+Each Express needs its own CAN ID, and so does each motor controller. The script on each motor controller calls `io-init` with the ID of the Express in the same controller.
+
+## CAN frames of the library
+
+The library and the package use the standard IDs 390 for the commands to the Express and 391 for the state of its pins, so other scripts and devices on the bus should not use them. What the frames have in them is described in the package VL IO 39P.
+
+## Events and CAN frames in the script
+
+LispBM has one event handler, and `io-init` registers it for the CAN frames of the library. Everything else that comes to it can go to a function in the script, which is given with `io-set-handler`. This one uses the frames with ID 201 and the data from custom apps:
+
+```clj
+; Runs on the motor controller
+(import "pkg@://vesc_packages/lib_io_39p/io_39p.vescpkg" 'io-39p)
+(read-eval-program io-39p)
+
+(defun my-handler (event)
+    (match event
+        ((event-can-sid . ((? id) . (? data)))
+            (if (= id 201) (print (list "Byte 0 is" (bufget-u8 data 0))))
+        )
+        ((event-data-rx . (? data)) (print data))
+        (_ nil)
+))
+
+(io-init 2) ; CAN ID of the Express that is built in
+(io-set-handler my-handler)
+(event-enable 'event-data-rx) ; Data from custom apps
+```
+
+- `io-init` has enabled `event-can-sid` already. Other events have to be enabled with `event-enable`.
+- An error in the function is printed and does not stop the library. The function should not wait, as the library gets no CAN frames while it runs.
+- Do not use `event-register-handler` or `can-recv-sid` in the same script, as they take the CAN frames from the library.
+- The package VL IO 39P has `io-set-handler` too, for a script on the Express that uses it as a library.
+
+## Throttle, brake and motor sensors
 
 A throttle on ADC1 and a brake on ADC2, both with 5 V and GND from the connector. The signals can be 0 to 5 V, and any of the 5 V and GND pins can be used:
 
@@ -55,17 +250,35 @@ Hall sensors and the temperature sensor of the motor:
 
 On the 39-pin connector the UART and I2C of the motor controller are on the pins of Hall 1 and Hall 2, pins 8 and 21, so they cannot be used together with hall sensors or an encoder. How to connect an encoder is in [encoder connections](../encoders/connections.md). For an ABI encoder on a VESC Pronto with a green board, A and I have to be swapped.
 
-SWDIO on pin 2 is an analog input too. After `(gpio-configure 'pin-swdio 'pin-mode-in)` its voltage is `(get-adc 5)`. The VL Bike package has a temperature sensor there.
+### Names of the pins in LispBM
+
+The pins of the motor controller can be used without the library, with the functions of LispBM:
+
+| Pin | Signal | In a script on the motor controller |
+|---|---|---|
+| 9 | ADC1 | `(get-adc 0)` |
+| 22 | ADC2 | `(get-adc 1)` |
+| 35 | Servo | `(get-ppm)`, `'pin-ppm` |
+| 8 | Hall 1, also UART RX and I2C SDA | `'pin-hall1`, `'pin-rx`, `(get-adc 4)` |
+| 21 | Hall 2, also UART TX and I2C SCL | `'pin-hall2`, `'pin-tx`, `(get-adc 2)` |
+| 34 | Hall 3 | `'pin-hall3` |
+| 7 | Motor temperature sensor | `(get-temp-mot)`, `(get-adc 3)` |
+| 2 | SWDIO | `'pin-swdio`, `(get-adc 5)` |
+| 1 | SWCLK | `'pin-swclk` |
+| 17, 30 | 12 V out | `(set-aux 1 1)` |
+| 6 | AUX 2 | `(set-aux 2 1)` |
+
+SWDIO on pin 2 is an analog input after `(gpio-configure 'pin-swdio 'pin-mode-in)`.
 
 ## 12 V and 5 V for accessories
 
-Pins 17 and 30 are 12 V outputs, for lights, a display or a relay. The 12 V is off when the controller starts. It is switched on with **Auxiliary Output Mode** in **Motor Settings > General > Advanced**, for example On after 2 seconds, or by a script on the motor controller with `(set-aux 1 1)`. From firmware 6.05 `set-aux` sets the mode to Unused by itself, so that the firmware does not switch the output back.
+Pins 17 and 30 are 12 V outputs, for lights, a display or a relay. The 12 V is off when the controller starts. `io-init` turns it on. Without the library it is switched on with **Auxiliary Output Mode** in **Motor Settings > General > Advanced**, for example On after 2 seconds, or with `(set-aux 1 1)` in a script on the motor controller. From firmware 6.05 `set-aux` sets the mode to Unused by itself, so that the firmware does not switch the output back.
 
 Pins 20 and 33 are 5 V outputs, for a throttle, hall sensors or a GNSS receiver.
 
-Pin 6 is a second switched output of the motor controller. It switches to GND, so a load is connected between battery plus and pin 6, and has to be made for the voltage of the battery. `(set-aux 2 1)` turns it on and `(set-aux 2 0)` off. No setting uses it.
+Pin 6 is a second switched output of the motor controller, AUX 2. It switches to GND, so a load is connected between battery plus and pin 6, and has to be made for the voltage of the battery. `(io-write 6 1)` or `(set-aux 2 1)` turns it on. No setting uses it.
 
-12 V on for a display, from a script on the motor controller:
+12 V on for a display, from a script on the motor controller without the library:
 
 ```clj
 ; Runs on the motor controller
@@ -134,76 +347,60 @@ Only on VESC Maxim, and on Maxim+ without PH in the hardware name. Returns the v
 
 Only on VESC Maxim+ without PH in the hardware name. Turns the 5 V supply on pins 20 and 33 off with 0 and on with another number. It is on when the controller starts.
 
-## Outputs for lights on the Express
+## USB, CAN and the other pins
 
-Outputs 1 to 4 on pins 18, 19, 31 and 32 switch 12 V to loads such as lights and a horn, with up to 2 A each. A load is connected between the output and GND. They belong to the Express, as its pins 0, 1, 2 and 3, so only a script on the Express switches them.
+- Pins 14 and 15 are the USB of the Express, which VESC Tool connects through. They are its pins 19 and 18.
+- Pins 4 and 5 are the CAN-bus that the motor controller and the Express are both on. A display, a BMS and other controllers connect here.
+- Pin 27 is pin 9 of the Express, and the library does not use it. A script on the Express can use it as an input or output. It is also the boot pin of the ESP32-C3, so nothing may pull it low when the controller is switched on.
+- Pins 28 and 29 are for the power switch. The controller is on while they are connected. Pin 29 has the full voltage of the battery. How it turns off is set with **Shutdown Mode** in **App Settings > General**.
+- Pins 3, 10, 16, 23 and 36 are GND.
 
-| Pin | Output | Pin of the Express | Use in the VL Bike package |
-|---|---|---|---|
-| 18 | Output 1 | 0 | Light |
-| 19 | Output 2 | 1 | Left indicator |
-| 31 | Output 3 | 2 | Right indicator |
-| 32 | Output 4 | 3 | Brake light |
+## Your own script on the Express
 
-![Lights on outputs 1 to 4](img/39-pin-lights.svg)
+Most things can be done from the motor controller, and the Express is left alone with the package on it. A script on the Express is only needed for what the Express itself does, such as Wi-Fi, Bluetooth, logging or pin 27.
 
-`(gpio-write 0 1)` turns output 1 on after `(gpio-configure 0 'pin-mode-out)`. With `pwm-start` an output is dimmed.
-
-### Examples for the outputs on the Express
-
-Outputs 1 to 4 of the 39-pin connector are pins 0 to 3 of the Express. Output 1 on, and output 2 blinking as an indicator, from a script on the Express:
+Such a script takes the place of the package. To keep the library on the motor controller working, it loads the package as a library and calls `io-start`:
 
 ```clj
 ; Runs on the Express (STR365 IO)
-(gpio-configure 0 'pin-mode-out)
-(gpio-configure 1 'pin-mode-out)
-(gpio-write 0 1) ; Output 1 on pin 18 on
+(import "pkg::io-39p-esp@://vesc_packages/vl_io_39p/vl_io_39p.vescpkg" 'io-39p-esp)
+(read-eval-program io-39p-esp)
 
+(io-start) ; Does all that the package does
+
+; Your own code here. This prints 1 while pin 26 of the connector has 12 V.
 (loopwhile-thd 150 t {
-    (gpio-write 1 1) ; Output 2 on pin 19
-    (sleep 0.4)
-    (gpio-write 1 0)
-    (sleep 0.4)
+    (print (bits-dec-int io-inputs 31 1))
+    (sleep 0.5)
 })
 ```
 
-Output 3 at 30 % as a dimmed light, from a script on the Express:
+### How the pins are connected to the Express
 
-```clj
-; Runs on the Express (STR365 IO)
-(pwm-start 500 0.0 0 2) ; 500 Hz, off, PWM channel 0 on pin 2, which is output 3
-(pwm-set-duty 0.3 0)    ; 30 % on channel 0
-```
+This is what the package uses, for a script on the Express that does everything by itself.
 
-## Switch inputs through the TCA9535
+Outputs 1 to 4 on pins 18, 19, 31 and 32 of the 39-pin connector are pins 0, 1, 2 and 3 of the Express. `(gpio-write 0 1)` turns output 1 on after `(gpio-configure 0 'pin-mode-out)`, and with `pwm-start` an output is dimmed.
 
-The switches on the handlebar are read by a TCA9535 IO expander, which the Express reaches over I2C: SDA on its pin 21, SCL on its pin 20, address 0x20. The switch inputs are not on pins of the Express itself, so `gpio-read` does not see them. The library `lib_tca9535`, which is among the packages in VESC Tool, drives the TCA9535. Its pins are numbered 0 to 7 and 10 to 17.
+The switches are read by a TCA9535 IO expander, which the Express reaches over I2C: SDA on its pin 21, SCL on its pin 20, address 0x20. So `gpio-read` does not see them. The library `lib_tca9535`, which is among the packages in VESC Tool, drives it. Its pins are numbered 0 to 7 and 10 to 17:
 
-| Pin | Pin of the TCA9535 | Use in the VL Bike package |
-|---|---|---|
-| 12 | 2 | Left indicator switch |
-| 11 | 3 | Right indicator switch |
-| 39 | 4 | High beam switch |
-| 26 | 7 | Sidestand switch |
-| 13 | 10 | Hazard button |
-| 25 | 12 | Cruise button |
-| 24 | 13 | Park switch |
-| 38 | 15 | Not used |
-| 37 | 16 | Not used |
+| Pin of the connector | Pin of the TCA9535 |
+|---|---|
+| 12, left indicator switch | 2 |
+| 11, right indicator switch | 3 |
+| 39, high beam switch | 4 |
+| 26, sidestand switch | 7 |
+| 13, hazard button | 10 |
+| 25, cruise button | 12 |
+| 24, neutral or park switch | 13 |
+| 38, mode switch | 15 |
+| 37, reverse switch | 16 |
+| 18, 19, 31, 32, outputs 1 to 4 | 0, 1, 5, 6 |
 
-### Pull-up or pull-down for the switch inputs
-
-Pin 17 of the TCA9535 is an output that sets how all the switch inputs of the 39-pin connector are pulled. With `(tca9535-write-pins '(17 0))` they are pulled down, so a switch to 12 V reads 1 when it is closed. With `(tca9535-write-pins '(17 1))` they are pulled up, so a switch to GND reads 0 when it is closed. A script with both kinds of switches sets pin 17 before it reads each kind. The inputs take at most 12 V, for example from pins 17 and 30 of the connector, where the 12 V has to be [turned on](#12-v-and-5-v-for-accessories).
-
-![A switch to 12 V and a switch to GND](img/39-pin-switches.svg)
-
-There is no input that is only for a brake switch, so connect it to one of the switch inputs that is not used. In the VL Bike package that is pin 25 of the connector, the cruise button, which also turns the brake light on.
-
-Pins 0, 1, 5 and 6 of the TCA9535 read outputs 1, 2, 3 and 4, so a script can check whether they are on.
+Pin 17 of the TCA9535 is an output that sets how all the switch inputs are pulled. At 0 they are pulled down, so a switch to 12 V reads 1 when it is closed. At 1 they are pulled up, so a switch to GND reads 0 when it is closed. A script with both kinds of switches sets pin 17 before it reads each kind.
 
 ### Example for reading the switches on the Express
 
-The switches of the 39-pin connector are read through the TCA9535 with the library `lib_tca9535`. The indicator and high beam switches printed every 0.1 s, from a script on the Express:
+The indicator and high beam switches of the 39-pin connector are read 5 times in 50 ms, and what most of the reads say counts, as there is almost always noise on the wires. This does not use the package VL IO 39P:
 
 ```clj
 ; Runs on the Express (STR365 IO)
@@ -213,26 +410,6 @@ The switches of the 39-pin connector are read through the TCA9535 with the libra
 (tca9535-init 0x20 'rate-100k 21 20) ; Address, rate, SDA and SCL
 (tca9535-set-dir '(17 out))
 (tca9535-write-pins '(17 0)) ; Inputs pulled down, so a closed switch to 12 V reads 1
-
-(loopwhile-thd 150 t {
-    ; Left indicator, right indicator and high beam as a list such as (1 0 0)
-    (print (tca9535-read-pins 2 3 4))
-    (sleep 0.1)
-})
-```
-
-### Example for switches with noise on their wires
-
-In practice there is almost always noise on the switch inputs of the 39-pin connector, so a script should not trust a single read. Here the indicator and high beam switches are read 5 times in 50 ms, and what most of the reads say counts, from a script on the Express:
-
-```clj
-; Runs on the Express (STR365 IO)
-(import "pkg@://vesc_packages/lib_tca9535/tca9535.vescpkg" 'tca9535)
-(read-eval-program tca9535)
-
-(tca9535-init 0x20 'rate-100k 21 20)
-(tca9535-set-dir '(17 out))
-(tca9535-write-pins '(17 0))
 
 ; A list with 1 for each switch that was closed in at least 3 of 5 reads
 (defun read-switches () {
@@ -245,113 +422,22 @@ In practice there is almost always noise on the switch inputs of the 39-pin conn
 })
 
 (loopwhile-thd 150 t {
+    ; Left indicator, right indicator and high beam as a list such as (1 0 0)
     (print (read-switches))
     (sleep 0.1)
 })
 ```
 
-### Example for an indicator that blinks while its switch is closed
-
-The left indicator on output 2 of the 39-pin connector, which is pin 1 of the Express, blinks while the left indicator switch is closed. The switch is read with `tca9535-read-pins` on pin 2 of the TCA9535, from a script on the Express:
-
-```clj
-; Runs on the Express (STR365 IO)
-(import "pkg@://vesc_packages/lib_tca9535/tca9535.vescpkg" 'tca9535)
-(read-eval-program tca9535)
-
-(tca9535-init 0x20 'rate-100k 21 20)
-(tca9535-set-dir '(17 out))
-(tca9535-write-pins '(17 0))
-(gpio-configure 1 'pin-mode-out)
-
-(loopwhile-thd 150 t {
-    (if (= (tca9535-read-pins 2) 1) {
-        (gpio-write 1 1)
-        (sleep 0.4)
-    })
-    (gpio-write 1 0)
-    (sleep 0.4)
-})
-```
-
-## USB, CAN and the other pins
-
-- Pins 14 and 15 are the USB of the Express, which VESC Tool connects through. They are its pins 19 and 18.
-- Pins 4 and 5 are the CAN-bus that the motor controller and the Express are both on. A display, a BMS and other controllers connect here.
-- Pin 27 is pin 9 of the Express. A script on the Express can use it as an input or output. It is also the boot pin of the ESP32-C3, so nothing may pull it low when the controller is switched on.
-- Pins 28 and 29 are for the power switch. The controller is on while they are connected. Pin 29 has the full voltage of the battery. How it turns off is set with **Shutdown Mode** in **App Settings > General**.
-- Pins 3, 10, 16, 23 and 36 are GND.
-
-## From a switch on the Express to the motor controller
-
-A switch of the 39-pin connector is read on the Express, and the motor is controlled on the motor controller. The script on the Express sends what it reads over the CAN-bus, and the script on the motor controller receives it. The VL Bike package does it this way, with one script for each processor.
-
-The sidestand switch sent five times per second, from a script on the Express:
-
-```clj
-; Runs on the Express (STR365 IO)
-(import "pkg@://vesc_packages/lib_tca9535/tca9535.vescpkg" 'tca9535)
-(read-eval-program tca9535)
-
-(tca9535-init 0x20 'rate-100k 21 20)
-(tca9535-set-dir '(17 out))
-(tca9535-write-pins '(17 0))
-
-(def buf (bufcreate 1))
-
-(loopwhile-thd 150 t {
-    (bufset-u8 buf 0 (tca9535-read-pins 7)) ; 1 when the sidestand switch is closed
-    (can-send-sid 31 buf)
-    (sleep 0.2)
-})
-```
-
-### Example for receiving a switch on the motor controller
-
-The Express sends the sidestand switch in CAN frame 31, as above. The throttle does nothing while the switch is closed, or when the frames stop, from a script on the motor controller:
-
-```clj
-; Runs on the motor controller
-(def stand-down t)       ; Stays t until a frame says otherwise
-(def stand-time (systime))
-
-(defun proc-sid (id data)
-    (if (= id 31) {
-        (setq stand-down (= (bufget-u8 data 0) 1))
-        (setq stand-time (systime))
-    })
-)
-
-(defun event-handler ()
-    (loopwhile t
-        (recv
-            ((event-can-sid . ((? id) . (? data))) (proc-sid id data))
-            (_ nil)
-)))
-
-(event-register-handler (spawn 150 event-handler))
-(event-enable 'event-can-sid)
-
-(loopwhile-thd 150 t {
-    ; The apps, such as the ADC app with the throttle, get no output for the next 0.1 s
-    (if (or stand-down (> (secs-since stand-time) 1.0)) (app-disable-output 100))
-    (sleep 0.02)
-})
-```
-
 ## How the three controllers differ
 
-The firmware has the same pins on all three for the inputs, the sensors, the UART and the two AUX outputs, and the Express with its outputs and the TCA9535 is the same. The VL Bike package is one package for all of them. They differ in this:
+The pins, the Express and the library are the same on all three. They differ in this:
 
-- `hw-reg5-v` is on the Maxim and on the Maxim+ without PH in the hardware name. The Pronto and the Maxim+ with PH do not have it.
-- `hw-reg5-en` is only on the Maxim+ without PH in the hardware name.
+- The voltage of the 5 V supply, `(io-read 20)` or `(hw-reg5-v)`, can be read on the Maxim and on the Maxim+ without PH in the hardware name. The Pronto and the Maxim+ with PH do not have it.
+- The 5 V supply can only be turned off on the Maxim+ without PH in the hardware name, with `(io-write 20 0)` or `(hw-reg5-en 0)`.
 - The Maxim+ without PH in the hardware name is on exactly while the power switch is closed. The others can keep themselves on, which **Shutdown Mode** sets.
 
-## The VL Bike package
+## Packages and examples for electric motorcycles
 
-The package VL Bike 39P uses the connector for an electric motorcycle. It has two parts: VL Bike 39P ESP goes on the Express and VL Bike 39P STM on the motor controller.
+The packages VL Bike 39P ESP for the Express and VL Bike 39P STM for the motor controller are a complete solution for an electric motorcycle that uses this connector, together with a display. VL Bike 39P ESP takes the place of VL IO 39P on the Express, so use one or the other.
 
-- The Express part reads the switches through the TCA9535, three times in a row to reject noise, and switches the light, the indicators and the brake light. It sends the state of the switches over the CAN-bus.
-- The motor controller part turns the 12 V on, reads the throttle on ADC1 and the brake on ADC2, and sets the current scale and the top speed of the drive mode that a display sends: reverse, neutral or one of three modes for driving.
-
-The **Examples** tab of the Lisp page has drive modes as scripts to start from: `drive_modes_button.lbm` steps through them with a button on ADC2, `drive_modes_can.lbm` takes the mode from the CAN-bus as the package does, and `drive_modes_express_39pin.lbm` sends it from switches of the 39-pin connector.
+The **Examples** tab of the Lisp page has drive modes as scripts to start from: `drive_modes_39pin.lbm` takes the mode from switches of the 39-pin connector, `drive_modes_button.lbm` steps through the modes with a button on ADC2, and `drive_modes_can.lbm` takes the mode from a display or another device on the CAN-bus.

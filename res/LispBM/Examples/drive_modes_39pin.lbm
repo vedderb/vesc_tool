@@ -1,0 +1,60 @@
+; VESC Maxim, Maxim+ and Pronto: drive modes from switches on the 39-pin
+; connector, each with a part of the motor current and a top speed. This
+; script runs on the motor controller. The package VL IO 39P has to be
+; installed on the Express that is built in (STR365 IO).
+; Each switch connects its pin to 12 V or GND when it is closed: reverse on
+; pin 37 of the connector, eco on pin 38 and the sidestand on pin 26. Without
+; any of them the mode is normal.
+; The ADC app reads the throttle. In neutral it does nothing. In reverse the
+; script presses the reverse button of the ADC app, so use a control mode
+; with a reverse button there, and the speed is at most 10 km/h.
+
+(import "pkg@://vesc_packages/lib_io_39p/io_39p.vescpkg" 'io-39p)
+(read-eval-program io-39p)
+
+(def mode nil) ; No mode yet
+
+(defun set-mode (new) {
+    (setq mode new)
+    (match mode
+        (reverse {
+            (conf-set 'l-current-max-scale 0.4)
+            (conf-set 'min-speed (/ -10.0 3.6)) ; In m/s, negative is backwards
+        })
+        (eco {
+            (conf-set 'l-current-max-scale 0.5)
+            (conf-set 'max-speed (/ 26.0 3.6))
+        })
+        (normal {
+            (conf-set 'l-current-max-scale 1.0)
+            (conf-set 'max-speed (/ 200.0 3.6))
+        })
+        (_ nil) ; Neutral has no limits of its own
+    )
+    (app-adc-override 2 (if (eq mode 'reverse) 1.0 0.0)) ; The reverse button
+    ; No output from the apps in neutral: -1 is until 0 enables it again
+    (app-disable-output (if (eq mode 'neutral) -1 0))
+    (print mode)
+})
+
+(defun read-mode ()
+    (cond
+        ; Neutral while the sidestand is down (1) or not known (-1), and when
+        ; nothing has come from the Express for 0.2 s
+        ((or (!= (io-read 26) 0) (> (io-age) 0.2)) 'neutral)
+        ((= (io-read 37) 1) 'reverse)
+        ((= (io-read 38) 1) 'eco)
+        (t 'normal)
+))
+
+(app-adc-detach 2 1) ; The buttons of the ADC app are set by the script
+(set-mode 'neutral)  ; Until the switches are read
+
+(io-init 2)    ; CAN ID of the Express that is built in
+(io-stream 50) ; It sends the state of its pins 50 times per second
+
+(loopwhile-thd 150 t {
+    (var new (read-mode))
+    (if (not-eq new mode) (set-mode new))
+    (sleep 0.05)
+})

@@ -243,7 +243,7 @@ QString LispAiPrompt::systemPrompt(bool edit, bool explain)
            "- Globals are made with (def name value) and changed with (setq name value).\n"
            "- Functions are made with (defun name (args) body).\n"
            "- Several expressions are grouped in { }, which is the same as progn. Inside { } locals are made "
-           "with (var name value). There is also (let ((a 1) (b 2)) body).\n"
+           "with (var name value), not with let.\n"
            "- if takes one condition, one then-expression and one else-expression. Use { } for more.\n"
            "- Loops: (loopwhile cond body), (looprange i 0 10 body), (loopforeach x lst body). A loop in its "
            "own thread: (loopwhile-thd 150 t body). Every endless loop must sleep. sleep takes seconds: "

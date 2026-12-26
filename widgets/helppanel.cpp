@@ -633,10 +633,15 @@ void HelpPanel::render(bool keepScroll)
         fitRelated();
     }
 
+    // In one step. Qt lays out long pages in parts, and a second change before it is done leaves the text after the last
+    // heading without a size, so that it is not drawn.
+    QTextCursor edit(mBrowser->document());
+    edit.beginEditBlock();
     HelpDialog::setReadingSpacing(mBrowser);
     if (p.markdown || p.question) {
         setHeadings();
     }
+    edit.endEditBlock();
     if (p.answers.size() > 1 && (mFollowAnswer || !keepScroll)) {
         scroll = lastQuestionTop(p);
     } else if (!keepScroll) {

@@ -40,7 +40,7 @@ These pins are on a connector of the hardware from VESC Labs. The name is the on
 - **Nanolog**: the UART connector has GPIO 4, 3.3 V, TX (GPIO 21), RX (GPIO 20), GND and GPIO 9, in that order.
 - **Duet Expr**, which is in the VESC Duet: the GPS connector has GND on pin 1, RX (GPIO 20) on pin 2, TX (GPIO 21) on pin 3 and 5 V on pin 4.
 - **Rmcore**: In 1 to In 4 are GPIO 0, 1, 3 and 4. Pin 1 is 5 V, pin 2 the input and pin 3 GND. Out 1 to Out 4 are GPIO 5, 6, 7 and 8. When one is on, pin 1 is connected to GND. Pin 2 is the supply voltage, so a lamp goes between the two.
-- **Wcore**: In 1 to In 3 are GPIO 0, 1 and 3, with the same three pins as on the Rmcore. In 4 and In 5 are GPIO 4 and 5 on pin 1, with GND on pin 2. They take 3.3 V and can be inputs or outputs.
+- **Wcore**: In 1 to In 3 are GPIO 0, 1 and 3, with the same three pins as on the Rmcore. In 4 and In 5 are GPIO 4 and 5 on pin 1, with GND on pin 2. They take 3.3 V and can be inputs or outputs. Each has a 10 kOhm pull-up to 3.3 V on the board.
 - **STR365 IO** is in the Maxim, Maxim+ and Pronto. GPIO 0 to 3 are outputs 1 to 4 of the [39-pin connector](39-pin-connector.md), and GPIO 9 is its pin 27.
 
 The 5 V on the inputs of the Rmcore and Wcore is off until a script turns it on, which also turns on the LEDs on the board:
@@ -71,6 +71,7 @@ CAN and the SD card already have some of the pins. A script gets no error when i
 
 - LEDs: the Rmcore and Wcore have two addressable LEDs on GPIO 2, and more can be connected to the LED connector of the Wcore. The VESC Express T has a red LED on GPIO 2 and a blue one on GPIO 3. The Duet has a blue one on GPIO 3.
 - UART: the Nanolog, Duet, VESC Express T, Devkit C3 and Seeed ESP32-C3 have it on RX 20 and TX 21. The Devkit C3 has the VESC protocol on it, and the others look for a GNSS receiver when they start. How to use these pins for something else is [below](#uart-and-i2c).
+- I2C: the battery gauge of the Wcore is on SDA 7 and SCL 8.
 - Hardware without a CAN transceiver or an SD card can get one on any free pins. A script connects them with `(can-start tx rx)` and `(f-connect mosi miso sck cs)`.
 
 ## Analog inputs (ADC)
@@ -80,13 +81,15 @@ CAN and the SD card already have some of the pins. A script gets no error when i
 On the connectors, the Nanolog has one such pin, GPIO 4. The Rmcore and Wcore have four, In 1 to In 4. The Duet and the STR365 IO have none.
 
 - It measures from 0 to 2.5 V. Above that it is less exact.
-- For more than that use a voltage divider. Two equal resistors, such as 10 kOhm each, make 2.5 V of 5 V: one from the sensor to the pin and one from the pin to GND. In 1 to In 4 on the Rmcore and In 1 to In 3 on the Wcore have such a divider on the board, so `get-adc` gives half of the voltage on the connector.
+- For more than that use a voltage divider. Two equal resistors, such as 10 kOhm each, make 2.5 V of 5 V: one from the sensor to the pin and one from the pin to GND.
+- In 1 to In 4 on the Rmcore and In 1 to In 3 on the Wcore already have such a divider on the board, so `get-adc` gives half of the voltage on the connector.
+- In 4 on the Wcore has a pull-up instead, so a divider with 10 kOhm resistors gives wrong values there. Use In 1 to In 3 for a sensor with 0 to 5 V.
 - When a script has used the pin for something else, `(gpio-configure 4 'pin-mode-analog)` makes it an analog input again.
 
-This reads a sensor with 0 to 5 V through such a divider, and filters out noise:
+This reads a sensor with 0 to 5 V through a divider on GPIO 4 of the Nanolog, and filters out noise. For In 1 on the Rmcore or Wcore, use `(get-adc 0)` and connect the sensor without a divider:
 
 ```clj
-; Runs on the Express
+; Runs on the Express (Nanolog)
 ; GPIO 4 has half of the voltage of the sensor
 (defun sensor-volts () (* 2.0 (get-adc 4)))
 (def volts (sensor-volts))
@@ -104,7 +107,7 @@ This reads a sensor with 0 to 5 V through such a divider, and filters out noise:
 `(pwm-start freq duty channel pin bits)` starts PWM on any pin that is not taken, without `gpio-configure`. There are four channels, 0 to 3, each with its own pin and frequency. The duty cycle is 0.0 to 1.0.
 
 ```clj
-; Runs on the Express
+; Runs on the Express (Nanolog)
 ; 20 kHz, on 30 % of the time, channel 1, GPIO 4
 (pwm-start 20000 0.3 1 4)
 (sleep 5.0)
@@ -122,7 +125,7 @@ This reads a sensor with 0 to 5 V through such a divider, and filters out noise:
 A servo takes a pulse every 20 ms, which is PWM with 50 Hz. A pulse of 1 ms is one end, 1.5 ms the middle and 2 ms the other end. The Express does not have `set-servo`, so a script calculates the duty cycle:
 
 ```clj
-; Runs on the Express
+; Runs on the Express (Nanolog)
 ; The duty cycle for a pulse of ms every 20 ms
 (defun servo-duty (ms) (/ ms 20.0))
 
@@ -160,10 +163,10 @@ With 14 bits the servo moves in steps of about 0.001 ms, and with 10 bits only i
 
 ## UART and I2C
 
-Both can be on any pins that are not taken. Always set the pins for I2C, as the default ones, SDA 7 and SCL 6, are taken on the VESC Express T, Nanolog and Duet:
+Both can be on any pins that are not taken. Always set the pins for I2C, as the default ones, SDA 7 and SCL 6, are taken on the VESC Express T, Nanolog, Duet and STR365 IO, and are outputs on the Rmcore:
 
 ```clj
-; Runs on the Express
+; Runs on the Express (Nanolog)
 ; SDA on GPIO 4 and SCL on GPIO 9
 (i2c-start 'rate-400k 4 9)
 ```

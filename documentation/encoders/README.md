@@ -24,7 +24,7 @@ An encoder measures the angle of the motor. With it the motor starts smoothly wi
 
 VESC Labs makes two magnetic encoders, one with ABI and one with sin/cos signals. Both go on the sensor port of its controllers, except on VESC Minim, where only the ABI encoder does.
 
-- **ABI** is digital and exact. It needs the index pulse, so the motor turns up to one turn in open loop after power on.
+- **ABI** is digital and exact. It has a PWM signal too, which gives the angle at power on. Connect it and use [PWM + ABI](connections.md#abi-encoder-with-pwm).
 - **Sin/cos** knows the angle at power on, needs only 4 wires and is robust against noise. It has to be calibrated, see [sin/cos settings](setup.md#sincos-settings).
 
 ## Supported types
@@ -33,9 +33,9 @@ Choose the type in **Motor Settings > General > Sensors > Sensor Port Mode**. Th
 
 | Sensor Port Mode | Knows the angle at power on | Notes |
 |---|---|---|
-| ABI Encoder | No, after the index pulse | Up to one turn in open loop to find it |
+| ABI Encoder | No, after the index pulse | Up to one turn in open loop to find it. For encoders without PWM. |
 | Sin/Cos Encoder | Yes | Sin on Hall 1 and cos on Hall 2. Not for VESC Minim, see [connections](connections.md#vesc-minim). |
-| PWM + ABI, PWM + ABI Inverted | Yes, from the PWM signal | Then as fast as ABI. The PPM app has to be off. |
+| PWM + ABI, PWM + ABI Inverted | Yes, from the PWM signal | Then as fast as ABI, and nearly always the better choice when the encoder has PWM. The PPM app has to be off. |
 | PWM | Yes | Simple, but slower than the others. The PPM app has to be off. |
 | AS5047 Encoder | Yes | The setup finds it by itself |
 | AMT22 (SW SPI), TLE5012 Encoder (SSC SW) | Yes | Before firmware 8.00, turn off the UART app on VESC Maxim, Maxim+ and Pronto |

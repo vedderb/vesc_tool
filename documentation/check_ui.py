@@ -519,6 +519,8 @@ the encoder or magnet has moved
 two motor wires were changed
 abi encoder counts is wrong.
 abi the index pulse is missing.
+abi, also with pwm
+abi, only at the first start after power on
 "encoder support is not enabled"
 a fault stopped the detection
 another ratio each time

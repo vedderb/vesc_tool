@@ -1,7 +1,7 @@
 ---
 title: CAN in LispBM scripts
-keywords: lispbm, lisp, script, receive can, receive a frame, print can message, message with id, read can, listen, decode, can sniffer, send can, own protocol, other brand, j1939, standard id, extended id, 11 bit, 29 bit, event-can-sid, event-can-eid, event handler, can-send-sid, can-send-eid, bufget-u8, bufget-i16, bufset-i16, little endian, canget-rpm, canget-vin, canset-current, can-msg-age, second controller
-sources: bldc lispBM/lispif_vesc_extensions.c ext_can_send lispif_process_can ext_can_msg_age ext_can_get_vin, bldc comm/comm_can.c process_frame_vesc cancom_process_thread, vesc_express main/lispif_vesc_extensions.c lispif_process_can
+keywords: lispbm, lisp, script, receive can, receive a frame, print can message, message with id, read can, listen, decode, can sniffer, send can, own protocol, other brand, j1939, standard id, extended id, 11 bit, 29 bit, u32, event-can-sid, event-can-eid, event handler, can-send-sid, can-send-eid, bufget-u8, bufget-i16, bufset-i16, little endian, canget-rpm, canget-vin, canset-current, can-msg-age, second controller
+sources: bldc lispBM/lispif_vesc_extensions.c ext_can_send lispif_process_can ext_can_msg_age ext_can_get_vin, bldc comm/comm_can.c process_frame_vesc cancom_process_thread, vesc_express main/lispif_vesc_extensions.c lispif_process_can, bldc lispBM/lispBM/src/eval_cps.c TOKTYPEI
 ---
 
 # CAN in LispBM scripts
@@ -28,10 +28,38 @@ This prints all frames with the standard ID 0x123. A frame with the bytes 1, 2 a
 (event-enable 'event-can-sid)
 ```
 
-- **Extended IDs** (29 bits): write `event-can-eid` instead of `event-can-sid` in both places. Long IDs need `u32` at the end, such as `0x18FF03F1u32`.
+- **Extended IDs** (29 bits): write `event-can-eid` instead of `event-can-sid` in both places. Before firmware 8.00, long IDs need `u32` at the end, such as `0x18FF03F1u32`.
 - **All frames:** leave out the `if`. A busy bus can have thousands of frames per second, which are too many to print.
 - A script can only have one event handler, so other events go in the same `recv`. With the library for the [39-pin connector](../controllers/39-pin-connector.md#events-and-can-frames-in-the-script) use its `io-set-handler`.
 - With **CAN Mode** on **UAVCAN** a motor controller does not give frames to scripts.
+
+### Standard and extended IDs together
+
+Each kind has an event of its own, and both have to be enabled. This prints the frames with the standard ID 0x123 and those with the extended ID 0x18FF03F1:
+
+```clj
+(defun proc-sid (id data)
+    (if (= id 0x123) (print (list "Standard" id data)))
+)
+
+(defun proc-eid (id data)
+    (if (= id 0x18FF03F1) (print (list "Extended" id data)))
+)
+
+(defun event-handler ()
+    (loopwhile t
+        (recv
+            ((event-can-sid . ((? id) . (? data))) (proc-sid id data))
+            ((event-can-eid . ((? id) . (? data))) (proc-eid id data))
+            (_ nil) ; Other events
+)))
+
+(event-register-handler (spawn 150 event-handler))
+(event-enable 'event-can-sid)
+(event-enable 'event-can-eid)
+```
+
+The messages of the VESC protocol have extended IDs, so `proc-eid` gets those too.
 
 ## Use the values in a CAN message
 

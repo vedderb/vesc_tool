@@ -21,6 +21,7 @@ sources: bldc encoder/encoder.c encoder_check_faults encoder_index_found termina
 - **ABI: Encoder counts is wrong.** The angle is then wrong in a part of each turn, and the detection gives a wrong ratio.
 - **ABI on a VESC Pronto with a green board:** A and I are swapped, see [connections](connections.md).
 - **Sin/cos without a correction table:** see [sin/cos settings](setup.md#sincos-settings).
+- **ABI, only at the first start after power on:** the encoder does not help before the index pulse. If it has a PWM signal, use [PWM + ABI](connections.md#abi-encoder-with-pwm). If it is used already, see if [PWM is inverted](connections.md#inverted-pwm).
 - **ABI: the index pulse is missing.** The motor turns in open loop without strength. `encoder` shows `Index found: 0` after a full turn.
 
 ## It gets worse with current

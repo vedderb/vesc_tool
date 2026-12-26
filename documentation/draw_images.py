@@ -55,6 +55,15 @@ class Picture:
             self.text(x - 94, y + 4, number, color=MUTED)
         self.text(x - 9, y + 4, name, "end")
 
+    def wires(self, top, rows):
+        """Straight wires between a box on the left and one on the right, for boxes with a title that start at top"""
+        for i, (number, name, there, color) in enumerate(rows):
+            row = top + 38 + ROW * i
+            self.line(color, (126, row), (204, row))
+            self.pin(126, row, number, name, color)
+            self.dot(204, row, color)
+            self.text(213, row + 4, there)
+
     def tile(self, x, y, w, h, number, name, color):
         """A pin seen from the front, with its number at the top and its name downwards below that"""
         self.out.append('<rect x="%g" y="%g" width="%g" height="%g" rx="3" fill="%s"/>' % (x + 1, y + 1, w - 2, h - 5, BOX))
@@ -89,12 +98,7 @@ def wiring(left, parts):
     p.box(10, 10, 116, y - 20, left)
     for (title, rows), (top, height) in zip(parts, spans):
         p.box(204, top, 106, height, title)
-        for i, (number, name, there, color) in enumerate(rows):
-            row = top + 38 + ROW * i
-            p.line(color, (126, row), (204, row))
-            p.pin(126, row, number, name, color)
-            p.dot(204, row, color)
-            p.text(213, row + 4, there)
+        p.wires(top, rows)
     return p.svg(y)
 
 
@@ -492,6 +496,19 @@ def encoder(title, *signals):
     return wiring("Sensor port", [(title, supply() + [(n, name, s, c) for (n, name, c), s in zip(HALLS, signals)])])
 
 
+def abi():
+    """The PWM signal of the encoder is on another input than the rest"""
+    p, y = Picture(), 10
+    boxes = (("Sensor port", supply() + [("", "Hall 1", "A", YELLOW), ("", "Hall 2", "B", GREEN), ("", "Hall 3", "Index (I, Z)", BLUE)]),
+             ("PPM input", [("", "Signal", "PWM", VIOLET)]))
+    p.box(204, 10, 106, sum(40 + ROW * len(rows) for _, rows in boxes) - 10, "ABI encoder")
+    for title, rows in boxes:
+        p.box(10, y, 116, 30 + ROW * len(rows), title)
+        p.wires(y, rows)
+        y += 40 + ROW * len(rows)
+    return p.svg(y)
+
+
 PICTURES = {
     "can/img/wiring.svg": can_wiring,
     "can/img/frame-id.svg": frame_id,
@@ -504,7 +521,7 @@ PICTURES = {
     "encoders/img/hall-sensors.svg": lambda: wiring("Sensor port", [("Motor", supply() + [
         ("", "Hall 1", "Hall", YELLOW), ("", "Hall 2", "Hall", GREEN), ("", "Hall 3", "Hall", BLUE),
         ("", "Temp", "Temp. sensor", VIOLET)])]),
-    "encoders/img/abi.svg": lambda: encoder("ABI encoder", "A", "B", "Index (I, Z)"),
+    "encoders/img/abi.svg": abi,
     "encoders/img/sin-cos.svg": lambda: encoder("Sin/cos", "Sin", "Cos"),
     "encoders/img/as5047.svg": lambda: encoder("AS5047", "SCK", "MISO", "CS"),
     "faults/img/led-blinks.svg": led_blinks,

@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="320" height="170" viewBox="0 0 320 170" font-family="Roboto, Arial, sans-serif">
-<rect width="320" height="170" rx="8" fill="#26282c"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="234" viewBox="0 0 320 234" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="234" rx="8" fill="#26282c"/>
+<rect x="204" y="10" width="106" height="214" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="257" y="28" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">ABI encoder</text>
 <rect x="10" y="10" width="116" height="150" rx="6" fill="#34373d" stroke="#70757f"/>
 <text x="68" y="28" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Sensor port</text>
-<rect x="204" y="10" width="106" height="150" rx="6" fill="#34373d" stroke="#70757f"/>
-<text x="257" y="28" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">ABI encoder</text>
 <polyline points="126,48 204,48" fill="none" stroke="#e5534b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="126" cy="48" r="4" fill="#e5534b"/>
 <text x="117" y="52" text-anchor="end" fill="#e4e4e4" font-size="13">5 V</text>
@@ -29,4 +29,11 @@
 <text x="117" y="148" text-anchor="end" fill="#e4e4e4" font-size="13">Hall 3</text>
 <circle cx="204" cy="144" r="4" fill="#539bf5"/>
 <text x="213" y="148" text-anchor="start" fill="#e4e4e4" font-size="13">Index (I, Z)</text>
+<rect x="10" y="170" width="116" height="54" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="68" y="188" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">PPM input</text>
+<polyline points="126,208 204,208" fill="none" stroke="#b083f0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="208" r="4" fill="#b083f0"/>
+<text x="117" y="212" text-anchor="end" fill="#e4e4e4" font-size="13">Signal</text>
+<circle cx="204" cy="208" r="4" fill="#b083f0"/>
+<text x="213" y="212" text-anchor="start" fill="#e4e4e4" font-size="13">PWM</text>
 </svg>

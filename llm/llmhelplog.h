@@ -23,7 +23,7 @@
 #include <QJsonObject>
 #include <QString>
 
-// The questions to the help in the log, and what the user reports as incorrect in the help. They show what people look
+// The questions to the help in the log, and the feedback of the user on the help. They show what people look
 // for, in their own words, and what the documentation does not answer yet or has wrong. Next to the requests to the
 // model that belong to it, each question has an entry of the kind question with what was found for it and the answer.
 // An entry of the kind feedback says if the user got an answer, with the ID of the question. An entry of the kind

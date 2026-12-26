@@ -94,17 +94,17 @@ bool LlmModels::exportHelp(QWidget *parent, QString *message)
     int questions = 0, reports = 0;
     LlmHelpLog::count(&questions, &reports);
     if (questions + reports == 0) {
-        *message = tr("There are no questions to the help in the log, and no reports");
+        *message = tr("There are no questions to the help in the log, and no feedback");
         return false;
     }
 
-    const QString path = askForFile(parent, tr("Export Help Questions and Reports"), "vesc_tool_help", ".txt",
+    const QString path = askForFile(parent, tr("Export Help Questions and Feedback"), "vesc_tool_help", ".txt",
                                     tr("Text files (*.txt)"));
     if (path.isEmpty()) {
         return true;
     }
     const bool ok = LlmHelpLog::exportText(path);
-    *message = (ok ? tr("The questions and reports are in %1") : tr("Could not write %1")).
+    *message = (ok ? tr("The questions and the feedback are in %1") : tr("Could not write %1")).
             arg(QDir::toNativeSeparators(path));
     return ok;
 }
@@ -563,7 +563,7 @@ QWidget *LlmModels::logSettings()
     auto filesTitle = new QLabel(tr("Saved files"));
     filesTitle->setProperty("cardTitle", true);
     auto filesInfo = newLabel("muted");
-    filesInfo->setText(tr("What you report with \"This is incorrect\" in the help is always saved, also without a "
+    filesInfo->setText(tr("What you write with \"Feedback\" in the help is always saved, also without a "
                           "language model and when the log is off. It is in Help, with the questions to the help. Code "
                           "has what the Lisp Assistant was asked."));
     auto files = new QGridLayout;
@@ -624,7 +624,7 @@ QWidget *LlmModels::logSettings()
             LlmHelpLog::count(&questions, &reports);
             QString text = question;
             if (hasReports && reports > 0) {
-                text += "\n\n" + tr("What you reported as incorrect in the help is removed too.");
+                text += "\n\n" + tr("Your feedback on the help is removed too.");
             }
             if (QMessageBox::question(this, title, text) == QMessageBox::Yes) {
                 LlmLog::clear(names());

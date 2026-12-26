@@ -309,7 +309,7 @@ static void showHelp()
     qDebug() << "--lispAiCheck [file:optPlatform:optFirmware] : Check a LispBM file as the Lisp assistant checks the code of the model, one line per problem. The platform is ESC or Express.";
     qDebug() << "--lispAiPrompt [task:requestFile:optCodeFile] : Print the chat messages of the Lisp assistant for a task and request as JSON.";
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
-    qDebug() << "--lispAiLog [on|off|status|clear|code:file|help:file|all:file] : Turn the log of what the language model is asked and answers on or off, print how many log files there are, remove them, or export them: code those of the Lisp assistant as a zip file, help the questions to the help with their answers and what was reported as incorrect as a text file, and all everything as a zip file.";
+    qDebug() << "--lispAiLog [on|off|status|clear|code:file|help:file|all:file] : Turn the log of what the language model is asked and answers on or off, print how many log files there are, remove them, or export them: code those of the Lisp assistant as a zip file, help the questions to the help with their answers and the feedback on the help as a text file, and all everything as a zip file.";
     qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
     qDebug() << "--helpAsk [question] : Ask the language model as the help panel does, and print the texts that it got and the answer as JSON. More lines are more questions in the same conversation, and a line that starts with > is the answer to the one before it. A first line such as @doc:/can/setup.md or @param:motor/l_current_max is the page that is open.";
     qDebug() << "--lispAiRun [task:requestFile:optCodeFile] : Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as JSON. Further requests of the conversation follow lines with --- in the request file. LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS, LISPAI_FIX_ATTEMPTS, LISPAI_C and LISPAI_CPROG override the settings, where LISPAI_C=0 turns off that a function that only calculates is asked for in C too and LISPAI_CPROG=0 that a new program is asked for in C first, LISPAI_LOG names a file for the log of requests and answers, which these runs only write with it, LISPAI_HARDWARE names the controller that is connected, such as Minim, and LISPAI_THINK lets the model think.";
@@ -1148,7 +1148,7 @@ int main(int argc, char *argv[])
                 qCritical() << "Could not write" << lispAiLogArg.mid(5);
                 return 1;
             }
-            out << "Exported " << questions << " help questions and " << reports << " reports. ";
+            out << "Exported " << questions << " help questions and " << reports << " feedback entries. ";
         } else if (lispAiLogArg != "status") {
             qCritical() << "Unknown argument" << lispAiLogArg;
             return 1;

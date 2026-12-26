@@ -30,7 +30,7 @@
 HelpReport::HelpReport(const QJsonObject &report, QWidget *parent) : QDialog(parent), mReport(report)
 {
     setAttribute(Qt::WA_DeleteOnClose);
-    setWindowTitle(tr("This Is Incorrect"));
+    setWindowTitle(tr("Feedback"));
 
     const QJsonObject page = report.value("page").toObject();
     const QString question = report.value("question").toString();
@@ -71,13 +71,13 @@ HelpReport::HelpReport(const QJsonObject &report, QWidget *parent) : QDialog(par
     mExport = new QPushButton(tr("Export as Text..."));
     mExport->setAutoDefault(false);
     mExport->hide();
-    mIncorrect = newEdit(tr("What is wrong, and how you know"));
+    mIncorrect = newEdit(tr("A mistake and how you know, something that is missing, or an idea"));
     mCorrect = newEdit(tr("Optional"));
 
     mForm = new QWidget;
     auto form = new QVBoxLayout(mForm);
     form->setContentsMargins(0, 6, 0, 0);
-    form->addWidget(new QLabel(tr("What is incorrect?")));
+    form->addWidget(new QLabel(tr("What is wrong or could be better?")));
     form->addWidget(mIncorrect, 1);
     form->addWidget(new QLabel(tr("What should it say?")));
     form->addWidget(mCorrect, 1);
@@ -120,7 +120,7 @@ void HelpReport::save()
     mReport.insert("incorrect", mIncorrect->toPlainText().trimmed());
     mReport.insert("correct", mCorrect->toPlainText().trimmed());
     if (!LlmHelpLog::addReport(mReport)) {
-        QMessageBox::warning(this, windowTitle(), tr("The report could not be saved."));
+        QMessageBox::warning(this, windowTitle(), tr("The feedback could not be saved."));
         return;
     }
 
@@ -129,7 +129,7 @@ void HelpReport::save()
     LlmHelpLog::count(&questions, &reports);
     QString text = tr("Saved on this computer.");
     if (reports > 1) {
-        text += " " + tr("There are %1 reports now.").arg(reports);
+        text += " " + tr("There are %1 entries now.").arg(reports);
     }
     text += " " + tr("To pass it on, export it as a text file, now or later from the Log tab of the Language Model "
                      "window.");

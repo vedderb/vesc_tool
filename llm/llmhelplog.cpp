@@ -143,11 +143,11 @@ bool LlmHelpLog::exportText(const QString &path)
     QString text;
     for (const auto &r: reports) {
         EntryText entry(r);
-        entry.start(", REPORTED AS INCORRECT");
+        entry.start(", FEEDBACK");
         entry.addPage("About");
         entry.add("Question", "question");
         entry.add("Selected text", "selected");
-        entry.add("\nWhat is incorrect", "incorrect");
+        entry.add("\nWhat is wrong or could be better", "incorrect");
         entry.add("\nWhat it should say", "correct");
         entry.add("\nText", "text");
         if (r.contains("answer")) {
@@ -180,7 +180,7 @@ bool LlmHelpLog::exportText(const QString &path)
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         return false;
     }
-    file.write(QString("The help of VESC Tool\nReported as incorrect: %1\nQuestions: %2, marked as not answered: %3\n"
+    file.write(QString("The help of VESC Tool\nFeedback: %1\nQuestions: %2, marked as not answered: %3\n"
                        "The numbers in brackets in an answer are those of what was found.\n%4").
                arg(reports.size()).arg(questions.size()).arg(notAnswered).arg(text).toUtf8());
     return file.flush() && file.error() == QFile::NoError;

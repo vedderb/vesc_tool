@@ -27,7 +27,7 @@ class QLabel;
 class QPlainTextEdit;
 class QPushButton;
 
-// Asks what is incorrect in a text of the help and what it should say. That is kept on this computer, see LlmHelpLog,
+// Asks for feedback on a text of the help: what is wrong or could be better, and what it should say. That is kept on this computer, see LlmHelpLog,
 // until the user exports it.
 class HelpReport : public QDialog
 {

@@ -138,7 +138,7 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mTitle = new QLabel;
     mBack = new QToolButton;
     mForward = new QToolButton;
-    mIncorrect = new QPushButton(tr("This is incorrect"));
+    mIncorrect = new QPushButton(tr("Feedback"));
     mSearch = new QPlainTextEdit;
     mAskButton = new QPushButton(tr("Ask"));
     mNewButton = new QPushButton;
@@ -154,8 +154,8 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mForward->setToolTip(tr("Forward"));
     home->setIcon(QIcon(Utility::getIcon("icons/Home-96.png")));
     home->setToolTip(tr("Documentation, glossary and FAQ"));
-    mIncorrect->setToolTip(tr("Write down what is wrong in this text and what it should say. Select the part that it is "
-                              "about first when the text is long."));
+    mIncorrect->setToolTip(tr("Write down what is wrong or missing in this text and what it should say. Select the part "
+                              "that it is about first when the text is long."));
     mSearch->setToolTip(tr("Searches the documentation, the glossary, the FAQ, the help texts of the settings and the "
                            "fault codes. Shift+Enter makes a new line and Esc clears it."));
     mModelLabel->setProperty("muted", true);
@@ -963,7 +963,7 @@ HelpSearch::Item HelpPanel::pageItem(const Page &page) const
     return res;
 }
 
-// Asks what is incorrect in the page on screen, or in an answer of the conversation on it
+// Asks for feedback on the page on screen, or on an answer of the conversation on it
 void HelpPanel::report(int answer)
 {
     if (mPos < 0 || mHistory.at(mPos).generated || answer >= mHistory.at(mPos).answers.size()) {
@@ -1100,7 +1100,7 @@ QString HelpPanel::answerText(const Page &page) const
         }
 
         if (answer.isDone && answer.error.isEmpty()) {
-            res += QString("\n\n[%1](incorrect:%2)").arg(tr("This is incorrect")).arg(num);
+            res += QString("\n\n[%1](incorrect:%2)").arg(tr("Feedback")).arg(num);
             if (!answer.logId.isEmpty() && LlmLog::enabled()) {
                 res += answer.notAnswered ?
                             QString("\n\n*%1* [%2](feedback:%3)").arg(tr("Marked as not answered.")).

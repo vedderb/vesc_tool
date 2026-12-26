@@ -470,7 +470,7 @@ void HelpServer::connected(QTcpSocket *socket)
         const QByteArray request = socket->peek(kMaxRequest);
         if (!request.contains("\r\n\r\n")) {
             if (request.size() >= kMaxRequest) {
-                socket->disconnect(this);
+                disconnect(socket, &QTcpSocket::readyRead, this, nullptr);
                 send("431 Request Header Fields Too Large", "{}");
             }
             return;

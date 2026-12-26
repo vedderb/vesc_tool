@@ -25,8 +25,7 @@
 #include <QTimer>
 #include <QThread>
 #include <QMutex>
-#include <QImage>
-#include <QQuickPaintedItem>
+#include <QStringList>
 #include "packet.h"
 #include "configparams.h"
 #include "vbytearray.h"
@@ -99,12 +98,9 @@ public:
 
     // The simulation in this program, nullptr when there is none or it has no display
     static VirtualVesc *withDash();
-
-    // Runs a sim terminal command here, whichever CAN device VESC Tool talks to. Returns false when the simulation does
-    // not run in this program.
-    static bool simCmd(const QString &cmd);
-    static bool simOn();
-    static bool terminalOn(); // It prints in the VESC Terminal, as VESC Tool is connected to it
+    bool isRunning() const { return mSimTimer->isActive(); }
+    bool isConnected() const { return mConnected; } // VESC Tool talks to it. It can also run without that.
+    bool simCmd(const QString &cmd); // A sim terminal command. Returns false when the simulation does not run.
 
     // Stores Lisp code as packed by the CodeLoader on a device and starts it. A canId of -1 is the main VESC.
     // Returns false if the code does not fit.
@@ -131,6 +127,7 @@ private:
     VirtualVesc *root() { return mMain ? mMain : this; }
     void sendLater(int ms, const VByteArray &vb);
     void print(const QString &str, COMM_PACKET_ID id = COMM_PRINT);
+    void stop();
     void simStep();
     void processFileCmd(COMM_PACKET_ID id, VByteArray &vb, VByteArray &reply);
     QString sdPath(const QString &path) const;
@@ -142,6 +139,7 @@ private:
 
     int codeSlotMaxSize(const QByteArray &slot) const;
     QByteArray codeSlotPayload(const QByteArray &slot) const;
+    bool writeCodeSlot(QByteArray &slot, quint32 offset, const QByteArray &data);
 
     // LispBM, in virtualvesclisp.cpp
     bool processLisp(COMM_PACKET_ID id, VByteArray &vb);
@@ -153,12 +151,6 @@ private:
     void lispEval(const QByteArray &str, bool program);
     void lispOut(const QByteArray &str);
     void lispMock();
-    void dashCreate(int type);
-    int dashStored() const;
-    void dashSwap(int type, bool factoryNew, bool run);
-    void stop();
-    void dashDelete();
-    static QStringList dashIds();
     VirtualVesc *vescOnBus(int canId);
     static void hostPrint(void *host, const char *str);
     static void hostSend(void *host, const char *what, int id, int arg, const uint8_t *data, int len);
@@ -167,7 +159,18 @@ private:
     static bool hostConf(void *host, const char *name, double *value, bool set, bool def);
     static bool hostEeprom(void *host, int addr, uint32_t *value, bool store);
     static void hostDisplay(void *host, int x, int y, int w, int h, const uint32_t *rgb, uint32_t color);
-    bool writeCodeSlot(QByteArray &slot, quint32 offset, const QByteArray &data);
+
+    // The display, in virtualvescdash.cpp
+    VirtualVesc *dashNode();
+    QString dashId();
+    static const vl_api_t *dashApi();
+    void dashCreate(int type);
+    void dashDelete();
+    void dashErase();
+    void dashStartEmpty();
+    int dashStored() const;
+    void dashSwap(int type, bool factoryNew, bool run);
+    bool dashCmd(const QStringList &args);
 
     Packet *mPacket;
 
@@ -193,7 +196,6 @@ private:
     QMap<int, quint32> mEeprom;
     QHash<QString, double> mOtherConf; // Without motor configuration, e.g. wifi_mode on the Dash
     QMutex mLock; // Main VESC: the plant and configurations, also used by LispBM
-    int mButtons; // Main VESC: the buttons of the Dash
     QAtomicInt mLbmPending; // Prints and sends from LispBM not yet handled by the Qt thread
 
     // The code slots are kept on disk, like the flash of a real VESC
@@ -224,40 +226,6 @@ private:
     // Main VESC: VESC Tool talks to it, and the display runs code from dashRun
     bool mConnected = false;
     bool mDashRun = false;
-};
-
-// The display of a CAN device, for the Sim page and the window that it opens. For the simulated chip dash is what it is
-// and load how much of its time and memory is used.
-class VirtualDisplay : public QQuickPaintedItem
-{
-    Q_OBJECT
-    Q_PROPERTY(int canId MEMBER mCanId)
-    Q_PROPERTY(QVariantMap dash MEMBER mDash NOTIFY dashChanged)
-    Q_PROPERTY(QVariantMap load MEMBER mLoad NOTIFY dashChanged)
-    // The window with the display. There is one, which stays open when the page that opened it is gone.
-    Q_PROPERTY(bool windowOpen READ windowOpen WRITE setWindowOpen NOTIFY windowOpenChanged)
-public:
-    explicit VirtualDisplay(QQuickItem *parent = nullptr);
-    void paint(QPainter *painter) override;
-    static bool windowOpen();
-    void setWindowOpen(bool open);
-    static void openWindow(QWindow *owner); // Stays above the owner, and where it is when it is open already
-
-    Q_INVOKABLE bool sim(const QString &cmd) { return VirtualVesc::simCmd(cmd); }
-
-signals:
-    void dashChanged();
-    void windowOpenChanged();
-
-private:
-    bool mWindowOpen;
-    int mCanId;
-    int mFrame;
-    uint32_t mDashFrame;
-    double mLight = 0.0;
-    QImage mImage;
-    QVariantMap mDash;
-    QVariantMap mLoad;
 };
 
 #endif // VIRTUALVESC_H

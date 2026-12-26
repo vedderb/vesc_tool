@@ -31,7 +31,7 @@
 #include "utility.h"
 #include "heatshrink/heatshrinkif.h"
 #include "minimp3/qminimp3.h"
-#include "virtualvesc.h"
+#include "virtualdisplay.h"
 #if defined(HAS_LISPBM) && !defined(USE_MOBILE)
 #include "dashsim/dashcli.h"
 #endif

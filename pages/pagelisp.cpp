@@ -27,6 +27,7 @@
 #include <QLispCompleter>
 #include "ui_pagelisp.h"
 #include "utility.h"
+#include "virtualdisplay.h"
 #include "widgets/helpdialog.h"
 #include "lispbytecode.h"
 #include "lisptools/lispcheck.h"

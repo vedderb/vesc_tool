@@ -24,21 +24,7 @@
 
 #include "virtualvesc.h"
 #include "commands.h"
-#include "utility.h"
-#ifdef HAS_LISPBM
-#include "dashsim/dashsim.h"
-#endif
-#include <QDir>
 #include <QElapsedTimer>
-#include <QFile>
-#include <QPainter>
-#include <QPointer>
-#include <QQmlContext>
-#include <QQmlEngine>
-#include <QQuickRenderControl>
-#include <QQuickView>
-#include <QScreen>
-#include <QSettings>
 #include <cmath>
 
 extern "C" {
@@ -61,43 +47,10 @@ extern "C" uint64_t vl_time_us(void)
     return uint64_t(timer.nsecsElapsed() / 1000);
 }
 
-namespace {
 #ifdef HAS_LISPBM
 // One per device, in the order of devices()
-const vl_api_t *const lbmApis[] = {&vl0_api, &vl1_api, &vl2_api, &vl3_api, &vl4_api};
-
-// The LispBM on the simulated chip of the display, there is one at a time
-DashSim *dashNow = nullptr;
-const vl_api_t dashApi = {
-    [](const vl_host_t *fns, void *host) { return dashNow->init(fns, host); },
-    []() { dashNow->run(); },
-    []() { dashNow->kill(); },
-    [](const char *code, int len) { return dashNow->store(code, len) && dashNow->boot(true); },
-    [](const char *str, bool program) { return dashNow->eval(str, program); },
-    [](float *heap, float *mem, void *host, void (*global)(void *, const char *, double)) {
-        dashNow->stats(heap, mem, host, global);
-    },
-    [](const vesc_mock_state_t *) {},
-    [](const char *what, int id, int arg, const uint8_t *data, int len) { dashNow->event(what, id, arg, data, len); },
-    [](bool *done) { return dashNow->threads(done); },
-    [](void *h, void (*name)(void *, const char *)) { dashNow->names(h, name); },
-};
-
-QByteArray dashProgram(DashSim::Type type)
-{
-    QFile file(type == DashSim::Dash35S ? ":/dashsim/dash_s31.bin" : ":/dashsim/dash_c3.bin");
-    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-}
+static const vl_api_t *const lbmApis[] = {&vl0_api, &vl1_api, &vl2_api, &vl3_api, &vl4_api};
 #endif
-
-// The main VESC of the display, and the window of the display
-QPointer<VirtualVesc> dashRoot;
-QPointer<QQuickView> dashWindow;
-
-QMutex displayLock;
-QHash<int, QImage> displays; // By CAN-ID
-int displayFrame = 0;
-}
 
 QList<VirtualVesc*> VirtualVesc::devices()
 {
@@ -119,217 +72,6 @@ VirtualVesc *VirtualVesc::vescOnBus(int canId)
         }
     }
     return nullptr;
-}
-
-DashSim *VirtualVesc::dash()
-{
-    for (auto v: devices()) {
-        if (v->mDash) {
-            return v->mDash;
-        }
-    }
-    return nullptr;
-}
-
-QStringList VirtualVesc::dashIds()
-{
-    QStringList res;
-#ifdef HAS_LISPBM
-    for (auto type: {DashSim::Dash35B, DashSim::Dash35S, DashSim::Dash16}) {
-        res.append(DashSim::info(type).id);
-    }
-#endif
-    return res;
-}
-
-void VirtualVesc::dashCreate(int type)
-{
-#ifdef HAS_LISPBM
-    auto t = DashSim::Type(qBound(0, type, dashIds().size() - 1));
-    const QByteArray program = dashProgram(t);
-
-    QMutexLocker locker(&displayLock);
-    delete mDash;
-    mDash = dashNow = new DashSim(t, reinterpret_cast<const uint8_t*>(program.constData()), size_t(program.size()));
-
-    dashRoot = mMain;
-
-    // Each display has its own code and settings. The Dash35B was the first one.
-    mHwName = DashSim::info(t).hwName;
-    mUuid = QString("VIRTUALDASH%1").arg(t + 1).toLatin1();
-    mCodeDir = mMain->mCodeDir + "/can" + QString::number(mCanId) + (t == DashSim::Dash35B ? "" : QString("_") + DashSim::info(t).id);
-#else
-    (void)type;
-#endif
-}
-
-void VirtualVesc::dashDelete()
-{
-#ifdef HAS_LISPBM
-    QMutexLocker locker(&displayLock);
-    if (mDash && dashNow == mDash) {
-        dashNow = nullptr;
-    }
-    delete mDash;
-    mDash = nullptr;
-#endif
-}
-
-VirtualVesc *VirtualVesc::withDash()
-{
-    return dashRoot;
-}
-
-bool VirtualVesc::simOn()
-{
-    return dashRoot && dashRoot->mSimTimer->isActive();
-}
-
-bool VirtualVesc::terminalOn()
-{
-    return dashRoot && dashRoot->mConnected;
-}
-
-bool VirtualVesc::simCmd(const QString &cmd)
-{
-    if (!simOn()) {
-        return false;
-    }
-    QMutexLocker locker(&dashRoot->mLock);
-    dashRoot->terminalCmd("sim " + cmd);
-    return true;
-}
-
-QStringList VirtualVesc::dashNames()
-{
-    QStringList res;
-#ifdef HAS_LISPBM
-    for (auto type: {DashSim::Dash35B, DashSim::Dash35S, DashSim::Dash16}) {
-        res.append(DashSim::info(type).name);
-    }
-#endif
-    return res;
-}
-
-// The display that was selected last
-int VirtualVesc::dashStored() const
-{
-    QFile file(mCodeDir + "/dash");
-    return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed().toInt() : 0;
-}
-
-void VirtualVesc::dashSelect(int type, bool factoryNew)
-{
-#ifdef HAS_LISPBM
-    dashSwap(type, factoryNew, false);
-    if (!dash()) {
-        return;
-    }
-
-    QDir().mkpath(mCodeDir);
-    QFile file(mCodeDir + "/dash");
-    if (file.open(QIODevice::WriteOnly)) {
-        file.write(QByteArray::number(dash()->type()));
-    }
-    print(QString("The display is a %1 now, scan the CAN-bus again").arg(DashSim::info(dash()->type()).name));
-#else
-    (void)type; (void)factoryNew;
-#endif
-}
-
-bool VirtualVesc::dashRun(int type, const QByteArray &payload)
-{
-#ifdef HAS_LISPBM
-    for (auto v: devices()) {
-        if (v->mDash && payload.size() + 6 > v->codeSlotMaxSize(v->mLispSlot)) {
-            return false;
-        }
-    }
-
-    if (!mDashRun || !dash() || dash()->type() != type) {
-        dashSwap(type, false, true);
-    }
-    start();
-    storeLisp(DASH_CAN_ID, payload);
-    return true;
-#else
-    (void)type; (void)payload;
-    return false;
-#endif
-}
-
-void VirtualVesc::dashRunEnd()
-{
-    if (!mDashRun) {
-        return;
-    }
-    if (!mConnected) {
-        stop();
-    }
-    dashSwap(dashStored(), false, false);
-}
-
-int VirtualVesc::dashRunning()
-{
-#ifdef HAS_LISPBM
-    return mDashRun ? int(dash()->type()) : -1;
-#else
-    return -1;
-#endif
-}
-
-void VirtualVesc::dashSetRunning(bool running)
-{
-    for (auto v: devices()) {
-        if (v->mDash) {
-            v->lispSetRunning(running);
-        }
-    }
-}
-
-void VirtualVesc::dashEval(const QString &str, bool program)
-{
-    for (auto v: devices()) {
-        if (v->mDash) {
-            v->lispEval(str.toUtf8(), program);
-        }
-    }
-}
-
-// Replaces the display, with its stored code unless it is a new one or gets code to run
-void VirtualVesc::dashSwap(int type, bool factoryNew, bool run)
-{
-#ifdef HAS_LISPBM
-    for (auto v: mCanNodes) {
-        if (!v->mDash) {
-            continue;
-        }
-
-        v->lispStop();
-        if (v->mSaveTimer->isActive()) {
-            v->mSaveTimer->stop();
-            v->saveCode();
-        }
-        mDashRun = run;
-
-        v->dashCreate(type);
-        v->mLispSlot.clear();
-        v->mQmlSlot.clear();
-        v->mEeprom.clear();
-        v->mLispRunning = false;
-        if (factoryNew) {
-            v->mDash->factoryReset();
-        } else if (!run) {
-            v->loadCode();
-        }
-
-        if (mSimTimer->isActive() && v->mLispRunning) {
-            v->lispStart(true);
-        }
-    }
-#else
-    (void)type; (void)factoryNew; (void)run;
-#endif
 }
 
 bool VirtualVesc::storeLisp(int canId, const QByteArray &payload)
@@ -361,7 +103,7 @@ void VirtualVesc::lispStart(bool loadCode)
     lispStop();
 
 #ifdef HAS_LISPBM
-    mLbm = mDash ? &dashApi : lbmApis[devices().indexOf(this)];
+    mLbm = mDash ? dashApi() : lbmApis[devices().indexOf(this)];
 #endif
     if (!mLbm || !mLbm->init(&fns, this)) {
         mLbm = nullptr;
@@ -374,11 +116,8 @@ void VirtualVesc::lispStart(bool loadCode)
     mLbmCode = codeSlotPayload(mLispSlot);
     if (loadCode && !mLbmCode.isEmpty()) {
         mLbm->load(mLbmCode.constData(), mLbmCode.size());
-#ifdef HAS_LISPBM
     } else if (mDash) {
-        mDash->store(mLbmCode.constData(), mLbmCode.size());
-        mDash->boot(false);
-#endif
+        dashStartEmpty();
     }
 }
 
@@ -391,10 +130,6 @@ void VirtualVesc::lispStop()
         mLbmThread = nullptr;
     }
     mLbm = nullptr;
-
-    QMutexLocker locker(&displayLock);
-    displays.remove(mCanId);
-    displayFrame++;
 }
 
 void VirtualVesc::lispSetRunning(bool running)
@@ -630,21 +365,9 @@ double VirtualVesc::hostGet(void *host, const char *what, int id)
     VirtualPlant *p = v->mPlant;
     const QString w(what);
 
-    // The ADS1115 of the Dash: buttons 0 - 2 divide channel 1, button 3 pulls channel 0 down
     if (w == "ads-volts") {
-        if (id == 0) {
-            return (root->mButtons & 8) ? 1.0 : 3.3;
-        }
-        const double volts[] = {1.24, 1.65, 2.25};
-        for (int i = 0;i < 3;i++) {
-            if (root->mButtons & (1 << i)) {
-                return volts[i];
-            }
-        }
-        return 3.3;
-    }
-
-    if (w == "systime-hz") {
+        return 3.3; // Nothing is connected
+    } else if (w == "systime-hz") {
         return v->mHwType == HW_TYPE_CUSTOM_MODULE ? 1000 : 10000;
     } else if (w == "can-local-id") {
         return v->canId();
@@ -780,171 +503,7 @@ bool VirtualVesc::hostEeprom(void *host, int addr, uint32_t *value, bool store)
     return true;
 }
 
-// All displays are the 480x320 of the Dash 35B
-void VirtualVesc::hostDisplay(void *host, int x, int y, int w, int h, const uint32_t *rgb, uint32_t color)
+// The display has a simulated chip of its own, see virtualvescdash.cpp, and nothing shows what the other devices draw
+void VirtualVesc::hostDisplay(void *, int, int, int, int, const uint32_t *, uint32_t)
 {
-    auto v = static_cast<VirtualVesc*>(host);
-    QMutexLocker locker(&displayLock);
-    QImage &img = displays[v->mCanId];
-    if (img.isNull()) {
-        img = QImage(480, 320, QImage::Format_RGB32);
-        img.fill(Qt::black);
-    }
-
-    if (!rgb) {
-        img.fill(QColor(QRgb(color)));
-    } else {
-        for (int j = qMax(0, -y);j < h && y + j < img.height();j++) {
-            QRgb *line = reinterpret_cast<QRgb*>(img.scanLine(y + j));
-            for (int i = qMax(0, -x);i < w && x + i < img.width();i++) {
-                line[x + i] = 0xFF000000 | rgb[j * w + i];
-            }
-        }
-    }
-    displayFrame++;
-}
-
-VirtualDisplay::VirtualDisplay(QQuickItem *parent) :
-    QQuickPaintedItem(parent), mWindowOpen(windowOpen()), mCanId(-1), mFrame(-1), mDashFrame(0)
-{
-    auto timer = new QTimer(this);
-    connect(timer, &QTimer::timeout, this, [this]() {
-        if (mWindowOpen != windowOpen()) {
-            mWindowOpen = windowOpen();
-            emit windowOpenChanged();
-        }
-
-        QMutexLocker locker(&displayLock);
-#ifdef HAS_LISPBM
-        if (mCanId == VirtualVesc::DASH_CAN_ID && dashNow) {
-            const auto &info = DashSim::info(dashNow->type());
-            const bool on = VirtualVesc::simOn();
-            QVariantMap dash = {{"name", info.name}, {"id", info.id}, {"width", info.width}, {"height", info.height},
-                                {"buttons", info.buttons}, {"lever", info.lever}, {"on", on},
-                                {"terminal", VirtualVesc::terminalOn()}};
-            std::vector<uint32_t> rgb;
-            double light = on ? dashNow->backlight() : 0.0; // Without power it is dark
-            if (dash != mDash) {
-                mDashFrame = 0;
-            }
-            if (dashNow->picture(rgb, &mDashFrame) || light != mLight) {
-                if (!rgb.empty()) {
-                    mImage = QImage(reinterpret_cast<const uchar*>(rgb.data()), info.width, info.height,
-                                    QImage::Format_RGB32).copy();
-                }
-                mLight = light;
-                update();
-            }
-
-            const auto r = dashNow->report();
-            QStringList problems;
-            for (const auto &w: r.warnings) {
-                problems.append(QString::fromLatin1(w.c_str()));
-            }
-            QStringList notes;
-            for (const auto &n: r.notes) {
-                notes.append(QString::fromLatin1(n.c_str()));
-            }
-            const QVariantMap load = {
-                {"pressed", dashNow->buttonsPressed()}, {"notes", notes},
-                {"running", r.running}, {"load", r.load}, {"loadMax", r.loadMax}, {"gc", r.gcLoad},
-                {"busyMax", r.busyMax}, {"busyThread", QString::fromLatin1(r.busyThread.c_str())}, {"cells", r.cells},
-                {"cellsUsed", r.cellsUsed}, {"cellsUsedMax", r.cellsUsedMax}, {"memory", r.memory},
-                {"memoryUsed", r.memoryUsed}, {"memoryUsedMax", r.memoryUsedMax}, {"images", r.images},
-                {"hostLoad", r.hostLoad}, {"errors", r.errors}, {"problems", problems}};
-            bool changed = dash != mDash || load != mLoad;
-            mDash = dash;
-            mLoad = load;
-            locker.unlock();
-            if (changed) {
-                emit dashChanged();
-            }
-            return;
-        }
-#endif
-        if (displayFrame != mFrame) {
-            mFrame = displayFrame;
-            mImage = displays.value(mCanId);
-            update();
-        }
-    });
-    timer->start(50);
-}
-
-bool VirtualDisplay::windowOpen()
-{
-    return dashWindow && dashWindow->isVisible();
-}
-
-void VirtualDisplay::setWindowOpen(bool open)
-{
-    if (open == windowOpen()) {
-        return;
-    }
-    if (!open) {
-        dashWindow->close();
-        return;
-    }
-
-    // It goes with the window of the page
-    QWindow *owner = nullptr;
-    if (window()) {
-        owner = QQuickRenderControl::renderWindowFor(window());
-        for (owner = owner ? owner : window();owner->parent();owner = owner->parent()) {}
-    }
-    openWindow(owner);
-}
-
-void VirtualDisplay::openWindow(QWindow *owner)
-{
-    if (windowOpen()) {
-        return;
-    }
-
-    auto w = new QQuickView;
-    dashWindow = w;
-    w->setTitle(tr("Simulated Display"));
-    w->setColor(Utility::getAppQColor("darkBackground"));
-    w->engine()->rootContext()->setContextProperty("Utility", new Utility(w));
-    w->setResizeMode(QQuickView::SizeRootObjectToView);
-    w->setSource(QUrl("qrc:/res/virtual_vesc/DashWindow.qml"));
-
-    // Above its owner, and it closes when VESC Tool does
-    if (owner) {
-        w->setTransientParent(owner);
-    }
-
-    w->setMinimumSize(QSize(440, 460));
-    const QRect last = QSettings().value("simDisplayWindow").toRect();
-    if (last.isValid() && QGuiApplication::screenAt(last.center())) {
-        w->setGeometry(last);
-    } else {
-        w->resize(520, 680);
-    }
-
-    connect(w, &QWindow::visibleChanged, w, [w](bool visible) {
-        if (!visible) {
-            QSettings().setValue("simDisplayWindow", w->geometry());
-            w->deleteLater();
-            if (dashRoot) {
-                dashRoot->dashRunEnd();
-            }
-        }
-    });
-    connect(qApp, &QCoreApplication::aboutToQuit, w, [w]() { delete w; });
-    w->show();
-}
-
-void VirtualDisplay::paint(QPainter *painter)
-{
-    if (!mImage.isNull()) {
-        painter->setRenderHint(QPainter::SmoothPixmapTransform);
-        painter->drawImage(boundingRect(), mImage);
-#ifdef HAS_LISPBM
-        // Dimmed, but not as dark as it would be next to daylight
-        if (mCanId == VirtualVesc::DASH_CAN_ID) {
-            painter->fillRect(boundingRect(), QColor(0, 0, 0, int(255 * (mLight > 0.0 ? 0.5 * (1.0 - mLight) : 1.0))));
-        }
-#endif
-    }
 }

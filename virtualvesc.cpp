@@ -22,9 +22,6 @@
 #include "utility.h"
 #include "phoneimu.h"
 #include "lispBM/lispBM/include/lbm_bc_format.h"
-#ifdef HAS_LISPBM
-#include "dashsim/dashsim.h"
-#endif
 
 #include <QDir>
 #include <QDirIterator>
@@ -81,7 +78,6 @@ VirtualVesc::VirtualVesc(VirtualVesc *main, int canId, HW_TYPE hwType, const QSt
     mLispRunning = false;
     mLbm = nullptr;
     mLbmThread = nullptr;
-    mButtons = 0;
     mDash = nullptr;
     mCanOn = true;
     // The phone IMU when there is one, so that tilting the phone moves the IMU views
@@ -117,11 +113,9 @@ VirtualVesc::VirtualVesc(VirtualVesc *main, int canId, HW_TYPE hwType, const QSt
 
         // Its own packages, so that their UI can be tested without the Sim page
         mCodeDir = mMain->mCodeDir + "/can" + QString::number(mCanId);
-#ifdef HAS_LISPBM
         if (mCanId == DASH_CAN_ID) {
             dashCreate(mMain->dashStored());
         }
-#endif
         loadCode();
         return;
     }
@@ -144,9 +138,9 @@ VirtualVesc::VirtualVesc(VirtualVesc *main, int canId, HW_TYPE hwType, const QSt
     // one after the UUID of this controller, which is how the second motor of a dual controller answers.
     mCanNodes.append(new VirtualVesc(this, 1, HW_TYPE_VESC, VIRTUAL_HW_NAME, "VIRTUALVESCB", this));
     mCanNodes.append(new VirtualVesc(this, 2, HW_TYPE_CUSTOM_MODULE, "Express", "VIRTUALEXPR1", this));
-#ifdef HAS_LISPBM
-    mCanNodes.append(new VirtualVesc(this, DASH_CAN_ID, HW_TYPE_CUSTOM_MODULE, "", "", this)); // See dashCreate
-#endif
+    if (!dashNames().isEmpty()) {
+        mCanNodes.append(new VirtualVesc(this, DASH_CAN_ID, HW_TYPE_CUSTOM_MODULE, "", "", this)); // See dashCreate
+    }
     mCanNodes.append(new VirtualVesc(this, BMS_CAN_ID, HW_TYPE_VESC_BMS, "BMS", "VIRTUALBMS01", this));
     for (auto node: mCanNodes) {
         connect(node, &VirtualVesc::dataToSend, this, &VirtualVesc::dataToSend);
@@ -197,6 +191,16 @@ void VirtualVesc::start()
             }
         }
     }
+}
+
+bool VirtualVesc::simCmd(const QString &cmd)
+{
+    if (!isRunning()) {
+        return false;
+    }
+    QMutexLocker locker(&mLock);
+    terminalCmd("sim " + cmd);
+    return true;
 }
 
 void VirtualVesc::stop()
@@ -877,11 +881,7 @@ void VirtualVesc::processPacket(QByteArray &data)
             mLispSlot.clear();
             mLispRunning = false;
             updateCustomConfig();
-#ifdef HAS_LISPBM
-            if (mDash) {
-                mDash->erase();
-            }
-#endif
+            dashErase();
         }
         mSaveTimer->start();
         reply.vbAppendUint8(1);
@@ -1107,41 +1107,7 @@ void VirtualVesc::terminalCmd(const QString &cmd)
                    val.toInt() <= p->cellOverride.size() &&
                    (args.at(3) == "off" || (ok && number >= 0.0 && number <= 5.0))) {
             p->cellOverride[val.toInt() - 1] = args.at(3) == "off" ? NAN : number;
-        } else if (sub == "button" && args.size() == 4 && valOk && valNumber >= 0 && valNumber <= 3 &&
-                   (args.at(3) == "on" || args.at(3) == "off")) {
-            int bit = 1 << int(valNumber);
-            root->mButtons = args.at(3) == "on" ? (root->mButtons | bit) : (root->mButtons & ~bit);
-#ifdef HAS_LISPBM
-            if (dash()) {
-                dash()->setButton(int(valNumber), args.at(3) == "on");
-            }
-            return;
-        } else if (sub == "button" && dash() && valOk && valNumber >= 0 && valNumber <= 3 && args.size() == 4 &&
-                   (args.at(3) == "double" || args.at(3) == "long")) {
-            // Enough for the packages, which wait for up to 1 second
-            bool isLong = args.at(3) == "long";
-            dash()->press(int(valNumber), isLong ? 1.3 : 0.1, isLong ? 1 : 2);
-            return;
-        } else if (sub == "lever" && dash() && valOk) {
-            dash()->setLever(qBound(0.0, valNumber, 100.0) / 100.0);
-            return;
-        } else if (sub == "report" && dash() && (val.isEmpty() || val == "reset")) {
-            if (val == "reset") {
-                dash()->reportReset();
-            } else {
-                const QString text = QString::fromLatin1(dash()->reportText().c_str());
-                print(text);
-                if (root->mDashRun && !root->mConnected) {
-                    emit root->lispPrint(DASH_CAN_ID, text); // There is no terminal
-                }
-            }
-            return;
-        } else if (sub == "dash" && dash() && dashIds().contains(val) && (args.size() == 3 || args.at(3) == "new")) {
-            // Stops LispBM, which can wait for the lock
-            QMetaObject::invokeMethod(root, [root, val, n = args.size() == 4]() {
-                root->dashSelect(int(root->dashIds().indexOf(val)), n);
-            }, Qt::QueuedConnection);
-#endif
+        } else if (dashCmd(args)) {
             return;
         } else if (sub == "can" && (val == "on" || val == "off")) {
             root->mCanOn = val == "on";
@@ -1168,9 +1134,9 @@ void VirtualVesc::terminalCmd(const QString &cmd)
             print(QString("fault %1").arg(p->faultForced));
             print(QString("can %1").arg(root->mCanOn ? "on" : "off"));
             print(QString("imu %1").arg(!PhoneImu::available() ? "none" : (root->mPhoneImu ? "phone" : "model")));
-#ifdef HAS_LISPBM
-            print("dash " + QString(DashSim::info(dash()->type()).id));
-#endif
+            if (!dashId().isEmpty()) {
+                print("dash " + dashId());
+            }
             return;
         } else if (!sub.isEmpty()) {
             print("Invalid argument, type help to list all available commands");

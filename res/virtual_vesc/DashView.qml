@@ -153,7 +153,6 @@ FocusScope {
 
             VirtualDisplay {
                 id: display
-                canId: 4
                 anchors.centerIn: parent
                 width: Math.min(parent.width, parent.height / frame.ratio)
                 height: width * frame.ratio

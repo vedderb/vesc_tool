@@ -386,6 +386,8 @@ check(sorted(drawn) == list(range(1, 40)), "39-pin-map.svg: the pins are %s" % s
 for n, name in drawn.items():
     check(re.sub(r" (switch|button)$", "", short.get(name, name)) == re.sub(r" (switch|button)$", "", order.get(n, "")),
           "39-pin-map.svg: pin %d is %s, and %s in the list" % (n, name, order.get(n)))
+one, two = (re.findall(r"^\| ([^|:]+) \| (\d+) A \| (\d+) A \|$", part.split("\n#")[0], re.M) for part in read(HERE + "/controllers/xt90.md").split("\n### ")[1:])
+check([(a[0],) + tuple(map(int, a[1:] + b[1:])) for a, b in zip(one, two) if a[0] == b[0]] == list(draw_images.XT90), "controllers/xt90.md: the currents differ from the pictures")
 svg = draw_images.PICTURES["controllers/img/39-pin-map.svg"]()
 places = [(float(y), -float(x), int(n)) for x, y, n in re.findall(r'<text x="([\d.]+)" y="([\d.]+)"[^>]*>(\d+)</text>', svg)]
 check([n for _, _, n in sorted(places)] == list(range(1, 40)) and len({y for y, _, _ in places}) == 3,

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="206" viewBox="0 0 320 206" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="206" rx="8" fill="#26282c"/>
+<text x="12" y="21" text-anchor="start" fill="#a8adb5" font-size="12">One XT90: battery current</text>
+<text x="308" y="21" text-anchor="end" fill="#a8adb5" font-size="12">How long</text>
+<rect x="12" y="28" width="296" height="152" fill="#34373d"/>
+<polyline points="12,180 308,180" fill="none" stroke="#70757f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="32,48.9 80,71.7 128,94.5 176,105.9 224,123 282,131.6" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="218" y="68" text-anchor="middle" fill="#57ab5a" font-size="12" font-weight="bold">New contacts</text>
+<circle cx="32" cy="48.9" r="4" fill="#57ab5a"/>
+<text x="32" y="39.9" text-anchor="middle" fill="#e4e4e4" font-size="12">230 A</text>
+<circle cx="80" cy="71.7" r="4" fill="#57ab5a"/>
+<text x="80" y="62.7" text-anchor="middle" fill="#e4e4e4" font-size="12">190 A</text>
+<circle cx="128" cy="94.5" r="4" fill="#57ab5a"/>
+<text x="128" y="85.5" text-anchor="middle" fill="#e4e4e4" font-size="12">150 A</text>
+<circle cx="176" cy="105.9" r="4" fill="#57ab5a"/>
+<text x="176" y="96.9" text-anchor="middle" fill="#e4e4e4" font-size="12">130 A</text>
+<circle cx="224" cy="123" r="4" fill="#57ab5a"/>
+<text x="224" y="114" text-anchor="middle" fill="#e4e4e4" font-size="12">100 A</text>
+<circle cx="282" cy="131.6" r="4" fill="#57ab5a"/>
+<text x="282" y="122.6" text-anchor="middle" fill="#e4e4e4" font-size="12">85 A</text>
+<polyline points="32,100.2 80,111.6 128,123 176,128.7 224,137.2 282,142.9" fill="none" stroke="#e0823d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="78" y="158" text-anchor="middle" fill="#e0823d" font-size="12" font-weight="bold">Worn contacts</text>
+<circle cx="32" cy="100.2" r="4" fill="#e0823d"/>
+<text x="32" y="118.2" text-anchor="middle" fill="#e4e4e4" font-size="12">140 A</text>
+<circle cx="80" cy="111.6" r="4" fill="#e0823d"/>
+<text x="80" y="129.6" text-anchor="middle" fill="#e4e4e4" font-size="12">120 A</text>
+<circle cx="128" cy="123" r="4" fill="#e0823d"/>
+<text x="128" y="141" text-anchor="middle" fill="#e4e4e4" font-size="12">100 A</text>
+<circle cx="176" cy="128.7" r="4" fill="#e0823d"/>
+<text x="176" y="146.7" text-anchor="middle" fill="#e4e4e4" font-size="12">90 A</text>
+<circle cx="224" cy="137.2" r="4" fill="#e0823d"/>
+<text x="224" y="155.2" text-anchor="middle" fill="#e4e4e4" font-size="12">75 A</text>
+<circle cx="282" cy="142.9" r="4" fill="#e0823d"/>
+<text x="282" y="160.9" text-anchor="middle" fill="#e4e4e4" font-size="12">65 A</text>
+<text x="32" y="197" text-anchor="middle" fill="#e4e4e4" font-size="12">5 s</text>
+<text x="80" y="197" text-anchor="middle" fill="#e4e4e4" font-size="12">10 s</text>
+<text x="128" y="197" text-anchor="middle" fill="#e4e4e4" font-size="12">30 s</text>
+<text x="176" y="197" text-anchor="middle" fill="#e4e4e4" font-size="12">1 min</text>
+<text x="224" y="197" text-anchor="middle" fill="#e4e4e4" font-size="12">3 min</text>
+<text x="276" y="197" text-anchor="middle" fill="#e4e4e4" font-size="12">Continuous</text>
+</svg>

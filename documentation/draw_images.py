@@ -590,6 +590,32 @@ def sensor_port():
     return p.svg(324)
 
 
+# Battery current in A until the hottest contact is at 110 °C: one XT90 with new and worn contacts, and two of them. Rounded down, and
+# the lowest of Classic, Pronto and Duet for one. From the simulation in the XT90 paper of VESC Labs, December 2026
+XT90 = (("5 s", 230, 140, 430, 260), ("10 s", 190, 120, 360, 225), ("30 s", 150, 100, 285, 185), ("1 min", 130, 90, 245, 165),
+        ("3 min", 100, 75, 200, 140), ("Continuous", 85, 65, 160, 125))
+
+
+def xt90(two=False):
+    """How much battery current one XT90 or the two of the Classic+ take, and for how long"""
+    p, xs, bottom = Picture(), (32, 80, 128, 176, 224, 282), 180
+    y = lambda a: round(bottom - (0.305 if two else 0.57) * a, 1)
+    p.text(12, 21, "Two XT90, Classic+: battery current" if two else "One XT90: battery current", size=12, color=MUTED)
+    p.text(W - 12, 21, "How long", "end", size=12, color=MUTED)
+    p.out.append('<rect x="12" y="28" width="296" height="%g" fill="%s"/>' % (bottom - 28, BOX))
+    p.line(EDGE, (12, bottom), (W - 12, bottom), width=2)
+    for i, color, up, name, at in ((1, GREEN, -9, "New contacts", (218, 68)), (2, ORANGE, 18, "Worn contacts", (78, 158))):
+        points = [(x, y(row[i + 2 * two])) for x, row in zip(xs, XT90)]
+        p.line(color, *points)
+        p.text(*at, name, "middle", color, 12, True)
+        for (x, top), row in zip(points, XT90):
+            p.dot(x, top, color)
+            p.text(x, top + up, "%d A" % row[i + 2 * two], "middle", size=12)
+    for x, row in zip(xs, XT90):
+        p.text(min(x, 276), bottom + 17, row[0], "middle", size=12)
+    return p.svg(bottom + 26)
+
+
 # Wires of the pictures on the page about encoder connections. check_ui.py compares them with its tables.
 ENCODERS = {
     "hall-sensors": ([("Sensor port", PORT)], ("Motor", parts("GND", "Hall sensor", "Hall sensor ", "Hall sensor  ", "Temp. sensor", "5 V")), {
@@ -622,6 +648,8 @@ PICTURES = {
     "data-analysis/img/sampled-trigger.svg": sampled_trigger,
     "data-analysis/img/encoder-lines.svg": encoder_lines,
     "controllers/img/minim-outputs.svg": minim_outputs,
+    "controllers/img/xt90.svg": xt90,
+    "controllers/img/xt90-classic-plus.svg": lambda: xt90(True),
     "controllers/img/39-pin-map.svg": pins39,
     "controllers/img/39-pin-throttle.svg": lambda: wiring("39-pin", [
         ("Throttle", [("20", "5 V", "5 V", RED), ("9", "ADC1", "Signal", YELLOW), ("10", "GND", "GND", GREY)]),

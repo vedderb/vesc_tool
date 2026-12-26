@@ -28,6 +28,7 @@ How many cells in series the battery can have, the motor current that the contro
 | [Duet XS 100V](#vesc-duet-xs) | 6-22S | 2 x 50 A | 2 x 65 A |
 | [Duet](#vesc-duet) | 6-22S | 2 x 140 A | 2 x 200 A |
 
+- These are motor currents. The battery current is lower, and what the [XT90 battery connector](xt90.md) takes can limit it.
 - The currents need good cooling. Without a heat sink or water cooling the controller gets hot after a short time, and [lowers the current by itself](../faults/temperature.md).
 - The number of cells is for lithium cells with 4.2 V when full. 22S is 92.4 V then.
 
@@ -87,7 +88,7 @@ A VESC Express also runs scripts of its own, which can use its pins for sensors,
 - Classic+: 107 x 72 x 19 mm, 306 g
 - Encoders: ABI, sin/cos and AS5047
 - 5 V output with 1 A, and a 12 V output with 0.5 A that can be switched
-- XT90 for the battery and JST-GH for the rest. The bullet connectors for the motor are 5.5 mm on the Classic and 8 mm on the Classic+.
+- [XT90](xt90.md) for the battery, two of them on the Classic+, and JST-GH for the rest. The bullet connectors for the motor are 5.5 mm on the Classic and 8 mm on the Classic+.
 - Power button included
 
 ## VESC Pronto
@@ -98,7 +99,7 @@ A VESC Express also runs scripts of its own, which can use its pins for sensors,
 - Encoders: ABI, sin/cos and AS5047
 - VESC Express built in, with Wi-Fi, Bluetooth and storage for logs
 - 5 V output with 2 A, and a 12 V output with 5 A that can be switched
-- XT90 for the battery, 5.5 mm bullet connectors for the motor and one [connector with 39 pins](39-pin-connector.md) for the rest
+- [XT90](xt90.md) for the battery, 5.5 mm bullet connectors for the motor and one [connector with 39 pins](39-pin-connector.md) for the rest
 - Inputs for switches and outputs for lights on that connector, which a script uses with the [library IO 39P](39-pin-connector.md#vl-io-39p-and-the-library-io-39p)
 - The UART is on the same pins as the sensors
 
@@ -127,7 +128,7 @@ A VESC Express also runs scripts of its own, which can use its pins for sensors,
 - Hall sensors only. The ABI encoder of VESC Labs works [as hall sensors](../encoders/connections.md#vesc-labs-abi-encoder-as-hall-sensors).
 - VESC Express built in, with Wi-Fi, Bluetooth and 512 MB for logs
 - 5 V output with 1 A, and a 12 V output with 0.8 A that can be switched
-- XT90 for the battery, 5.5 mm bullet connectors for the motors and JST-PH for the rest
+- [XT90](xt90.md) for the battery, 5.5 mm bullet connectors for the motors and JST-PH for the rest
 - Power button included
 
 ## VESC Duet XS

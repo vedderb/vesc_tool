@@ -962,6 +962,14 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
             }
         }
 
+        // A program in a main, as in C, does nothing without its call. Not for a file, as that can call it.
+        static const QRegularExpression mainRx("\\(defun\\s+main\\s*\\(\\s*\\)");
+        const QString notMain = QString(a.code).remove(mainRx);
+        if (mEdit.isEmpty() && !syntaxError() && notMain != a.code && !LispIndex::symbols(notMain).contains("main")) {
+            setCode(a.code.trimmed() + "\n\n(main)");
+            notes.append({0, tr("`(main)` was added, as the function was defined but not called."), false});
+        }
+
         QStringList added;
         QString shown;
         for (const auto &m: std::as_const(mMessages)) {

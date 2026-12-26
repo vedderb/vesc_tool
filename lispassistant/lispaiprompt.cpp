@@ -625,6 +625,25 @@ QString servoOf(const QString &request, const QString &platform)
                 "reads GPIO 0, so the servo needs another pin" : QString();
 }
 
+// An output has a duty cycle too, but what a condition compares is that of the motor
+bool comparesDuty(const QString &request)
+{
+    static const QString compared = "(?:above|over|below|under|(?:high|low|great|larg|small)er than|(?:more|less) than|"
+                                    "at (?:least|most)|exceeds?|reach(?:es)?|[<>]=?) ?\\d";
+    static const QRegularExpression dutyRx("\\bduty(?: cycle)?(?: of the motor)?(?: (?:is|gets|goes|rises|drops|falls))?"
+                                           "(?: up)? " + compared + "|" +
+                                           compared + "[\\d.]* ?(?:%|percent)? (?:motor )?duty\\b",
+                                           QRegularExpression::CaseInsensitiveOption);
+    return dutyRx.match(request).hasMatch();
+}
+
+// Also right when it drives backwards
+QString dutyOf(const QString &request, const QString &platform)
+{
+    return platform != "Express" && comparesDuty(request) ? "the duty cycle in the condition is that of the motor, "
+                "which is (abs (get-duty)) from 0.0 to 1.0" : QString();
+}
+
 // Speeds in a request in the unit of get-speed, percent, what a curve is and the sizes of values in buffers, for the
 // same reason as the times below. code is what the request is about.
 QString unitsOf(const QString &request, const QString &code, const QString &platform)
@@ -678,10 +697,8 @@ QString unitsOf(const QString &request, const QString &code, const QString &plat
     if (platform != "Express" && ppmPin.match(request).hasMatch()) {
         res.append("the PPM pin is 'pin-ppm for the gpio functions");
     }
-    const QString servo = servoOf(request, platform);
-    if (!servo.isEmpty()) {
-        res.append(servo);
-    }
+    res += QStringList({dutyOf(request, platform), servoOf(request, platform)});
+    res.removeAll(QString());
     return res.isEmpty() ? QString() : "Note: " + res.join("; ") + ".";
 }
 
@@ -1142,10 +1159,12 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
         }
         QString units = task.writesCode ? unitsOf(request, edit.selection(), platform) : QString();
         if (!units.isEmpty()) {
-            msg += "\n" + (asC ? proseInC(units) : units);
+            msg += "\n" + (asC ? proseInC(units).replace("(abs get_duty())", "fabsf(get_duty())") : units);
         }
         if (!pins.isEmpty()) {
-            msg += "\n" + outputsOf(pins);
+            // Else the output gets the duty cycle of the motor
+            msg += "\n" + (comparesDuty(request) ? outputsOf(pins).replace("duty) dims with a duty", "x) dims with x") :
+                                                   outputsOf(pins));
         }
     }
 
@@ -1463,10 +1482,9 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
     if (!target.isEmpty()) {
         msg += "Target from here on: " + target + ".\n\n";
     }
-    QString servo = task.writesCode ? servoOf(request, platform) : QString();
-    if (!servo.isEmpty()) {
-        servo = "\nNote: " + servo + ".";
-    }
+    QStringList notes({dutyOf(request, platform), servoOf(request, platform)});
+    notes.removeAll(QString());
+    const QString note = task.writesCode && !notes.isEmpty() ? "\nNote: " + notes.join("; ") + "." : QString();
     msg += importedDefinitions(LispIndex::symbols(request + " " + (withFile ? edit.selection() : QString())), context,
                                budgetChars / 3);
     if (tells) {
@@ -1475,14 +1493,14 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
             static const QRegularExpression markRx(" *; <new code goes here>\\n?");
             msg += fileMessage(edit, edit.view(fileChars() / 2, request).remove(markRx));
         }
-        return msg + facts + "The user says about the code: " + request.trimmed() + servo + tellInstruction(edit);
+        return msg + facts + "The user says about the code: " + request.trimmed() + note + tellInstruction(edit);
     }
     if (withFile && !edit.isEmpty()) {
         msg += fileMessage(edit, edit.view(fileChars() / 2, request));
         if (!task.writesCode) {
             return msg + checkResult(edit, context, platform, firmware) + facts + "Request: " + request.trimmed();
         }
-        return msg + facts + "Request: " + request.trimmed() + servo + editInstruction(edit);
+        return msg + facts + "Request: " + request.trimmed() + note + editInstruction(edit);
     }
-    return msg + facts + request.trimmed() + servo;
+    return msg + facts + request.trimmed() + note;
 }

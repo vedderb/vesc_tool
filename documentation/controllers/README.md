@@ -124,7 +124,7 @@ A VESC Express also runs scripts of its own, which can use its pins for sensors,
 - Two motors with 140 A each, and 200 A each for 1 minute. Up to 8 kW together.
 - Battery with 6-22S, rated for 15 to 100 V
 - 134 x 70 x 24 mm, 418 g
-- Hall sensors only. An ABI encoder works in hall sensor mode, see [encoder connections](../encoders/connections.md).
+- Hall sensors only. The ABI encoder of VESC Labs works [as hall sensors](../encoders/connections.md#vesc-labs-abi-encoder-as-hall-sensors).
 - VESC Express built in, with Wi-Fi, Bluetooth and 512 MB for logs
 - 5 V output with 1 A, and a 12 V output with 0.8 A that can be switched
 - XT90 for the battery, 5.5 mm bullet connectors for the motors and JST-PH for the rest
@@ -135,7 +135,7 @@ A VESC Express also runs scripts of its own, which can use its pins for sensors,
 - Duet XS 60V: two motors with 80 A each, and 100 A each for 1 minute. Up to 5 kW together. Battery with 6-13S, rated for 15 to 60 V.
 - Duet XS 100V: two motors with 50 A each, and 65 A each for 1 minute. Up to 6 kW together. Battery with 6-22S, rated for 15 to 100 V.
 - 87 x 54 x 18 mm, 163 g
-- Hall sensors only. An ABI encoder works in hall sensor mode, see [encoder connections](../encoders/connections.md).
+- Hall sensors only. The ABI encoder of VESC Labs works [as hall sensors](../encoders/connections.md#vesc-labs-abi-encoder-as-hall-sensors).
 - 5 V output with 1 A, and a 12 V output with 0.5 A that can be switched
 - XT90 for the battery, 4 mm bullet connectors for the motors and JST-GH for the rest
 - Power button included

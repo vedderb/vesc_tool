@@ -54,7 +54,7 @@ These need pins on the COMM port that VESC Labs controllers do not have, see [co
 
 An encoder that is not in the list often has an ABI or PWM output that works.
 
-**VESC Duet and Duet XS** only support hall sensors. The package **VL ABI Encoder Config** can make the ABI encoder of VESC Labs work as hall sensors there, for motors with at most 32 poles.
+**VESC Duet and Duet XS** only support hall sensors. The ABI encoder of VESC Labs works there [as hall sensors](connections.md#vesc-labs-abi-encoder-as-hall-sensors), for motors with at most 32 poles.
 
 ## When the encoder is used
 

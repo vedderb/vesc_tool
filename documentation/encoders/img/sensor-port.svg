@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="324" viewBox="0 0 320 324" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="324" rx="8" fill="#26282c"/>
+<rect x="11" y="10" width="48" height="42" rx="3" fill="#34373d"/>
+<rect x="11" y="10" width="48" height="17" rx="3" fill="#8b929c"/>
+<text x="35" y="23" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">1</text>
+<text x="35" y="44" text-anchor="middle" fill="#e4e4e4" font-size="12">GND</text>
+<rect x="61" y="10" width="48" height="42" rx="3" fill="#34373d"/>
+<rect x="61" y="10" width="48" height="17" rx="3" fill="#539bf5"/>
+<text x="85" y="23" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">2</text>
+<text x="85" y="44" text-anchor="middle" fill="#e4e4e4" font-size="12">Hall 3</text>
+<rect x="111" y="10" width="48" height="42" rx="3" fill="#34373d"/>
+<rect x="111" y="10" width="48" height="17" rx="3" fill="#57ab5a"/>
+<text x="135" y="23" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">3</text>
+<text x="135" y="44" text-anchor="middle" fill="#e4e4e4" font-size="12">Hall 2</text>
+<rect x="161" y="10" width="48" height="42" rx="3" fill="#34373d"/>
+<rect x="161" y="10" width="48" height="17" rx="3" fill="#d9b44a"/>
+<text x="185" y="23" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">4</text>
+<text x="185" y="44" text-anchor="middle" fill="#e4e4e4" font-size="12">Hall 1</text>
+<rect x="211" y="10" width="48" height="42" rx="3" fill="#34373d"/>
+<rect x="211" y="10" width="48" height="17" rx="3" fill="#b083f0"/>
+<text x="235" y="23" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">5</text>
+<text x="235" y="44" text-anchor="middle" fill="#e4e4e4" font-size="12">Temp</text>
+<rect x="261" y="10" width="48" height="42" rx="3" fill="#34373d"/>
+<rect x="261" y="10" width="48" height="17" rx="3" fill="#e5534b"/>
+<text x="285" y="23" text-anchor="middle" fill="#26282c" font-size="12" font-weight="bold">6</text>
+<text x="285" y="44" text-anchor="middle" fill="#e4e4e4" font-size="12">5 V</text>
+<rect x="10" y="76" width="78" height="120" rx="6" fill="#34373d" stroke="#70757f"/>
+<circle cx="36" cy="184" r="2.6" fill="none" stroke="#70757f" stroke-width="2"/>
+<circle cx="54" cy="184" r="2.6" fill="none" stroke="#70757f" stroke-width="2"/>
+<circle cx="72" cy="184" r="2.6" fill="none" stroke="#70757f" stroke-width="2"/>
+<text x="49" y="142" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Minim</text>
+<rect x="18" y="106" width="6" height="10" fill="#e5534b"/>
+<rect x="25" y="106" width="6" height="10" fill="#b083f0"/>
+<rect x="32" y="106" width="6" height="10" fill="#d9b44a"/>
+<rect x="39" y="106" width="6" height="10" fill="#57ab5a"/>
+<rect x="46" y="106" width="6" height="10" fill="#539bf5"/>
+<rect x="53" y="106" width="6" height="10" fill="#8b929c"/>
+<polyline points="152,65 152,76" fill="none" stroke="#70757f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="161,65 161,76" fill="none" stroke="#70757f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="170,65 170,76" fill="none" stroke="#70757f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="98" y="76" width="78" height="120" rx="6" fill="#34373d" stroke="#70757f"/>
+<rect x="106" y="190" width="24" height="12" rx="2" fill="#70757f"/>
+<text x="137" y="142" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Classic</text>
+<rect x="104" y="82" width="6" height="10" fill="#8b929c"/>
+<rect x="111" y="82" width="6" height="10" fill="#539bf5"/>
+<rect x="118" y="82" width="6" height="10" fill="#57ab5a"/>
+<rect x="125" y="82" width="6" height="10" fill="#d9b44a"/>
+<rect x="132" y="82" width="6" height="10" fill="#b083f0"/>
+<rect x="139" y="82" width="6" height="10" fill="#e5534b"/>
+<text x="145" y="171" text-anchor="end" fill="#a8adb5" font-size="12">PPM</text>
+<rect x="149" y="162" width="6" height="10" fill="#e0823d"/>
+<rect x="156" y="162" width="6" height="10" fill="#e5534b"/>
+<rect x="163" y="162" width="6" height="10" fill="#8b929c"/>
+<polyline points="206,65 206,76" fill="none" stroke="#70757f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="244,65 244,76" fill="none" stroke="#70757f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="282,65 282,76" fill="none" stroke="#70757f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="186" y="76" width="124" height="90" rx="6" fill="#34373d" stroke="#70757f"/>
+<rect x="198" y="160" width="24" height="12" rx="2" fill="#70757f"/>
+<text x="248" y="122" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Classic+</text>
+<rect x="294" y="82" width="10" height="6" fill="#e5534b"/>
+<rect x="294" y="89" width="10" height="6" fill="#b083f0"/>
+<rect x="294" y="96" width="10" height="6" fill="#d9b44a"/>
+<rect x="294" y="103" width="10" height="6" fill="#57ab5a"/>
+<rect x="294" y="110" width="10" height="6" fill="#539bf5"/>
+<rect x="294" y="117" width="10" height="6" fill="#8b929c"/>
+<text x="248" y="158" text-anchor="end" fill="#a8adb5" font-size="12">PPM</text>
+<rect x="252" y="140" width="10" height="6" fill="#e0823d"/>
+<rect x="252" y="147" width="10" height="6" fill="#e5534b"/>
+<rect x="252" y="154" width="10" height="6" fill="#8b929c"/>
+<rect x="268" y="160" width="24" height="12" rx="2" fill="#70757f"/>
+<polyline points="17,211 17,222" fill="none" stroke="#70757f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="25,211 25,222" fill="none" stroke="#70757f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="33,211 33,222" fill="none" stroke="#70757f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="132,211 132,222" fill="none" stroke="#70757f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="140,211 140,222" fill="none" stroke="#70757f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="148,211 148,222" fill="none" stroke="#70757f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="10" y="222" width="145" height="78" rx="6" fill="#34373d" stroke="#70757f"/>
+<rect x="70" y="294" width="24" height="12" rx="2" fill="#70757f"/>
+<text x="82.5" y="272" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Duet</text>
+<text x="121" y="288" text-anchor="end" fill="#a8adb5" font-size="12">PWM</text>
+<rect x="125" y="279" width="6" height="10" fill="#e0823d"/>
+<rect x="132" y="279" width="6" height="10" fill="#e5534b"/>
+<rect x="139" y="279" width="6" height="10" fill="#8b929c"/>
+<rect x="165" y="222" width="145" height="92" rx="6" fill="#34373d" stroke="#70757f"/>
+<circle cx="172" cy="233" r="2.6" fill="none" stroke="#70757f" stroke-width="2"/>
+<circle cx="180" cy="233" r="2.6" fill="none" stroke="#70757f" stroke-width="2"/>
+<circle cx="188" cy="233" r="2.6" fill="none" stroke="#70757f" stroke-width="2"/>
+<circle cx="287" cy="233" r="2.6" fill="none" stroke="#70757f" stroke-width="2"/>
+<circle cx="295" cy="233" r="2.6" fill="none" stroke="#70757f" stroke-width="2"/>
+<circle cx="303" cy="233" r="2.6" fill="none" stroke="#70757f" stroke-width="2"/>
+<text x="237.5" y="272" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Duet XS</text>
+<rect x="256" y="293" width="6" height="10" fill="#e0823d"/>
+<rect x="263" y="293" width="6" height="10" fill="#e5534b"/>
+<rect x="270" y="293" width="6" height="10" fill="#8b929c"/>
+<text x="252" y="302" text-anchor="end" fill="#a8adb5" font-size="12">PPM</text>
+<rect x="39" y="228" width="6" height="10" fill="#8b929c"/>
+<rect x="46" y="228" width="6" height="10" fill="#539bf5"/>
+<rect x="53" y="228" width="6" height="10" fill="#57ab5a"/>
+<rect x="60" y="228" width="6" height="10" fill="#d9b44a"/>
+<rect x="67" y="228" width="6" height="10" fill="#b083f0"/>
+<rect x="74" y="228" width="6" height="10" fill="#e5534b"/>
+<rect x="85" y="228" width="6" height="10" fill="#8b929c"/>
+<rect x="92" y="228" width="6" height="10" fill="#539bf5"/>
+<rect x="99" y="228" width="6" height="10" fill="#57ab5a"/>
+<rect x="106" y="228" width="6" height="10" fill="#d9b44a"/>
+<rect x="113" y="228" width="6" height="10" fill="#b083f0"/>
+<rect x="120" y="228" width="6" height="10" fill="#e5534b"/>
+<rect x="194" y="228" width="6" height="10" fill="#8b929c"/>
+<rect x="201" y="228" width="6" height="10" fill="#539bf5"/>
+<rect x="208" y="228" width="6" height="10" fill="#57ab5a"/>
+<rect x="215" y="228" width="6" height="10" fill="#d9b44a"/>
+<rect x="222" y="228" width="6" height="10" fill="#b083f0"/>
+<rect x="229" y="228" width="6" height="10" fill="#e5534b"/>
+<rect x="240" y="228" width="6" height="10" fill="#8b929c"/>
+<rect x="247" y="228" width="6" height="10" fill="#539bf5"/>
+<rect x="254" y="228" width="6" height="10" fill="#57ab5a"/>
+<rect x="261" y="228" width="6" height="10" fill="#d9b44a"/>
+<rect x="268" y="228" width="6" height="10" fill="#b083f0"/>
+<rect x="275" y="228" width="6" height="10" fill="#e5534b"/>
+</svg>

@@ -1,39 +1,69 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="320" height="234" viewBox="0 0 320 234" font-family="Roboto, Arial, sans-serif">
-<rect width="320" height="234" rx="8" fill="#26282c"/>
-<rect x="204" y="10" width="106" height="214" rx="6" fill="#34373d" stroke="#70757f"/>
-<text x="257" y="28" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">ABI encoder</text>
-<rect x="10" y="10" width="116" height="150" rx="6" fill="#34373d" stroke="#70757f"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="306" viewBox="0 0 320 306" font-family="Roboto, Arial, sans-serif">
+<rect width="320" height="306" rx="8" fill="#26282c"/>
+<rect x="10" y="10" width="116" height="174" rx="6" fill="#34373d" stroke="#70757f"/>
 <text x="68" y="28" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">Sensor port</text>
-<polyline points="126,48 204,48" fill="none" stroke="#e5534b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="126" cy="48" r="4" fill="#e5534b"/>
-<text x="117" y="52" text-anchor="end" fill="#e4e4e4" font-size="13">5 V</text>
-<circle cx="204" cy="48" r="4" fill="#e5534b"/>
-<text x="213" y="52" text-anchor="start" fill="#e4e4e4" font-size="13">5 V</text>
-<polyline points="126,72 204,72" fill="none" stroke="#8b929c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="126" cy="72" r="4" fill="#8b929c"/>
-<text x="117" y="76" text-anchor="end" fill="#e4e4e4" font-size="13">GND</text>
-<circle cx="204" cy="72" r="4" fill="#8b929c"/>
-<text x="213" y="76" text-anchor="start" fill="#e4e4e4" font-size="13">GND</text>
-<polyline points="126,96 204,96" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="126" cy="96" r="4" fill="#d9b44a"/>
-<text x="117" y="100" text-anchor="end" fill="#e4e4e4" font-size="13">Hall 1</text>
-<circle cx="204" cy="96" r="4" fill="#d9b44a"/>
-<text x="213" y="100" text-anchor="start" fill="#e4e4e4" font-size="13">A</text>
-<polyline points="126,120 204,120" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="126" cy="120" r="4" fill="#57ab5a"/>
-<text x="117" y="124" text-anchor="end" fill="#e4e4e4" font-size="13">Hall 2</text>
-<circle cx="204" cy="120" r="4" fill="#57ab5a"/>
-<text x="213" y="124" text-anchor="start" fill="#e4e4e4" font-size="13">B</text>
-<polyline points="126,144 204,144" fill="none" stroke="#539bf5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="126" cy="144" r="4" fill="#539bf5"/>
-<text x="117" y="148" text-anchor="end" fill="#e4e4e4" font-size="13">Hall 3</text>
-<circle cx="204" cy="144" r="4" fill="#539bf5"/>
-<text x="213" y="148" text-anchor="start" fill="#e4e4e4" font-size="13">Index (I, Z)</text>
-<rect x="10" y="170" width="116" height="54" rx="6" fill="#34373d" stroke="#70757f"/>
-<text x="68" y="188" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">PPM input</text>
-<polyline points="126,208 204,208" fill="none" stroke="#b083f0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="126" cy="208" r="4" fill="#b083f0"/>
-<text x="117" y="212" text-anchor="end" fill="#e4e4e4" font-size="13">Signal</text>
-<circle cx="204" cy="208" r="4" fill="#b083f0"/>
-<text x="213" y="212" text-anchor="start" fill="#e4e4e4" font-size="13">PWM</text>
+<rect x="10" y="194" width="116" height="102" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="68" y="212" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">PPM input</text>
+<text x="32" y="236" text-anchor="start" fill="#a8adb5" font-size="13">1</text>
+<text x="117" y="236" text-anchor="end" fill="#a8adb5" font-size="13">GND</text>
+<text x="32" y="260" text-anchor="start" fill="#a8adb5" font-size="13">2</text>
+<text x="117" y="260" text-anchor="end" fill="#a8adb5" font-size="13">5 V</text>
+<rect x="204" y="10" width="106" height="198" rx="6" fill="#34373d" stroke="#70757f"/>
+<text x="257" y="28" text-anchor="middle" fill="#e4e4e4" font-size="13" font-weight="bold">ABI encoder</text>
+<text x="213" y="52" text-anchor="start" fill="#e4e4e4" font-size="13">GND</text>
+<text x="302" y="52" text-anchor="end" fill="#a8adb5" font-size="13">1</text>
+<text x="213" y="76" text-anchor="start" fill="#e4e4e4" font-size="13">A</text>
+<text x="302" y="76" text-anchor="end" fill="#a8adb5" font-size="13">2</text>
+<text x="213" y="100" text-anchor="start" fill="#e4e4e4" font-size="13">B</text>
+<text x="302" y="100" text-anchor="end" fill="#a8adb5" font-size="13">3</text>
+<text x="213" y="124" text-anchor="start" fill="#e4e4e4" font-size="13">Z</text>
+<text x="302" y="124" text-anchor="end" fill="#a8adb5" font-size="13">4</text>
+<text x="213" y="148" text-anchor="start" fill="#e4e4e4" font-size="13">PWM</text>
+<text x="302" y="148" text-anchor="end" fill="#a8adb5" font-size="13">5</text>
+<text x="213" y="172" text-anchor="start" fill="#e4e4e4" font-size="13">Temp</text>
+<text x="302" y="172" text-anchor="end" fill="#a8adb5" font-size="13">6</text>
+<text x="213" y="196" text-anchor="start" fill="#e4e4e4" font-size="13">5 V</text>
+<text x="302" y="196" text-anchor="end" fill="#a8adb5" font-size="13">7</text>
+<polyline points="126,48 204,48" fill="none" stroke="#26282c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,48 204,48" fill="none" stroke="#8b929c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,72 154,72 190,120 204,120" fill="none" stroke="#26282c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,72 154,72 190,120 204,120" fill="none" stroke="#539bf5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,96 204,96" fill="none" stroke="#26282c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,96 204,96" fill="none" stroke="#57ab5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,120 140,120 176,72 204,72" fill="none" stroke="#26282c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,120 140,120 176,72 204,72" fill="none" stroke="#d9b44a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,144 154,144 190,168 204,168" fill="none" stroke="#26282c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,144 154,144 190,168 204,168" fill="none" stroke="#b083f0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,168 154,168 190,192 204,192" fill="none" stroke="#26282c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,168 154,168 190,192 204,192" fill="none" stroke="#e5534b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,280 140,280 176,144 204,144" fill="none" stroke="#26282c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="126,280 140,280 176,144 204,144" fill="none" stroke="#e0823d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="126" cy="48" r="4" fill="#8b929c"/>
+<text x="32" y="52" text-anchor="start" fill="#a8adb5" font-size="13">1</text>
+<text x="117" y="52" text-anchor="end" fill="#e4e4e4" font-size="13">GND</text>
+<circle cx="204" cy="48" r="4" fill="#8b929c"/>
+<circle cx="126" cy="72" r="4" fill="#539bf5"/>
+<text x="32" y="76" text-anchor="start" fill="#a8adb5" font-size="13">2</text>
+<text x="117" y="76" text-anchor="end" fill="#e4e4e4" font-size="13">Hall 3</text>
+<circle cx="204" cy="120" r="4" fill="#539bf5"/>
+<circle cx="126" cy="96" r="4" fill="#57ab5a"/>
+<text x="32" y="100" text-anchor="start" fill="#a8adb5" font-size="13">3</text>
+<text x="117" y="100" text-anchor="end" fill="#e4e4e4" font-size="13">Hall 2</text>
+<circle cx="204" cy="96" r="4" fill="#57ab5a"/>
+<circle cx="126" cy="120" r="4" fill="#d9b44a"/>
+<text x="32" y="124" text-anchor="start" fill="#a8adb5" font-size="13">4</text>
+<text x="117" y="124" text-anchor="end" fill="#e4e4e4" font-size="13">Hall 1</text>
+<circle cx="204" cy="72" r="4" fill="#d9b44a"/>
+<circle cx="126" cy="144" r="4" fill="#b083f0"/>
+<text x="32" y="148" text-anchor="start" fill="#a8adb5" font-size="13">5</text>
+<text x="117" y="148" text-anchor="end" fill="#e4e4e4" font-size="13">Temp</text>
+<circle cx="204" cy="168" r="4" fill="#b083f0"/>
+<circle cx="126" cy="168" r="4" fill="#e5534b"/>
+<text x="32" y="172" text-anchor="start" fill="#a8adb5" font-size="13">6</text>
+<text x="117" y="172" text-anchor="end" fill="#e4e4e4" font-size="13">5 V</text>
+<circle cx="204" cy="192" r="4" fill="#e5534b"/>
+<circle cx="126" cy="280" r="4" fill="#e0823d"/>
+<text x="32" y="284" text-anchor="start" fill="#a8adb5" font-size="13">3</text>
+<text x="117" y="284" text-anchor="end" fill="#e4e4e4" font-size="13">Signal</text>
+<circle cx="204" cy="144" r="4" fill="#e0823d"/>
 </svg>

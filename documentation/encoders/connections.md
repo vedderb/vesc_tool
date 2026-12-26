@@ -1,12 +1,34 @@
 ---
 title: Encoder connections
-keywords: encoder wiring, connect encoder, maxim, pronto, classic, duet, minim adc1 adc2, sensor port, uart shared, encoder pinout, pins, hall port, hall sensor port, comm port, spi, sck, miso, cs, nss, hall1, hall2, hall3, 5v, 3.3v, supply, shielded cable, rs485, rs422, adc1, adc2, sin, cos, index, a b i z, abi encoder pwm, pwm + abi, pwm and abi, ppm input, cold start, pwm inverted, pwm wrong direction, swap a and b, qs motor, mt6816, wire colors, cable colors, red, black, yellow, green, blue, white, orange, brown, qs128, qs138, qs155, qs165, qs180, sia155
-sources: bldc encoder/encoder_cfg.c encoder_cfg_as504x encoder_cfg_amt22 encoder_cfg_ABI encoder_cfg_mt6816 encoder_cfg_bissc encoder_cfg_TS5700N8501, bldc encoder/encoder.c SENSOR_PORT_3V3 SENSOR_PORT_5V APP_ADC_UART, bldc hwconf/hw.h ENCODER_SIN_VOLTS HW_SPI_PORT_SCK, bldc hwconf/vesc/maxim/hw_maxim_core.c SENSOR_PORT_MODE_SINCOS HW_ADC_EXT3_PIN, bldc hwconf/vesc/classic/hw_classic_core.c SENSOR_PORT_MODE_SINCOS, bldc hwconf/vesc/minim/hw_minim_core.h HW_ADC_EXT2_PIN, bldc encoder/enc_pwm.c HW_ICU_DEV servodec_stop m_update_abi, bldc encoder/encoder.c ENCODER_TYPE_PWM_ABI SENSOR_PORT_MODE_PWM_ABI_INVERTED, res/config parameters_mcconf.xml m_sensor_port_mode
+keywords: encoder wiring, connect encoder, maxim, pronto, classic, duet, minim adc1 adc2, sensor port, uart shared, encoder pinout, pins, hall port, hall sensor port, comm port, spi, sck, miso, cs, nss, hall1, hall2, hall3, 5v, 3.3v, supply, shielded cable, rs485, rs422, adc1, adc2, sin, cos, index, a b i z, abi encoder pwm, pwm + abi, pwm and abi, ppm input, cold start, pwm inverted, pwm wrong direction, swap a and b, qs motor, mt6816, wire colors, cable colors, red, black, yellow, green, blue, white, orange, brown, qs128, qs138, qs155, qs165, qs180, sia155, pin order, pin numbers, pin 1, where is the sensor port, encoder as hall sensors, hall sensor mode, hall mode, hall emulation, mt6701, dual motor controller, duet encoder, pole pairs, i2c
+sources: bldc encoder/encoder_cfg.c encoder_cfg_as504x encoder_cfg_amt22 encoder_cfg_ABI encoder_cfg_mt6816 encoder_cfg_bissc encoder_cfg_TS5700N8501, bldc encoder/encoder.c SENSOR_PORT_3V3 SENSOR_PORT_5V APP_ADC_UART, bldc hwconf/hw.h ENCODER_SIN_VOLTS HW_SPI_PORT_SCK, bldc hwconf/vesc/maxim/hw_maxim_core.c SENSOR_PORT_MODE_SINCOS HW_ADC_EXT3_PIN, bldc hwconf/vesc/classic/hw_classic_core.c SENSOR_PORT_MODE_SINCOS, bldc hwconf/vesc/minim/hw_minim_core.h HW_ADC_EXT2_PIN, bldc encoder/enc_pwm.c HW_ICU_DEV servodec_stop m_update_abi, bldc encoder/encoder.c ENCODER_TYPE_PWM_ABI SENSOR_PORT_MODE_PWM_ABI_INVERTED, res/config parameters_mcconf.xml m_sensor_port_mode, vesc_pkg mt6701_config/main.lisp connect-encoder config-encoder conf-basics, vesc_pkg mt6701_config/ui.qml polePairs, bldc lispBM/lispif_vesc_extensions.c ext_i2c_start, bldc hwconf/vesc/duet/hw_duet_core.h HW_HALL_ENC_PIN1 HW_UART_RX_PIN
 ---
 
 # Encoder connections
 
 Which wire of the encoder goes to which pin, and which apps have to be off. The manual of the controller shows where the pins are.
+
+The numbers in the pictures are the pins on VESC Labs controllers. Other controllers can have another order.
+
+## Pins of the VESC Labs sensor port
+
+![The pins of the sensor port, and where it is on each controller](img/sensor-port.svg)
+
+VESC Minim, Classic, Classic+, Duet and Duet XS have a sensor port with 6 pins in the same order. The picture shows the controllers from above, with the pins in their colors. Pin 1 is GND.
+
+VESC Maxim, Maxim+ and Pronto have the same signals in the [39-pin connector](../controllers/39-pin-connector.md):
+
+| Signal | Sensor port | 39-pin connector |
+|---|---|---|
+| GND | 1 | 10, 23 or 36 |
+| Hall 3 | 2 | 34 |
+| Hall 2 | 3 | 21 |
+| Hall 1 | 4 | 8 |
+| Temp | 5 | 7 |
+| 5 V | 6 | 20 or 33 |
+
+- **PPM input:** pin 1 is GND, pin 2 is 5 V and pin 3 is the signal. On VESC Minim the signal is on pin 8 of the IO connector, and in the 39-pin connector on pin 35.
+- Older datasheets of VESC Classic+ count the pins of the sensor port from the other end, with 5 V as pin 1. The order is the same.
 
 ## Hall sensors
 
@@ -33,7 +55,7 @@ The supply is 5 V and GND from the same port. The AS5047 has a MOSI pin too, whi
 
 - **ABI:** connect the PWM signal of the encoder too when it has one, see [ABI encoder with PWM](#abi-encoder-with-pwm).
 - **VESC Minim** differs from the others, see [below](#vesc-minim).
-- **VESC Duet and Duet XS** only support hall sensors. The ABI encoder of VESC Labs works there in hall sensor mode, for motors with at most 32 poles. The package **VL ABI Encoder Config** sets it up.
+- **VESC Duet and Duet XS** only support hall sensors. The ABI encoder of VESC Labs works there [as hall sensors](#vesc-labs-abi-encoder-as-hall-sensors).
 - **VESC Maxim, Maxim+ and Pronto** share the sensor pins with the UART. From firmware 7.00 the UART pins are released by themselves when a sensor is used, and before that the UART app has to be turned off. For AMT22 and TLE5012 this works from firmware 8.00. The buttons for reverse and cruise control in the ADC app are on the same pins, so they cannot be used together with a sensor.
 - **VESC Pronto shipped until 2026-03-15**, with a green board: A and I of the ABI encoder are swapped on the board. Swap the two wires of the encoder. Later boards are black and correct.
 - **SPI encoders for the COMM port**, such as AS5X47U, MT6816, MT6835, MA782 and BiSS-C, do not work on VESC Labs controllers, as there is no SPI clock on a pin that the firmware can use for them. From firmware 8.00 they give the fault `ENCODER_SPI`. Use one of the types in the table.
@@ -50,6 +72,34 @@ If the ABI encoder has a PWM signal too, you almost always want to use it. A and
 4. Set **Encoder counts**. The ABI encoder of VESC Labs has 1024 counts. QS motors usually have 1024 pulses, which is 4096 counts, see [Encoder counts](setup.md#encoder-counts).
 
 The ABI encoder of VESC Labs has PWM. For an encoder without it, use **ABI Encoder**.
+
+## VESC Labs ABI encoder as hall sensors
+
+The ABI encoder of VESC Labs can send the signals of hall sensors too. That way it works with controllers that do not support ABI, such as VESC Duet and Duet XS. The position is less exact than with ABI at low speed, but better than with normal hall sensors, as the signals change at the right angles.
+
+You need to know how many poles the motor has, which is the number of magnets. The setting is the number of pole pairs, which is half of that. The encoder supports up to 16 pole pairs, so the motor can have at most 32 poles.
+
+First set the number of pole pairs. This is done once, and the encoder remembers it:
+
+![7-pin connector of the ABI encoder on the UART pins of the controller](img/abi-i2c.svg)
+
+1. Set the switch on the encoder to I2C.
+2. Connect the 7-pin connector of the encoder as in the picture. The connector is called AUX on VESC Duet, and IO on Duet XS, Classic and Classic+. On VESC Maxim, Maxim+ and Pronto connect A to Hall 1 and B to Hall 2 instead.
+3. Install **VL ABI Encoder Config** from **VESC Packages** on the controller.
+4. Open the tab **AppUi** on the page **Welcome & Wizards**, select the number of **Pole Pairs** and press **Write**. It is done when it says `Done!`. If it says `No response from encoder`, check the switch and the wires.
+5. Set the switch back to ABI.
+
+Then use the 6-pin connector of the encoder instead:
+
+![6-pin hall sensor connector of the ABI encoder on the sensor port](img/abi-hall.svg)
+
+1. Connect it to the sensor port, from pin 1 to pin 1, pin 2 to pin 2 and so on. Hall 1 and Hall 3 change places that way, which does not matter for hall sensors. PWM is not needed.
+2. Set **Sensor Port Mode** to **Hall Sensors**.
+3. Run **Setup Motors FOC**, which finds the hall sensors.
+
+- The temperature sensor of the motor can be connected to the 2-pin connector of the encoder. It then goes to Temp on the sensor port.
+- The setup over RX and TX turns off the UART app. Turn it on again if you use it.
+- For two motors, set up both encoders one after the other on the same connector. The package can be removed afterwards.
 
 ## Inverted PWM
 

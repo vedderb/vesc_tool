@@ -45,7 +45,8 @@ for f in glob.glob(ROOT + "/*.ui") + glob.glob(ROOT + "/pages/*.ui") + glob.glob
     for e in ET.parse(f).getroot().iter("string"):
         texts.add(norm(e.text or ""))
 for f in (glob.glob(ROOT + "/*.cpp") + glob.glob(ROOT + "/pages/*.cpp") + glob.glob(ROOT + "/widgets/*.cpp") +
-          glob.glob(ROOT + "/llm/*.cpp") + glob.glob(ROOT + "/mobile/*.qml") + glob.glob(ROOT + "/res/qml/*.qml")):
+          glob.glob(ROOT + "/llm/*.cpp") + glob.glob(ROOT + "/mobile/*.qml") + glob.glob(ROOT + "/res/qml/*.qml") +
+          [WS + "/vesc_pkg/mt6701_config/ui.qml"]):
     texts.update(norm(m) for m in re.findall(r'"((?:[^"\\\n]|\\.)*)"', read(f)))
 texts.update(norm(os.path.basename(f)) for f in glob.glob(ROOT + "/res/qml/Examples/*"))
 for f in glob.glob(WS + "/vesc_pkg/*/pkgdesc.qml"):
@@ -360,10 +361,9 @@ def labels(name):
 table = read(HERE + "/encoders/connections.md")
 for name, row in (("abi", "ABI Encoder"), ("sin-cos", "Sin/Cos Encoder, not on Minim"), ("as5047", "AS5047 Encoder")):
     cells = [c.strip().lower() for c in re.search(r"^\| %s \|(.*)\|$" % re.escape(row), table, re.M).group(1).split("|")]
-    there = dict(r for r in labels("encoders/img/%s.svg" % name) if len(r) == 2)
     for i, cell in enumerate(cells):
-        said = there.get("Hall %d" % (i + 1), "not used").lower()
-        check(said.split(" ")[0] == cell.split(" ")[0], "%s.svg: Hall %d is %s, and %s in the table" % (name, i + 1, said, cell))
+        said = draw_images.ENCODERS[name][2].get("Hall %d" % (i + 1), "not used")
+        check(re.search(r"\b%s\b" % said, cell, re.I), "%s.svg: Hall %d is %s, and %s in the table" % (name, i + 1, said, cell))
 
 page = read(HERE + "/controllers/39-pin-connector.md")
 order = {}
@@ -371,6 +371,12 @@ for numbers, name in re.findall(r"((?:\d+ and )?\d+) ([^,]+?)(?:,|\.\n)", page.s
     for n in numbers.split(" and "):
         order[int(n)] = name.lower()
 check(sorted(order) == list(range(1, 40)), "39-pin-connector.md: the list has the pins %s" % sorted(order))
+# The pins of the sensor port, and the same signals in the 39-pin connector
+rows = re.findall(r"^\| ([\w ]+) \| (\d) \| ([\d, or]+) \|$", table, re.M)
+check([(int(n), name) for name, n, _ in rows] == [pin[:2] for pin in draw_images.PORT], "connections.md: the pins of the sensor port differ from the picture")
+for name, _, numbers in rows:
+    for n in re.findall(r"\d+", numbers):
+        check(order[int(n)].replace("motor temperature sensor", "temp").startswith(name.lower()), "connections.md: pin %s of the 39-pin connector is not %s" % (n, name))
 # What the list calls the pins that have a shorter name in the picture
 short = {"aux 2": "switched output aux 2", "motor temp.": "motor temperature sensor", "express 9": "pin 9 of the express", "hall 1, rx": "hall 1",
          "hall 2, tx": "hall 2", "adc1 throttle": "adc1", "adc2 brake": "adc2", "servo, ppm": "servo input", "indicator l": "left indicator switch",

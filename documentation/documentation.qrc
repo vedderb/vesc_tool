@@ -42,9 +42,12 @@
         <file>encoders/connections.md</file>
         <file>encoders/setup.md</file>
         <file>encoders/troubleshooting.md</file>
+        <file>encoders/img/abi-hall.svg</file>
+        <file>encoders/img/abi-i2c.svg</file>
         <file>encoders/img/abi.svg</file>
         <file>encoders/img/as5047.svg</file>
         <file>encoders/img/hall-sensors.svg</file>
+        <file>encoders/img/sensor-port.svg</file>
         <file>encoders/img/sin-cos.svg</file>
         <file>faults/README.md</file>
         <file>faults/current.md</file>

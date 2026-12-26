@@ -489,24 +489,120 @@ def minim_outputs():
     return p.svg(last + 28)
 
 
-HALLS = [("", "Hall 1", YELLOW), ("", "Hall 2", GREEN), ("", "Hall 3", BLUE)]
+# The connectors of VESC Labs: the number, name and color of each pin, in the order in which they are
+PORT = ((1, "GND", GREY), (2, "Hall 3", BLUE), (3, "Hall 2", GREEN), (4, "Hall 1", YELLOW), (5, "Temp", VIOLET), (6, "5 V", RED))
+PPM = ((1, "GND", GREY), (2, "5 V", RED), (3, "Signal", ORANGE))
+UART = ((1, "5 V", RED), (2, "3.3 V", None), (3, "GND", GREY), (4, "ADC1", None), (5, "TX", GREEN), (6, "RX", YELLOW), (7, "ADC2", None),
+        (8, "", None))
+ABI = ((1, "GND"), (2, "A"), (3, "B"), (4, "Z"), (5, "PWM"), (6, "Temp"), (7, "5 V"))
+ABI_HALL = ((1, "GND"), (2, "H1"), (3, "H2"), (4, "H3"), (5, "Temp"), (6, "5 V"))
+SIN_COS = ((1, "GND"), (2, "Sin"), (3, "Cos"), (4, "Vref"), (5, "Temp"), (6, "5 V"))
 
 
-def encoder(title, *signals):
-    return wiring("Sensor port", [(title, supply() + [(n, name, s, c) for (n, name, c), s in zip(HALLS, signals)])])
+def parts(*names):
+    """Something without a connector of its own, with its wires next to the pins of the sensor port"""
+    return tuple(("", name) for name in names)
 
 
-def abi():
-    """The PWM signal of the encoder is on another input than the rest"""
-    p, y = Picture(), 10
-    boxes = (("Sensor port", supply() + [("", "Hall 1", "A", YELLOW), ("", "Hall 2", "B", GREEN), ("", "Hall 3", "Index (I, Z)", BLUE)]),
-             ("PPM input", [("", "Signal", "PWM", VIOLET)]))
-    p.box(204, 10, 106, sum(40 + ROW * len(rows) for _, rows in boxes) - 10, "ABI encoder")
-    for title, rows in boxes:
-        p.box(10, y, 116, 30 + ROW * len(rows), title)
-        p.wires(y, rows)
-        y += 40 + ROW * len(rows)
-    return p.svg(y)
+def connectors(left, right, wires):
+    """Connectors with all pins in their places, and the wires between them.
+
+    left: [(title, pins with colors)], right: (title, pins), wires: {pin to the left: pin to the right}. A name that is there
+    more than once is the first of them.
+    """
+    p, y, places, there = Picture(), 10, {}, {}
+    for title, pins in left:
+        p.box(10, y, 116, 30 + ROW * len(pins), title)
+        for i, (number, name, color) in enumerate(pins):
+            if name in wires and name not in places:
+                places[name] = number, y + 38 + ROW * i, color
+            else:
+                p.text(32, y + 42 + ROW * i, str(number), color=MUTED)
+                p.text(117, y + 42 + ROW * i, name, "end", color=MUTED)
+        y += 40 + ROW * len(pins)
+    height = 30 + ROW * len(right[1])
+    p.box(204, 10, 106, height, right[0])
+    for i, (number, name) in enumerate(right[1]):
+        there.setdefault(name, 48 + ROW * i)
+        color = TEXT if name in wires.values() else MUTED
+        p.text(213, 52 + ROW * i, name, color=color)
+        p.text(302, 52 + ROW * i, str(number), "end", color=MUTED)
+    for name, to in wires.items():
+        # Wires that go up change their row a bit earlier than those that go down, so that they cross and do not cover each other
+        (number, start, color), end = places[name], there[to]
+        x = 140 if end < start else 154
+        points = ((126, start), (204, end)) if start == end else ((126, start), (x, start), (x + 36, end), (204, end))
+        p.line(BACK, *points, width=7)
+        p.line(color, *points)
+    for name, to in wires.items():
+        number, start, color = places[name]
+        p.pin(126, start, str(number), name, color)
+        p.dot(204, there[to], color)
+    return p.svg(max(y, height + 20))
+
+
+def sensor_port():
+    """The pins of the sensor port, and where it is on each controller"""
+    p, s = Picture(), 7
+
+    def strip(x, y, pins, down=False):
+        for i, (_, _, color) in enumerate(pins):
+            p.out.append('<rect x="%g" y="%g" width="%g" height="%g" fill="%s"/>' % (
+                (x, y + s * i, s + 3, s - 1, color) if down else (x + s * i, y, s - 1, s + 3, color)))
+
+    def controller(x, y, w, h, name, ty, phases=(), pads=(), xt90=None):
+        for dx in phases:
+            p.line(EDGE, (x + dx, y - 11), (x + dx, y), width=6)
+        p.box(x, y, w, h)
+        for dx, dy in pads:
+            p.out.append('<circle cx="%g" cy="%g" r="2.6" fill="none" stroke="%s" stroke-width="2"/>' % (x + dx, y + dy, EDGE))
+        if xt90 is not None:
+            p.out.append('<rect x="%g" y="%g" width="24" height="12" rx="2" fill="%s"/>' % (x + xt90, y + h - 6, EDGE))
+        p.text(x + w / 2, y + ty, name, "middle", bold=True)
+
+    for i, (number, name, color) in enumerate(PORT):
+        x = 10 + 50 * i
+        p.out.append('<rect x="%g" y="10" width="48" height="42" rx="3" fill="%s"/>' % (x + 1, BOX))
+        p.out.append('<rect x="%g" y="10" width="48" height="17" rx="3" fill="%s"/>' % (x + 1, color))
+        p.text(x + 25, 23, str(number), "middle", BACK, 12, True)
+        p.text(x + 25, 44, name, "middle", size=12)
+    back, ppm = PORT[::-1], PPM[::-1]
+    controller(10, 76, 78, 120, "Minim", 66, pads=((26, 108), (44, 108), (62, 108)))
+    strip(18, 106, back)
+    controller(98, 76, 78, 120, "Classic", 66, phases=(54, 63, 72), xt90=8)
+    strip(104, 82, PORT)
+    p.text(145, 171, "PPM", "end", size=12, color=MUTED)
+    strip(149, 162, ppm)
+    controller(186, 76, 124, 90, "Classic+", 46, phases=(20, 58, 96), xt90=12)
+    strip(294, 82, back, True)
+    p.text(248, 158, "PPM", "end", size=12, color=MUTED)
+    strip(252, 140, ppm, True)
+    p.out.append('<rect x="268" y="160" width="24" height="12" rx="2" fill="%s"/>' % EDGE)
+    six = (7, 15, 23, 122, 130, 138)
+    controller(10, 222, 145, 78, "Duet", 50, phases=six, xt90=60)
+    p.text(121, 288, "PWM", "end", size=12, color=MUTED)
+    strip(125, 279, ppm)
+    controller(165, 222, 145, 92, "Duet XS", 50, pads=tuple((dx, 11) for dx in six))
+    strip(256, 293, ppm)
+    p.text(252, 302, "PPM", "end", size=12, color=MUTED)
+    for x in (39, 85, 194, 240):
+        strip(x, 228, PORT)
+    return p.svg(324)
+
+
+# Wires of the pictures on the page about encoder connections. check_ui.py compares them with its tables.
+ENCODERS = {
+    "hall-sensors": ([("Sensor port", PORT)], ("Motor", parts("GND", "Hall sensor", "Hall sensor ", "Hall sensor  ", "Temp. sensor", "5 V")), {
+        "GND": "GND", "Hall 3": "Hall sensor", "Hall 2": "Hall sensor ", "Hall 1": "Hall sensor  ", "Temp": "Temp. sensor", "5 V": "5 V"}),
+    "abi": ([("Sensor port", PORT), ("PPM input", PPM)], ("ABI encoder", ABI), {
+        "GND": "GND", "Hall 3": "Z", "Hall 2": "B", "Hall 1": "A", "Temp": "Temp", "5 V": "5 V", "Signal": "PWM"}),
+    "abi-i2c": ([("IO or AUX", UART)], ("ABI encoder", ABI[::-1]), {"5 V": "5 V", "GND": "GND", "TX": "B", "RX": "A"}),
+    "abi-hall": ([("Sensor port", PORT)], ("ABI encoder", ABI_HALL), {
+        "GND": "GND", "Hall 3": "H1", "Hall 2": "H2", "Hall 1": "H3", "Temp": "Temp", "5 V": "5 V"}),
+    "sin-cos": ([("Sensor port", PORT)], ("Sin/cos", SIN_COS), {"GND": "GND", "Hall 2": "Cos", "Hall 1": "Sin", "Temp": "Temp", "5 V": "5 V"}),
+    "as5047": ([("Sensor port", PORT)], ("AS5047", parts("GND", "CS", "MISO", "SCK", "", "5 V")), {
+        "GND": "GND", "Hall 3": "CS", "Hall 2": "MISO", "Hall 1": "SCK", "5 V": "5 V"}),
+}
 
 
 PICTURES = {
@@ -518,12 +614,8 @@ PICTURES = {
     "can/img/split-packet.svg": split_packet,
     "can/img/bms-cells.svg": bms_cells,
     "can/img/lispbm-frame.svg": lispbm_frame,
-    "encoders/img/hall-sensors.svg": lambda: wiring("Sensor port", [("Motor", supply() + [
-        ("", "Hall 1", "Hall", YELLOW), ("", "Hall 2", "Hall", GREEN), ("", "Hall 3", "Hall", BLUE),
-        ("", "Temp", "Temp. sensor", VIOLET)])]),
-    "encoders/img/abi.svg": abi,
-    "encoders/img/sin-cos.svg": lambda: encoder("Sin/cos", "Sin", "Cos"),
-    "encoders/img/as5047.svg": lambda: encoder("AS5047", "SCK", "MISO", "CS"),
+    "encoders/img/sensor-port.svg": sensor_port,
+    **{"encoders/img/%s.svg" % name: (lambda drawn=drawn: connectors(*drawn)) for name, drawn in ENCODERS.items()},
     "faults/img/led-blinks.svg": led_blinks,
     "faults/img/temperature.svg": lambda: temperature((("76",), ("85",), ("89",), ("100 °C",))),
     "faults/img/battery-voltage.svg": battery,

@@ -2,7 +2,17 @@
 
 The simulated vehicle of the Virtual VESC has a Dash35B, Dash35S or Dash16 on CAN ID 4. It runs LispBM code and packages for these displays without changes, with the memory of the real display and at about its speed. Use it to try a package before it is on a display, and to write new ones.
 
-## In VESC Tool
+## From the LispBM page
+
+The arrow at the **Upload** button of the LispBM Scripting page selects where the button runs the code. Select one of the simulated displays, and the button starts the open file with its imports on it and opens the window of the display. It does the same again each time, and the window stays where it is.
+
+This works without a connection, and also while another device is connected, which gets nothing of it. What the code prints is in the console, and so is **Report in Console**. Nothing is stored, except what the code writes to the EEPROM, which is kept until the window is closed. That also stops the simulation.
+
+While a display is selected the REPL below the console, **Run** and **Stop**, and the shortcuts that run the selected code or the whole file are for that display too, and never for the connected device. The prompt shows its name, such as `Dash35S>`. Special commands such as `:info` and `:ctxs` work as well. **Stream**, **Read** and **Erase** are only for a connected device, so they are off.
+
+The rest of the vehicle runs too, with the code that is installed on the Virtual VESC. Connect to it to change the throttle or to install the Dash ESC package.
+
+## With the Virtual VESC
 
 1. Connect to the Virtual VESC and open its Sim page.
 2. Select the display under **Display**.
@@ -12,7 +22,7 @@ The page shows the picture and has the buttons, which can be held. **Double** pr
 
 Without the Dash ESC package on the ESC the display packages show the speed in kERPM, as they do not know the motor poles, the gearing and the wheel. With Dash ESC they show km/h or mph.
 
-The display that runs a package needs 10 to 30 % of one processor core of a laptop, and up to about 75 % when its code is busy all the time. It needs nothing without code or when VESC Tool is not connected to the Virtual VESC.
+The display that runs a package needs 10 to 30 % of one processor core of a laptop, and up to about 75 % when its code is busy all the time. It needs nothing without code, or when VESC Tool is not connected to the Virtual VESC and the window of a display from the LispBM page is closed.
 
 The bars show the processor load, the LispBM memory and the heap. Below them are the errors that were printed, and what would be a problem on the display. **Report in Terminal** prints more in the VESC Terminal, such as the load of each thread.
 

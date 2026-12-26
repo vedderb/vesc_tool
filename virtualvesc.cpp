@@ -119,8 +119,7 @@ VirtualVesc::VirtualVesc(VirtualVesc *main, int canId, HW_TYPE hwType, const QSt
         mCodeDir = mMain->mCodeDir + "/can" + QString::number(mCanId);
 #ifdef HAS_LISPBM
         if (mCanId == DASH_CAN_ID) {
-            QFile type(mMain->mCodeDir + "/dash");
-            dashCreate(type.open(QIODevice::ReadOnly) ? type.readAll().trimmed().toInt() : 0);
+            dashCreate(mMain->dashStored());
         }
 #endif
         loadCode();
@@ -180,6 +179,7 @@ void VirtualVesc::setDataDir(const QString &dir)
 
 void VirtualVesc::processData(const QByteArray &data)
 {
+    mConnected = true;
     start(); // Connecting powers on the vehicle
     mPacket->processData(data);
 }
@@ -199,7 +199,7 @@ void VirtualVesc::start()
     }
 }
 
-void VirtualVesc::resetState()
+void VirtualVesc::stop()
 {
     if (mSimTimer) {
         mSimTimer->stop();
@@ -207,6 +207,14 @@ void VirtualVesc::resetState()
         for (auto v: devices()) {
             v->lispStop();
         }
+    }
+}
+
+void VirtualVesc::resetState()
+{
+    mConnected = false;
+    if (!mDashRun) {
+        stop();
     }
 
     mPacket->resetState();
@@ -962,8 +970,9 @@ void VirtualVesc::processPacket(QByteArray &data)
 
 void VirtualVesc::sendReply(const VByteArray &vb)
 {
-    // Delayed replies are dropped after disconnecting, and the CAN devices cannot reply without the bus
-    if (!root()->mSimTimer->isActive() || (mMain && !root()->mCanOn)) {
+    // Delayed replies are dropped after disconnecting, and the CAN devices cannot reply without the bus. The simulation
+    // can also run while VESC Tool is connected to something else, which must not get mixed up with it.
+    if (!root()->mConnected || !root()->mSimTimer->isActive() || (mMain && !root()->mCanOn)) {
         return;
     }
 
@@ -1120,7 +1129,11 @@ void VirtualVesc::terminalCmd(const QString &cmd)
             if (val == "reset") {
                 dash()->reportReset();
             } else {
-                print(QString::fromLatin1(dash()->reportText().c_str()));
+                const QString text = QString::fromLatin1(dash()->reportText().c_str());
+                print(text);
+                if (root->mDashRun && !root->mConnected) {
+                    emit root->lispPrint(DASH_CAN_ID, text); // There is no terminal
+                }
             }
             return;
         } else if (sub == "dash" && dash() && dashIds().contains(val) && (args.size() == 3 || args.at(3) == "new")) {
@@ -1387,6 +1400,10 @@ void VirtualVesc::loadCode()
 
 void VirtualVesc::saveCode()
 {
+    if (mDash && root()->mDashRun) {
+        return;
+    }
+
     QDir().mkpath(mCodeDir);
 
     auto save = [this](const QString &name, const QByteArray &slot) {

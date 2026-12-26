@@ -165,11 +165,10 @@ int DashCli::run(int argc, char *argv[])
     }
 
     vesc.start();
-    if (!codeMain.isEmpty()) {
-        vesc.storeLisp(-1, codeMain);
-    }
-    if (!code.isEmpty()) {
-        vesc.storeLisp(VirtualVesc::DASH_CAN_ID, code);
+    if ((!codeMain.isEmpty() && !vesc.storeLisp(-1, codeMain)) ||
+        (!code.isEmpty() && !vesc.storeLisp(VirtualVesc::DASH_CAN_ID, code))) {
+        fprintf(stderr, "The code does not fit on the device\n");
+        return 1;
     }
 
     const double end = time > 0.0 ? time : (tcpPort >= 0 ? INFINITY : 10.0);
@@ -191,7 +190,7 @@ int DashCli::run(int argc, char *argv[])
                 out(now, (ok ? "Saved " : "Problem: could not save ") + a.arg);
             } else if (a.name == "lisp") {
                 out(now, a.arg);
-                dash->eval(a.arg.toLatin1().constData(), false);
+                dash->eval(a.arg.toUtf8().constData(), false);
             } else if (a.name == "sim") {
                 vesc.terminalCmd("sim " + a.arg);
             } else if (a.name == "report") {

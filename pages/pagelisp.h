@@ -67,7 +67,6 @@ private slots:
     void on_docButton_clicked();
     void on_replEdit_returnPressed();
     void on_replHelpButton_clicked();
-    void on_simulateBox_toggled(bool checked);
     void on_streamButton_clicked();
     void on_recentFilterEdit_textChanged(const QString &arg1);
     void on_exampleFilterEdit_textChanged(const QString &arg1);
@@ -83,6 +82,7 @@ private:
     QMap<QString, QVector<QPair<qint64, double> > > mBindingData;
     CodeLoader mLoader;
     LispTrial *mSimulation;
+    int mUploadDash; // The simulated display that the Upload button runs the code on, -1 for the connected device
 #ifdef HAS_LISP_ASSISTANT
     LispAssistant *mAssistant;
 #endif
@@ -106,6 +106,15 @@ private:
     void simulate(const QString &expression, int setupEnd);
     void showSimulated(const LispTrial::Result &res);
     void printNote(const QString &text);
+    void createUploadMenu();
+    void setUploadDash(int dash);
+    void runOnDash();
+    void dashPrint(int canId, const QString &str);
+    QByteArray packCode(bool compile);
+    void setRunning(bool running);
+    void evalCode(const QString &code, bool program);
+    VirtualVesc *runningDash();
+    void updateReplPrompt();
 
 };
 

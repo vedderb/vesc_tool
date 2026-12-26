@@ -85,14 +85,30 @@ public:
     static constexpr int DASH_CAN_ID = 4;
     DashSim *dash();
     void dashSelect(int type, bool factoryNew = false);
+    static QStringList dashNames();
+
+    // Runs Lisp code as packed by the CodeLoader on a display, also without a connection to the Virtual VESC. Nothing
+    // is stored: with dashRunEnd, which closing the window of the display calls too, the display is again the one that
+    // was selected, with its code. Returns false when the code does not fit.
+    bool dashRun(int type, const QByteArray &payload);
+    void dashRunEnd();
+    int dashRunning(); // The type of the display that runs code from dashRun, -1 without one
+    // For the code from dashRun: the buttons Run and Stop, and the REPL
+    void dashSetRunning(bool running);
+    void dashEval(const QString &str, bool program);
+
+    // The simulation in this program, nullptr when there is none or it has no display
+    static VirtualVesc *withDash();
 
     // Runs a sim terminal command here, whichever CAN device VESC Tool talks to. Returns false when the simulation does
     // not run in this program.
     static bool simCmd(const QString &cmd);
     static bool simOn();
+    static bool terminalOn(); // It prints in the VESC Terminal, as VESC Tool is connected to it
 
     // Stores Lisp code as packed by the CodeLoader on a device and starts it. A canId of -1 is the main VESC.
-    void storeLisp(int canId, const QByteArray &payload);
+    // Returns false if the code does not fit.
+    bool storeLisp(int canId, const QByteArray &payload);
 
     // Powers on the vehicle, which the first packet also does
     void start();
@@ -133,8 +149,14 @@ private:
     int canId();
     void lispStart(bool loadCode);
     void lispStop();
+    void lispSetRunning(bool running);
+    void lispEval(const QByteArray &str, bool program);
+    void lispOut(const QByteArray &str);
     void lispMock();
     void dashCreate(int type);
+    int dashStored() const;
+    void dashSwap(int type, bool factoryNew, bool run);
+    void stop();
     void dashDelete();
     static QStringList dashIds();
     VirtualVesc *vescOnBus(int canId);
@@ -199,6 +221,9 @@ private:
     QStringList mFaultLog;
     QVector<VByteArray> mSamples;
 
+    // Main VESC: VESC Tool talks to it, and the display runs code from dashRun
+    bool mConnected = false;
+    bool mDashRun = false;
 };
 
 // The display of a CAN device, for the Sim page and the window that it opens. For the simulated chip dash is what it is
@@ -214,8 +239,9 @@ class VirtualDisplay : public QQuickPaintedItem
 public:
     explicit VirtualDisplay(QQuickItem *parent = nullptr);
     void paint(QPainter *painter) override;
-    bool windowOpen() const;
+    static bool windowOpen();
     void setWindowOpen(bool open);
+    static void openWindow(QWindow *owner); // Stays above the owner, and where it is when it is open already
 
     Q_INVOKABLE bool sim(const QString &cmd) { return VirtualVesc::simCmd(cmd); }
 

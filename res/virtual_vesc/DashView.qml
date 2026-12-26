@@ -275,7 +275,7 @@ FocusScope {
 
             Button {
                 focusPolicy: Qt.NoFocus
-                text: "Report in Terminal"
+                text: view.dash.terminal === false ? "Report in Console" : "Report in Terminal"
                 onClicked: view.sim("report")
             }
 

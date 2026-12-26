@@ -116,6 +116,7 @@ private:
     QString mTaskId;
     QString mContext;
     QString mPlatform; // Of the connected device, or without one what the requests name
+    QString mTarget; // The description of the connected device
     bool mConnected = false;
     bool mNamed = false; // The last request names it
     QString mFirmware;

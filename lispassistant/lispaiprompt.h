@@ -73,6 +73,9 @@ public:
     // The functions that code calls and that the request says to do without, as in "it does not have set-servo", or
     // that platform does not have
     static QStringList unwanted(const QString &request, const QString &code, const QString &platform = QString());
+    // The outputs of the 39-pin connector that a request is about, as the numbers of their pins. have is all that can name
+    // a controller with that connector.
+    static QStringList outputs(const QString &request, const QString &have, const QString &platform);
     // If the request is for a new function that may only calculate with numbers and bytes. Small models write those
     // better in C, which VESC Tool translates to LispBM.
     static bool asksForFunction(const LispAiTask &task, const QString &request, const LispAiEdit &edit);

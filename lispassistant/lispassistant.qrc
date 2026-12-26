@@ -80,6 +80,8 @@
         <file alias="esp_servo.lisp">recipes/esp_servo.lisp</file>
         <file alias="fade.c">recipes/fade.c</file>
         <file alias="fade.lisp">recipes/fade.lisp</file>
+        <file alias="gpio_blink_while.c">recipes/gpio_blink_while.c</file>
+        <file alias="gpio_blink_while.lisp">recipes/gpio_blink_while.lisp</file>
         <file alias="gpio_button.c">recipes/gpio_button.c</file>
         <file alias="gpio_button.lisp">recipes/gpio_button.lisp</file>
         <file alias="gpio_output.c">recipes/gpio_output.c</file>

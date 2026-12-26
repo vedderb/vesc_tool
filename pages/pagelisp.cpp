@@ -446,7 +446,8 @@ void PageLisp::updateTarget(ScriptEditor *editor)
         device.hwType = HW_TYPE_CUSTOM_MODULE;
     }
     if (editor) {
-        editor->setLispTarget(LispCheck::platform(device), LispCheck::firmware(device));
+        editor->setLispTarget(LispCheck::platform(device), LispCheck::firmware(device),
+                              VirtualVesc::dashNames().value(mUploadDash));
     }
 }
 

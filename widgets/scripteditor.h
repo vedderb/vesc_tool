@@ -53,8 +53,9 @@ public:
     bool hasUnsavedContent();
     bool gotoDefinition(QString symbol);
     void jumpTo(int start, int end);
-    // ESC or Express and the firmware version for the check of the code, empty without a connected device
-    void setLispTarget(const QString &platform, const QString &firmware);
+    // ESC or Express and the firmware version for the check of the code, empty without a connected device. simulated is
+    // the name of the simulated display when the Upload button is set to one, which is then what the code is checked for.
+    void setLispTarget(const QString &platform, const QString &firmware, const QString &simulated);
 
     bool isDirty = false;
 
@@ -101,6 +102,7 @@ private:
     QString mMarkerSettings;
     QString mPlatform;
     QString mFirmware;
+    QString mSimulated;
     QList<QTextEdit::ExtraSelection> mMarkers;
     QToolButton *mRunButton = nullptr;
     QTimer mRunTimer;

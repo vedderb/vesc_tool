@@ -54,12 +54,12 @@ public:
     const LispIndex &index = LispIndex::instance();
     QSet<QString> reported;
 
-    void issue(int line, const QString &key, const QString &text, bool error, bool unknown = false) {
+    void issue(int line, const QString &key, const QString &text, bool error, bool unknown = false, bool device = false) {
         if (reported.contains(key)) {
             return;
         }
         reported.insert(key);
-        issues.append({line, text, error, unknown});
+        issues.append({line, text, error, unknown, device});
     }
 
     bool isBound(const QString &s) const {
@@ -383,13 +383,13 @@ public:
                   .arg(head.line).arg(name, f->platforms, platform, name == "set-servo" && platform == "Express" ?
                        " There a servo gets its pulses from `(pwm-start 50 0.075 channel pin 14)` once before the loop "
                        "and `(pwm-set-duty (/ ms 20.0) channel)`, as a period is 20 ms at 50 Hz." :
-                       suggestions(name)), true);
+                       suggestions(name)), true, false, true);
         }
 
         if (!firmware.isEmpty() && !f->firmware.isEmpty() && LispIndex::compareVersions(firmware, f->firmware) < 0) {
             issue(head.line, "firmware " + name,
                   QString("Line %1: `%2` needs firmware %3, but the device has firmware %4.")
-                  .arg(head.line).arg(name, f->firmware, firmware), true);
+                  .arg(head.line).arg(name, f->firmware, firmware), true, false, true);
         }
 
         // Only simple signatures: optional arguments start with opt, and those that only VESC Express has with express
@@ -1014,7 +1014,8 @@ void Rules::reserved()
                     QString("Line %1: `%2` is %3, so it cannot be the name of a %4. Use another name, such as `%2-value`.")
                     .arg(b.line).arg(b.name, b.name == "t" ? "true in LispBM" : (b.name == "nil" ? "false in LispBM" :
                                                                                          "a function of LispBM"),
-                                     b.function ? "function" : "variable"), true);
+                                     b.function ? "function" : "variable"), true, false,
+                    !c.index.isReserved(b.name, QString(), QString()));
         }
     }
 }

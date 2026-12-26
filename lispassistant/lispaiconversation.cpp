@@ -133,6 +133,7 @@ void LispAiConversation::begin(const LispAiTask &task, const QString &request, c
     mFileShown = !task.writesCode || (!edit.isEmpty() && edit.isAbout(request));
     const QString named = mConnected ? QString() : LispAiPrompt::namedPlatform(mRequest);
     const QString tgt = named.isEmpty() ? target : LispAiPrompt::namedTarget(named);
+    mTarget = tgt;
     mPlatform = mConnected ? platform : named;
     mNamed = !named.isEmpty();
     LlmLog::add("request", {{"task", mTask.id}, {"request", mRequest}, {"target", tgt}, {"platform", mPlatform},
@@ -547,13 +548,27 @@ static QList<LispCheck::Issue> pwmPinIssues(const QString &request, const QStrin
     return res;
 }
 
+// Small models sometimes take a pin of the processor for an output of the 39-pin connector, which only its library has
+static QList<LispCheck::Issue> outputIssues(const QStringList &pins, const QString &code)
+{
+    static const QRegularExpression libraryRx("\\(io-(write|pwm|read)\\s");
+    if (pins.isEmpty() || code.contains(libraryRx)) {
+        return QList<LispCheck::Issue>();
+    }
+    return {{0, QObject::tr("Pin %1 is an output of the 39-pin connector and not a pin of the processor, so use (io-write %1 1) "
+                            "to turn it on, (io-write %1 0) to turn it off or (io-pwm %1 500 duty) to dim it.")
+             .arg(pins.first()), true}};
+}
+
 // The problems of the code of an answer, with the lines as they are in that code
 QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
 {
     const QString context = contextOf(code);
-    const auto pwmPins = mPlatform == "Express" ? pwmPinIssues(mRequest, code) : QList<LispCheck::Issue>();
+    const auto pinIssues = mPlatform == "Express" ? pwmPinIssues(mRequest, code) :
+            outputIssues(LispAiPrompt::outputs(mRequest, mRequest + " " + mTarget + " " + mEdit.file, mPlatform),
+                         code + (mInFile ? mEdit.file : QString()));
     if (!mInFile) {
-        return LispCheck::check(code, context, mPlatform, mFirmware) + pwmPins;
+        return LispCheck::check(code, context, mPlatform, mFirmware) + pinIssues;
     }
 
     auto parts = mEdit.parts(code, &mAnswer.where);
@@ -571,7 +586,7 @@ QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
     }
 
     const QStringList lines = mAnswer.file.split('\n');
-    QList<LispCheck::Issue> res = pwmPins;
+    QList<LispCheck::Issue> res = pinIssues;
     for (const auto &name: mEdit.changedGlobals(parts)) {
         res.append({0, tr("`%1` is a global that the rest of the file uses with another value. Leave it as it is and use a "
                           "new name or the number itself in the selected code.").arg(name), true});
@@ -928,6 +943,18 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
             setCode(fixed);
             notes.append({0, tr("The lines that import the library were moved to the start, as the code used its "
                                 "functions before them."), false});
+        }
+
+        // The library of the 39-pin connector has to be started too, which small models leave out even when told
+        if (!mInFile && !syntaxError() && LispIndex::instance().libraryInit(a.code, QString()) == "io-init") {
+            static const QRegularExpression loadRx("\\(import\\s+\"[^\"]*/lib_io_39p/[^\"]*\"\\s+'([^\\s()]+)\\s*\\)\\s*"
+                                                   "\\(read-eval-program\\s+\\1\\s*\\)");
+            const auto load = loadRx.match(a.code);
+            if (load.hasMatch()) {
+                setCode(QString(a.code).insert(load.capturedEnd(), "\n\n(io-init 2)"));
+                notes.append({0, tr("`(io-init 2)` was added, which starts the library. 2 is the CAN ID of the Express that "
+                                    "is built into the controller, so change it if yours is different."), false});
+            }
         }
 
         QStringList added;

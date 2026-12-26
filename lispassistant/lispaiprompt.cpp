@@ -673,6 +673,11 @@ QString unitsOf(const QString &request, const QString &code, const QString &plat
                    "four. i is signed. Big endian is the default, and 'little-endian at the end changes that, as in "
                    "(bufget-i16 data 0 'little-endian)");
     }
+    // The list of the pins in the documentation is longer than what is shown of it
+    static const QRegularExpression ppmPin("\\bppm[- ]pin\\b", opt);
+    if (platform != "Express" && ppmPin.match(request).hasMatch()) {
+        res.append("the PPM pin is 'pin-ppm for the gpio functions");
+    }
     const QString servo = servoOf(request, platform);
     if (!servo.isEmpty()) {
         res.append(servo);
@@ -693,7 +698,8 @@ QString timingOf(const QString &request)
     static const QRegularExpression every("\\b(?:every|each)\\s+(?:" + number + "\\s*)?" + unit + "\\b", opt);
     static const QRegularExpression cycle("\\b" + number + "\\s*" + unit + "\\s+(?:for|per)\\s+(?:(?:each|every|one|a)\\s+)?"
                                           "(?:cycle|period|breath|pulse|round)\\b", opt);
-    static const QRegularExpression blink("\\b(blink|flash|toggl)", opt);
+    static const QRegularExpression blink("\\b(blink|flash|toggl|on and off\\b)", opt);
+    static const QRegularExpression toggle("\\btoggl", opt);
     static const QRegularExpression fade("\\b(fad(e|es|ing)|dim|breath|puls(e|es|ing) (the|an?) (led|light|lamp)|sweep|up and down)", opt);
     static const QRegularExpression filter("\\b(low|high|band)[- ]?pass\\b|\\bcut-?off", opt);
     // The frequency of a sound or of a signal is not how often a loop runs either
@@ -722,6 +728,11 @@ QString timingOf(const QString &request)
         if (limit.match(request.left(match.capturedStart())).hasMatch()) {
             res.append("\"" + what + "\" is a limit, so at least " + t + " seconds from one to the next, while the "
                        "loop checks more often");
+            return;
+        }
+        // To toggle every second is on for one and off for one, but at 1 Hz it is on and off again in one
+        if (request.contains(toggle) && every.match(what).capturedStart() == 0) {
+            res.append("\"" + what + "\" is from one change to the next, so on for " + t + " and off for " + t + " seconds");
             return;
         }
         QString half = secs(period / 2.0);
@@ -978,6 +989,11 @@ QString editInstruction(const LispAiEdit &edit)
 }
 
 } // namespace
+
+QStringList LispAiPrompt::outputs(const QString &request, const QString &have, const QString &platform)
+{
+    return outputPins(request, have, platform);
+}
 
 // If a request asks for no more than an explanation of the code, as "Explain this code." or "What does it do?". Such a
 // request has no word that tells what it is about. One that names a part, as "What does this function do?", is a

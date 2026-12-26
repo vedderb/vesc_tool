@@ -468,11 +468,12 @@ void ScriptEditor::reloadLispDocs()
     delete oldCompleter;
 }
 
-void ScriptEditor::setLispTarget(const QString &platform, const QString &firmware)
+void ScriptEditor::setLispTarget(const QString &platform, const QString &firmware, const QString &simulated)
 {
-    if (platform != mPlatform || firmware != mFirmware) {
+    if (platform != mPlatform || firmware != mFirmware || simulated != mSimulated) {
         mPlatform = platform;
         mFirmware = firmware;
+        mSimulated = simulated;
         mDefinitionTimer.start();
     }
 }
@@ -648,6 +649,10 @@ void ScriptEditor::addCheckMarkers(const QString &code, QList<QTextEdit::ExtraSe
 
         tip = tip.left(1).toUpper() + tip.mid(1);
         tip = tip.toHtmlEscaped().replace('\n', "<br>").replace(nameRx, "<code>\\1</code>");
+        if (i.device && !mSimulated.isEmpty()) {
+            tip += "</p><p>" + tr("The code is checked for the simulated %1, as the Upload button is set to it. If the "
+                                  "code is for something else, change that in the menu of the button.").arg(mSimulated);
+        }
 
         QTextEdit::ExtraSelection m;
         m.cursor = QTextCursor(block);

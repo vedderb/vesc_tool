@@ -1,5 +1,5 @@
 ; Switch a pin
-; when: \b(led|blink\w*|relay|output pin|gpio|lamp|light|buzzer)\b
+; when: \b(led|blink\w*|relay|output pin|gpio|lamp|light|buzzer)\b|\bon and off\b|\btoggl\w*\b[^.]*?(\b\d+(\.\d+)? ?(k?hz|m?s|seconds?)\b|\b(times|once|twice) (per|a|every|each)\b|\bevery (second|\d))
 
 (gpio-configure 'pin-rx 'pin-mode-out)
 

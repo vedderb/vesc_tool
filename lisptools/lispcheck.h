@@ -36,6 +36,7 @@ public:
         // A name that is not found and that does not look like another one. It can also be in a part of the program that
         // is not known here.
         bool unknown = false;
+        bool device = false; // It is only wrong on the platform or the firmware that the check was asked for
     };
     // If the code could not be read, which is then the only issue, and if anything in the list is an error
     static bool isSyntaxError(const QList<Issue> &issues);

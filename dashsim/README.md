@@ -57,11 +57,11 @@ With `--tcpServer 65102` the simulation runs until it is stopped, or for `--simT
 ## What is a problem
 
 - **Too slow:** LispBM had no time left in 8 of the last 10 seconds. Other threads, such as the one for the buttons, have to wait then. Waiting in `disp-render` counts too, as no other thread runs meanwhile. Give loops a `sleep`, draw only what changed and use smaller images.
-- **Too much memory:** less than 5 % of the LispBM memory was left. LispBM keeps 10 % for itself, so code has run out at 90 %.
+- **Too much memory:** less than 5 % of the LispBM memory was free after a garbage collection. LispBM keeps 10 % for itself, so code has run out at 90 %.
 - **Too many heap cells:** less than 10 % of the cells were free after a garbage collection.
 - **Errors** in the code, and a crash of the program on the chip.
 
-**Longest time without a pause** in the report is how long a real display can miss a button press. The time to read the code when it starts is not a problem, but it is in the report when it is long.
+**Longest time without a pause** in the report is how long a real display can miss a button press. Reading the code when it starts counts too, which is not a problem.
 
 ## How exact it is
 

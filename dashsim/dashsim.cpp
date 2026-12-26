@@ -183,14 +183,9 @@ bool DashSim::init(const vl_host_t *fns, void *host)
             b.reads = 2;
         }
     }
-    mMemFreePtr = head->mem_num_free;
-    mReaderPtr = head->reader_step;
-    mReader.clear();
-    mReaderWords = 0;
     mBusy = mGc = mWait = mBusyStart = mSecond = 0;
     mBusyThreads.clear();
-    mImages = mOverload = mReads = 0;
-    mMemMin = mMemLast = mMemoryKb * 1024 / 4;
+    mImages = mOverload = 0;
     mHeapUse = mMemUse = 0.0f;
 
     std::lock_guard<std::mutex> rep(mReportLock);
@@ -637,7 +632,7 @@ void DashSim::second()
     }
     // LispBM keeps 10 % for itself
     if (r.memoryUsedMax > 0.85 * r.memory) {
-        warn("less than 5 % of the LispBM memory was left at some point");
+        warn("less than 5 % of the LispBM memory was free after a garbage collection");
     }
     if (r.gcNum > 0 && r.cellsUsedMax > 0.9 * r.cells) {
         warn("less than 10 % of the heap cells were free after a garbage collection");
@@ -661,11 +656,7 @@ void DashSim::measure()
     r.images = mImages / (total / (mInfo.mhz * 1e6));
     r.gcNum = int(mCpu.read32(head->gc_num));
     // LispBM runs no other thread while a function waits for the display
-    // Reading the code when it starts takes the time it takes, and is told separately
-    bool busy = r.load + r.waitLoad > 0.95;
-    r.readTime += busy && mReads > 0;
-    mOverload = mOverload << 1 | (busy && mReads == 0);
-    mReads = 0;
+    mOverload = mOverload << 1 | (r.load + r.waitLoad > 0.95);
     mBusy = mGc = mWait = 0;
     mImages = 0;
     mSecond = mCpu.cycles;
@@ -688,10 +679,16 @@ void DashSim::measure()
 
     uint32_t words = mCpu.read32(head->mem_words);
     if (words > 0) {
-        r.memoryUsed = int(4 * (words - std::min(mCpu.read32(head->mem_num_free) + mReaderWords, words)));
-        r.memoryUsedMax = int(4 * (words - std::min(mMemMin, words)));
-        r.cellsUsed = int(mCells - mCpu.read32(head->heap_num_free));
+        const uint32_t memFree = mCpu.read32(head->mem_num_free), cellsFree = mCpu.read32(head->heap_num_free);
+        if (mForget) {
+            mCpu.write32(head->mem_min_free, memFree);
+            mCpu.write32(head->heap_least_free, cellsFree);
+            mForget = false;
+        }
+        r.memoryUsed = int(4 * (words - std::min(memFree, words)));
+        r.cellsUsed = int(mCells - cellsFree);
         // Known after the first garbage collection
+        r.memoryUsedMax = r.gcNum > 0 ? int(4 * (words - std::min(words, mCpu.read32(head->mem_min_free)))) : r.memoryUsed;
         r.cellsUsedMax = r.gcNum > 0 ? int(mCells - std::min(mCells, mCpu.read32(head->heap_least_free))) : r.cellsUsed;
     }
 
@@ -760,15 +757,12 @@ std::string DashSim::reportText()
     add("Waiting for the display and other parts: %.0f %%", r.waitLoad * 100.0);
     add("Longest time without a pause: %.0f ms%s%s", r.busyMax * 1000.0, r.busyThread.empty() ? "" : ", mostly in ",
         r.busyThread.c_str());
-    add("Memory: %d of %d bytes used now, %d at most (%.0f %%, code can use 90 %%)", r.memoryUsed, r.memory,
+    add("Memory: %d of %d bytes used now, %d at most after a garbage collection (%.0f %%, code can use 90 %%)", r.memoryUsed, r.memory,
         r.memoryUsedMax, r.memory ? 100.0 * r.memoryUsedMax / r.memory : 0.0);
     add("Heap: %d of %d cells used at most after a garbage collection (%.0f %%), %d garbage collections",
         r.cellsUsedMax, r.cells, r.cells ? 100.0 * r.cellsUsedMax / r.cells : 0.0, r.gcNum);
     add("Evaluator stack: %d of %d bytes used at most", r.stackMax, r.stack);
     add("Images: %.0f per second, backlight %.0f %%", r.images, 100.0 * backlight());
-    if (r.readTime > 3) {
-        add("Reading the code took about %d s without time for other threads", r.readTime);
-    }
     for (const Thread &t: r.threads) {
         if (t.loadMax >= 0.0005) {
             add("Thread %d %s: %.1f %% now, %.1f %% at most", t.id, t.name.c_str(), t.load * 100.0, t.loadMax * 100.0);
@@ -794,6 +788,7 @@ std::string DashSim::reportText()
 void DashSim::reportReset()
 {
     std::lock_guard<std::mutex> lock(mReportLock);
+    mForget = true;
     mReport.loadMax = mReport.busyMax = 0.0;
     mReport.cellsUsedMax = mReport.cellsUsed;
     mReport.memoryUsedMax = mReport.memoryUsed;
@@ -814,26 +809,6 @@ bool DashSim::sleepUntil(uint64_t time, bool idle)
         mWait += mTask->wake - mCpu.cycles;
     }
     return false;
-}
-
-// The reader takes 90 % of the free memory for each array literal and gives back what it does not need. That is not what
-// the code uses, and it does so with any amount of free memory.
-void DashSim::countReader(uint32_t free)
-{
-    uint32_t step = mCpu.read32(mReaderPtr);
-    if (step == 1 && free + 16 < mMemLast) {
-        mReader.push_back(mMemLast - free);
-        mReaderWords += mReader.back();
-        mCpu.write32(mReaderPtr, 0);
-    } else if (step == 2) {
-        mReads++;
-        if (!mReader.empty()) {
-            mReaderWords -= mReader.back();
-            mReader.pop_back();
-        }
-        mCpu.write32(mReaderPtr, 0);
-    }
-    mMemLast = free;
 }
 
 // Calls of the program
@@ -858,11 +833,6 @@ bool DashSim::call(Rv32::Cpu &cpu)
     case H_UNLOCK: {
         mCpu.cycles += uint64_t(cost.mutex);
         mCpu.write32(a[0], 0);
-        uint32_t free = mCpu.read32(mMemFreePtr);
-        countReader(free);
-        if (free + mReaderWords < mMemMin && free > 0) {
-            mMemMin = free + mReaderWords;
-        }
         return mTasks[0].state != Lock || mTasks[0].lock != a[0];
     }
 
@@ -906,7 +876,6 @@ bool DashSim::call(Rv32::Cpu &cpu)
 
     case H_PRINT: {
         const char *str = mCpu.str(a[0]);
-        mCpu.write32(mReaderPtr, 0);    // Errors print the longest free block too
         mCpu.cycles += uint64_t(cost.print) + uint64_t(cost.printChar) * strlen(str);
         if (strncmp(str + strspn(str, "* \t"), "Error:", 6) == 0) {
             std::lock_guard<std::mutex> lock(mReportLock);

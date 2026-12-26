@@ -85,17 +85,7 @@
 
 #include "lispBM/src/env.c"
 #include "lispBM/src/eval_bc.c"
-#ifdef VL_GUEST
-// The reader takes most of the free memory for a moment for each array literal. The simulator does not count that.
-static uint32_t reader_step;
-#define lbm_memory_longest_free() ({ lbm_uint free_ = lbm_memory_longest_free(); reader_step = 1; free_; })
-#define lbm_memory_shrink(ptr, n) (reader_step = 2, lbm_memory_shrink(ptr, n))
-#endif
 #include "lispBM/src/eval_cps.c"
-#ifdef VL_GUEST
-#undef lbm_memory_longest_free
-#undef lbm_memory_shrink
-#endif
 #include "lispBM/src/extensions.c"
 #include "lispBM/src/fundamental.c"
 #include "lispBM/src/heap.c"

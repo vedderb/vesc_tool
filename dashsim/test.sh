@@ -65,6 +65,31 @@ Note: \(wifi-status\) is not simulated' --simDash 35b --simTime 1 << 'E'
 (print (list (ble-set-name "a") (wifi-status)))
 E
 
+# Array literals that are larger than the block in which the reader starts, and the time for small and large ones
+LITERALS="
+(def a [$(seq -s ' ' 1 9000)])
+(def l [| $(seq -s ' ' 1 1400) [7 8] \"x\" |])
+(print (list (buflen a) (bufget-u8 a 8999) (length l) (ix l 1399) (ix l 1400)))
+(def start (systime))
+(looprange i 0 100 (read \"[| 1 [2 3] |]\"))
+(print (if (< (secs-since start) 0.5) \"Fast\" \"Slow\"))
+(setq start (systime))
+$(for i in 1 2 3 4 5; do echo "(def a [$(seq -s ' ' 1 1000)])"; done)
+(print (if (< (secs-since start) 0.2) \"Large fast\" \"Large slow\"))"
+for d in 35b 35s; do
+    run literals$d 0 '\(9000 40 1402 1400 \[7 8\]\)
+"Fast"
+"Large fast"' --simDash $d --simTime 4 <<< "$LITERALS"
+done
+
+# The first garbage collection frees blocks from low to high addresses, the later ones the other way
+run gc35s 0 '"Fast"' --simDash 35s --simTime 3 << 'E'
+(looprange i 0 2000 (bufcreate 16))
+(def start (systime))
+(gc)
+(print (if (< (secs-since start) 0.1) "Fast" "Slow"))
+E
+
 # WiFi and BLE take half of the memory of a new display
 run new 0 'of 32768 bytes
 of 2560 cells' --simDash 35b --simNew --simTime 2 << 'E'
@@ -80,6 +105,10 @@ run memory 2 'out_of_memory
 Problem: less than 5 % of the LispBM memory' --simDash 35b --simTime 3 << 'E'
 (def bufs nil)
 (loopwhile t { (setq bufs (cons (bufcreate 200) bufs)) (sleep 0.002) })
+E
+
+run garbage 0 'Memory: ' --simDash 35b --simTime 3 << 'E'
+(loopwhile t { (bufcreate 1000) (sleep 0.005) })
 E
 
 run buttons16 0 'Pressed 8 [2-4][0-9] ms

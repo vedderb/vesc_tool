@@ -1307,6 +1307,6 @@ __attribute__((section(".header"), used)) const dash_header_t dash_header = {
     .heap_least_free = U(&lbm_heap_state.gc_least_free),
     .gc_num = U(&lbm_heap_state.gc_num),
     .mem_num_free = U(&memory_num_free),
+    .mem_min_free = U(&memory_min_free),
     .mem_words = U(&memory_size),
-    .reader_step = U(&reader_step),
 };

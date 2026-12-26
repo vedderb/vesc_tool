@@ -78,7 +78,6 @@ public:
         int stack, stackMax;                        // Of the evaluator in the firmware, bytes
         int gcNum;
         double images;          // Per second
-        int readTime;           // Seconds in which reading code took all the time
         double hostLoad;        // How much of this computer the simulation takes, above 1 it is too slow
         std::vector<Thread> threads;
         std::vector<std::string> warnings;
@@ -178,7 +177,6 @@ private:
     bool post(Cmd cmd, bool wait);
     void failAll();
     bool sleepUntil(uint64_t time, bool idle);
-    void countReader(uint32_t free);
     uint64_t us(double v) const { return uint64_t(v * mInfo.mhz); }
 
     int readButtons(int mask);
@@ -262,10 +260,7 @@ private:
     std::map<int, uint64_t> mBusyThreads;
     int mImages = 0;
     uint32_t mOverload = 0; // One bit per second
-    uint32_t mMemFreePtr = 0, mMemMin = 0;
-    std::vector<uint32_t> mReader;              // Words that the reader has for literals
-    uint32_t mReaderPtr = 0, mReaderWords = 0, mMemLast = 0;
-    int mReads = 0;                             // Literals in this second
+    bool mForget = false;   // The highest use of memory and heap, for reportReset
 };
 
 #endif // DASHSIM_H

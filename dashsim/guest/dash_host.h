@@ -25,7 +25,7 @@
 #include <stdint.h>
 
 #define DASH_MAGIC 0x48534144
-#define DASH_VERSION 2
+#define DASH_VERSION 3
 
 // Memory map
 #define DASH_ROM 0x40000000u        // Functions that the chip has in its ROM, no cache misses
@@ -113,8 +113,7 @@ typedef struct {
     uint32_t command_sp, eval_sp, eval_stack_size, tp;
     uint32_t tick;          // Milliseconds since the start
     uint32_t ctx_running, ctx_id, ctx_name, ctx_state, gc_bit;
-    uint32_t heap_num_free, heap_least_free, gc_num, mem_num_free, mem_words;
-    uint32_t reader_step;   // 1 when the reader asked for the longest free block, 2 when it gives the rest back
+    uint32_t heap_num_free, heap_least_free, gc_num, mem_num_free, mem_min_free, mem_words;
 } dash_header_t;
 
 #endif // DASH_HOST_H

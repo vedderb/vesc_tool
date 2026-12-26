@@ -965,6 +965,16 @@ QString checkResult(const LispAiEdit &edit, const QString &context, const QStrin
     return res + "\n\n";
 }
 
+// For what the user only tells about the code, which can be right for that already
+QString tellInstruction(const LispAiEdit &edit)
+{
+    return QString("\n\nThis is information and not a request for new code. If the code has another pin, number, ID or level "
+                   "for something than the user says, it is wrong there: change only that and give the complete new version "
+                   "of %1. If the code fits already, say so in one short sentence and give no code.")
+            .arg(edit.isEmpty() ? "the code" : edit.hasSelection() ? "the selected code, which it replaces" :
+                                  "each function, global or loop that changes, which replaces the old one");
+}
+
 QString editInstruction(const LispAiEdit &edit)
 {
     bool loop = edit.isInLoop();
@@ -1181,6 +1191,66 @@ QString LispAiPrompt::namedPlatform(const QString &request)
             wireless.match(request).hasMatch() ? "Express" : QString();
 }
 
+QString LispAiPrompt::toldPlatform(const QString &request)
+{
+    static const QRegularExpression rx("\\b(?:code|script|program|version|same|it|this|that|runs?)\\b[^.,;]{0,20} (?:on|for) "
+                                       "(?:the |my |an? |this )*(?:vesc )?(?:(express|esp(?:-?32)?)|esc|motor controller|"
+                                       "stm(?:-?32)?)\\b", QRegularExpression::CaseInsensitiveOption);
+    // "I installed it on the Express" is about a package
+    static const QRegularExpression other("\\b(install|flash|load|updat)\\w*", QRegularExpression::CaseInsensitiveOption);
+    const auto m = rx.match(request);
+    if (!m.hasMatch() || other.match(request.left(m.capturedEnd())).hasMatch()) {
+        return QString();
+    }
+    return m.captured(1).isEmpty() ? "ESC" : "Express";
+}
+
+bool LispAiPrompt::onlyTells(const QString &request)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    // A request starts with a verb, and what is told with what it is about. That something is wrong asks for a fix.
+    static const QRegularExpression subject("^\\W*(?:(?:thanks|thank you|great|good|nice|perfect|ok(?:ay)?|sorry|yes|no|"
+                                            "well|by the way|btw|note(?: that)?|and|but|oh|assume(?: that)?)\\b\\W*)*"
+                                            "(?:$|(?:the|this|that|these|those|it|its|my|our|i|we|there|here|both|pin|"
+                                            "output|input|adc ?\\d)\\b.*(?:\\b(?:is|are|was|were|am|has|have|had|can|will|"
+                                            "runs?|goes|gets?|works?|gives?|uses?|listens?|switch(?:es)?|connects?|sends?|"
+                                            "reaches|reads?|comes|sits|(?:install|chang|connect|mov|swapp|add|us)ed|"
+                                            "bought)\\b|'(?:s|m|re|ve)\\b))", opt | QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression asks("\\?|n't\\b|\\b(?:should|must|shall|needs?|(?:has|have|had) to|wants?|would|could|"
+                                         "please|instead|rather|like to|let|not|never|no longer|any ?more|still|always|too|"
+                                         "all the time|nothing (?:happens|is|gets|comes)|stops? (?:with|after|working)|"
+                                         "errors?|wrong|fail\\w*|crash\\w*|broken|hangs?|stuck|problems?|mistakes?|bugs?)\\b|"
+                                         "(?:[,.;:!\\n]|\\b(?:so|and|then)\\b)\\W*(?:(?:so|and|then|now|just|also)\\W+)*"
+                                         "(?:make|use|change|add|remove|set|turn|show|print|send|fix|do|put|keep|give|write|"
+                                         "read|start|stop|replace|move|try|invert|adapt|adjust|update|correct)\\b", opt);
+    return subject.match(request).hasMatch() && !asks.match(request).hasMatch();
+}
+
+QString LispAiPrompt::toldNumbers(const QString &request, const QString &code)
+{
+    // Not a part of a name, as in "VL IO 39P", "ADC2" and "output 2", which code has as other numbers
+    static const QRegularExpression rx("(?<![\\w.])(?<!adc )(?<!output )(?:0x([0-9a-f]+)|(\\d+(?:\\.\\d+)?))"
+                                       "(?=[VA%]?(?!\\w|\\.\\d))", QRegularExpression::CaseInsensitiveOption);
+    auto numbers = [](const QString &text) {
+        QList<QPair<double, QString>> res;
+        auto it = rx.globalMatch(text);
+        while (it.hasNext()) {
+            const auto m = it.next();
+            res.append({m.captured(1).isEmpty() ? m.captured(2).toDouble() : m.captured(1).toULongLong(nullptr, 16),
+                        m.captured()});
+        }
+        return res;
+    };
+    const auto has = numbers(code);
+    QStringList res;
+    for (const auto &n: numbers(request)) {
+        if (std::none_of(has.begin(), has.end(), [&](const QPair<double, QString> &h) { return h.first == n.first; })) {
+            res.append(n.second);
+        }
+    }
+    return res.isEmpty() ? QString() : "Not in the code so far: " + res.join(", ") + ".\n\n";
+}
+
 QString LispAiPrompt::namedTarget(const QString &platform)
 {
     // As short as for a connected device. That it does not have the functions of motor controllers makes small models
@@ -1362,6 +1432,8 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
             ref.add(LispIndex::instance().function(s), 250);
         }
     }
+    // Something that is only told needs no examples or articles, which small models take for what they have to write
+    const bool tells = task.writesCode && onlyTells(request);
     const QStringList pins = task.writesCode ? outputPins(request, request + " " + edit.file, platform) : QStringList();
     if (!pins.isEmpty()) {
         ref.addTopics({"#io-init", "#io-write", "#io-pwm"});
@@ -1371,9 +1443,11 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
     // For something new that the request asks for. What is selected is the example for its new version. When a function
     // has to be replaced it is there again if the conversation has it already, and not next to one from other files.
     const bool replaces = !edit.without.isEmpty();
-    QString example = task.writesCode && !edit.hasSelection() ? recipesFor(request, QString(), 1, platform, false,
-                                                                           replaces ? nullptr : usedDocs) : QString();
-    ref.search(request + " " + edit.selection(), 4, replaces && !example.isEmpty() ? 0 : 1);
+    QString example = task.writesCode && !tells && !edit.hasSelection() ?
+                recipesFor(request, QString(), 1, platform, false, replaces ? nullptr : usedDocs) : QString();
+    if (!tells) {
+        ref.search(request + " " + edit.selection(), 4, replaces && !example.isEmpty() ? 0 : 1);
+    }
 
     QString msg;
     if (!ref.text.isEmpty()) {
@@ -1395,6 +1469,14 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
     }
     msg += importedDefinitions(LispIndex::symbols(request + " " + (withFile ? edit.selection() : QString())), context,
                                budgetChars / 3);
+    if (tells) {
+        // Nothing has to go to the cursor
+        if (withFile && !edit.isEmpty()) {
+            static const QRegularExpression markRx(" *; <new code goes here>\\n?");
+            msg += fileMessage(edit, edit.view(fileChars() / 2, request).remove(markRx));
+        }
+        return msg + facts + "The user says about the code: " + request.trimmed() + servo + tellInstruction(edit);
+    }
     if (withFile && !edit.isEmpty()) {
         msg += fileMessage(edit, edit.view(fileChars() / 2, request));
         if (!task.writesCode) {

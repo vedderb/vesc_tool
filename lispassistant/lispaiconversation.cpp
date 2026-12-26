@@ -204,7 +204,8 @@ void LispAiConversation::follow(const QString &request, LispAiEdit edit, const Q
             (mTask.writesCode && !edit.isEmpty() && (mFileShown ? edit.from != mEdit.from : edit.isAbout(request)));
     mFileShown = mFileShown || (withFile && !edit.isEmpty());
     mRequest = request.trimmed();
-    if (mTaskId == "ask") {
+    const bool tells = mTask.writesCode && LispAiPrompt::onlyTells(mRequest);
+    if (mTaskId == "ask" && !tells) {
         // What the trial run expects, which goes on until the request is about something else
         static const QRegularExpression ends("\\b(instead|rather than|without|remove|no longer|any ?more|stop)\\b",
                                              QRegularExpression::CaseInsensitiveOption);
@@ -215,7 +216,10 @@ void LispAiConversation::follow(const QString &request, LispAiEdit edit, const Q
     }
     LlmLog::add("request", {{"task", mTask.id}, {"request", mRequest}, {"followUp", true},
                                {"inFile", !edit.isEmpty()}, {"again", again}, {"hint", hint}});
-    const QString named = mConnected ? QString() : LispAiPrompt::namedPlatform(mRequest);
+    // The Express is another device than the one of the code when that uses the outputs of the 39-pin connector
+    const bool other = tells || (edit.file + mAnswer.code).contains("/lib_io_39p/");
+    const QString named = mConnected ? QString() : other ? LispAiPrompt::toldPlatform(mRequest) :
+                                                           LispAiPrompt::namedPlatform(mRequest);
     const QString target = named == mPlatform ? QString() : LispAiPrompt::namedTarget(named);
     mPlatform = named.isEmpty() ? mPlatform : named;
     mNamed = !named.isEmpty();
@@ -226,9 +230,10 @@ void LispAiConversation::follow(const QString &request, LispAiEdit edit, const Q
     }
     setEdit(edit, context);
 
-    mSend = [this, request, edit, context, target, withFile, again, hint]() {
+    const QString news = tells ? LispAiPrompt::toldNumbers(mRequest, edit.isEmpty() ? mAnswer.code : edit.file) : QString();
+    mSend = [this, request, edit, context, target, withFile, again, hint, news]() {
         QString user = LispAiPrompt::followUpMessage(mTask, request, edit, withFile, mPlatform, mFirmware, budget() / 2,
-                                                     &mUsedDocs, context, fileFacts(edit.file), target);
+                                                     &mUsedDocs, context, fileFacts(edit.file) + news, target);
         review(withFile ? edit : LispAiEdit(), context);
         mMessages.append(QJsonObject({{"role", "user"}, {"content", withHint(user, hint)}}));
         mClient->chat(mMessages, again ? 0.7 : -1.0, mTask.writesCode ? 0.0 : 0.5);
@@ -651,12 +656,12 @@ QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
         }
     }
 
-    // A question can be answered with the code as it is
+    // A question can be answered with the code as it is, and something that is only told can fit to it already
     static const QRegularExpression question("^\\s*(why|what|how|where|which|explain)\\b|\\bwhy\\b[^.]*\\?\\s*$|"
                                              "^\\s*(does|do|did|is|are|was|were|when|should|will|can|could)\\b"
                                              "(?! (you|we|i|not)\\b)[^?]*\\?\\s*$",
                                              QRegularExpression::CaseInsensitiveOption);
-    if (mAnswer.file == mEdit.file && !question.match(mRequest).hasMatch()) {
+    if (mAnswer.file == mEdit.file && !question.match(mRequest).hasMatch() && !LispAiPrompt::onlyTells(mRequest)) {
         res.append({0, tr("This is the code that the file has already, without a change. Write the code that does this: "
                           "%1").arg(mRequest), true});
     }

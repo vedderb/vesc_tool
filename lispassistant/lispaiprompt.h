@@ -68,6 +68,13 @@ public:
     // The platform that a request says the code is for, as in "on the ESP32" or with what only that has, such as a
     // display, or nothing. Not one that is only the other end of the CAN-bus. For when no device is connected.
     static QString namedPlatform(const QString &request);
+    // The same for a later request that only says where the code runs, as "it runs on the ESP32". There the Express and a
+    // display are often another device, such as in "the display listens to ID 5".
+    static QString toldPlatform(const QString &request);
+    // If a later request only tells something, as "the LED is on the rx pin" or "thanks, it works", and asks for nothing
+    static bool onlyTells(const QString &request);
+    // The numbers in such a request that the code does not have, as text for the facts of the message
+    static QString toldNumbers(const QString &request, const QString &code);
     // What the prompt says about such a platform
     static QString namedTarget(const QString &platform);
     // The functions that code calls and that the request says to do without, as in "it does not have set-servo", or

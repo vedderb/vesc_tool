@@ -3369,11 +3369,125 @@ QString Utility::readTextFile(QString path)
     // Note: Keep "content://..." URIs untouched — Qt on Android opens them directly via QFile!
 
     QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    if (!f.open(QIODevice::ReadOnly)) {
         return QString();
     }
 
-    return QString::fromUtf8(f.readAll());
+    return QString::fromUtf8(logToCsv(f.readAll())).replace("\r\n", "\n");
+}
+
+/**
+ * @brief Utility::logToCsv
+ * Convert a binary log of VESC Express (.vesclog) to CSV. Everything else is returned as it is. See log.c in
+ * VESC Express for the format, the bits are read here with the same probabilities that they were written with.
+ */
+QByteArray Utility::logToCsv(const QByteArray &data)
+{
+    int start = data.indexOf('\n') + 1;
+    int pos = data.indexOf('\n', start) + 1;
+    if (!data.startsWith("VLOG1 ") || pos <= 0) {
+        return data;
+    }
+
+    struct Column {
+        qint64 value = 0;
+        quint16 changed[2] = {32768, 32768};
+        quint16 negative = 32768;
+        int zeros = 3;
+        int bits = 8;
+        int precision = 0;
+        QByteArray text;
+    };
+
+    QByteArray csv = data.mid(start, pos - start);
+    QVector<Column> columns;
+    for (const auto &header: csv.trimmed().split(';')) {
+        columns.append(Column());
+        columns.last().precision = qBound(0, header.split(':').value(3).toInt(), 18);
+        columns.last().text = QByteArray::number(0.0, 'f', columns.last().precision);
+    }
+
+    quint16 moreRows = 32768, moreZeros = 32768, size[16][16];
+    std::fill_n(&size[0][0], 256, 32768);
+    quint32 low = 0, high = 0xffffffff, code = 0;
+
+    auto readByte = [&]() {
+        code = code << 8 | (pos < data.size() ? quint8(data.at(pos)) : 0);
+        pos++;
+    };
+
+    auto readBit = [&](quint16 &p) {
+        quint32 mid = low + quint32((quint64(high - low) * p) >> 16);
+        bool bit = code <= mid;
+        if (bit) {
+            high = mid;
+            p += (65535 - p) >> 5;
+        } else {
+            low = mid + 1;
+            p -= p >> 5;
+        }
+        while (((low ^ high) >> 24) == 0) {
+            low <<= 8;
+            high = high << 8 | 255;
+            readByte();
+        }
+        return bit;
+    };
+
+    for (int i = 0;i < 4;i++) {
+        readByte();
+    }
+
+    while (readBit(moreRows)) {
+        QByteArray row;
+        bool changed = false;
+        for (auto &c: columns) {
+            changed = readBit(c.changed[changed]);
+            if (changed) {
+                while (c.zeros > 0 && !readBit(moreZeros)) {
+                    c.zeros--;
+                }
+
+                bool negative = readBit(c.negative);
+                quint16 *s = size[qMin(c.bits / 4, 15)];
+                int bits = 1;
+                while (bits < 63 && readBit(s[qMin(bits, 15)])) {
+                    bits++;
+                }
+                c.bits += bits - c.bits / 4;
+
+                quint64 diff = 1;
+                for (int i = bits - 2;i >= 0;i--) {
+                    quint16 half = 32768;
+                    diff = diff << 1 | readBit(i == bits - 2 ? size[qMin(bits, 15)][0] : half);
+                }
+                for (int i = 0;i < c.zeros;i++) {
+                    diff *= 10;
+                }
+                c.value += negative ? -diff : diff;
+
+                c.text = QByteArray::number(c.value < 0 ? -quint64(c.value) : quint64(c.value)).
+                        rightJustified(c.precision + 1, '0');
+                if (c.precision > 0) {
+                    c.text.insert(c.text.size() - c.precision, '.');
+                }
+                if (c.value < 0) {
+                    c.text.prepend('-');
+                }
+            }
+            row += c.text + ';';
+        }
+
+        // The log was cut off here, by a power loss for example
+        if (pos > data.size()) {
+            break;
+        }
+
+        row.back() = '\n';
+        csv += row;
+    }
+
+    return csv;
 }
 
 bool Utility::writeTextFile(QString path, QString content)
@@ -3467,6 +3581,10 @@ double Utility::logDistance(QString path)
     }
 
     const QList<QByteArray> header = file.readLine().trimmed().split(';');
+    if (header.first().startsWith("VLOG1 ")) {
+        return header.first().simplified().split(' ').value(2).toDouble();
+    }
+
     const int latInd = header.indexOf("gnss_lat");
     const int lonInd = header.indexOf("gnss_lon");
     const int tachoInd = header.indexOf("tacho_meters");

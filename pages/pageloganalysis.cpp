@@ -816,8 +816,8 @@ void PageLogAnalysis::on_openCsvButton_clicked()
         }
 
         QString fileName = QFileDialog::getOpenFileName(this,
-                                                        tr("Load CSV File"), dirPath,
-                                                        tr("CSV files (*.csv)"));
+                                                        tr("Load Log File"), dirPath,
+                                                        tr("Logs (*.csv *.vesclog)"));
 
         if (!fileName.isEmpty()) {
             QSettings().setValue("pageloganalysis/lastdir",
@@ -828,7 +828,7 @@ void PageLogAnalysis::on_openCsvButton_clicked()
             }
 
             QFile inFile(fileName);
-            if (inFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            if (inFile.open(QIODevice::ReadOnly)) {
                 openLog("Local: " + fileName, inFile.readAll());
             }
         }
@@ -1543,7 +1543,7 @@ void PageLogAnalysis::logListRefresh()
                 ui->logTable->setItem(ui->logTable->rowCount() - 1, 1,
                                       new QTableWidgetItem("Folder"));
             }
-            foreach (QFileInfo f, dir.entryInfoList(QStringList() << "*.csv" << "*.Csv" << "*.CSV",
+            foreach (QFileInfo f, dir.entryInfoList(QStringList() << "*.csv" << "*.Csv" << "*.CSV" << "*.vesclog",
                                                 QDir::Files, QDir::Name)) {
                 QTableWidgetItem *itName = new QTableWidgetItem(f.fileName());
                 itName->setData(Qt::UserRole, f.absoluteFilePath());
@@ -1621,6 +1621,7 @@ void PageLogAnalysis::openLog(QString name, QByteArray data)
     storeSelection();
     // get label for current open file
     ui->currentLog->setText(name);
+    data = Utility::logToCsv(data).replace("\r\n", "\n");
     QTextStream in(&data);
     auto tokensLine1 = in.readLine().split(";");
     if (tokensLine1.size() < 1) {
@@ -2039,7 +2040,7 @@ void PageLogAnalysis::on_logListOpenButton_clicked()
         }
 
         QFile inFile(fileName);
-        if (inFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        if (inFile.open(QIODevice::ReadOnly)) {
             openLog("Local: " + fileName, inFile.readAll());
         } 
     } else {
@@ -2078,7 +2079,7 @@ void PageLogAnalysis::on_vescLogListRefreshButton_clicked()
             fe = f.value<FILE_LIST_ENTRY>();
         }
 
-        if (!fe.isDir && !fe.name.toLower().endsWith(".csv")) {
+        if (!fe.isDir && !fe.name.toLower().endsWith(".csv") && !fe.name.endsWith(".vesclog")) {
             continue;
         }
 
@@ -2092,11 +2093,12 @@ void PageLogAnalysis::on_vescLogListRefreshButton_clicked()
             ui->vescLogTable->setItem(ui->vescLogTable->rowCount() - 1, 1,
                                       new QTableWidgetItem(QString("Dir, %1 files").arg(fe.size)));
         } else {
-            ui->vescLogTable->setItem(ui->vescLogTable->rowCount() - 1, 1,
-                                      new QTableWidgetItem(QString("%1 MB").
-                                                           arg(double(fe.size)
-                                                               / 1024.0 / 1024.0,
-                                                               0, 'f', 2)));
+            auto itSize = new QTableWidgetItem(QString("%1 MB").arg(double(fe.size) / 1024.0 / 1024.0, 0, 'f', 2));
+            if (fe.meters > 0) {
+                itSize->setText(itSize->text() + QString(", %1 km").arg(fe.meters / 1000.0, 0, 'f', 1));
+                itSize->setToolTip(QString("%1 min, %2 Wh").arg(fe.seconds / 60).arg(fe.wattHours));
+            }
+            ui->vescLogTable->setItem(ui->vescLogTable->rowCount() - 1, 1, itSize);
         }
     }
 }
@@ -2184,7 +2186,7 @@ void PageLogAnalysis::on_vescSaveAsButton_clicked()
         if (items.size() == 2) {
             QString path = "";
             if (!mLastSaveAsPath.isEmpty()) {
-                path = mLastSaveAsPath + "/" + fe.name;
+                path = mLastSaveAsPath + "/" + QString(fe.name).replace(".vesclog", ".csv");
             }
 
             QString fileName = QFileDialog::getSaveFileName(this,
@@ -2241,7 +2243,7 @@ void PageLogAnalysis::on_vescSaveAsButton_clicked()
                         if (!fe.isDir) {
                             auto data = mVesc->commands()->fileBlockRead(mVescLastPath + "/" + fe.name);
                             didCancel = mVesc->commands()->fileBlockDidCancel();
-                            QFile file(path + "/" + fe.name);
+                            QFile file(path + "/" + QString(fe.name).replace(".vesclog", ".csv"));
                             if (!data.isEmpty() && file.open(QIODevice::WriteOnly)) {
                                 file.write(data);
                                 file.close();
@@ -2331,7 +2333,7 @@ void PageLogAnalysis::on_logLocalOpenButton_clicked()
                            first()->data(Qt::UserRole).toString();
 
         QFile inFile(fileName);
-        if (inFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        if (inFile.open(QIODevice::ReadOnly)) {
             openLog("Local: " + fileName, inFile.readAll());
         }
     } else {
@@ -2352,7 +2354,7 @@ void PageLogAnalysis::on_logLocalRefreshButton_clicked()
 
         QDir dir(dirPath);
         if (dir.exists()) {
-            foreach (QFileInfo f, dir.entryInfoList(QStringList() << "*.csv" << "*.Csv" << "*.CSV",
+            foreach (QFileInfo f, dir.entryInfoList(QStringList() << "*.csv" << "*.Csv" << "*.CSV" << "*.vesclog",
                                                     QDir::Files, QDir::Name)) {
                 QTableWidgetItem *itName = new QTableWidgetItem(f.fileName());
                 itName->setData(Qt::UserRole, f.absoluteFilePath());

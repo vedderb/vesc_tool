@@ -118,9 +118,10 @@ Item {
                 size = entry.size || 0
             }
 
-            // Show directories and .csv files
-            if (isDir || name.toLowerCase().endsWith(".csv")) {
-                items.push({ name: name, isDir: isDir, size: size, timestamp: nameTime(name) })
+            // Show directories and logs
+            if (isDir || name.toLowerCase().endsWith(".csv") || name.endsWith(".vesclog")) {
+                items.push({ name: name, isDir: isDir, size: size, timestamp: nameTime(name),
+                             seconds: entry.seconds || 0, meters: entry.meters || 0, wattHours: entry.wattHours || 0 })
             }
         }
 
@@ -473,7 +474,10 @@ Item {
                                                   (modelData.name === ".." ? "Up-96.png" : "Open Folder-96.png") : ""
                     name: modelData.name === ".." ? qsTr("Up") : modelData.name
                     details: modelData.name === ".." ? "" : modelData.isDir ? qsTr("Folder") :
-                             root.sizeText(modelData.size) + (modelData.timestamp ? " · " + root.dateText(modelData.timestamp) : "")
+                             root.sizeText(modelData.size) + (modelData.timestamp ? " · " + root.dateText(modelData.timestamp) : "") +
+                             (modelData.seconds ? " · " + Math.round(modelData.seconds / 60) + " min" : "") +
+                             (modelData.wattHours ? " · " + modelData.wattHours + " Wh" : "")
+                    value: modelData.meters ? root.distanceText(modelData.meters) : ""
                     canSave: !modelData.isDir
                     canDelete: !modelData.isDir
                     onClicked: {
@@ -507,7 +511,7 @@ Item {
                 Layout.fillHeight: true
                 text: root.deviceLoading ? qsTr("Loading…") :
                       deviceFileDialog.shownFiles.length < root.deviceFileEntries.length ?
-                          "No logs match \"" + deviceSearch.text + "\"" : "No .csv logs found in:\n" + root.deviceCurrentDir
+                          "No logs match \"" + deviceSearch.text + "\"" : "No logs found in:\n" + root.deviceCurrentDir
             }
 
             // Download progress bar & cancel button
@@ -695,7 +699,7 @@ Item {
         currentFolder: root.rtLogFolderUrl()
         nameFilters: Qt.platform.os === "android"
                      ? ["All files (*)"]
-                     : ["CSV files (*.csv)", "All files (*)"]
+                     : ["Logs (*.csv *.vesclog)", "All files (*)"]
         onAccepted: root.loadCsv(selectedFile)
     }
 
@@ -705,7 +709,7 @@ Item {
             return
         }
         pendingSaveText = loadedCsvText
-        saveCsvDialog.currentFile = loadedFileName
+        saveCsvDialog.currentFile = loadedFileName.replace(".vesclog", ".csv")
         saveCsvDialog.open()
     }
 
@@ -719,7 +723,7 @@ Item {
         var sliced = loadedDataLines.slice(s, e + 1)
         pendingSaveText = loadedHeaderLine + "\n" + sliced.join("\n") + "\n"
 
-        var baseName = loadedFileName.replace(/\.csv$/i, "")
+        var baseName = loadedFileName.replace(/\.(csv|vesclog)$/i, "")
         saveCsvDialog.currentFile = baseName + "_zoomed.csv"
         saveCsvDialog.open()
     }
@@ -748,9 +752,8 @@ Item {
             return
         }
 
-        loadedCsvText = text
-        loadedFileName = fileName
-        saveCsvDialog.currentFile = fileName
+        pendingSaveText = text
+        saveCsvDialog.currentFile = fileName.replace(".vesclog", ".csv")
         saveCsvDialog.open()
     }
 
@@ -1948,7 +1951,7 @@ Item {
         title: "Select VESC CSV Log"
         nameFilters: Qt.platform.os === "android"
                      ? ["All files (*)"]
-                     : ["CSV files (*.csv)", "All files (*)"]
+                     : ["Logs (*.csv *.vesclog)", "All files (*)"]
         onAccepted: root.loadCsv(selectedFile)
     }
     Plugin {

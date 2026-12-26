@@ -201,6 +201,7 @@ public:
     Q_INVOKABLE static QString configPath(QString subPath);
 
     Q_INVOKABLE static QString readTextFile(QString path);
+    Q_INVOKABLE static QByteArray logToCsv(const QByteArray &data);
     Q_INVOKABLE static bool writeTextFile(QString path, QString content);
     Q_INVOKABLE static QVariantList listFilesInDir(QString dirPath);
     Q_INVOKABLE static bool removeFile(QString path);

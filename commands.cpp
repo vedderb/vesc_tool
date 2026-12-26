@@ -1055,16 +1055,23 @@ void Commands::processPacket(QByteArray data)
     } break;
 
     case COMM_FILE_LIST: {
-        auto hasMore = vb.vbPopFrontInt8();
+        auto flags = vb.vbPopFrontUint8();
         QList<FILE_LIST_ENTRY> files;
         while (vb.size() > 0) {
             FILE_LIST_ENTRY f;
             f.isDir = vb.vbPopFrontInt8();
             f.size = vb.vbPopFrontInt32();
             f.name = vb.vbPopFrontString();
+            if (flags & 0x80) {
+                // VLOG1 followed by the totals for binary logs, empty for other files
+                auto totals = vb.vbPopFrontString().simplified().split(' ');
+                f.seconds = totals.value(1).toInt();
+                f.meters = totals.value(2).toInt();
+                f.wattHours = totals.value(3).toInt();
+            }
             files.append(f);
         }
-        emit fileListRx(hasMore, files);
+        emit fileListRx(flags & 1, files);
     } break;
 
     case COMM_FILE_READ: {
@@ -2269,6 +2276,7 @@ void Commands::fileList(QString path, QString from)
     vb.vbAppendUint8(COMM_FILE_LIST);
     vb.vbAppendString(path);
     vb.vbAppendString(from);
+    vb.vbAppendUint8(1); // With the totals of binary logs
     emitData(vb);
 }
 
@@ -2543,7 +2551,7 @@ QByteArray Commands::fileBlockRead(QString path)
         return QByteArray();
     }
 
-    return data;
+    return Utility::logToCsv(data);
 }
 
 bool Commands::fileBlockWrite(QString path, QByteArray data)

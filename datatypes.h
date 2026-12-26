@@ -1205,15 +1205,26 @@ public:
     Q_PROPERTY(QString name MEMBER name)
     Q_PROPERTY(bool isDir MEMBER isDir)
     Q_PROPERTY(qint32 size MEMBER size)
+    Q_PROPERTY(int seconds MEMBER seconds)
+    Q_PROPERTY(int meters MEMBER meters)
+    Q_PROPERTY(int wattHours MEMBER wattHours)
 
     FILE_LIST_ENTRY() {
         isDir = false;
         size = false;
+        seconds = 0;
+        meters = 0;
+        wattHours = 0;
     }
 
     QString name;
     bool isDir;
     qint32 size;
+
+    // Of the ride, for binary logs
+    int seconds;
+    int meters;
+    int wattHours;
 };
 
 Q_DECLARE_METATYPE(FILE_LIST_ENTRY)

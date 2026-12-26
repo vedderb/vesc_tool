@@ -84,6 +84,8 @@
         <file alias="gpio_blink_while.lisp">recipes/gpio_blink_while.lisp</file>
         <file alias="gpio_button.c">recipes/gpio_button.c</file>
         <file alias="gpio_button.lisp">recipes/gpio_button.lisp</file>
+        <file alias="gpio_button_held.c">recipes/gpio_button_held.c</file>
+        <file alias="gpio_button_held.lisp">recipes/gpio_button_held.lisp</file>
         <file alias="gpio_output.c">recipes/gpio_output.c</file>
         <file alias="gpio_output.lisp">recipes/gpio_output.lisp</file>
         <file alias="hill_hold.c">recipes/hill_hold.c</file>

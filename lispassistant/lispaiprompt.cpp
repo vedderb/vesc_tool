@@ -593,7 +593,7 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
             // which end up in its code otherwise.
             QString code = inC ? r.c : r.code;
             if (platform == "Express") {
-                code.replace(inC ? "PIN_RX" : "'pin-rx", "3");
+                code.replace(inC ? "PIN_RX" : "'pin-rx", "3").replace(inC ? "PIN_TX" : "'pin-tx", "9");
                 // Its PWM has a channel and a pin
                 static const QRegularExpression start("(pwm[-_]start.*0\\.0)\\)");
                 code.replace(start, inC ? "\\1, 0, 3)" : "\\1 0 3)").replace("(pwm-set-duty duty)", "(pwm-set-duty duty 0)")

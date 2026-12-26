@@ -25,6 +25,9 @@
  * LispBM keeps its state in globals, so this file is compiled once per
  * simulated device (vl_node0.c, ...) with all global symbols prefixed by
  * lbm_rename.h. The only symbol left is VL_PFX_api.
+ *
+ * The display simulators in dashsim include it with VL_GUEST in a program for
+ * the chip of the display, which has its own memory, start and driver.
  */
 
 #include <stdint.h>
@@ -63,6 +66,8 @@
 
 
 // isnanf is missing on some platforms
+#undef isnanf
+#undef isinff
 #define isnanf(x) isnan(x)
 #define isinff(x) isinf(x)
 
@@ -118,7 +123,9 @@
 #define MEM_BLOCKS 8192
 #define IMAGE_WORDS 65536
 #define EXT_MAX 700
+#ifndef RMSG_SLOTS
 #define RMSG_SLOTS 5
+#endif
 
 // Shared by all runtimes
 extern void vl_sleep_us(uint32_t us);
@@ -127,11 +134,13 @@ extern uint64_t vl_time_us(void);
 static const vl_host_t *fns;
 static void *host;
 
+#ifndef VL_GUEST
 static lbm_cons_t vl_heap[HEAP_CELLS];
 static lbm_uint vl_memory[LBM_MEMORY_SIZE_BLOCKS_TO_WORDS(MEM_BLOCKS)];
 static lbm_uint vl_bitmap[LBM_MEMORY_BITMAP_SIZE(MEM_BLOCKS)];
 static uint32_t vl_image[IMAGE_WORDS];
 static lbm_extension_t vl_extensions[EXT_MAX];
+#endif
 
 // The code, the REPL and streamed code each have their own reader, like in the firmware
 static lbm_string_channel_state_t tok_state, repl_state, stream_state;
@@ -180,6 +189,7 @@ static void done_cb(eval_context_t *ctx) {
     }
 }
 
+#ifndef VL_GUEST
 static bool vl_image_write(uint32_t w, int32_t ix, bool const_heap) {
     (void)const_heap;
     if (vl_image[ix] != 0xFFFFFFFF && vl_image[ix] != w) {
@@ -188,6 +198,7 @@ static bool vl_image_write(uint32_t w, int32_t ix, bool const_heap) {
     vl_image[ix] = w;
     return true;
 }
+#endif
 
 static bool pause_eval(void) {
     lbm_pause_eval();
@@ -198,10 +209,12 @@ static bool pause_eval(void) {
     return lbm_get_eval_state() == EVAL_CPS_STATE_PAUSED;
 }
 
+#ifndef VL_GUEST
 // The evaluator sleeps 200 us when idle, which wakes the phone too often
 static void eval_sleep(uint32_t us) {
     vl_sleep_us(us < 1000 ? 1000 : us);
 }
+#endif
 
 // Byte arrays and lists of numbers
 static int to_bytes(lbm_value v, uint8_t *buf, int max) {
@@ -768,6 +781,7 @@ static lbm_value vx_trace_stub(lbm_value *args, lbm_uint argn) {
 }
 #endif
 
+#ifndef VL_GUEST
 static bool render_image(image_buffer_t *img, uint16_t x, uint16_t y, color_t *colors) {
     uint32_t *rgb = malloc(sizeof(uint32_t) * img->width * img->height);
     if (!rgb) {
@@ -798,10 +812,13 @@ static void reset_display(void) {
     clear_display(0);
 }
 
+#endif
+
 static bool dyn_load(const char *str, const char **code) {
     return lbm_dyn_lib_find(str, code);
 }
 
+#ifndef VL_GUEST
 static bool vl_init(const vl_host_t *f, void *h) {
     fns = f;
     host = h;
@@ -1099,3 +1116,4 @@ static void vl_event(const char *what, int id, int arg, const uint8_t *data, int
 }
 
 const vl_api_t VL_NAME(api) = {vl_init, vl_run, vl_kill, vl_load, vl_eval, vl_stats, vl_mock, vl_event, vl_threads, vl_names};
+#endif

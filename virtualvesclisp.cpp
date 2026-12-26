@@ -25,7 +25,6 @@
 #include "virtualvesc.h"
 #include "commands.h"
 #include <QElapsedTimer>
-#include <QPainter>
 #include <cmath>
 
 extern "C" {
@@ -48,16 +47,10 @@ extern "C" uint64_t vl_time_us(void)
     return uint64_t(timer.nsecsElapsed() / 1000);
 }
 
-namespace {
 #ifdef HAS_LISPBM
 // One per device, in the order of devices()
-const vl_api_t *const lbmApis[] = {&vl0_api, &vl1_api, &vl2_api, &vl3_api, &vl4_api};
+static const vl_api_t *const lbmApis[] = {&vl0_api, &vl1_api, &vl2_api, &vl3_api, &vl4_api};
 #endif
-
-QMutex displayLock;
-QHash<int, QImage> displays; // By CAN-ID
-int displayFrame = 0;
-}
 
 QList<VirtualVesc*> VirtualVesc::devices()
 {
@@ -81,6 +74,28 @@ VirtualVesc *VirtualVesc::vescOnBus(int canId)
     return nullptr;
 }
 
+bool VirtualVesc::storeLisp(int canId, const QByteArray &payload)
+{
+    for (auto v: devices()) {
+        if (v->canId() == canId || (canId < 0 && !v->mMain)) {
+            if (payload.size() + 6 > v->codeSlotMaxSize(v->mLispSlot)) {
+                return false;
+            }
+            v->lispStop();
+            VByteArray slot;
+            slot.vbAppendUint32(quint32(payload.size() - 2));
+            slot.vbAppendUint16(Packet::crc16(reinterpret_cast<const unsigned char*>(payload.constData()),
+                                              uint(payload.size())));
+            slot.append(payload);
+            v->mLispSlot = slot;
+            v->mSaveTimer->start();
+            v->mLispRunning = true;
+            v->lispStart(true);
+        }
+    }
+    return true;
+}
+
 void VirtualVesc::lispStart(bool loadCode)
 {
     static const vl_host_t fns = {hostPrint, hostSend, hostGet, hostSet, hostConf, hostEeprom, hostDisplay};
@@ -88,7 +103,7 @@ void VirtualVesc::lispStart(bool loadCode)
     lispStop();
 
 #ifdef HAS_LISPBM
-    mLbm = lbmApis[devices().indexOf(this)];
+    mLbm = mDash ? dashApi() : lbmApis[devices().indexOf(this)];
 #endif
     if (!mLbm || !mLbm->init(&fns, this)) {
         mLbm = nullptr;
@@ -101,6 +116,8 @@ void VirtualVesc::lispStart(bool loadCode)
     mLbmCode = codeSlotPayload(mLispSlot);
     if (loadCode && !mLbmCode.isEmpty()) {
         mLbm->load(mLbmCode.constData(), mLbmCode.size());
+    } else if (mDash) {
+        dashStartEmpty();
     }
 }
 
@@ -113,10 +130,40 @@ void VirtualVesc::lispStop()
         mLbmThread = nullptr;
     }
     mLbm = nullptr;
+}
 
-    QMutexLocker locker(&displayLock);
-    displays.remove(mCanId);
-    displayFrame++;
+void VirtualVesc::lispSetRunning(bool running)
+{
+    mLispRunning = running;
+    updateCustomConfig();
+    if (running) {
+        lispStart(true);
+    } else {
+        lispStop();
+    }
+}
+
+// One expression or a special command as in the REPL, or a program with any number of expressions
+void VirtualVesc::lispEval(const QByteArray &str, bool program)
+{
+    if (!mLbm) {
+        lispStart(false);
+    }
+    if (str.startsWith(':') && !mDash) {
+        lispOut("The special commands are not available in the Virtual VESC");
+    } else if (qstrlen(str.constData()) == 0) {
+        lispOut(">");
+    } else if (mLbm) {
+        mLbm->eval(str.constData(), program);
+    } else {
+        lispOut("LispBM is not running");
+    }
+}
+
+void VirtualVesc::lispOut(const QByteArray &str)
+{
+    print(QString::fromLatin1(str), COMM_LISP_PRINT); // The bytes stay as they are
+    emit root()->lispPrint(mCanId, QString::fromUtf8(str));
 }
 
 // The values that the get-extensions return on the motor controllers
@@ -184,13 +231,7 @@ bool VirtualVesc::processLisp(COMM_PACKET_ID id, VByteArray &vb)
         return false;
 
     case COMM_LISP_SET_RUNNING:
-        mLispRunning = vb.vbPopFrontUint8();
-        updateCustomConfig();
-        if (mLispRunning) {
-            lispStart(true);
-        } else {
-            lispStop();
-        }
+        lispSetRunning(vb.vbPopFrontUint8());
         reply.vbAppendUint8(1);
         sendReply(reply);
         return true;
@@ -225,18 +266,7 @@ bool VirtualVesc::processLisp(COMM_PACKET_ID id, VByteArray &vb)
     } return true;
 
     case COMM_LISP_REPL_CMD:
-        if (!mLbm) {
-            lispStart(false);
-        }
-        if (vb.startsWith(':')) {
-            print("The special commands are not available in the Virtual VESC", COMM_LISP_PRINT);
-        } else if (vb.size() <= 1) {
-            print(">", COMM_LISP_PRINT);
-        } else if (mLbm) {
-            mLbm->eval(vb.constData(), false);
-        } else {
-            print("LispBM is not running", COMM_LISP_PRINT);
-        }
+        lispEval(vb, false);
         return true;
 
     case COMM_LISP_STREAM_CODE: {
@@ -289,9 +319,9 @@ void VirtualVesc::hostPrint(void *host, const char *str)
     if (!lbmQueue(v->mLbmPending)) {
         return;
     }
-    QMetaObject::invokeMethod(v, [v, s = QString::fromLatin1(str)]() {
+    QMetaObject::invokeMethod(v, [v, s = QByteArray(str)]() {
         v->mLbmPending.fetchAndAddRelaxed(-1);
-        v->print(s, COMM_LISP_PRINT);
+        v->lispOut(s);
     }, Qt::QueuedConnection);
 }
 
@@ -335,21 +365,9 @@ double VirtualVesc::hostGet(void *host, const char *what, int id)
     VirtualPlant *p = v->mPlant;
     const QString w(what);
 
-    // The ADS1115 of the Dash: buttons 0 - 2 divide channel 1, button 3 pulls channel 0 down
     if (w == "ads-volts") {
-        if (id == 0) {
-            return (root->mButtons & 8) ? 1.0 : 3.3;
-        }
-        const double volts[] = {1.24, 1.65, 2.25};
-        for (int i = 0;i < 3;i++) {
-            if (root->mButtons & (1 << i)) {
-                return volts[i];
-            }
-        }
-        return 3.3;
-    }
-
-    if (w == "systime-hz") {
+        return 3.3; // Nothing is connected
+    } else if (w == "systime-hz") {
         return v->mHwType == HW_TYPE_CUSTOM_MODULE ? 1000 : 10000;
     } else if (w == "can-local-id") {
         return v->canId();
@@ -485,50 +503,7 @@ bool VirtualVesc::hostEeprom(void *host, int addr, uint32_t *value, bool store)
     return true;
 }
 
-// All displays are the 480x320 of the Dash 35B
-void VirtualVesc::hostDisplay(void *host, int x, int y, int w, int h, const uint32_t *rgb, uint32_t color)
+// The display has a simulated chip of its own, see virtualvescdash.cpp, and nothing shows what the other devices draw
+void VirtualVesc::hostDisplay(void *, int, int, int, int, const uint32_t *, uint32_t)
 {
-    auto v = static_cast<VirtualVesc*>(host);
-    QMutexLocker locker(&displayLock);
-    QImage &img = displays[v->mCanId];
-    if (img.isNull()) {
-        img = QImage(480, 320, QImage::Format_RGB32);
-        img.fill(Qt::black);
-    }
-
-    if (!rgb) {
-        img.fill(QColor(QRgb(color)));
-    } else {
-        for (int j = qMax(0, -y);j < h && y + j < img.height();j++) {
-            QRgb *line = reinterpret_cast<QRgb*>(img.scanLine(y + j));
-            for (int i = qMax(0, -x);i < w && x + i < img.width();i++) {
-                line[x + i] = 0xFF000000 | rgb[j * w + i];
-            }
-        }
-    }
-    displayFrame++;
-}
-
-VirtualDisplay::VirtualDisplay(QQuickItem *parent) :
-    QQuickPaintedItem(parent), mCanId(-1), mFrame(-1)
-{
-    auto timer = new QTimer(this);
-    connect(timer, &QTimer::timeout, this, [this]() {
-        QMutexLocker locker(&displayLock);
-        if (displayFrame != mFrame) {
-            mFrame = displayFrame;
-            update();
-        }
-    });
-    timer->start(50);
-}
-
-void VirtualDisplay::paint(QPainter *painter)
-{
-    QMutexLocker locker(&displayLock);
-    QImage img = displays.value(mCanId);
-    locker.unlock();
-    if (!img.isNull()) {
-        painter->drawImage(boundingRect(), img);
-    }
 }

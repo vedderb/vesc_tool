@@ -338,6 +338,7 @@
 #define lbm_math_extensions_init VL_NAME(lbm_math_extensions_init)
 #define lbm_memory_address_to_ix VL_NAME(lbm_memory_address_to_ix)
 #define lbm_memory_allocate VL_NAME(lbm_memory_allocate)
+#define lbm_memory_expand VL_NAME(lbm_memory_expand)
 #define lbm_memory_free VL_NAME(lbm_memory_free)
 #define lbm_memory_get_reserve VL_NAME(lbm_memory_get_reserve)
 #define lbm_memory_init VL_NAME(lbm_memory_init)

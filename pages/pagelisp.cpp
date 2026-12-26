@@ -17,13 +17,17 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
+#include <QActionGroup>
 #include <QDateTime>
+#include <QMenu>
 #include <QMessageBox>
 #include <QProgressDialog>
 #include "pagelisp.h"
+#include "ctolisp.h"
 #include <QLispCompleter>
 #include "ui_pagelisp.h"
 #include "utility.h"
+#include "virtualdisplay.h"
 #include "widgets/helpdialog.h"
 #include "lispbytecode.h"
 #include "lisptools/lispcheck.h"
@@ -77,7 +81,6 @@ PageLisp::PageLisp(QWidget *parent) :
     ui->removeSelectedButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->clearRecentButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->openExampleButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
-    ui->uploadButton->setIcon(Utility::getIcon("icons/Download-96.png"));
     ui->readExistingButton->setIcon(Utility::getIcon("icons/Upload-96.png"));
     ui->eraseButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->replHelpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
@@ -119,6 +122,9 @@ PageLisp::PageLisp(QWidget *parent) :
         ui->debugEdit->queueConsoleText((text.endsWith('\n') ? text.chopped(1) : text) + "\n");
     });
     connect(mSimulation, &LispTrial::finished, this, &PageLisp::showSimulated);
+
+    createUploadMenu();
+    connect(ui->simulateBox, &QCheckBox::toggled, this, &PageLisp::updateReplPrompt);
 
     QSettings set;
     {
@@ -429,10 +435,16 @@ bool PageLisp::openFileTab(QString fileName)
     return false;
 }
 
-// What the connected device is, as it decides which functions the check of the code finds
+// The device that the code is for, as it decides which functions the check of the code finds
 void PageLisp::updateTarget(ScriptEditor *editor)
 {
-    const auto device = mVesc && mVesc->isPortConnected() ? mVesc->getLastFwRxParams() : FW_RX_PARAMS();
+    auto device = mVesc && mVesc->isPortConnected() ? mVesc->getLastFwRxParams() : FW_RX_PARAMS();
+    if (mUploadDash >= 0) {
+        const auto fw = Utility::configLatestSupported();
+        device.major = fw.first;
+        device.minor = fw.second;
+        device.hwType = HW_TYPE_CUSTOM_MODULE;
+    }
     if (editor) {
         editor->setLispTarget(LispCheck::platform(device), LispCheck::firmware(device));
     }
@@ -527,19 +539,17 @@ void PageLisp::makeEditorConnections(ScriptEditor *editor)
         on_uploadButton_clicked();
     });
     connect(editor->codeEditor(), &QCodeEditor::runWindowTriggered, [this]() {
-        on_streamButton_clicked();
+        if (mUploadDash >= 0) {
+            runOnDash();
+        } else {
+            on_streamButton_clicked();
+        }
     });
     connect(editor->codeEditor(), &QCodeEditor::stopTriggered, [this]() {
         on_stopButton_clicked();
     });
     connect(editor->codeEditor(), &QCodeEditor::runBlockTriggered, [this](QString text) {
-        if (text.length() > 400) {
-            CodeLoader loader;
-            loader.setVesc(mVesc);
-            loader.lispStreamString(text, 0);
-        } else {
-            mVesc->commands()->lispSendReplCmd(text);
-        }
+        evalCode(text, text.length() > 400);
     });
 }
 
@@ -824,45 +834,161 @@ void PageLisp::on_exampleList_doubleClicked()
 
 void PageLisp::on_runButton_clicked()
 {
-    mVesc->commands()->lispSetRunning(1);
+    setRunning(true);
 }
 
 void PageLisp::on_stopButton_clicked()
 {
-    mVesc->commands()->lispSetRunning(0);
+    setRunning(false);
+}
+
+void PageLisp::setRunning(bool running)
+{
+    if (mUploadDash < 0) {
+        mVesc->commands()->lispSetRunning(running);
+    } else if (auto v = runningDash()) {
+        v->dashSetRunning(running);
+    }
+}
+
+// An expression as in the REPL, or a program with any number of them
+void PageLisp::evalCode(const QString &code, bool program)
+{
+    if (mUploadDash >= 0) {
+        const auto expanded = CToLisp::expandBlocks(code); // As lispStreamString does
+        if (!expanded.error.isEmpty()) {
+            printNote(tr("C code, line %1: %2").arg(expanded.errorLine).arg(expanded.error));
+        } else if (auto v = runningDash()) {
+            v->dashEval(expanded.lisp, program);
+        }
+    } else if (program) {
+        mLoader.lispStreamString(code, 0);
+    } else {
+        mVesc->commands()->lispSendReplCmd(code);
+    }
+}
+
+// The simulated display that the Upload button is set to, nullptr with a note when it does not run
+VirtualVesc *PageLisp::runningDash()
+{
+    auto v = VirtualVesc::withDash();
+    if (v && v->dashRunning() == mUploadDash) {
+        return v;
+    }
+    printNote(tr("The simulated %1 is not running. Start it with the %1 button.")
+              .arg(VirtualVesc::dashNames().value(mUploadDash)));
+    return nullptr;
+}
+
+// Where the Upload button runs the code, and what the REPL and Run and Stop are for. It stays selected, so that the code
+// can be run again with one click.
+void PageLisp::createUploadMenu()
+{
+    const QStringList names = VirtualVesc::dashNames();
+    ui->uploadMenuButton->setVisible(!names.isEmpty());
+    Utility::setStyleProperty(ui->uploadButton, "split", !names.isEmpty());
+    Utility::setStyleProperty(ui->uploadMenuButton, "splitMenu", true);
+
+    auto menu = new QMenu(this);
+    auto group = new QActionGroup(menu);
+    auto add = [this, menu, group](const QString &text, int dash) {
+        auto action = menu->addAction(text);
+        action->setCheckable(true);
+        action->setData(dash);
+        group->addAction(action);
+    };
+    add(tr("Upload to Connected Device"), -1);
+    menu->addSeparator();
+    for (int i = 0;i < names.size();i++) {
+        add(tr("Run on Simulated %1").arg(names.at(i)), i);
+    }
+    ui->uploadMenuButton->setMenu(menu);
+
+    connect(group, &QActionGroup::triggered, this, [this, names](QAction *action) {
+        setUploadDash(action->data().toInt());
+        QSettings().setValue("pagelisp/uploadTo", names.value(mUploadDash));
+    });
+
+    setUploadDash(int(names.indexOf(QSettings().value("pagelisp/uploadTo").toString())));
+    group->actions().at(mUploadDash + 1)->setChecked(true);
+}
+
+void PageLisp::setUploadDash(int dash)
+{
+    mUploadDash = dash;
+    const QString name = VirtualVesc::dashNames().value(dash);
+    ui->uploadButton->setText(dash < 0 ? tr("Upload") : name);
+    ui->uploadButton->setIcon(Utility::getIcon(dash < 0 ? "icons/Download-96.png" : "icons/Circled Play-96.png"));
+    ui->uploadButton->setToolTip(dash < 0 ?
+        tr("Upload code to flash. This is persistent and starts the code on every boot.") :
+        tr("Run the code on a simulated %1 in a window of its own. Nothing is sent to the connected device.").arg(name));
+    for (auto b: {ui->eraseButton, ui->streamButton, ui->readExistingButton}) {
+        b->setEnabled(dash < 0); // Only for a connected device
+    }
+    updateReplPrompt();
+
+    for (int i = 0;i < ui->fileTabs->count();i++) {
+        updateTarget(qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i)));
+    }
+}
+
+// The code of the open tab with its imports, empty when that is not possible
+QByteArray PageLisp::packCode(bool compile)
+{
+    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+    if (e == nullptr) {
+        mVesc->emitMessageDialog(tr("No tab is open"), tr(""), false);
+        return QByteArray();
+    }
+
+    const QFileInfo fi(e->fileNow());
+    QByteArray res = mLoader.lispPackImports(e->contentAsText(),
+                                             fi.exists() ? fi.canonicalPath() : QDir::currentPath(),
+                                             QSettings().value("reduceLisp", false).toBool());
+    return compile && !res.isEmpty() ? mLoader.lispCompile(res) : res;
+}
+
+// The display starts again with the code, and its window stays where it is
+void PageLisp::runOnDash()
+{
+    const QByteArray code = packCode(mVesc->compileLisp());
+    if (code.isEmpty()) {
+        return;
+    }
+    const QString name = VirtualVesc::dashNames().value(mUploadDash);
+    connect(mVesc->virtualVesc(), &VirtualVesc::lispPrint, this, &PageLisp::dashPrint, Qt::UniqueConnection);
+    if (!mVesc->virtualVesc()->dashRun(mUploadDash, code)) {
+        mVesc->emitMessageDialog(tr("Run on Simulated %1").arg(name), tr("The code does not fit on the display."), false);
+        return;
+    }
+
+    ui->tabWidget->setCurrentWidget(ui->tab);
+    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+    const QString file = QFileInfo(e->fileNow()).fileName();
+    printNote(tr("Running %1 on a simulated %2").arg(file.isEmpty() ? tr("the code") : file, name));
+    VirtualDisplay::openWindow(window()->windowHandle());
+}
+
+// With a connection to the Virtual VESC it comes with the packets, as from other devices
+void PageLisp::dashPrint(int canId, const QString &str)
+{
+    if (canId == VirtualVesc::DASH_CAN_ID && mVesc->virtualVesc()->dashRunning() >= 0 && !mVesc->isVirtualConnected()) {
+        ui->debugEdit->queueConsoleText(str + "\n");
+    }
 }
 
 void PageLisp::on_uploadButton_clicked()
 {
+    if (mUploadDash >= 0) {
+        runOnDash();
+        return;
+    }
+
     QProgressDialog dialog(tr("Erasing..."), tr("Cancel"), 0, 0, this);
     dialog.setWindowModality(Qt::WindowModal);
     dialog.show();
 
-    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(ui->fileTabs->currentIndex()));
-
-    QString codeStr = "";
-    QString editorPath = QDir::currentPath();
-
-    if (e == nullptr) {
-        mVesc->emitMessageDialog(
-            tr("No tab is open"),
-            tr(""),
-            false);
-        return;
-    }
-
-    codeStr = e->contentAsText();
-    QFileInfo fi(e->fileNow());
-    if (fi.exists()) {
-        editorPath = fi.canonicalPath();
-    }
-
-    QSettings set;
-    VByteArray vb = mLoader.lispPackImports(
-        codeStr, editorPath, set.value("reduceLisp", false).toBool());
-    if (mLoader.lispCompileOnUpload() && !vb.isEmpty()) {
-        vb = mLoader.lispCompile(vb);
-    }
+    VByteArray vb = packCode(mLoader.lispCompileOnUpload());
     if (vb.isEmpty() || !mLoader.lispCheckSize(vb.size())) {
         return;
     }
@@ -966,19 +1092,20 @@ void PageLisp::on_replEdit_returnPressed()
 {
     if (ui->simulateBox->isChecked()) {
         simulate(ui->replEdit->text(), INT_MAX);
-        ui->replEdit->clear();
-        return;
+    } else {
+        evalCode(ui->replEdit->text(), false);
     }
-
-    mVesc->commands()->lispSendReplCmd(ui->replEdit->text());
     ui->replEdit->clear();
 }
 
-void PageLisp::on_simulateBox_toggled(bool checked)
+// Shows where what is typed runs
+void PageLisp::updateReplPrompt()
 {
-    ui->replPromptLabel->setText(checked ? "sim>" : ">");
-    ui->replEdit->setPlaceholderText(checked ? tr("Type an expression for the simulation · ↑ ↓ history") :
-                                               tr("Type an expression · ↑ ↓ history"));
+    const bool simulation = ui->simulateBox->isChecked();
+    const QString dash = VirtualVesc::dashNames().value(mUploadDash);
+    ui->replPromptLabel->setText(simulation ? "sim>" : dash + ">");
+    ui->replEdit->setPlaceholderText(simulation ? tr("Type an expression for the simulation · ↑ ↓ history") :
+                                                  tr("Type an expression · ↑ ↓ history"));
 }
 
 void PageLisp::printNote(const QString &text)
@@ -1039,7 +1166,7 @@ void PageLisp::showSimulated(const LispTrial::Result &res)
 
 void PageLisp::on_replHelpButton_clicked()
 {
-    mVesc->commands()->lispSendReplCmd(":help");
+    evalCode(":help", false);
 }
 
 void PageLisp::on_streamButton_clicked()

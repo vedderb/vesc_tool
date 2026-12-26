@@ -1416,6 +1416,26 @@ QPushButton[small="true"] {
     font-size: 12pt;
 }
 
+/* A button and the arrow with its menu, together as one */
+QPushButton[split="true"] {
+    border-top-right-radius: 0px;
+    border-bottom-right-radius: 0px;
+}
+
+QPushButton[splitMenu="true"], MainWindow[compact="true"] PageLisp QPushButton[splitMenu="true"] {
+    border-top-left-radius: 0px;
+    border-bottom-left-radius: 0px;
+    padding-left: 0px;
+    padding-right: 0px;
+    min-width: 18px;
+    max-width: 18px;
+}
+
+QPushButton[splitMenu="true"]::menu-indicator {
+    subcontrol-position: center;
+    right: 0px;
+}
+
 QFrame[well="true"] QLineEdit[frame="false"] {
     background: transparent;
     border: none;

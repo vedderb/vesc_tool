@@ -2838,16 +2838,21 @@ void VescInterface::connectVirtual()
         disconnectPort();
     }
 
+    virtualVesc();
+    mVirtualConnected = true;
+    setLastConnectionType(CONN_VIRTUAL);
+    updateFwRx(false);
+}
+
+VirtualVesc *VescInterface::virtualVesc()
+{
     if (!mVirtualVesc) {
         mVirtualVesc = new VirtualVesc(this);
         // Queued to not re-enter the packet handling from the send path
         connect(mVirtualVesc, &VirtualVesc::dataToSend,
                 mPacket, &Packet::processData, Qt::QueuedConnection);
     }
-
-    mVirtualConnected = true;
-    setLastConnectionType(CONN_VIRTUAL);
-    updateFwRx(false);
+    return mVirtualVesc;
 }
 
 bool VescInterface::isVirtualConnected() const

@@ -34,6 +34,8 @@
         <file>res/images/motors/usage_propeller.png</file>
         <file>res/images/v6plus_top.png</file>
         <file>res/3d/maxim.bin</file>
+        <file>res/virtual_vesc/DashView.qml</file>
+        <file>res/virtual_vesc/DashWindow.qml</file>
         <file>res/virtual_vesc/SimPage.qml</file>
         <file>res/3d/maxim_top.png</file>
         <file>res/other_fw/nrf51_remote_mt_32k_32m.bin</file>

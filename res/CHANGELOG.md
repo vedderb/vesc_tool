@@ -35,6 +35,7 @@
 * Redesigned PPM and ADC mapping in the mobile UI with a live input bar, the captured range and the mapped output.
 * IMU view in VESC Tool and the mobile UI uses the VESC Maxim 3D model.
 * Virtual VESC to try VESC Tool without hardware. It simulates a full vehicle with CAN devices, BMS and LispBM, adjustable on a Sim page. Connect to it from the Virtual VESC tab of the Connection page, or with Connect Virtual VESC in the menu of the mobile connect screen.
+* Simulated Dash35B, Dash35S and Dash16 in the Virtual VESC, which run their packages without changes, with the buttons and the picture on the Sim page or in a window. They have the memory of the real displays and about their speed, and tell when code uses too much memory or is too slow. With --simDash they run on the command line, to develop and test packages without a display.
 * More reliable config reads and writes when switching CAN devices.
 * Markdown text supports tables and LispBM highlighting in code blocks.
 * LispBM autocompletion shows the documentation of VESC and VESC Express extensions next to the list, and the highlighter knows all documented names.

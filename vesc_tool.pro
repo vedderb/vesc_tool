@@ -281,6 +281,7 @@ ios: !lispbm: CONFIG += no_lispbm
 !no_lispbm {
     DEFINES += HAS_LISPBM
     include(lispBM/lispbm.pri)
+    include(dashsim/dashsim.pri)
 }
 include(lispBM/lbmc.pri)
 include(lisptools/lisptools.pri)

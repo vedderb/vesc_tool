@@ -22,6 +22,9 @@
 #include "utility.h"
 #include "phoneimu.h"
 #include "lispBM/lispBM/include/lbm_bc_format.h"
+#ifdef HAS_LISPBM
+#include "dashsim/dashsim.h"
+#endif
 
 #include <QDir>
 #include <QDirIterator>
@@ -43,6 +46,7 @@ const char VIRTUAL_UUID[12] = {'V', 'I', 'R', 'T', 'U', 'A', 'L', 'V', 'E', 'S',
 // Same limits as the firmware
 const int CODE_SLOT_MAX_SIZE = 1024 * 128;
 const int CODE_SLOT_MAX_SIZE_ESP32 = 1024 * 1024; // The partitions are larger, e.g. for the fonts of the Dash
+const int CODE_SLOT_MAX_SIZE_DASH = 1024 * 512;
 const int PACKET_MAX_PL_LEN = 512;
 const int SAMPLE_MAX_LEN = 1000;
 const int FAULT_LOG_LEN = 25;
@@ -59,6 +63,8 @@ QByteArray simPage()
     QFile file(":/res/virtual_vesc/SimPage.qml");
     return file.open(QIODevice::ReadOnly) ? qCompress(file.readAll(), 9) : QByteArray();
 }
+
+QString dataDir;
 }
 
 VirtualVesc::VirtualVesc(QObject *parent) :
@@ -76,6 +82,7 @@ VirtualVesc::VirtualVesc(VirtualVesc *main, int canId, HW_TYPE hwType, const QSt
     mLbm = nullptr;
     mLbmThread = nullptr;
     mButtons = 0;
+    mDash = nullptr;
     mCanOn = true;
     // The phone IMU when there is one, so that tilting the phone moves the IMU views
     mPhoneImu = PhoneImu::available();
@@ -110,12 +117,19 @@ VirtualVesc::VirtualVesc(VirtualVesc *main, int canId, HW_TYPE hwType, const QSt
 
         // Its own packages, so that their UI can be tested without the Sim page
         mCodeDir = mMain->mCodeDir + "/can" + QString::number(mCanId);
+#ifdef HAS_LISPBM
+        if (mCanId == DASH_CAN_ID) {
+            QFile type(mMain->mCodeDir + "/dash");
+            dashCreate(type.open(QIODevice::ReadOnly) ? type.readAll().trimmed().toInt() : 0);
+        }
+#endif
         loadCode();
         return;
     }
 
     loadMainConfigs();
-    mCodeDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/virtual_vesc";
+    mCodeDir = dataDir.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/virtual_vesc" :
+                                   dataDir;
     loadCode();
 
     mPlant = new VirtualPlant(&mMcConf, &mAppConf);
@@ -132,7 +146,7 @@ VirtualVesc::VirtualVesc(VirtualVesc *main, int canId, HW_TYPE hwType, const QSt
     mCanNodes.append(new VirtualVesc(this, 1, HW_TYPE_VESC, VIRTUAL_HW_NAME, "VIRTUALVESCB", this));
     mCanNodes.append(new VirtualVesc(this, 2, HW_TYPE_CUSTOM_MODULE, "Express", "VIRTUALEXPR1", this));
 #ifdef HAS_LISPBM
-    mCanNodes.append(new VirtualVesc(this, 4, HW_TYPE_CUSTOM_MODULE, "VDisp 900", "VIRTUALDASH1", this)); // Dash 35B
+    mCanNodes.append(new VirtualVesc(this, DASH_CAN_ID, HW_TYPE_CUSTOM_MODULE, "", "", this)); // See dashCreate
 #endif
     mCanNodes.append(new VirtualVesc(this, BMS_CAN_ID, HW_TYPE_VESC_BMS, "BMS", "VIRTUALBMS01", this));
     for (auto node: mCanNodes) {
@@ -156,11 +170,22 @@ VirtualVesc::~VirtualVesc()
     if (!mMain) {
         delete mPlant;
     }
+    dashDelete();
+}
+
+void VirtualVesc::setDataDir(const QString &dir)
+{
+    dataDir = dir;
 }
 
 void VirtualVesc::processData(const QByteArray &data)
 {
-    // Connecting powers on the vehicle
+    start(); // Connecting powers on the vehicle
+    mPacket->processData(data);
+}
+
+void VirtualVesc::start()
+{
     if (mSimTimer && !mSimTimer->isActive()) {
         mSimTimer->start();
         PhoneImu::setActive(mPhoneImu);
@@ -172,8 +197,6 @@ void VirtualVesc::processData(const QByteArray &data)
             }
         }
     }
-
-    mPacket->processData(data);
 }
 
 void VirtualVesc::resetState()
@@ -846,6 +869,11 @@ void VirtualVesc::processPacket(QByteArray &data)
             mLispSlot.clear();
             mLispRunning = false;
             updateCustomConfig();
+#ifdef HAS_LISPBM
+            if (mDash) {
+                mDash->erase();
+            }
+#endif
         }
         mSaveTimer->start();
         reply.vbAppendUint8(1);
@@ -955,6 +983,9 @@ void VirtualVesc::print(const QString &str, COMM_PACKET_ID id)
     vb.vbAppendUint8(id);
     vb.append(str.toLatin1());
     sendReply(vb);
+    if (id == COMM_PRINT && !mMain) {
+        emit terminalPrint(str);
+    }
 }
 
 void VirtualVesc::simStep()
@@ -1019,7 +1050,10 @@ void VirtualVesc::terminalCmd(const QString &cmd)
               "sim cell [cell] [voltage | off]\n  Override the voltage of a cell, starting at 1\n"
               "sim can [on | off]\n  Connect or disconnect the CAN-bus\n"
               "sim imu [phone | model]\n  Report the IMU of the phone (mobile only) or of the model\n"
-              "sim button [0 - 3] [on | off]\n  Press or release a button of the Dash 35B\n"
+              "sim dash [35b | 35s | 16] [new]\n  Select the display on the CAN-bus, with new with the settings of a new one\n"
+              "sim button [0 - 3] [on | off | double | long]\n  Press or release a button of the display, or press it twice or for a long time\n"
+              "sim lever [0 - 100]\n  Move the throttle lever of the Dash16\n"
+              "sim report [reset]\n  Processor load and memory use of the display, reset forgets the highest values\n"
               "sim set [name] [value]\n  Change the motor, battery or vehicle, see sim get\n"
               "sim get\n  Print name, value, unit, min, max and decimals of all values\n"
               "sim reset\n  Restore all values");
@@ -1068,6 +1102,33 @@ void VirtualVesc::terminalCmd(const QString &cmd)
                    (args.at(3) == "on" || args.at(3) == "off")) {
             int bit = 1 << int(valNumber);
             root->mButtons = args.at(3) == "on" ? (root->mButtons | bit) : (root->mButtons & ~bit);
+#ifdef HAS_LISPBM
+            if (dash()) {
+                dash()->setButton(int(valNumber), args.at(3) == "on");
+            }
+            return;
+        } else if (sub == "button" && dash() && valOk && valNumber >= 0 && valNumber <= 3 && args.size() == 4 &&
+                   (args.at(3) == "double" || args.at(3) == "long")) {
+            // Enough for the packages, which wait for up to 1 second
+            bool isLong = args.at(3) == "long";
+            dash()->press(int(valNumber), isLong ? 1.3 : 0.1, isLong ? 1 : 2);
+            return;
+        } else if (sub == "lever" && dash() && valOk) {
+            dash()->setLever(qBound(0.0, valNumber, 100.0) / 100.0);
+            return;
+        } else if (sub == "report" && dash() && (val.isEmpty() || val == "reset")) {
+            if (val == "reset") {
+                dash()->reportReset();
+            } else {
+                print(QString::fromLatin1(dash()->reportText().c_str()));
+            }
+            return;
+        } else if (sub == "dash" && dash() && dashIds().contains(val) && (args.size() == 3 || args.at(3) == "new")) {
+            // Stops LispBM, which can wait for the lock
+            QMetaObject::invokeMethod(root, [root, val, n = args.size() == 4]() {
+                root->dashSelect(int(root->dashIds().indexOf(val)), n);
+            }, Qt::QueuedConnection);
+#endif
             return;
         } else if (sub == "can" && (val == "on" || val == "off")) {
             root->mCanOn = val == "on";
@@ -1095,7 +1156,7 @@ void VirtualVesc::terminalCmd(const QString &cmd)
             print(QString("can %1").arg(root->mCanOn ? "on" : "off"));
             print(QString("imu %1").arg(!PhoneImu::available() ? "none" : (root->mPhoneImu ? "phone" : "model")));
 #ifdef HAS_LISPBM
-            print("dash on");
+            print("dash " + QString(DashSim::info(dash()->type()).id));
 #endif
             return;
         } else if (!sub.isEmpty()) {
@@ -1352,8 +1413,11 @@ void VirtualVesc::saveCode()
     }
 }
 
-int VirtualVesc::codeSlotMaxSize() const
+int VirtualVesc::codeSlotMaxSize(const QByteArray &slot) const
 {
+    if (mDash) {
+        return &slot == &mQmlSlot ? CODE_SLOT_MAX_SIZE : CODE_SLOT_MAX_SIZE_DASH;
+    }
     return mHwType == HW_TYPE_CUSTOM_MODULE ? CODE_SLOT_MAX_SIZE_ESP32 : CODE_SLOT_MAX_SIZE;
 }
 
@@ -1367,7 +1431,7 @@ QByteArray VirtualVesc::codeSlotPayload(const QByteArray &slot) const
     quint32 len = header.vbPopFrontUint32();
     quint16 crc = header.vbPopFrontUint16();
 
-    if (len > quint32(codeSlotMaxSize()) || int(len) + 8 > slot.size()) {
+    if (len > quint32(codeSlotMaxSize(slot)) || int(len) + 8 > slot.size()) {
         return QByteArray();
     }
 
@@ -1381,7 +1445,7 @@ QByteArray VirtualVesc::codeSlotPayload(const QByteArray &slot) const
 
 bool VirtualVesc::writeCodeSlot(QByteArray &slot, quint32 offset, const QByteArray &data)
 {
-    if (offset + quint32(data.size()) > quint32(codeSlotMaxSize())) {
+    if (offset + quint32(data.size()) > quint32(codeSlotMaxSize(slot))) {
         return false;
     }
 

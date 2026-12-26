@@ -32,6 +32,9 @@
 #include "heatshrink/heatshrinkif.h"
 #include "minimp3/qminimp3.h"
 #include "virtualvesc.h"
+#if defined(HAS_LISPBM) && !defined(USE_MOBILE)
+#include "dashsim/dashcli.h"
+#endif
 #include "llm/llmclient.h"
 #include "llm/llmhelplog.h"
 #ifdef HAS_LISP_ASSISTANT
@@ -302,6 +305,16 @@ static void showHelp()
     qDebug() << "--writeFileToSdCard [fileLocal:pathSdcard] : Write file to SD-card.";
     qDebug() << "--packFirmware [fileIn:fileOut] : Pack firmware-file for compatibility with the bootloader. ";
     qDebug() << "--packLisp [fileIn:fileOut] : Pack LispBM file and the included imports.";
+#ifdef HAS_LISPBM
+    qDebug() << "--simDash [35b|35s|16] : Run a simulated Dash35B, Dash35S or Dash16 with the vehicle of the Virtual VESC, print what its Lisp code prints and at the end the processor load and memory use. Returns 0, 1 when it could not start or 2 for errors and code that is too much for the display. With --tcpServer [port] VESC Tool can connect to it.";
+    qDebug() << "--simLisp [path] : LispBM file or VESC Package that the simulated display runs.";
+    qDebug() << "--simLispMain [path] : The same for the ESC of the simulated vehicle.";
+    qDebug() << "--simTime [seconds] : How long to run, 10 seconds without it or until it is stopped with --tcpServer.";
+    qDebug() << "--simDo [time:action] : Do something at a time in seconds, can be used many times: press button seconds, png file, lisp expression, sim terminal-arguments, report, reset or quit.";
+    qDebug() << "--simData [folder] : Keep the code and EEPROM of the simulated devices in a folder, without it they start empty.";
+    qDebug() << "--simNew : Start the display with the settings of a new one, where WiFi and BLE take half of the memory.";
+    qDebug() << "--simSource : Run the code as it is, without it the functions are compiled to bytecode as on upload.";
+#endif
     qDebug() << "--bridgeAppData : Send app data (such as data from send-data in LispBM) to stdout.";
     qDebug() << "--offscreen : Use offscreen QPA so that X is not required for the CLI-mode.";
     qDebug() << "--downloadPackageArchive : Download package archive to application data directory.";
@@ -647,6 +660,9 @@ int main(int argc, char *argv[])
     QString lispAiLogArg = "";
     QString helpSearchQuery = "";
     QString helpAskQuestion = "";
+#ifdef HAS_LISPBM
+    DashCli dashCli;
+#endif
 
     // Arguments can be hard-coded in a build like this:
 //    qmlWindowSize = QSize(400, 800);
@@ -1042,6 +1058,43 @@ int main(int argc, char *argv[])
             }
         }
 
+#ifdef HAS_LISPBM
+        if (str == "--simDash" || str == "--simLisp" || str == "--simLispMain" || str == "--simTime" ||
+                str == "--simDo" || str == "--simData") {
+            i++;
+            const QString value = args.value(i);
+            bool ok = !value.isEmpty();
+            if (str == "--simDash") {
+                dashCli.type = value;
+            } else if (str == "--simLisp") {
+                dashCli.lisp = value;
+            } else if (str == "--simLispMain") {
+                dashCli.lispMain = value;
+            } else if (str == "--simData") {
+                dashCli.dataDir = value;
+            } else if (str == "--simDo") {
+                dashCli.actions.append(value);
+            } else {
+                dashCli.time = value.toDouble(&ok);
+            }
+            if (!ok) {
+                qCritical() << "No valid value for" << str;
+                return 1;
+            }
+            found = true;
+        }
+
+        if (str == "--simSource") {
+            dashCli.compile = false;
+            found = true;
+        }
+
+        if (str == "--simNew") {
+            dashCli.factoryNew = true;
+            found = true;
+        }
+#endif
+
         if (str == "--bridgeAppData") {
             bridgeAppData = true;
             found = true;
@@ -1121,6 +1174,14 @@ int main(int argc, char *argv[])
         qDebug().noquote() << "Installed package archive with" << packages << "packages. If VESC Tool is open, press Refresh on the VESC Packages page.";
         return 0;
     }
+
+#ifdef HAS_LISPBM
+    if (!dashCli.type.isEmpty()) {
+        dashCli.tcpPort = useTcp ? tcpPort : -1;
+        dashCli.reduceLisp = reduceLisp;
+        return dashCli.run(argc, argv);
+    }
+#endif
 
     if (!lispAiLogArg.isEmpty()) {
         QCoreApplication appTmp(argc, argv);

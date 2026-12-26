@@ -34,21 +34,26 @@
 #include "virtualplant.h"
 #include "lispBM/vl_api.h"
 
+class DashSim;
+
 /*
  * A simulated VESC that speaks the regular packet protocol. It stores
  * configurations and code (Lisp and QML) like the firmware does. Realtime
  * data, detection and the input apps come from VirtualPlant, a simple model
  * of a dual motor vehicle with a rider.
  *
- * A second motor controller, a BMS, an Express and a Dash 35B are on the
- * CAN-bus. The main VESC and the Express use virtual_vesc/sd in the app data
+ * A second motor controller, a BMS, an Express and one of the displays
+ * Dash35B, Dash35S or Dash16 are on the CAN-bus. The main VESC and the Express use virtual_vesc/sd in the app data
  * as SD card, with a generated log. The CAN devices store their code in
  * virtual_vesc/can<id>. The simulation is controlled with the "sim" terminal
  * command, and the Sim page of the main VESC.
  *
  * All devices run their Lisp code in LispBM, with the firmware extensions in
  * lispBM/vl_node.c. Native libraries do not run. Builds with CONFIG += no_lispbm
- * (the default on iOS and Android) only store the code and have no Dash.
+ * (the default on iOS and Android) only store the code and have no display.
+ *
+ * The display runs its code in the LispBM of the firmware on a simulated chip,
+ * with the memory and about the speed of the hardware, see dashsim/README.md.
  *
  * Custom configs from packages (e.g. Refloat) are normally registered at
  * runtime by native code. The XML they serve is a static qCompress-blob
@@ -72,8 +77,31 @@ public:
 
     static QByteArray findConfigXml(const QByteArray &data);
 
+    // Where the code and EEPROM of the devices are kept, for a simulation that does not use the ones of the user.
+    // Set it before the first connection.
+    static void setDataDir(const QString &dir);
+
+    // The display on the CAN-bus, nullptr without LispBM. The type is an index in DashSim::Type.
+    static constexpr int DASH_CAN_ID = 4;
+    DashSim *dash();
+    void dashSelect(int type, bool factoryNew = false);
+
+    // Runs a sim terminal command here, whichever CAN device VESC Tool talks to. Returns false when the simulation does
+    // not run in this program.
+    static bool simCmd(const QString &cmd);
+    static bool simOn();
+
+    // Stores Lisp code as packed by the CodeLoader on a device and starts it. A canId of -1 is the main VESC.
+    void storeLisp(int canId, const QByteArray &payload);
+
+    // Powers on the vehicle, which the first packet also does
+    void start();
+    void terminalCmd(const QString &cmd);
+
 signals:
     void dataToSend(QByteArray data);
+    void lispPrint(int canId, QString str);
+    void terminalPrint(QString str); // From the terminal of the main VESC
 
 private:
     static constexpr int BMS_CAN_ID = 10;
@@ -88,7 +116,6 @@ private:
     void sendLater(int ms, const VByteArray &vb);
     void print(const QString &str, COMM_PACKET_ID id = COMM_PRINT);
     void simStep();
-    void terminalCmd(const QString &cmd);
     void processFileCmd(COMM_PACKET_ID id, VByteArray &vb, VByteArray &reply);
     QString sdPath(const QString &path) const;
     void generateLog();
@@ -97,7 +124,7 @@ private:
     void loadCode();
     void saveCode();
 
-    int codeSlotMaxSize() const;
+    int codeSlotMaxSize(const QByteArray &slot) const;
     QByteArray codeSlotPayload(const QByteArray &slot) const;
 
     // LispBM, in virtualvesclisp.cpp
@@ -107,6 +134,9 @@ private:
     void lispStart(bool loadCode);
     void lispStop();
     void lispMock();
+    void dashCreate(int type);
+    void dashDelete();
+    static QStringList dashIds();
     VirtualVesc *vescOnBus(int canId);
     static void hostPrint(void *host, const char *str);
     static void hostSend(void *host, const char *what, int id, int arg, const uint8_t *data, int len);
@@ -137,6 +167,7 @@ private:
     QThread *mLbmThread;
     QByteArray mLbmCode; // LispBM reads the imports from it
     QByteArray mLbmStream;
+    DashSim *mDash; // Runs the code of the display on its simulated chip
     QMap<int, quint32> mEeprom;
     QHash<QString, double> mOtherConf; // Without motor configuration, e.g. wifi_mode on the Dash
     QMutex mLock; // Main VESC: the plant and configurations, also used by LispBM
@@ -170,18 +201,37 @@ private:
 
 };
 
-// The display of a CAN device, for the Sim page
+// The display of a CAN device, for the Sim page and the window that it opens. For the simulated chip dash is what it is
+// and load how much of its time and memory is used.
 class VirtualDisplay : public QQuickPaintedItem
 {
     Q_OBJECT
     Q_PROPERTY(int canId MEMBER mCanId)
+    Q_PROPERTY(QVariantMap dash MEMBER mDash NOTIFY dashChanged)
+    Q_PROPERTY(QVariantMap load MEMBER mLoad NOTIFY dashChanged)
+    // The window with the display. There is one, which stays open when the page that opened it is gone.
+    Q_PROPERTY(bool windowOpen READ windowOpen WRITE setWindowOpen NOTIFY windowOpenChanged)
 public:
     explicit VirtualDisplay(QQuickItem *parent = nullptr);
     void paint(QPainter *painter) override;
+    bool windowOpen() const;
+    void setWindowOpen(bool open);
+
+    Q_INVOKABLE bool sim(const QString &cmd) { return VirtualVesc::simCmd(cmd); }
+
+signals:
+    void dashChanged();
+    void windowOpenChanged();
 
 private:
+    bool mWindowOpen;
     int mCanId;
     int mFrame;
+    uint32_t mDashFrame;
+    double mLight = 0.0;
+    QImage mImage;
+    QVariantMap mDash;
+    QVariantMap mLoad;
 };
 
 #endif // VIRTUALVESC_H

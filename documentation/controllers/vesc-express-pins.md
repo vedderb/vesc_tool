@@ -83,10 +83,10 @@ On the connectors, the Nanolog has one such pin, GPIO 4. The Rmcore and Wcore ha
 - It measures from 0 to 2.5 V. Above that it is less exact.
 - For more than that use a voltage divider. Two equal resistors, such as 10 kOhm each, make 2.5 V of 5 V: one from the sensor to the pin and one from the pin to GND.
 - In 1 to In 4 on the Rmcore and In 1 to In 3 on the Wcore already have such a divider on the board, so `get-adc` gives half of the voltage on the connector.
-- In 4 on the Wcore has a pull-up instead, so a divider with 10 kOhm resistors gives wrong values there. Use In 1 to In 3 for a sensor with 0 to 5 V.
+- On the Wcore, use In 1 to In 3 for sensors with 0 to 5 V. In 4 has a pull-up, which makes the values wrong.
 - When a script has used the pin for something else, `(gpio-configure 4 'pin-mode-analog)` makes it an analog input again.
 
-This reads a sensor with 0 to 5 V through a divider on GPIO 4 of the Nanolog, and filters out noise. For In 1 on the Rmcore or Wcore, use `(get-adc 0)` and connect the sensor without a divider:
+This reads a sensor with 0 to 5 V on the Nanolog, with a divider on GPIO 4, and filters out noise. The Rmcore and Wcore need no divider, and In 1 is `(get-adc 0)`:
 
 ```clj
 ; Runs on the Express (Nanolog)

@@ -49,7 +49,7 @@
 * Much faster script editor in large files when opening, typing and scrolling, and faster opening of large documentation.
 * C code blocks in LispBM files between @VESC_C_BEGIN and @VESC_C_END, translated to LispBM on upload and stream. Supports functions, scalar types with C arithmetic, arrays, pointer parameters, switch and preprocessor conditionals, and calls to VESC extensions and LispBM functions.
 * C blocks get C highlighting and comments in the editor, a hover popup with the generated LispBM and underlined errors. C code can also be pasted as LispBM from the right-click menu.
-* LispBM editor help as a document with an introduction, the keyboard commands and the C block documentation, and new C block examples.
+* The help of the LispBM page is a part of the documentation, with pages about the editor and its keyboard commands, the simulation, the check, bytecode and C blocks. New C block examples.
 * LispBM editor: a run button and Ctrl + Enter run the expression, function or selection at the cursor in a simulation, without a device. With Simulate checked the REPL uses the simulation too.
 * LispBM editor: mistakes are underlined while typing, such as functions that do not exist or that the connected device does not have, missing arguments and code that never runs. A file is checked together with the files that it imports and the scripts that import it, and a comment such as ; @hw Express or ; @hw ../conf/hw_conf.c tells what it runs on.
 * LispBM page: the check button lists the mistakes and warnings in all files of a program, and shows the bytecode of its functions.

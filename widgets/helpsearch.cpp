@@ -809,8 +809,8 @@ QVector<HelpSearch::Item> HelpSearch::searchLisp(const QString &query, int num, 
     }
     names.removeDuplicates();
     for (const auto &name: names) {
-        // A word such as if or send is only meant as the function when there is nothing else
-        if (words.size() > 1 && !name.contains('-') && !name.endsWith('?')) {
+        // A word such as if or send is only meant as the function when there is nothing else, and so is a question mark alone
+        if (words.size() > 1 && !name.contains('-') && (!name.endsWith('?') || name == "?")) {
             continue;
         }
         for (const auto &item: mLisp->mItems) {
@@ -994,9 +994,10 @@ QVector<HelpSearch::Item> HelpSearch::find(const QString &question, const QStrin
     QVector<const Item*> order;
     // A question such as "and how do I turn it off?" does not say what it is about, so it is also searched with the last
     // ones before it and the title of the page that is open. Alone it counts less then, but enough for one about something
-    // else.
+    // else. One or two words with a page open are more like a search than a question about it.
     const bool alone = earlier.isEmpty() && page.isEmpty();
-    QVector<QPair<QString, double>> queries = {{question, alone ? 1.0 : 0.5}, {words, 1.0}};
+    const bool few = earlier.isEmpty() && question.simplified().count(' ') < 2;
+    QVector<QPair<QString, double>> queries = {{question, alone || few ? 1.0 : 0.5}, {words, 1.0}};
     if (!alone) {
         QString together = question;
         if (!page.isEmpty()) {
@@ -1007,6 +1008,14 @@ QVector<HelpSearch::Item> HelpSearch::find(const QString &question, const QStrin
         }
         queries.append({together, 1.0});
     }
+    // Names such as @hw, hw_conf.c and l_current_max say what it is about, also when the page or the words are about
+    // something else
+    static const QRegularExpression rxName("@\\w[\\w-]*|\\w+(?:[_.]\\w+)*_\\w+(?:\\.\\w+)?");
+    QStringList names;
+    for (const auto &m: rxName.globalMatch(question)) {
+        names.append(m.captured());
+    }
+    queries.append({names.join(' '), 1.0});
     QVector<QPair<QVector<Hit>, double>> lists;
     for (const auto &[query, weight]: queries) {
         lists.append({search(query, 3 * num), weight});
@@ -1064,13 +1073,15 @@ QVector<HelpSearch::Item> HelpSearch::find(const QString &question, const QStrin
         pages[order.first()->link.section('#', 0, 0)] = 1;
     }
     res += changed;
-    // Those that the question has the name of, and otherwise the best ones when it is about scripts
+    // Those that the question has the name of, and otherwise the best ones when it is about scripts. When it has a name that
+    // is not in the reference, the others are more likely to have it.
     static const QRegularExpression rxLisp("\\b(lisp|lispbm|lbm|scripts?|scripting|functions?|extensions?)\\b",
                                            QRegularExpression::CaseInsensitiveOption);
     bool isName = false;
     auto lisp = searchLisp(question, 2, false, &isName);
     if (!isName) {
-        lisp = question.contains(rxLisp) ? searchLisp(QString(question).remove(rxLisp), 2, false, &isName) : QVector<Item>();
+        lisp = question.contains(rxLisp) ? searchLisp(QString(question).remove(rxLisp), names.isEmpty() ? 2 : 1, false, &isName) :
+                                                  QVector<Item>();
     }
     for (int i = 0;i < lisp.size();i++) {
         if (res.size() < num && !texts.contains(lisp.at(i).text)) {

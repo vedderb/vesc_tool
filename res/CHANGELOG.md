@@ -62,6 +62,7 @@
 * Fixed that scripts with Windows line endings always counted as not saved.
 * Lisp Assistant next to the LispBM editor, which writes, changes and explains code with a language model. The code is checked and tried in a simulation, and the model is asked to fix what is found.
 * Language models for the Lisp Assistant and the help panel can be downloaded and run on the computer, also without internet, or used from a server. They are set up with Language Model in the Tools menu, only in the desktop version.
+* Check Spelling in the right-click menu of the LispBM and QML editors and the package description checks the spelling and grammar of the comments or the text with the language model. Suggestions are underlined, and nothing is changed by itself.
 * Help panel on the right side instead of help popups, with back and forward, documentation about faults, encoders, the VESC Labs controllers, the CAN-bus and the Data Analysis pages, a glossary and the VESC Labs FAQ, proposed below related help texts and available offline.
 * The help panel can show a list of what is in the glossary, the LispBM reference and the other pages, with a filter, for moving between terms, functions and headings. The line between the list and the text can be dragged.
 * Pictures in the documentation, such as the bytes of the CAN messages, and in the help texts of some settings.

@@ -56,6 +56,7 @@ HEADERS += \
     $$PWD/adcmap.h \
     $$PWD/nrfpair.h \
     $$PWD/scripteditor.h \
+    $$PWD/spellcheck.h \
     $$PWD/unsavedcode.h \
     $$PWD/lispprogramdialog.h \
     $$PWD/vtextbrowser.h \
@@ -106,6 +107,7 @@ SOURCES += \
     $$PWD/adcmap.cpp \
     $$PWD/nrfpair.cpp \
     $$PWD/scripteditor.cpp \
+    $$PWD/spellcheck.cpp \
     $$PWD/unsavedcode.cpp \
     $$PWD/lispprogramdialog.cpp \
     $$PWD/vtextbrowser.cpp \

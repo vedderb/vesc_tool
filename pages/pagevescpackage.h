@@ -26,6 +26,8 @@
 #include "vescinterface.h"
 #include "codeloader.h"
 
+class SpellCheck;
+
 namespace Ui {
 class PageVescPackage;
 }
@@ -68,6 +70,7 @@ private:
     VescPackage mCurrentPkg;
     bool mDescriptionUpdated;
     QTimer *mPreviewTimer;
+    SpellCheck *mSpellCheck = nullptr; // Made when the menu of the description is opened the first time
 
     void packageSelected(VescPackage pkg);
 

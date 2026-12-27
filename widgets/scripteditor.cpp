@@ -39,6 +39,7 @@
 #include "ctolisp.h"
 #include "lisptools/lispdefinition.h"
 #include "lisptools/lisptrial.h"
+#include "spellcheck.h"
 #include <QMenu>
 #include <QDialog>
 #include <QLabel>
@@ -314,6 +315,13 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
                 ui->codeEdit->insertPlainText(res.lisp);
             });
         }
+        if (SpellCheck::isEnabled()) {
+            if (!mSpellCheck) {
+                mSpellCheck = new SpellCheck(ui->codeEdit, mIsModeLisp ? SpellCheck::LispBM : SpellCheck::Qml);
+                connect(mSpellCheck, &SpellCheck::markersChanged, this, &ScriptEditor::showMarkers);
+            }
+            mSpellCheck->addToMenu(menu, pos);
+        }
         menu->exec(ui->codeEdit->viewport()->mapToGlobal(pos));
         delete menu;
     });
@@ -566,6 +574,9 @@ void ScriptEditor::updateMarkers()
 void ScriptEditor::showMarkers()
 {
     auto markers = mMarkers;
+    if (mSpellCheck) {
+        markers += mSpellCheck->markers();
+    }
     if (mRunButton->isVisible() && mRunButton->underMouse()) {
         // What the button runs
         QTextEdit::ExtraSelection m;

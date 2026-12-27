@@ -100,6 +100,7 @@ private:
     QSpinBox *mFixes;
     QCheckBox *mNoThinking;
     QCheckBox *mCFunctions;
+    QCheckBox *mSpelling;
 
     // On the page with the log
     QCheckBox *mLog;

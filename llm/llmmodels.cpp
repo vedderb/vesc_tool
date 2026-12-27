@@ -129,7 +129,7 @@ LlmModels::LlmModels(QWidget *parent) : QDialog(parent)
     auto title = new QLabel(tr("Language Model"));
     title->setProperty("dialogTitle", true);
     auto about = newLabel("muted");
-    QString text = tr("Writes LispBM code and answers questions in the help.");
+    QString text = tr("Writes LispBM code, answers questions and checks spelling.");
     if (LlmLocal::isSupported()) {
         text += " " + tr("A model on this computer works without internet, and nothing that you write leaves the "
                          "computer.");
@@ -508,6 +508,12 @@ QWidget *LlmModels::moreSettings()
     mCFunctions->setChecked(s.value("lispAi/cFunctions", true).toBool());
     connect(mCFunctions, &QCheckBox::clicked, this, &LlmModels::save);
 
+    mSpelling = new QCheckBox(tr("Check the spelling of comments and package descriptions"));
+    mSpelling->setToolTip(tr("Adds Check Spelling to the right-click menu of the editors. The Lisp Assistant and the help "
+                             "have priority, and stop a check."));
+    mSpelling->setChecked(s.value("lispAi/spelling", true).toBool());
+    connect(mSpelling, &QCheckBox::clicked, this, &LlmModels::save);
+
     mMaxTokens = new QSpinBox;
     mMaxTokens->setSuffix(tr(" tokens"));
     number(mMaxTokens, 128, 32768, s.value("lispAi/maxTokens", 1500).toInt());
@@ -538,6 +544,7 @@ QWidget *LlmModels::moreSettings()
     form->addRow(speed);
     form->addRow(mNoThinking);
     form->addRow(mCFunctions);
+    form->addRow(mSpelling);
     form->addRow(tr("Longest answer"), mMaxTokens);
     form->addRow(tr("Temperature for code"), mTemperature);
     form->addRow(tr("Reference for code"), mContext);
@@ -705,6 +712,7 @@ void LlmModels::save()
 
     set("lispAi/noThinking", mNoThinking->isChecked(), true);
     set("lispAi/cFunctions", mCFunctions->isChecked(), true);
+    set("lispAi/spelling", mSpelling->isChecked(), true);
     set("lispAi/maxTokens", mMaxTokens->value(), 1500);
     set("lispAi/temperature", mTemperature->value(), 0.2);
     set("lispAi/contextChars", mContext->value(), 6000);

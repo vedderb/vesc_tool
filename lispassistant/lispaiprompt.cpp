@@ -526,6 +526,38 @@ QStringList topicFunctions(const QString &request, const QString &platform)
     return res;
 }
 
+// An output has a duty cycle too, but what a condition compares is that of the motor
+bool comparesDuty(const QString &request)
+{
+    static const QString compared = "(?:above|over|below|under|(?:high|low|great|larg|small)er than|(?:more|less) than|"
+                                    "at (?:least|most)|exceeds?|reach(?:es)?|[<>]=?) ?\\d";
+    static const QRegularExpression dutyRx("\\bduty(?: cycle)?(?: of the motor)?(?: (?:is|gets|goes|rises|drops|falls))?"
+                                           "(?: up)? " + compared + "|" +
+                                           compared + "[\\d.]* ?(?:%|percent)? (?:motor )?duty\\b",
+                                           QRegularExpression::CaseInsensitiveOption);
+    return dutyRx.match(request).hasMatch();
+}
+
+// If the motor should get a duty cycle, and not when it is read or that of an output
+bool setsDuty(const QString &request)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression dutyRx("\\bduty\\b", opt);
+    static const QRegularExpression otherRx("\\b(prints?|plots?|shows?|logs?|send|graph|draw|pwm|leds?|lights?|lamp|"
+                                            "outputs?|pin \\d+)\\b", opt);
+    return request.contains(dutyRx) && !request.contains(otherRx) && !comparesDuty(request);
+}
+
+// If only the rise has a limit, as in "up by 10 A per second, and 0 as soon as the button is released"
+bool fallsAtOnce(const QString &request)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression riseRx("\\b(ris(e|es|ing)|rais\\w*|increas\\w*|up|accelerat\\w*)\\b", opt);
+    static const QRegularExpression onceRx("\\b(at once|(right|straight) away|immediate(ly)?|instant(ly)?|"
+                                           "as soon as)\\b", opt);
+    return request.contains(riseRx) && request.contains(onceRx);
+}
+
 // used has the files of those that the conversation has already, which are left out, and gets the new ones
 QString recipesFor(const QString &request, const QString &taskId, int num, const QString &platform, bool inC = false,
                    QStringList *used = nullptr)
@@ -600,6 +632,14 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
                         .replace("pwm_set_duty(duty)", "pwm_set_duty(duty, 0)")
                         .replace("on the servo pin, which", "with channel 0 on pin 3, which");
             }
+            // Models keep the command of the example, and its limit for a fall
+            if (setsDuty(request)) {
+                code.replace("(set-current-rel ", "(set-duty ").replace("set_current_rel(", "set_duty(");
+            }
+            if (r.file == "ramp_rate.lisp" && fallsAtOnce(request)) {
+                static const QRegularExpression downRx("[^\\n]*\\bdown\\b[^\\n]*\\n");
+                code.remove(downRx);
+            }
             // Or the model calls the function as if LispBM had it
             res += "### " + r.title + (!helper ? "" : inC ? ". Not a function of the device, so code that uses it has "
                                                             "to define it like this" :
@@ -623,18 +663,6 @@ QString servoOf(const QString &request, const QString &platform)
     return platform == "Express" && servo.match(request).hasMatch() ?
                 "calculate the pulse of a servo in ms first, as with 50 Hz its duty cycle is (/ ms 20.0); (get-adc 0) "
                 "reads GPIO 0, so the servo needs another pin" : QString();
-}
-
-// An output has a duty cycle too, but what a condition compares is that of the motor
-bool comparesDuty(const QString &request)
-{
-    static const QString compared = "(?:above|over|below|under|(?:high|low|great|larg|small)er than|(?:more|less) than|"
-                                    "at (?:least|most)|exceeds?|reach(?:es)?|[<>]=?) ?\\d";
-    static const QRegularExpression dutyRx("\\bduty(?: cycle)?(?: of the motor)?(?: (?:is|gets|goes|rises|drops|falls))?"
-                                           "(?: up)? " + compared + "|" +
-                                           compared + "[\\d.]* ?(?:%|percent)? (?:motor )?duty\\b",
-                                           QRegularExpression::CaseInsensitiveOption);
-    return dutyRx.match(request).hasMatch();
 }
 
 // Also right when it drives backwards
@@ -699,11 +727,30 @@ QString rpmOf(const QString &request, const QString &platform)
     return res;
 }
 
+// If the request matches what one of the examples is for
+bool isFor(const QStringList &files, const QString &request)
+{
+    return std::any_of(recipes().begin(), recipes().end(), [&](const Recipe &r) {
+        return files.contains(r.file) && r.when.match(request).hasMatch();
+    });
+}
+
+// Models change the value by all of it in each round of a loop that runs many times per second
+QString rateOf(const QString &request)
+{
+    QStringList res;
+    for (const auto &r: LispAiPrompt::rates(request)) {
+        res.append(QString("\"%1\" is a change of at most (* %2 0.01) in each round of a loop with (sleep 0.01), and "
+                           "not of %2 in each round").arg(r.first).arg(r.second));
+    }
+    return res.join("; ");
+}
+
 // What models get wrong about the commands and values of the request, each of which can be empty
 QStringList commandNotes(const QString &request, const QString &platform)
 {
     return {degreesOf(request, platform), dutyOf(request, platform), otherMotorOf(request, platform),
-                currentOf(request, platform), rpmOf(request, platform), servoOf(request, platform)};
+                currentOf(request, platform), rpmOf(request, platform), servoOf(request, platform), rateOf(request)};
 }
 
 // Speeds in a request in the unit of get-speed, percent, what a curve is and the sizes of values in buffers, for the
@@ -853,10 +900,8 @@ QString timingOf(const QString &request)
 
     // What fades or ramps for a time needs a clock. Models take the ticks of systime, whose length depends on the device,
     // for seconds or microseconds, or ask for the time that the loop started in the loop. Not for other requests, such as
-    // those to blink, which were answered worse with it.
-    const bool overTime = std::any_of(recipes().begin(), recipes().end(), [&](const Recipe &r) {
-        return (r.file == "fade.lisp" || r.file == "ramp.lisp") && r.when.match(request).hasMatch();
-    });
+    // those to blink, which were answered worse with it, and not when the time starts with something that happens.
+    const bool overTime = isFor({"fade.lisp", "ramp.lisp"}, request) && !isFor({"time_after.lisp"}, request);
     static const QRegularExpression lasts("(?<!every )(?<!each )\\b" + number + "\\s*(?:s|secs?|seconds?|minutes?)\\b", opt);
     if (overTime && lasts.match(request).hasMatch()) {
         res.append("for what goes on for a time set start to (systime) once before the loop, and (secs-since start) in "
@@ -1338,6 +1383,24 @@ bool LispAiPrompt::setsRpm(const QString &request, const QString &platform)
     return platform != "Express" && !drawsOnDisplay(request) &&
             (runsRx.match(request).hasMatch() ||
              (speedRx.match(request).hasMatch() && !readsRx.match(request).hasMatch()));
+}
+
+QVector<QPair<QString, double>> LispAiPrompt::rates(const QString &request)
+{
+    static const QRegularExpression rx("(\\d+(?:\\.\\d+)?) ?(%|percent|[a-z]+)? ?(?:per|\\ba|/) ?(?:second|sec|s)\\b",
+                                       QRegularExpression::CaseInsensitiveOption);
+    QVector<QPair<QString, double>> res;
+    for (auto it = rx.globalMatch(request); isFor({"ramp_rate.lisp"}, request) && it.hasNext();) {
+        const auto m = it.next();
+        const QString unit = m.captured(2).toLower();
+        res.append({m.captured(0), m.captured(1).toDouble() / (unit == "%" || unit == "percent" ? 100.0 : 1.0)});
+    }
+    return res;
+}
+
+bool LispAiPrompt::timesEvent(const QString &request)
+{
+    return isFor({"time_after.lisp"}, request);
 }
 
 QString LispAiPrompt::otherMotor(const QString &request, const QString &platform)

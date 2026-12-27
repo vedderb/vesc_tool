@@ -623,6 +623,73 @@ static QList<LispCheck::Issue> onceIssues(const QString &request, const QString 
              true}};
 }
 
+// A change per second that is made in each round of the loop, and a time that counts from the start of the script when
+// the request is about the time after something that happens later
+static QList<LispCheck::Issue> timeIssues(const QString &request, const QString &code)
+{
+    QList<LispCheck::Issue> res;
+    static const QRegularExpression valueRx("\\((?:def|define|var|setq) (\\S+) -?(\\d+(?:\\.\\d+)?)\\)");
+    auto is = [&](const QString &text, double value) {
+        bool ok = false;
+        const double number = text.toDouble(&ok);
+        if (ok) {
+            return qFuzzyCompare(number, value);
+        }
+        for (auto it = valueRx.globalMatch(code); it.hasNext();) {
+            const auto m = it.next();
+            if (m.captured(1) == text && qFuzzyCompare(m.captured(2).toDouble(), value)) {
+                // Not what is changed itself, which can have the same number as its limit
+                return !code.contains("(setq " + text + " (+ " + text) &&
+                        !code.contains("(setq " + text + " (- " + text);
+            }
+        }
+        return false;
+    };
+
+    // The new value of something, or what it is compared with
+    static const QRegularExpression stepRx("\\((?:setq \\S+|[<>]=? \\S+) \\([+-] \\S+ ([^\\s()]+)\\)");
+    static const QRegularExpression sleepRx("\\(sleep ([^\\s()]+)\\)");
+    const QString round = sleepRx.match(code).captured(1);
+    for (const auto &r: LispAiPrompt::rates(request)) {
+        for (auto it = stepRx.globalMatch(code); it.hasNext() && res.isEmpty() && !is(round, 1.0);) {
+            const auto m = it.next();
+            // An integer is for counting
+            if (is(m.captured(1), r.second) && m.captured(1) != "1") {
+                const int line = int(code.left(m.capturedStart()).count('\n')) + 1;
+                res.append({line, QObject::tr("Line %1: the value changes by %2 in each round of the loop, which runs "
+                                              "many times per second. For \"%3\" it has to change by %2 times the "
+                                              "seconds of one round, which are those in `(sleep %4)`.")
+                            .arg(line).arg(r.second).arg(r.first, round), true});
+            }
+        }
+    }
+
+    static const QRegularExpression startRx("\\((?:def|define|var) (\\S+) (?:\\(to-[\\w-]+ )?\\(systime\\)");
+    static const QRegularExpression loopRx("\\(loopwhile\\S* (?:\\d+ )?(\\S+)");
+    const auto m = startRx.match(code);
+    // In a function for what happens a loop that ends comes next, and in the loop of the script it is set each time
+    if (LispAiPrompt::timesEvent(request) && m.hasMatch() && !code.contains("(setq " + m.captured(1) + " ") &&
+            !code.left(m.capturedStart()).contains("(loopwhile") &&
+            loopRx.match(code, m.capturedEnd()).captured(1) == "t") {
+        res.append({0, QObject::tr("The time counts from the start of the script, as `%1` is only set there. Set `%1` "
+                                   "to `(systime)` again in each round of the loop as long as what the request waits "
+                                   "for has not happened, which is while the speed from `(get-speed)` is below 0.1 for "
+                                   "a start from standstill.").arg(m.captured(1)), true});
+    }
+
+    // Turned around, so that it is set all the time while it moves. That is right for the time after a stop.
+    static const QRegularExpression movingRx("\\(if \\(> (?:\\(abs )?\\(get-(?:speed|rpm)\\)\\)? [\\d.]+\\) "
+                                             "\\(setq (\\S+) \\(systime\\)\\)\\)");
+    static const QRegularExpression stopRx("\\bstop", QRegularExpression::CaseInsensitiveOption);
+    const auto moving = movingRx.match(code);
+    if (LispAiPrompt::timesEvent(request) && moving.hasMatch() && !request.contains(stopRx)) {
+        res.append({0, QObject::tr("`%1` is set to the time now in each round while the motor turns, so the time since "
+                                   "then is always 0. Set it while the speed from `(get-speed)` is below 0.1, and not "
+                                   "above it.").arg(moving.captured(1)), true});
+    }
+    return res;
+}
+
 // A current in A that goes to set-current-rel can become the maximum current, and so can a speed that goes to a command
 // for the current. What is in the file already is fine.
 static QList<LispCheck::Issue> commandIssues(const QString &request, const QString &platform, const QString &code,
@@ -667,7 +734,8 @@ QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
             outputIssues(LispAiPrompt::outputs(mRequest, mRequest + " " + mTarget + " " + mEdit.file, mPlatform),
                          code + (mInFile ? mEdit.file : QString())) +
             commandIssues(mRequest, mPlatform, code, mEdit.file)) +
-            inputIssues(code, code + mEdit.file, context) + onceIssues(mRequest, code, code + mEdit.file);
+            inputIssues(code, code + mEdit.file, context) + onceIssues(mRequest, code, code + mEdit.file) +
+            timeIssues(mRequest, code);
     if (!mInFile) {
         return LispCheck::check(code, context, mPlatform, mFirmware) + pinIssues;
     }

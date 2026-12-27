@@ -90,6 +90,10 @@
         <file alias="gpio_button_held.lisp">recipes/gpio_button_held.lisp</file>
         <file alias="gpio_button_step.c">recipes/gpio_button_step.c</file>
         <file alias="gpio_button_step.lisp">recipes/gpio_button_step.lisp</file>
+        <file alias="ramp_rate.c">recipes/ramp_rate.c</file>
+        <file alias="ramp_rate.lisp">recipes/ramp_rate.lisp</file>
+        <file alias="time_after.c">recipes/time_after.c</file>
+        <file alias="time_after.lisp">recipes/time_after.lisp</file>
         <file alias="gpio_output.c">recipes/gpio_output.c</file>
         <file alias="gpio_output.lisp">recipes/gpio_output.lisp</file>
         <file alias="hill_hold.c">recipes/hill_hold.c</file>

@@ -81,6 +81,10 @@ public:
     static bool setsRpm(const QString &request, const QString &platform);
     // The CAN ID of another controller whose motor the request drives, which is for the functions with canset-
     static QString otherMotor(const QString &request, const QString &platform);
+    // How much something may change per second, as in the request and as a number, which is 0.2 for 20 %
+    static QVector<QPair<QString, double>> rates(const QString &request);
+    // If it is about the first seconds after something that happens, and not after the start of the script
+    static bool timesEvent(const QString &request);
     // What the prompt says about such a platform
     static QString namedTarget(const QString &platform);
     // The functions that code calls and that the request says to do without, as in "it does not have set-servo", or

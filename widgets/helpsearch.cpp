@@ -385,6 +385,16 @@ QHash<QString, double> HelpSearch::expand(const QString &term, bool prefix) cons
         }
     }
 
+    // The start of a word that terms() makes shorter than that. Maxim and Minim are controllers.
+    if (prefix && term != "maxim" && term != "minim") {
+        for (const auto &w: {"temperature", "maximum", "minimum"}) {
+            const QString stem = terms(w).value(0);
+            if (term.size() > stem.size() && QString(w).startsWith(term) && mTerms.contains(stem)) {
+                res.insert(stem, 0.7);
+            }
+        }
+    }
+
     if (term.size() >= (prefix ? 2 : 4)) {
         for (auto it = mTerms.lowerBound(term);it != mTerms.constEnd() && it.key().startsWith(term);++it) {
             if (!res.contains(it.key())) {

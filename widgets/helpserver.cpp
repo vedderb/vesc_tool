@@ -252,11 +252,12 @@ QByteArray HelpServer::get(const QUrl &url) const
     }
 
     // A plus is a space in what a form sends
-    const QString query = QUrlQuery(url.query(QUrl::FullyEncoded).replace('+', "%20")).
-                          queryItemValue("q", QUrl::FullyDecoded).left(kMaxQuery);
+    const QUrlQuery fields(url.query(QUrl::FullyEncoded).replace('+', "%20"));
+    const QString query = fields.queryItemValue("q", QUrl::FullyDecoded).left(kMaxQuery);
     QJsonArray hits;
-    // More than are sent, as some of them are not on the website
-    for (const auto &h: mSearch.search(query, 2 * kMaxHits)) {
+    // More than are sent, as some of them are not on the website. With typing the last word can be the start of one, as in
+    // the help panel.
+    for (const auto &h: mSearch.search(query, 2 * kMaxHits, fields.hasQueryItem("typing"))) {
         const QString to = address(h.item->link);
         if (!to.isEmpty() && hits.size() < kMaxHits) {
             hits.append(QJsonObject({{"title", h.item->title},

@@ -38,7 +38,6 @@
 #include "codeloader.h"
 #include "lispbytecode.h"
 #include "ctolisp.h"
-#include "lisptools/lispcheck.h"
 #include "lisptools/lisptrial.h"
 #include <QMenu>
 #include <QDialog>
@@ -478,6 +477,11 @@ void ScriptEditor::setLispTarget(const QString &platform, const QString &firmwar
     }
 }
 
+LispCheck::Program ScriptEditor::program(const QString &code)
+{
+    return LispCheck::program(code, fileNow(), mOtherFiles ? mOtherFiles() : QStringList());
+}
+
 QString ScriptEditor::contentAsText()
 {
     QString res = ui->codeEdit->toPlainText();
@@ -609,14 +613,13 @@ void ScriptEditor::addCheckMarkers(const QString &code, QList<QTextEdit::ExtraSe
         return;
     }
 
-    bool missing = false;
-    const QString context = LispCheck::importedCode(code, QFileInfo(fileNow()).path(), 3, &missing) +
-            LispCheck::loadingCode(fileNow());
-    const auto issues = LispCheck::check(code, context, mPlatform, mFirmware);
+    const auto part = program(code);
+    const auto issues = part.issues + LispCheck::check(code, part.code, mPlatform.isEmpty() ? part.platform : mPlatform,
+                                                       mFirmware);
     // Many names that are not found, or an import, mean that the file needs something that is not known here, such as the
     // rest of a program or the functions of a certain hardware. Then only those are shown that look misspelled.
     const auto unknown = std::count_if(issues.begin(), issues.end(), [](const LispCheck::Issue &i) { return i.unknown; });
-    const bool isPart = missing || unknown > 5 || mPlatform == "BMS";
+    const bool isPart = part.missing || unknown > 5 || mPlatform == "BMS";
     for (const auto &i: issues) {
         if (markers.size() >= 200) {
             break;

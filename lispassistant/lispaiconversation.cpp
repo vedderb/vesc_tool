@@ -125,7 +125,8 @@ void LispAiConversation::begin(const LispAiTask &task, const QString &request, c
     mMessages = QJsonArray();
     mTask = LispAiPrompt::taskFor(task, request, edit);
     mTaskId = task.id;
-    mConnected = !platform.isEmpty();
+    // Without a device the platform is that of the file, and the request can name another one
+    mConnected = !firmware.isEmpty();
     mFirmware = firmware;
     mDbcCode = task.id == "dbc" ? code + "\n" : QString();
     mUsedDocs.clear();
@@ -134,7 +135,7 @@ void LispAiConversation::begin(const LispAiTask &task, const QString &request, c
     const QString named = mConnected ? QString() : LispAiPrompt::namedPlatform(mRequest);
     const QString tgt = named.isEmpty() ? target : LispAiPrompt::namedTarget(named);
     mTarget = tgt;
-    mPlatform = mConnected ? platform : named;
+    mPlatform = named.isEmpty() ? platform : named;
     mNamed = !named.isEmpty();
     LlmLog::add("request", {{"task", mTask.id}, {"request", mRequest}, {"target", tgt}, {"platform", mPlatform},
                                {"firmware", firmware}, {"inFile", !edit.isEmpty()}, {"again", way != AsSet},

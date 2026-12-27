@@ -21,6 +21,7 @@
 #include "lispaiconversation.h"
 #include "lispindex.h"
 #include "lisptrial.h"
+#include "pages/pagelisp.h"
 #include "utility.h"
 #include <QApplication>
 #include <QTextStream>
@@ -128,8 +129,10 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
             return reason.isEmpty() ? 0 : 1;
         }
 
-        QString imported = LispCheck::importedCode(code, QFileInfo(f).absolutePath());
-        for (const auto &i: LispCheck::check(code, imported, p.value(1), p.value(2))) {
+        // As in the editor
+        const auto program = LispCheck::program(code, p.value(0), PageLisp::recentFiles());
+        const QString target = p.value(1).isEmpty() ? program.platform : p.value(1);
+        for (const auto &i: program.issues + LispCheck::check(code, program.code, target, p.value(2))) {
             out << i.line << "\t" << (i.error ? "error" : "warning") << "\t" << i.text << "\n";
             error = error || i.error;
         }
@@ -192,7 +195,11 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
         LispAiEdit here = LispAiEdit::fromMarked(code);
         const QString dir = QFileInfo(p.value(2)).absolutePath();
         QString target;
-        if (!platform.isEmpty()) {
+        const auto program = LispCheck::program(here.file, p.value(2), PageLisp::recentFiles());
+        if (platform.isEmpty()) {
+            platform = program.platform;
+            target = LispAiPrompt::namedTarget(platform);
+        } else {
             // As the panel names the controller that is connected, such as hardware Minim
             const QString hardware = qEnvironmentVariable("LISPAI_HARDWARE");
             target = (platform == "ESC" ? QString("VESC motor controller (ESC)") : "VESC " + platform) +
@@ -264,7 +271,8 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
                 } else if (step != "insert" && !step.isEmpty()) {
                     here = LispAiEdit::fromMarked(readFile(step));
                 }
-                conv.followUp(requests.at(requestNow).trimmed(), here, LispCheck::importedCode(here.file, dir));
+                conv.followUp(requests.at(requestNow).trimmed(), here,
+                              program.extensions + LispCheck::importedCode(here.file, dir));
             }
         });
         QObject::connect(&conv, &LispAiConversation::failed, [&](QString text, QString error) {
@@ -282,8 +290,8 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
         } else {
             code.clear();
         }
-        conv.start(task, request, code, edit,
-                   LispCheck::importedCode(code + edit.file, dir), target, platform, firmware);
+        conv.start(task, request, code, edit, program.extensions + LispCheck::importedCode(code + edit.file, dir),
+                   target, platform, firmware);
         appTmp.exec();
 
         result["task"] = task.id;
@@ -312,6 +320,9 @@ int LispAiCli::run(int argc, char **argv, const QString &lispAiCheckPath, const 
             QString target = hardware.isEmpty() ? QString() : "hardware " + hardware;
             if (platform.isEmpty()) {
                 platform = LispAiPrompt::namedPlatform(request);
+                if (platform.isEmpty()) {
+                    platform = LispCheck::program(code + edit.file, p.value(2), PageLisp::recentFiles()).platform;
+                }
                 target += LispAiPrompt::namedTarget(platform);
             }
             bool inC = LispAiConversation::cPrograms() &&

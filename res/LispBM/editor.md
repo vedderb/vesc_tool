@@ -53,7 +53,29 @@ The sensors have fixed values in the simulation, such as an input voltage of 50.
 
 ## Checking the Code
 
-Mistakes that can be found without running the code are underlined, with an explanation when hovering over them: brackets that do not match, functions that do not exist or that the connected device does not have, missing arguments and code that never runs. Red is for mistakes and orange for what may be one. In a file that is part of a larger program, names that are not found are only marked when they look like a misspelled one, as other files can define them. What stops a function from being compiled to bytecode is also orange. The check and the run button can be turned off in the preferences.
+Mistakes that can be found without running the code are underlined, with an explanation when hovering over them: brackets that do not match, functions that do not exist or that the connected device does not have, missing arguments and code that never runs. Red is for mistakes and orange for what may be one. When many names in a file are not found, or a file that it imports is missing, only those are marked that look like a misspelled one, as something else can define them. What stops a function from being compiled to bytecode is also orange. The check and the run button can be turned off in the preferences.
+
+### Several Files
+
+A file is checked together with the files that it imports and with the scripts that import it, so that it can use what they define. Those scripts are found in the folder of the file, in the one above it, in the other tabs and in the list of recent files. When a library is in a folder further away, open the main script that uses it once. If several scripts import a library, a name is only marked when none of them defines it.
+
+### The Hardware of a Script
+
+A comment in the main script, such as at the start of it, can tell what the script runs on:
+
+```clj
+; @hw Express
+```
+
+The platform is `ESC` or `Express`. It is used when no device is connected and the Upload button is not set to a simulated display. The Lisp Assistant writes code for it too, unless the request names another one.
+
+If the firmware has a hardware file with extensions of its own, name that file instead. The path is relative to the script:
+
+```clj
+; @hw ../conf/hw_conf.c
+```
+
+The extensions that this file and the local files that it includes add with `lbm_add_extension("name", ...)` are then known, without a check of their arguments. In most cases the platform can also be taken from the file. If not, it goes before the path, as in `; @hw Express ../conf/hw_conf.c`. For more files, use one comment for each.
 
 ## Bytecode
 

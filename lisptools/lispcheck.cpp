@@ -38,17 +38,27 @@ using namespace LispParser;
 
 namespace {
 
-class Checker {
-public:
-    int inUnknown = 0; // Inside the arguments of something that can be a macro
-    QList<LispCheck::Issue> issues;
+// The names that code defines, and how many arguments its functions take with their forms. It is -1 for a name that is
+// defined more than once or in another way, such as an extension.
+struct Names {
     QSet<QString> defined;
-    // The names in lists of data, such as a list of settings, which the code can define with eval
-    QSet<QString> listed;
-    // How many arguments the functions of the code take, -1 for one that is defined more than once, and their forms
     QHash<QString, int> params;
     QHash<QString, QString> forms;
     bool nativeLib = false;
+    QSet<QString> macros;
+
+    void add(const QVector<Node> &code);
+    void add(const Names &other);
+};
+
+class Checker : public Names {
+public:
+    int inUnknown = 0; // Inside the arguments of something that can be a macro
+    int inMacro = 0; // Inside those of one that is a macro
+    QSet<QString> inMacros; // The names there that are not found, which can be a part of a pattern
+    QList<LispCheck::Issue> issues;
+    // The names in lists of data, such as a list of settings, which the code can define with eval
+    QSet<QString> listed;
     QString platform;
     QString firmware;
     const LispIndex &index = LispIndex::instance();
@@ -74,6 +84,14 @@ public:
     }
     QString misspelled(const QString &name, const QSet<QString> &others) const {
         return isManyNames() ? QString() : index.misspelled(name, others);
+    }
+
+    // If a name that is not found is only something that a macro takes, as in (is-state x (paired . _))
+    bool isPattern(const QString &name) {
+        if (inMacro > 0 && !inMacros.contains(name) && !isMistake(name)) {
+            inMacros.insert(name);
+        }
+        return inMacro > 0 && inMacros.contains(name);
     }
 
     // If a name that is not found is one that exists with a mistake in it, or one from another language
@@ -110,7 +128,7 @@ public:
         switch (n.type) {
         case Node::Symbol:
             // The search for similar names takes too long to do it for each use of the name
-            if (!isBound(n.text) && !reported.contains("var " + n.text)) {
+            if (!isBound(n.text) && !reported.contains("var " + n.text) && !isPattern(n.text)) {
                 issue(n.line, "var " + n.text,
                       QString("Line %1: `%2` is used but is not defined in the code or the documentation.")
                       .arg(n.line).arg(n.text) + (defined.contains(misspelled(n.text, defined)) ?
@@ -342,9 +360,12 @@ public:
         call(head, args);
         // The arguments of macros can be anything, and what is defined in another file can be a macro
         bool unknown = defined.contains(h) || !isBound(h);
+        const bool macro = macros.contains(h);
         inUnknown += unknown ? 1 : 0;
+        inMacro += macro ? 1 : 0;
         from(n, 1);
         inUnknown -= unknown ? 1 : 0;
+        inMacro -= macro ? 1 : 0;
     }
 
     void call(const Node &head, int args) {
@@ -361,7 +382,7 @@ public:
         }
 
         if (!isBound(name)) {
-            if (reported.contains("call " + name)) {
+            if (reported.contains("call " + name) || isPattern(name)) {
                 return;
             }
 
@@ -464,6 +485,57 @@ bool has(const Node &n, const QString &name)
             std::any_of(n.kids.begin(), n.kids.end(), [&name](const Node &k) { return has(k, name); });
 }
 
+void Names::add(const QVector<Node> &code)
+{
+    for (const auto &f: code) {
+        collectNames(f, defined, nativeLib);
+        each(f, [this](const Node &n) {
+            // As in (defmacro name (args) body) and (define name (macro (args) body))
+            if (n.type == Node::List && (symbolAt(n, 0) == "defmacro" ||
+                                         (n.kids.size() == 3 && symbolAt(n.kids.at(2), 0) == "macro"))) {
+                macros.insert(symbolAt(n, 1));
+            }
+        });
+        if (symbolAt(f, 0) == "defun" && f.kids.size() > 2 && f.kids.at(2).type == Node::List) {
+            const QString name = symbolAt(f, 1);
+            params.insert(name, params.contains(name) ? -1 : f.kids.at(2).kids.size());
+            QStringList form = {name};
+            for (const auto &k: f.kids.at(2).kids) {
+                form.append(k.text);
+            }
+            forms.insert(name, "(" + form.join(' ') + ")");
+        } else if (!definedName(f).isEmpty()) {
+            params.insert(definedName(f), -1);
+        }
+    }
+    defined.remove(QString());
+}
+
+void Names::add(const Names &other)
+{
+    defined.unite(other.defined);
+    for (auto it = other.params.constBegin(); it != other.params.constEnd(); ++it) {
+        params.insert(it.key(), params.contains(it.key()) ? -1 : it.value());
+        forms.insert(it.key(), other.forms.value(it.key()));
+    }
+    nativeLib = nativeLib || other.nativeLib;
+    macros.unite(other.macros);
+}
+
+// The names of the code around the one that is checked. While typing that is the same each time, and reading a large
+// program takes longer than the rest of the check.
+const Names &contextNames(const QString &context)
+{
+    static QString last;
+    static Names names;
+    if (context != last) {
+        last = context;
+        names = Names();
+        names.add(Reader(context).readAll());
+    }
+    return names;
+}
+
 // If an expression can give something else than 0 and 1, such as a duty cycle. A variable has what the code sets it to
 // anywhere, and a function of the code gives its last expression.
 bool isLevel(const Node &n, const QVector<Node> &forms, int depth = 5)
@@ -503,8 +575,7 @@ bool isLevel(const Node &n, const QVector<Node> &forms, int depth = 5)
 // for each kind. Those that get a node only look at that one, except when they call themselves for what is in it.
 class Rules {
 public:
-    Rules(Checker &checker, const QString &code, const QString &context, const QVector<Node> &forms,
-          const QVector<Node> &contextForms);
+    Rules(Checker &checker, const QString &code, const QString &context, const QVector<Node> &forms);
     // The order matters, as of two problems in the same line the first one that is found is shown first
     void check();
 
@@ -513,7 +584,6 @@ private:
     const QString &code;
     const QString &context;
     const QVector<Node> &forms;
-    const QVector<Node> &contextForms;
     QVector<Binding> bindings;
     QHash<QString, int> changed; // The globals that setq changes, and in which line
 
@@ -560,9 +630,8 @@ private:
     void connectorOutput(const Node &n);
 };
 
-Rules::Rules(Checker &checker, const QString &code, const QString &context, const QVector<Node> &forms,
-             const QVector<Node> &contextForms) :
-    c(checker), code(code), context(context), forms(forms), contextForms(contextForms)
+Rules::Rules(Checker &checker, const QString &code, const QString &context, const QVector<Node> &forms) :
+    c(checker), code(code), context(context), forms(forms)
 {
     for (const auto &f: forms) {
         findBindings(f, nullptr, bindings);
@@ -654,7 +723,7 @@ void Rules::display()
 {
     static const QRegularExpression loadRx("\\((disp-load-[\\w-]+)");
     const auto load = loadRx.match(code);
-    if (load.hasMatch() && !code.contains("(disp-reset")) {
+    if (load.hasMatch() && !code.contains("(disp-reset") && !context.contains("(disp-reset")) {
         const int line = code.left(load.capturedStart()).count('\n') + 1;
         c.issue(line, "disp-reset", QString("Line %1: the display is not started. Call `(disp-reset)` once after `%2`.")
                 .arg(line).arg(load.captured(1)), true);
@@ -1042,11 +1111,7 @@ void Rules::reserved()
 // ended. Not with macros, which can give names in ways that are not known here.
 void Rules::scopes()
 {
-    QSet<QString> elsewhere;
-    bool native = false;
-    for (const auto &f: contextForms) {
-        collectNames(f, elsewhere, native);
-    }
+    const auto &elsewhere = contextNames(context).defined;
     QHash<QString, int> localLines; // Name and the line that makes it
     for (const auto &b: bindings) {
         if (!b.assigns && !localLines.contains(b.name) && !elsewhere.contains(b.name) && !c.index.isKnown(b.name)) {
@@ -1057,10 +1122,6 @@ void Rules::scopes()
         if (!b.assigns && b.from == 0 && b.to == INT_MAX) {
             localLines.remove(b.name);
         }
-    }
-    bool macros = false;
-    for (const auto &f: forms + contextForms) {
-        macros = macros || has(f, "defmacro") || has(f, "macro");
     }
     const Node *top = nullptr;
     std::function<void(const Node&)> look = [&](const Node &n) {
@@ -1099,7 +1160,7 @@ void Rules::scopes()
     };
     for (const auto &f: forms) {
         top = &f;
-        if (!macros) {
+        if (c.macros.isEmpty()) {
             look(f);
         }
     }
@@ -1321,7 +1382,7 @@ void Rules::pwmPin(const Node &n)
 void Rules::connectorOutput(const Node &n)
 {
     if (symbolAt(n, 0) == "io-write" && n.kids.size() == 3 &&
-            (code + context).contains("lib_io_39p") && isLevel(n.kids.at(2), forms)) {
+            (code.contains("lib_io_39p") || context.contains("lib_io_39p")) && isLevel(n.kids.at(2), forms)) {
         c.issue(n.line, "io-write " + QString::number(n.start),
                 QString("Line %1: `io-write` only turns a pin on or off, and all above 0 is fully on. For a part of "
                         "the power use `(io-pwm %2 500 duty)` with a duty cycle from 0.0 to 1.0.")
@@ -1329,14 +1390,172 @@ void Rules::connectorOutput(const Node &n)
     }
 }
 
+// Puts the files of the programs together that a file is part of
+class ProgramReader {
+public:
+    explicit ProgramReader(const QStringList &others) : others(others.mid(0, maxFiles)) {}
+
+    // A file with what it imports, the hardware that its comments name and the files that load it. The first one is the
+    // file itself. depth is for files that load one that loads the file.
+    void add(const QString &code, const QFileInfo &file, int depth = 3);
+    LispCheck::Program program() const { return res; }
+
+private:
+    // A folder with a lot of scripts is not one program
+    static const int maxFiles = 200;
+    LispCheck::Program res;
+    QStringList others;
+    QSet<QString> seen; // The files that are in the program
+    QHash<QString, QString> texts;
+    QSet<QString> platforms; // Those of the programs, empty for one that does not say it
+
+    QString text(const QFileInfo &file);
+    QFileInfoList loaders(const QFileInfo &file);
+    QString hardware(const QString &code, const QFileInfo &file, bool own);
+    bool extensions(const QFileInfo &file, QSet<QString> &read, QSet<QString> &found);
+};
+
+void ProgramReader::add(const QString &code, const QFileInfo &file, int depth)
+{
+    const bool own = seen.isEmpty();
+    seen.insert(file.canonicalFilePath());
+    const QString platform = hardware(code, file, own);
+    // Not when a file that loads it lacks an import, such as an old test, as all of a program would go without the check
+    res.code += LispCheck::importedCode(code, file.path(), 3, own ? &res.missing : nullptr, &seen);
+
+    // One that others load is not a program of its own, so it does not have to say what it is for
+    const auto from = depth > 0 ? loaders(file) : QFileInfoList();
+    if (!platform.isEmpty() || from.isEmpty()) {
+        platforms.insert(platform);
+    }
+    for (const auto &f: from) {
+        if (!seen.contains(f.canonicalFilePath())) {
+            res.code += "\n" + text(f) + "\n";
+            add(text(f), f, depth - 1);
+        }
+    }
+
+    // A file that programs for different platforms load can be for any of them
+    if (own) {
+        res.code.prepend(res.extensions);
+        res.platform = platform.isEmpty() && platforms.size() == 1 ? *platforms.constBegin() : platform;
+    }
+}
+
+QString ProgramReader::text(const QFileInfo &file)
+{
+    const QString path = file.absoluteFilePath();
+    if (!texts.contains(path)) {
+        QFile f(path);
+        texts.insert(path, file.isFile() && file.size() < 1000000 && f.open(QIODevice::ReadOnly) ?
+                         QString::fromUtf8(f.readAll()) : QString());
+    }
+    return texts.value(path);
+}
+
+// The files in the folder of a file, in the one above it and among the others that import the file
+QFileInfoList ProgramReader::loaders(const QFileInfo &file)
+{
+    QFileInfoList res;
+    if (!file.isFile()) {
+        return res;
+    }
+
+    QFileInfoList files;
+    QDir up = file.dir();
+    for (const auto &d: up.cdUp() ? QList<QDir>({file.dir(), up}) : QList<QDir>({file.dir()})) {
+        files += d.entryInfoList({"*.lisp", "*.lbm"}, QDir::Files | QDir::Readable).mid(0, maxFiles);
+    }
+    for (const auto &o: others) {
+        files.append(QFileInfo(o));
+    }
+
+    const QRegularExpression importRx("\\(\\s*import\\s+\"([^\"]*" + QRegularExpression::escape(file.fileName()) + ")\"");
+    for (const auto &f: std::as_const(files)) {
+        const QString code = text(f);
+        auto it = importRx.globalMatch(code);
+        while (it.hasNext()) {
+            if (QFileInfo(f.dir(), it.next().captured(1)) == file) {
+                res.append(f);
+                break;
+            }
+        }
+    }
+    return res;
+}
+
+// The extensions that a C file and the local files that it includes add to LispBM, and what it includes that only one
+// platform has
+bool ProgramReader::extensions(const QFileInfo &file, QSet<QString> &read, QSet<QString> &found)
+{
+    static const QRegularExpression rx("//[^\\n]*|/\\*.*?\\*/|'\\\\?.'|#\\s*include\\s*[<\"]([^>\"\\n]+)[>\"]|"
+                                       "\\blbm_add_extension\\s*\\(\\s*\"([^\"\\s()]+)\"|"
+                                       "\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"", QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression escRx("^(mc_interface|stm32f4xx_conf)\\.h$");
+    static const QRegularExpression expressRx("^(freertos/|driver/|soc/|esp_)");
+    if (!file.isFile() || read.contains(file.canonicalFilePath())) {
+        return file.isFile();
+    }
+    read.insert(file.canonicalFilePath());
+
+    const QString code = text(file);
+    auto it = rx.globalMatch(code);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        if (!m.captured(1).isEmpty()) {
+            if (m.captured(1).contains(escRx)) {
+                found.insert("ESC");
+            } else if (m.captured(1).contains(expressRx)) {
+                found.insert("Express");
+            }
+            extensions(QFileInfo(file.dir(), m.captured(1)), read, found);
+        } else if (!m.captured(2).isEmpty()) {
+            res.extensions += "(def " + m.captured(2) + " nil)\n";
+        }
+    }
+    return true;
+}
+
+// What the comments that name the hardware give, such as ; @hw Express ../conf/hw_conf.c, where the platform and the
+// file can be left out. Gives the platform.
+QString ProgramReader::hardware(const QString &code, const QFileInfo &file, bool own)
+{
+    static const QRegularExpression rx("^[ \\t]*;+[ \\t]*@hw(?:[ \\t]+(ESC|Express)(?!\\S))?(?:[ \\t]+(\\S.*?))?\\s*?$",
+                                       QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
+    QSet<QString> named, found;
+    auto it = rx.globalMatch(code);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        if (!m.captured(1).isEmpty()) {
+            named.insert(m.captured(1).toLower() == "esc" ? "ESC" : "Express");
+        }
+        QSet<QString> read;
+        if (!m.captured(2).isEmpty() && !extensions(QFileInfo(file.dir(), m.captured(2)), read, found)) {
+            res.missing = true;
+            const int line = code.left(m.capturedStart(2)).count('\n') + 1;
+            if (own) {
+                res.issues.append({line, QString("Line %1: the file `%2` is not found, so the extensions that it adds "
+                                                 "are not known.").arg(line).arg(m.captured(2)), false});
+            }
+        }
+    }
+    const auto &platform = named.isEmpty() ? found : named;
+    return platform.size() == 1 ? *platform.constBegin() : QString();
+}
+
 } // namespace
 
-QString LispCheck::importedCode(const QString &code, const QString &dir, int depth, bool *missing)
+QString LispCheck::importedCode(const QString &code, const QString &dir, int depth, bool *missing, QSet<QString> *seen)
 {
     static const QRegularExpression importRx("\\(\\s*import\\s+\"([^\"]+)\"");
     QString res;
     if (depth <= 0) {
         return res;
+    }
+
+    QSet<QString> files;
+    if (!seen) {
+        seen = &files;
     }
 
     CodeLoader loader;
@@ -1354,12 +1573,17 @@ QString LispCheck::importedCode(const QString &code, const QString &dir, int dep
             }
             QString tag = path.startsWith("pkg::") ? path.mid(5, at - 5) : QString();
             QFile f(QDir(dir).filePath(path.mid(at + 1)));
+            const QString key = tag + "@" + f.fileName();
+            if (seen->contains(key)) {
+                continue;
+            }
             if (!f.open(QIODevice::ReadOnly)) {
                 if (missing) {
                     *missing = true;
                 }
                 continue;
             }
+            seen->insert(key);
             auto pkg = loader.unpackVescPackage(f.readAll());
             auto unpacked = loader.lispUnpackImports(pkg.lispData);
             if (tag.isEmpty()) {
@@ -1373,57 +1597,37 @@ QString LispCheck::importedCode(const QString &code, const QString &dir, int dep
             }
         } else {
             QFileInfo fi(QDir(dir), path);
+            // What is not code, such as a picture, defines nothing
+            if (!QStringList({"lbm", "lisp"}).contains(fi.suffix(), Qt::CaseInsensitive)) {
+                continue;
+            }
             if (missing && !fi.exists()) {
                 *missing = true;
             }
-            // Only regular LispBM files, as a device such as /dev/zero would never end
-            if (!fi.isFile() || !QStringList({"lbm", "lisp"}).contains(fi.suffix(), Qt::CaseInsensitive)) {
-                continue;
-            }
+            // Only regular files, as a device such as /dev/zero would never end
             QFile f(fi.absoluteFilePath());
-            if (!f.open(QIODevice::ReadOnly)) {
+            if (!fi.isFile() || seen->contains(fi.canonicalFilePath()) || !f.open(QIODevice::ReadOnly)) {
                 continue;
             }
+            seen->insert(fi.canonicalFilePath());
             text = QString::fromUtf8(f.readAll());
             subDir = fi.absolutePath();
         }
 
         if (!text.isEmpty()) {
             res += "\n" + fileMark() + QFileInfo(path.section('@', -1)).fileName() + "\n" + text + "\n" +
-                    importedCode(text, subDir, depth - 1, missing);
+                    importedCode(text, subDir, depth - 1, missing, seen);
         }
     }
 
     return res;
 }
 
-QString LispCheck::loadingCode(const QString &fileName, int depth)
+LispCheck::Program LispCheck::program(const QString &code, const QString &fileName, const QStringList &others)
 {
-    const QFileInfo fi(fileName);
-    QString res;
-    if (depth <= 0 || !fi.isFile()) {
-        return res;
-    }
-
-    QDir up = fi.dir();
-    const QStringList dirs = up.cdUp() ? QStringList({fi.path(), up.path()}) : QStringList(fi.path());
-    const QRegularExpression importRx("\\(\\s*import\\s+\"([^\"]*" + QRegularExpression::escape(fi.fileName()) + ")\"");
-    for (const auto &d: dirs) {
-        const auto files = QDir(d).entryInfoList({"*.lisp", "*.lbm"}, QDir::Files | QDir::Readable);
-        // A folder with a lot of scripts is not one program
-        for (int i = 0; i < qMin(200, int(files.size())); i++) {
-            QFile f(files.at(i).absoluteFilePath());
-            if (files.at(i) == fi || files.at(i).size() > 1000000 || !f.open(QIODevice::ReadOnly)) {
-                continue;
-            }
-            const QString code = QString::fromUtf8(f.readAll());
-            const auto m = importRx.match(code);
-            if (m.hasMatch() && QFileInfo(QDir(d), m.captured(1)) == fi) {
-                res += code + "\n" + importedCode(code, d) + "\n" + loadingCode(files.at(i).absoluteFilePath(), depth - 1);
-            }
-        }
-    }
-    return res;
+    ProgramReader reader(others);
+    reader.add(code, QFileInfo(fileName));
+    return reader.program();
 }
 
 QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &contextIn,
@@ -1457,20 +1661,12 @@ QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &c
         return res;
     }
 
-    auto contextForms = Reader(context).readAll();
-    for (const auto &f: forms + contextForms) {
-        collectNames(f, c.defined, c.nativeLib);
-        if (symbolAt(f, 0) == "defun" && f.kids.size() > 2 && f.kids.at(2).type == Node::List) {
-            const QString name = symbolAt(f, 1);
-            c.params.insert(name, c.params.contains(name) ? -1 : f.kids.at(2).kids.size());
-            QStringList form = {name};
-            for (const auto &k: f.kids.at(2).kids) {
-                form.append(k.text);
-            }
-            c.forms.insert(name, "(" + form.join(' ') + ")");
-        }
+    c.add(forms);
+    c.add(contextNames(context));
+    if (code.contains("(load-file ")) {
+        // Only LispBM on a computer has it, so the code is for that, such as a script that makes fonts
+        c.defined.unite({"load-file", "fopen", "fclose", "fwrite", "fwrite-str", "fwrite-value"});
     }
-    c.defined.remove(QString());
 
     if (code.contains("(eval ")) {
         std::function<void(const Node&, bool)> collect = [&](const Node &n, bool quoted) {
@@ -1489,7 +1685,7 @@ QList<LispCheck::Issue> LispCheck::check(const QString &codeIn, const QString &c
     for (const auto &f: forms) {
         c.expr(f);
     }
-    Rules(c, code, context, forms, contextForms).check();
+    Rules(c, code, context, forms).check();
 
     std::stable_sort(c.issues.begin(), c.issues.end(), [](const Issue &a, const Issue &b) {
         return a.error > b.error || (a.error == b.error && a.line < b.line);

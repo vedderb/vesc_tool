@@ -363,6 +363,9 @@ void LispIndex::readDocs(const QStringList &paths)
         c.library = isLibrary(path, doc);
 
         doc.replace(QRegularExpression("^#{1,4}\\s+[^\\n]*"), "### " + name);
+        // Arguments that can be left out, where the form does not show it
+        doc.replace("\n(str-merge str1 str2 ...)", "\n(str-merge str1 ...)");
+        doc.replace("\n(conf-dc-cal calUndriven)", "\n(conf-dc-cal optCalUndriven)");
         auto m = platformRx.match(doc);
         if (m.hasMatch()) {
             c.platforms = m.captured(1).trimmed();

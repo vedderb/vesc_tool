@@ -126,19 +126,8 @@ PageLisp::PageLisp(QWidget *parent) :
     createUploadMenu();
     connect(ui->simulateBox, &QCheckBox::toggled, this, &PageLisp::updateReplPrompt);
 
+    mRecentFiles = recentFiles();
     QSettings set;
-    {
-        int size = set.beginReadArray("pagelisp/recentfiles");
-        for (int i = 0; i < size; ++i) {
-            set.setArrayIndex(i);
-            QString path = set.value("path").toString();
-            QFileInfo f(path);
-            if (f.exists()) {
-                mRecentFiles.append(path);
-            }
-        }
-        set.endArray();
-    }
     {
         int size = set.beginReadArray("pagelisp/recentopenfiles");
         for (int i = 0; i < size; ++i) {
@@ -256,6 +245,22 @@ PageLisp::~PageLisp()
 {
     saveStateToSettings();
     delete ui;
+}
+
+QStringList PageLisp::recentFiles()
+{
+    QStringList res;
+    QSettings set;
+    int size = set.beginReadArray("pagelisp/recentfiles");
+    for (int i = 0; i < size; ++i) {
+        set.setArrayIndex(i);
+        QString path = set.value("path").toString();
+        if (QFileInfo::exists(path)) {
+            res.append(path);
+        }
+    }
+    set.endArray();
+    return res;
 }
 
 void PageLisp::saveStateToSettings()
@@ -464,6 +469,13 @@ void PageLisp::updateRecentList()
 void PageLisp::makeEditorConnections(ScriptEditor *editor)
 {
     updateTarget(editor);
+    editor->setOtherFiles([this]() {
+        QStringList files;
+        for (int i = 0; i < ui->fileTabs->count(); i++) {
+            files.append(qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i))->fileNow());
+        }
+        return files + mRecentFiles;
+    });
     connect(editor, &ScriptEditor::runPartTriggered, this, [this](const LispPart &part) {
         if (!part.example) {
             simulate(part.code, part.setupEnd);

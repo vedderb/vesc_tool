@@ -577,7 +577,8 @@ void HelpPanel::render(bool keepScroll)
     // Each answer of a conversation has a link for it
     mIncorrect->setVisible(!p.question);
     mIncorrect->setText(p.generated ? tr("I Cannot Find It") : tr("Feedback"));
-    mIncorrect->setToolTip(p.generated ? tr("Write down what you are looking for, so that it can be added") :
+    mIncorrect->setToolTip(p.generated ? tr("Write down what you are looking for, so that it can be added. Also for "
+                                            "feature requests.") :
                                          tr("Write down what is wrong or missing in this text and what it should say. "
                                             "Select the part that it is about first when the text is long."));
 

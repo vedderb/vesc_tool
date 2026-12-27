@@ -36,8 +36,8 @@
 #include <QRegularExpression>
 #include "utility.h"
 #include "codeloader.h"
-#include "lispbytecode.h"
 #include "ctolisp.h"
+#include "lisptools/lispdefinition.h"
 #include "lisptools/lisptrial.h"
 #include <QMenu>
 #include <QDialog>
@@ -47,42 +47,6 @@
 #include <QVBoxLayout>
 #include <QClipboard>
 #include <QGuiApplication>
-
-// var is kept apart as it defines a local
-static const QString lispDefinitionForms = "define|def|defun|defunret|defmacro|defstruct";
-
-// Without a symbol every definition matches
-static QRegularExpression lispDefinitionRegex(QString symbol = QString(), QString forms = lispDefinitionForms + "|var")
-{
-    QString name = symbol.isEmpty() ? "[^\\s()\\[\\]{}\"'`,;]+" : QRegularExpression::escape(symbol);
-    return QRegularExpression("(?m)^[^;\\n]*\\((?:" + forms + ")\\s+(" + name + ")(?=[\\s()]|$)");
-}
-
-// The documentation of a definition is its first line and the comment lines right above it
-static void appendLispDefinitions(QList<LispDoc> &defs, const QString &code, const QString &fileName,
-                                  const QRegularExpression &rx, int firstLine = 0)
-{
-    auto lines = code.split('\n');
-    int line = 0;
-    int lastPos = 0;
-    auto matches = rx.globalMatch(code);
-
-    while (matches.hasNext()) {
-        auto match = matches.next();
-        line += QStringView(code).mid(lastPos, match.capturedStart() - lastPos).count('\n');
-        lastPos = match.capturedStart();
-
-        static const QRegularExpression commentStart("^;+ ?");
-        QStringList comment;
-        for (int i = line - 1; i >= 0 && lines.at(i).trimmed().startsWith(';'); i--) {
-            comment.prepend(lines.at(i).trimmed().remove(commentStart));
-        }
-
-        defs.append({match.captured(1), QString("### %1\n\n%2\n\n```clj\n%3\n```\n\n*%4, line %5*").
-                     arg(match.captured(1), comment.join('\n'), lines.at(line).trimmed(),
-                         QFileInfo(fileName).fileName(), QString::number(firstLine + line + 1)), QString()});
-    }
-}
 
 ScriptEditor::ScriptEditor(QWidget *parent) :
     QWidget(parent),
@@ -165,7 +129,7 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
 
         // A var is local, so the closest one above the cursor in the same top-level form is the one in scope
         int scopeStart = 0;
-        auto locals = lispDefinitionRegex(symbol, "var").globalMatch(localScopeCode(&scopeStart));
+        auto locals = LispDefinition::regex(LispDefinition::Local, symbol).globalMatch(localScopeCode(&scopeStart));
         QRegularExpressionMatch local;
         while (locals.hasNext()) {
             local = locals.next();
@@ -182,7 +146,7 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
             return;
         }
 
-        auto definition = lispDefinitionRegex(symbol);
+        auto definition = LispDefinition::regex(LispDefinition::Any, symbol);
         for (const auto &fileName: std::as_const(mProgram.files)) {
             QFile file(fileName);
             if (file.open(QIODevice::ReadOnly) && definition.match(QString::fromUtf8(file.readAll())).hasMatch()) {
@@ -221,15 +185,14 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
         }
 
         updateMarkers();
-        auto forms = lispDefinitionRegex(QString(), lispDefinitionForms);
-        mFileDefinitions.clear();
-        appendLispDefinitions(mFileDefinitions, ui->codeEdit->toPlainText(), fileNow(), forms);
+        mFileDefinitions = LispDefinition::docs(ui->codeEdit->toPlainText(), fileNow(), LispDefinition::Global);
         for (const auto &fileName: std::as_const(mProgram.files)) {
             QFile file(fileName);
             if (file.open(QIODevice::ReadOnly)) {
-                appendLispDefinitions(mFileDefinitions, QString::fromUtf8(file.readAll()), fileName, forms);
+                mFileDefinitions += LispDefinition::docs(QString::fromUtf8(file.readAll()), fileName, LispDefinition::Global);
             }
         }
+        mFileDefinitions += LispDefinition::extensions(mProgram.extensions);
         completer->setDefinitions(mLocalDefinitions + mFileDefinitions);
     });
 
@@ -244,9 +207,8 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
         // The cursor line is left out, so that a var that is being typed does not complete itself
         int start = 0;
         auto code = localScopeCode(&start);
-        QList<LispDoc> defs;
-        appendLispDefinitions(defs, code.left(code.lastIndexOf('\n') + 1), fileNow(), lispDefinitionRegex(QString(), "var"),
-                              ui->codeEdit->document()->findBlock(start).blockNumber());
+        const auto defs = LispDefinition::docs(code.left(code.lastIndexOf('\n') + 1), fileNow(), LispDefinition::Local,
+                                               ui->codeEdit->document()->findBlock(start).blockNumber());
 
         auto same = [](const LispDoc &a, const LispDoc &b) { return a.name == b.name && a.doc == b.doc; };
         if (!std::equal(defs.begin(), defs.end(), mLocalDefinitions.begin(), mLocalDefinitions.end(), same)) {
@@ -588,9 +550,15 @@ void ScriptEditor::updateMarkers()
         m.format.setToolTip(tr("C code: %1").arg(expanded.error));
         mMarkers.append(m);
     } else {
-        // The first marker at a place gives the tooltip, and a mistake is more important than what is not compiled
-        addCheckMarkers(expanded.lisp, mMarkers);
-        addBytecodeMarkers(expanded.lisp, mMarkers);
+        // The first marker at a place gives the tooltip, and a mistake is more important than what is not compiled. The
+        // first check reads the documentation, which is not needed for the tabs that nobody looks at.
+        QSettings set;
+        if (isVisible() && set.value("scripting/checkLisp", true).toBool()) {
+            addMarkers(issues(expanded.lisp, mProgram));
+        }
+        if (set.value("compileLisp", true).toBool()) {
+            addMarkers(LispCheck::notCompiled(code));
+        }
     }
     showMarkers();
 }
@@ -610,16 +578,12 @@ void ScriptEditor::showMarkers()
     ui->codeEdit->setMarkers(markers);
 }
 
-// What the check of the code found, without running it. It is underlined at what the text is about.
-void ScriptEditor::addCheckMarkers(const QString &code, QList<QTextEdit::ExtraSelection> &markers)
+// Issues are underlined at what the text is about
+void ScriptEditor::addMarkers(const QList<LispCheck::Issue> &issues)
 {
-    // The first check reads the documentation, which is not needed for the tabs that nobody looks at
-    if (!isVisible() || !QSettings().value("scripting/checkLisp", true).toBool()) {
-        return;
-    }
-
-    for (const auto &i: issues(code, mProgram)) {
-        if (markers.size() >= 200) {
+    for (const auto &i: issues) {
+        // Underlines are applied again on every cursor move, so too many of them make the editor slow
+        if (mMarkers.size() >= 200) {
             break;
         }
 
@@ -629,82 +593,15 @@ void ScriptEditor::addCheckMarkers(const QString &code, QList<QTextEdit::ExtraSe
         }
 
         static const QRegularExpression nameRx("`([^`]+)`");
-        const QString text = block.text();
-        int start = text.size() - QString(text).replace(QRegularExpression("^\\s+"), "").size();
-        int end = text.size();
-        const QString name = nameRx.match(i.text).captured(1);
-        if (i.column > 0) {
-            start = qBound(0, i.column - 1, qMax(0, int(text.size()) - 1));
-        } else if (!name.isEmpty() && text.contains(name)) {
-            start = text.indexOf(name);
-            end = start + name.size();
-        }
-
+        const auto place = LispCheck::place(i, block.text());
         QTextEdit::ExtraSelection m;
         m.cursor = QTextCursor(block);
-        m.cursor.setPosition(block.position() + start);
-        m.cursor.setPosition(block.position() + end, QTextCursor::KeepAnchor);
+        m.cursor.setPosition(block.position() + place.first);
+        m.cursor.setPosition(block.position() + place.second, QTextCursor::KeepAnchor);
         m.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
         m.format.setUnderlineColor(i.error && !i.unknown ? QColor(230, 50, 50) : QColor(230, 150, 0));
         m.format.setToolTip("<p>" + i.text.toHtmlEscaped().replace('\n', "<br>").replace(nameRx, "<code>\\1</code>") + "</p>");
-        markers.append(m);
-    }
-}
-
-// Only the symbol that stops a definition from being compiled is underlined, as underlining the whole
-// expression would cover entire functions for e.g. recv
-void ScriptEditor::addBytecodeMarkers(const QString &code, QList<QTextEdit::ExtraSelection> &markers)
-{
-    static const QRegularExpression noCompileFile("(?m)^\\s*;+\\s*no-compile-file\\s*$");
-    if (!QSettings().value("compileLisp", true).toBool() || code.contains(noCompileFile)) {
-        return;
-    }
-
-    static const QRegularExpression symbolRe("[^\\s()\\[\\]{}\"'`,;]+");
-    for (const auto &fn: LispBytecode::compile(code, "editor").functions) {
-        // Underlines are applied again on every cursor move, so too many of them make the editor slow
-        if (markers.size() >= 200) {
-            break;
-        }
-
-        if (fn.compiled || fn.atLine < 1) {
-            continue;
-        }
-
-        // Definitions marked with no-compile are left uncompiled on purpose
-        auto prev = ui->codeEdit->document()->findBlockByNumber(fn.line - 2);
-        while (prev.isValid() && prev.text().trimmed().isEmpty()) {
-            prev = prev.previous();
-        }
-        if (prev.isValid() && LispBytecode::isNoCompileFlag(prev.text())) {
-            continue;
-        }
-
-        auto block = ui->codeEdit->document()->findBlockByNumber(fn.atLine - 1);
-        auto text = block.text();
-        // The column of the compiler counts UTF-8 bytes
-        int col = QString::fromUtf8(text.toUtf8().left(fn.atCol - 1)).size();
-        auto symbol = symbolRe.match(text, col);
-
-        // A reason that applies to the whole definition is shown on its name. Only the definition itself starts
-        // at the first character of its line.
-        static const QRegularExpression nonSpace("\\S");
-        if (fn.atLine == fn.line && col == text.indexOf(nonSpace)) {
-            symbol = symbolRe.match(text, symbol.capturedEnd());
-        }
-
-        if (!symbol.hasMatch()) {
-            continue;
-        }
-
-        QTextEdit::ExtraSelection m;
-        m.cursor = QTextCursor(block);
-        m.cursor.setPosition(block.position() + symbol.capturedStart());
-        m.cursor.setPosition(block.position() + symbol.capturedEnd(), QTextCursor::KeepAnchor);
-        m.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
-        m.format.setUnderlineColor(QColor(230, 150, 0));
-        m.format.setToolTip(tr("%1 is not compiled to bytecode: %2").arg(fn.name, fn.reason));
-        markers.append(m);
+        mMarkers.append(m);
     }
 }
 
@@ -857,7 +754,7 @@ QString ScriptEditor::localScopeCode(int *start)
 
 bool ScriptEditor::gotoDefinition(QString symbol)
 {
-    auto match = lispDefinitionRegex(symbol).match(ui->codeEdit->toPlainText());
+    auto match = LispDefinition::regex(LispDefinition::Any, symbol).match(ui->codeEdit->toPlainText());
     if (match.hasMatch()) {
         jumpTo(match.capturedStart(1), match.capturedEnd(1));
     }

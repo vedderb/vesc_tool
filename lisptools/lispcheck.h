@@ -21,7 +21,9 @@
 #define LISPCHECK_H
 
 #include "datatypes.h"
+#include <QHash>
 #include <QList>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 
@@ -37,8 +39,9 @@ public:
         // is not known here.
         bool unknown = false;
         bool device = false; // It is only wrong on the platform or the firmware that the check was asked for
-        // Set by checkFile
+        // Set by checkFile and notCompiled
         int column = 0;
+        int length = 0; // Of what is marked at the column, or 0 for the rest of the line
         bool hidden = false; // The name can be in a part of the program that is not known here, so it is not marked
     };
     // If the code could not be read, which is then the only issue, and if anything in the list is an error
@@ -57,8 +60,9 @@ public:
     // directory of relative paths. A comment with fileMark and the name is above the code of each file.
     static QString fileMark() { return ";;; File: "; }
     // missing gets if there is an import that was not found, and seen has the files that are left out and gets the others.
+    // open has the text of files that are not read from the disk, as they can be changed there, by their canonical path.
     static QString importedCode(const QString &code, const QString &dir, int depth = 3, bool *missing = nullptr,
-                                QStringList *seen = nullptr);
+                                QStringList *seen = nullptr, const QHash<QString, QString> &open = {});
 
     // The programs that a file is part of, as far as they are known
     struct Program {
@@ -73,11 +77,17 @@ public:
     // What code, which is in fileName, imports, and the files that load it with what those import. They are looked for in
     // the folder of the file, in the one above it and among others. A comment such as ; @hw ../conf/hw_conf.c in one of
     // them names the C file with the extensions of the hardware.
-    static Program program(const QString &code, const QString &fileName, const QStringList &others = QStringList());
+    static Program program(const QString &code, const QString &fileName, const QStringList &others = QStringList(),
+                           const QHash<QString, QString> &open = {});
     // The issues of a file as they are shown to the user: each has a line of the file, and its text is without the line.
     // Without a platform the one of the program is used.
     static QList<Issue> checkFile(const QString &code, const Program &program, const QString &platform,
                                   const QString &firmware);
+    // The functions of a file that are not compiled to bytecode and why, each at what stops it. Those that a comment
+    // excludes are left out.
+    static QList<Issue> notCompiled(const QString &code);
+    // From where to where the line of an issue is marked
+    static QPair<int, int> place(const Issue &issue, const QString &line);
     // If code needs something that only context defines
     static bool needsContext(const QString &code, const QString &context);
 };

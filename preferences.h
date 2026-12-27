@@ -55,6 +55,9 @@ public:
     void setVesc(VescInterface *vesc);
     void reject() override;
 
+signals:
+    void settingsSaved();
+
 protected:
     void closeEvent(QCloseEvent *event);
     void showEvent(QShowEvent *event);

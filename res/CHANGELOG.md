@@ -53,6 +53,8 @@
 * LispBM editor: a run button and Ctrl + Enter run the expression, function or selection at the cursor in a simulation, without a device. With Simulate checked the REPL uses the simulation too.
 * LispBM editor: mistakes are underlined while typing, such as functions that do not exist or that the connected device does not have, missing arguments and code that never runs. A file is checked together with the files that it imports and the scripts that import it, and a comment such as ; @hw Express or ; @hw ../conf/hw_conf.c tells what it runs on.
 * LispBM page: the check button lists the mistakes and warnings in all files of a program, and shows the bytecode of its functions.
+* The check, the documentation and the completion of the LispBM editor work in other editors, such as VS Code and Neovim. They start vesc_tool --lispServer, or connect to the port that can be turned on in the preferences.
+* The command line options --lispCheck, --lispDoc and --lispRun check the files of a LispBM program, print the documentation of functions and run code in a simulation.
 * LispBM editor: code that was not saved can be opened again after VESC Tool crashed or was killed.
 * Exit in the File menu asks about scripts that are not saved, as closing the window does.
 * Fixed that scripts with Windows line endings always counted as not saved.

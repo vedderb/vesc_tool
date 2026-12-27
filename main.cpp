@@ -35,6 +35,8 @@
 #if defined(HAS_LISPBM) && !defined(USE_MOBILE)
 #include "dashsim/dashcli.h"
 #endif
+#include "lisptools/lispcli.h"
+#include "lisptools/lispserver.h"
 #include "llm/llmclient.h"
 #include "llm/llmhelplog.h"
 #ifdef HAS_LISP_ASSISTANT
@@ -320,6 +322,10 @@ static void showHelp()
     qDebug() << "--offscreen : Use offscreen QPA so that X is not required for the CLI-mode.";
     qDebug() << "--downloadPackageArchive : Download package archive to application data directory.";
     qDebug() << "--installPackageArchive [path] : Use a locally built package archive (vesc_pkg_all.rcc) in place of the downloaded one, to test it. --downloadPackageArchive gets the published one back.";
+    qDebug() << "--lispServer : Run a language server for LispBM on stdin and stdout, for the check, documentation and completion of the LispBM editor in other editors. It speaks the Language Server Protocol.";
+    qDebug() << "--lispCheck [file:optPlatform:optFirmware] : Check a LispBM file and the other files of its program as the LispBM editor does, one line per problem. The platform is ESC or Express, and without it the one of the comment ; @hw in the code. The exit code is 1 when there is an error.";
+    qDebug() << "--lispDoc [names] : Print the documentation of LispBM functions, with spaces between their names, or similar names for one that does not exist.";
+    qDebug() << "--lispRun [file or optFile:code] : Run a LispBM file for a moment in a simulation, or code after what the file defines, and print what it prints, gives and sends.";
     qDebug() << "--lispAiCheck [file:optPlatform:optFirmware] : Check a LispBM file as the Lisp assistant checks the code of the model, one line per problem. The platform is ESC or Express, and without it the one that a comment such as ; @hw Express in the code names.";
     qDebug() << "--lispAiPrompt [task:requestFile:optCodeFile] : Print the chat messages of the Lisp assistant for a task and request as JSON.";
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
@@ -655,6 +661,10 @@ int main(int argc, char *argv[])
     bool offscreen = false;
     bool downloadPackageArchive = false;
     QString packageArchivePath = "";
+    bool lispServer = false;
+    QString lispCheckPath = "";
+    QString lispDocNames = "";
+    QString lispRunCode = "";
     QString lispAiCheckPath = "";
     QString lispAiPromptArgs = "";
     QString lispAiSearchQuery = "";
@@ -1125,11 +1135,21 @@ int main(int argc, char *argv[])
             }
         }
 
-        if (str == "--lispAiCheck" || str == "--lispAiPrompt" || str == "--lispAiSearch" || str == "--lispAiRun" ||
+        // Some editors add --stdio, which is what the server uses
+        if (str == "--lispServer" || (str == "--stdio" && lispServer)) {
+            lispServer = true;
+            found = true;
+        }
+
+        if (str == "--lispCheck" || str == "--lispDoc" || str == "--lispRun" ||
+                str == "--lispAiCheck" || str == "--lispAiPrompt" || str == "--lispAiSearch" || str == "--lispAiRun" ||
                 str == "--lispAiLog" || str == "--helpSearch" || str == "--helpAsk" || str == "--helpServer") {
             if ((i + 1) < args.size()) {
                 i++;
-                QMap<QString, QString*> targets = {{"--lispAiCheck", &lispAiCheckPath},
+                QMap<QString, QString*> targets = {{"--lispCheck", &lispCheckPath},
+                                                   {"--lispDoc", &lispDocNames},
+                                                   {"--lispRun", &lispRunCode},
+                                                   {"--lispAiCheck", &lispAiCheckPath},
                                                    {"--lispAiPrompt", &lispAiPromptArgs},
                                                    {"--lispAiSearch", &lispAiSearchQuery},
                                                    {"--lispAiRun", &lispAiRunArgs},
@@ -1335,6 +1355,14 @@ int main(int argc, char *argv[])
         });
         ask.ask(questions.first(), &search, conversation, page);
         return appTmp.exec();
+    }
+
+    if (lispServer) {
+        return LispServer::run(argc, argv);
+    }
+
+    if (!lispCheckPath.isEmpty() || !lispDocNames.isEmpty() || !lispRunCode.isEmpty()) {
+        return LispCli::run(argc, argv, lispCheckPath, lispDocNames, lispRunCode);
     }
 
     if (!lispAiCheckPath.isEmpty() || !lispAiPromptArgs.isEmpty() || !lispAiSearchQuery.isEmpty() ||

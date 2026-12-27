@@ -73,6 +73,8 @@ public:
     const Chunk *function(const QString &name, const QString &platform = QString()) const;
     const Chunk *section(const QString &name, const QString &platform) const;
     bool isKnown(const QString &name) const;
+    // The functions with documentation and the other names that LispBM has
+    QStringList names() const;
     // What the documentation writes as a symbol, as 'indexed4 or as the first of a list such as '(thickness 3)
     const QSet<QString> &symbols() const { return mSymbols; }
     // If the documentation has it as the name of a pin, such as pin-ppm

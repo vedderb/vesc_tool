@@ -2350,6 +2350,7 @@ void MainWindow::reloadPages()
 
     mPageLisp = new PageLisp(this);
     mPageLisp->setVesc(mVesc);
+    connect(mPreferences, &Preferences::settingsSaved, mPageLisp, [this]() { mPageLisp->updateLispServer(true); });
     ui->pageWidget->addWidget(mPageLisp);
     addPageItem("LispBM Scripting",  theme + "icons_textedit/Outdent-96.png", "", false, true);
 

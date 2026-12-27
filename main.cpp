@@ -1294,6 +1294,13 @@ int main(int argc, char *argv[])
                     }
                     continue;
                 }
+                if (query.startsWith("lisp:")) {
+                    bool isName = false;
+                    for (const auto &i: search.searchLisp(query.mid(5), 10, false, &isName)) {
+                        out << i.place << "\t" << i.title << "\t" << i.link << "\n";
+                    }
+                    continue;
+                }
                 if (!query.startsWith("related")) {
                     for (const auto &h: search.search(query, 12)) {
                         out << QString::number(h.score, 'f', 2) << "\t" << h.item->section << "\t" << h.item->title << "\t" << h.item->link << "\n";

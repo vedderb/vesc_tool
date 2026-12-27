@@ -226,32 +226,10 @@ QList<LispDoc> QLispCompleter::readDoc(const QStringList &docPaths)
     return res;
 }
 
-QString QLispCompleter::resolveImages(QString doc, const QString &path)
+QString QLispCompleter::resolveImages(const QString &doc, const QString &path)
 {
-    // The browser needs the path that documentation: stands for. src is quoted as it can contain spaces, and markdown image
-    // titles are dropped as maddy would read them as part of the path.
-    auto imgPath = [&](const QString &name) {
-        return QFileInfo(path).absolutePath() + "/images/" + name;
-    };
-
-    auto replaceImages = [&](const QRegularExpression &rx, const QString &format) {
-        QString out;
-        int last = 0;
-        auto imgIt = rx.globalMatch(doc);
-        while (imgIt.hasNext()) {
-            auto m = imgIt.next();
-            out += doc.mid(last, m.capturedStart() - last) + format.arg(imgPath(m.captured(1)));
-            last = m.capturedEnd();
-        }
-        doc = out + doc.mid(last);
-    };
-
-    replaceImages(QRegularExpression(R"rx(src="?\.?/?images/([^\s">)]+)"?)rx"), "src=\"%1\"");
-    replaceImages(QRegularExpression(R"(\]\(\.?/?images/([^\s)]+)[^)]*\))"), "](%1)");
-
-    // The drawings of the documentation of VESC Tool
-    doc.replace("](img/", "](" + path.section('/', 0, -2) + "/img/");
-    return doc;
+    // With documentation: as setMarkdown finds the pictures by that
+    return KnowledgeBase::resolveImages(doc, path.section('/', 0, -2));
 }
 
 void QLispCompleter::createDoc()

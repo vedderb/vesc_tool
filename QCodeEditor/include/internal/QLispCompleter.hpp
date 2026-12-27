@@ -42,7 +42,7 @@ private:
     static QVariantMap docState(QTextBrowser *doc);
     static void setHistory(QTextBrowser *doc, const QVariantList &back, const QVariantList &forward);
     static void navigate(QTextBrowser *doc, bool forward);
-    static QString resolveImages(QString doc, const QString &path);
+    static QString resolveImages(const QString &doc, const QString &path);
 
 };
 

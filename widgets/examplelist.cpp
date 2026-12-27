@@ -73,8 +73,9 @@ void ExampleList::openFolder(const QString &folder)
     updateList();
 
     // The folder that was left, or the first entry after the one that goes up
-    setCurrentRow(folder.isEmpty() ? 0 : 1);
-    for (int i = 0;i < count();i++) {
+    const int first = folder.isEmpty() ? 0 : 1;
+    setCurrentRow(first);
+    for (int i = first;i < count();i++) {
         if (item(i)->data(Qt::UserRole).toMap().value("path") == before) {
             setCurrentRow(i);
         }

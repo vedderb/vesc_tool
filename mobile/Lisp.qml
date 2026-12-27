@@ -521,8 +521,8 @@ Item {
                                     VescIf.emitMessageDialog(
                                                 "VESC LispBM Editor",
                                                 "For documentation, see:<br>" +
-                                                "<a href=\"https://github.com/vedderb/bldc/blob/master/lispBM/README.md\">" +
-                                                "https://github.com/vedderb/bldc/blob/master/lispBM/README.md</a>",
+                                                "<a href=\"https://vesc-project.com/docs/lispbm-reference/\">" +
+                                                "https://vesc-project.com/docs/lispbm-reference/</a>",
                                                 true,
                                                 true)
                                 }

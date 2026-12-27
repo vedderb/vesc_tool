@@ -50,6 +50,8 @@ public:
     explicit KnowledgeBase(QObject *parent = nullptr);
     // The links of the changelogs start with it
     static QString changelogs() { return "doc:/changelog/"; }
+    // Those of the LispBM reference
+    static QString lispReference() { return "doc:/lispbm-reference/"; }
     const QVector<Entry> &entries() const { return mEntries; }
     const Entry *entryByLink(const QUrl &url) const;
     QString localImages(const QString &html, int maxWidth, qreal pixelRatio = 1.0);
@@ -57,6 +59,8 @@ public:
     static QString drawings(const QString &html, int maxWidth, qreal pixelRatio);
     // The drawing in the data URI of an image in a help text, or nothing when it is something else
     static QByteArray svgFromUri(const QString &uri);
+    // The pictures of a page have the path to its folder after this
+    static QString resolveImages(const QString &markdown, const QString &folder);
     void read();
     void refresh();
     void reload();
@@ -71,6 +75,7 @@ signals:
 
 private:
     void readDocs();
+    void readLispReference();
     void addChangelog(const QString &product, const QString &name, const QString &text);
     void load(const QJsonObject &data);
     void fetch(const QString &type, int page);

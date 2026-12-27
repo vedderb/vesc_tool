@@ -246,6 +246,10 @@ void HelpServer::build()
             mImages.insert(dir + "/" + name, Utility::readAllFromFile(img.filePath(name)));
         }
     }
+    const QDir images("documentation:reference/lispbm/images");
+    for (const auto &name: images.entryList(QDir::Files, QDir::Name)) {
+        mImages.insert("lispbm-reference/" + name, Utility::readAllFromFile(images.filePath(name)));
+    }
 
     mPages = QJsonDocument(QJsonObject({{"version", QString::number(VT_VERSION, 'f', 2)},
                                         {"released", VT_IS_TEST_VERSION == 0},
@@ -269,18 +273,28 @@ QByteArray HelpServer::get(const QUrl &url) const
     // A plus is a space in what a form sends
     const QUrlQuery fields(url.query(QUrl::FullyEncoded).replace('+', "%20"));
     const QString query = fields.queryItemValue("q", QUrl::FullyDecoded).left(kMaxQuery);
-    QJsonArray hits;
-    // More than are sent, as some of them are not on the website. With typing the last word can be the start of one, as in
-    // the help panel.
-    for (const auto &h: mSearch.search(query, 2 * kMaxHits, fields.hasQueryItem("typing"))) {
-        const QString to = address(h.item->link);
-        if (!to.isEmpty() && hits.size() < kMaxHits) {
-            hits.append(QJsonObject({{"title", h.item->title},
-                                     {"place", h.item->place.isEmpty() ? h.item->section : h.item->place},
-                                     {"address", to},
-                                     {"link", h.item->link},
-                                     {"text", excerpt(h.item->text, 220)}}));
+    // With typing the last word can be the start of one, as in the help panel
+    const bool typing = fields.hasQueryItem("typing");
+    bool isName = false;
+    const auto lisp = mSearch.searchLisp(query, 6, typing, &isName);
+    QVector<HelpSearch::Item> found;
+    // More than are sent, as some of them are not on the website
+    for (const auto &h: mSearch.search(query, 2 * kMaxHits, typing)) {
+        if (!address(h.item->link).isEmpty()) {
+            found.append(*h.item);
         }
+    }
+    found = isName ? lisp + found : found.first(qMin(8, int(found.size()))) + lisp + found.mid(8);
+
+    // The table above the text of a function
+    static const QRegularExpression rxPlatforms("^\\| *Platforms.*\n.*\n.*\n+");
+    QJsonArray hits;
+    for (const auto &item: found.first(qMin(kMaxHits, int(found.size())))) {
+        hits.append(QJsonObject({{"title", item.title},
+                                 {"place", item.place.isEmpty() ? item.section : item.place},
+                                 {"address", address(item.link)},
+                                 {"link", item.link},
+                                 {"text", excerpt(QString(item.text).remove(rxPlatforms), 220)}}));
     }
     return QJsonDocument(QJsonObject({{"hits", hits}})).toJson(QJsonDocument::Compact);
 }
@@ -327,6 +341,7 @@ QString HelpServer::toWeb(const QString &markdown, const QString &link) const
     html.replace("<table class=\"grid\">", "<div class=\"docs-table\"><table>");
     html.replace("</tbody></table>", "</tbody></table></div>");
     html.replace(rxImage, "src=\"doc:/img/\\1/");
+    html.replace("src=\"documentation:reference/lispbm/images/", "src=\"doc:/img/lispbm-reference/");
 
     html = replaceEach(html, rxHeading, [](const QRegularExpressionMatch &m) {
         return QString("<h%1 id=\"%2\">%3</h%1>").

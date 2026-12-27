@@ -799,15 +799,34 @@ void HelpPanel::populateList()
     if (!query.trimmed().isEmpty()) {
         const auto hits = index().search(query, 30, true);
         const auto changes = index().searchChanges(query, 10);
-        // The changes would not be seen below all of the others
-        const int before = changes.isEmpty() ? hits.size() : qMin(8, int(hits.size()));
+        bool isName = false;
+        const auto lisp = index().searchLisp(query, 6, true, &isName);
+        // The others would not be seen below all of them
+        const int before = changes.isEmpty() && lisp.isEmpty() ? hits.size() : qMin(8, int(hits.size()));
         auto addHits = [&](int first, int last) {
             for (int i = first;i < last;i++) {
                 const auto item = hits.at(i).item;
                 addEntry(mList, item->title, item->link, item->place.isEmpty() ? item->section : item->place);
             }
         };
+        auto addLisp = [&]() {
+            if (!lisp.isEmpty()) {
+                addHeader(mList, tr("LispBM Reference"));
+            }
+            for (const auto &i: lisp) {
+                addEntry(mList, i.title, i.link, i.place);
+            }
+        };
+        if (isName) {
+            addLisp();
+            if (before > 0) {
+                addHeader(mList, tr("Others"));
+            }
+        }
         addHits(0, before);
+        if (!isName) {
+            addLisp();
+        }
         if (!changes.isEmpty()) {
             addHeader(mList, tr("Changelogs"));
         }
@@ -818,7 +837,7 @@ void HelpPanel::populateList()
             addHeader(mList, tr("More"));
         }
         addHits(before, hits.size());
-        if (hits.isEmpty() && changes.isEmpty()) {
+        if (hits.isEmpty() && changes.isEmpty() && lisp.isEmpty()) {
             note(tr("Nothing found"));
         }
         mList->scrollToTop();

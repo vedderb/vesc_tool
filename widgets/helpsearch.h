@@ -61,6 +61,8 @@ public:
     struct Hit {
         const Item *item;
         double score;
+        // The item has all of the words
+        bool hasAll = false;
     };
 
     // A question before this one in the same conversation, and what the model answered
@@ -90,6 +92,9 @@ public:
     // The lines of the changelogs, and versions, that have all of the words. They are not among the others, as they say how
     // something was in an old version too.
     QVector<Item> searchChanges(const QString &query, int num) const;
+    // The functions of the LispBM reference, and the parts of it that are about something else. They are not among the others
+    // either, as there are so many. isName tells that the first ones are functions that the query has the name of.
+    QVector<Item> searchLisp(const QString &query, int num, bool typing, bool *isName) const;
 
     // What is about the same as a help text in the documentation, glossary and FAQ, the best first. Empty when nothing is.
     // place is where the setting is, such as App / ADC / General.
@@ -139,11 +144,15 @@ private:
     // Each line of the changelogs, in an index of their own, as so many short texts would change what the others get
     QSharedPointer<HelpSearch> mChanges;
     QVector<Version> mVersions;
+    // The same for the LispBM reference
+    QSharedPointer<HelpSearch> mLisp;
 
     void add(Item item, const QString &keywords = QString(), double keywordWeight = 1.5);
     void addDoc(const QString &section, const QString &title, const QString &keywords, const QString &link,
                 const QString &text);
     void addChanges(const QString &product, const QString &link, const QString &text);
+    void addLisp(const QString &section, const QString &title, const QString &keywords, const QString &link,
+                 const QString &text);
     void finish();
     void addParams(ConfigParams *params, const QString &prefix, const QString &place, const QString &section);
     double idf(int items) const;

@@ -20,6 +20,7 @@
 #include "knowledgebase.h"
 #include "utility.h"
 #include "docarchive.h"
+#include "helpsearch.h"
 #include <QEventLoop>
 #include <QNetworkReply>
 #include <QJsonDocument>
@@ -131,6 +132,13 @@ QString KnowledgeBase::drawings(const QString &html, int maxWidth, qreal pixelRa
 
     for (const auto &m: rx.globalMatch(html)) {
         const QString path = m.captured(1);
+        const QSize size = path.isEmpty() || path.endsWith(".svg") ? QSize() : QImageReader(path).size();
+        if (size.isValid()) {
+            res += html.mid(last, m.capturedStart() - last) + QString("<img src=\"%1\" width=\"%2\">").
+                   arg(Utility::fileUrl(path).toString()).arg(qMin(size.width(), maxWidth));
+            last = m.capturedEnd();
+            continue;
+        }
         const QString pic = drawing(path.isEmpty() ? svgFromUri(m.captured(2)) :
                                                      Utility::readAllFromFile(path), maxWidth, pixelRatio);
         // Qt shows other pictures in help texts by itself, only not in the colors of the theme
@@ -198,7 +206,7 @@ void KnowledgeBase::readDocs()
                 }
             }
             e.text.remove(0, front.capturedLength());
-            e.text.replace("](img/", "](documentation:" + dir + "/img/");
+            e.text = resolveImages(e.text, "documentation:" + dir);
 
             // The panel has the title above the text
             auto title = rxTitle.match(e.text.left(e.text.indexOf('\n') + 1));
@@ -221,8 +229,133 @@ void KnowledgeBase::readDocs()
         }
     }
 
+    readLispReference();
     addChangelog("Firmware", "firmware.md", Utility::fwChangeLog());
     addChangelog("VESC Tool", "vesc-tool.md", Utility::vescToolChangeLog());
+}
+
+QString KnowledgeBase::resolveImages(const QString &markdown, const QString &folder)
+{
+    // The titles of the pictures are left out, as maddy would read them as part of the path
+    static const QRegularExpression rxHtml("\\bsrc=\"?(?:\\./)?(images|img)/([^\\s\">)]+)\"?");
+    static const QRegularExpression rxMarkdown("\\]\\((?:\\./)?(images|img)/([^\\s)\"]+)[^)]*\\)");
+    return QString(markdown).replace(rxHtml, "src=\"" + folder + "/\\1/\\2\"").
+                             replace(rxMarkdown, "](" + folder + "/\\1/\\2)");
+}
+
+// The files of the reference that have many chapters are as long as a book, so each chapter is a page. The links to and
+// between them go to those pages then.
+void KnowledgeBase::readLispReference()
+{
+    static const QString folder = "documentation:reference/lispbm";
+    static const QRegularExpression rxHeading("^(#+) +(.*?)\\s*$");
+    static const QRegularExpression rxMarkup("<[^>]*>|[`\\\\]");
+    static const QRegularExpression rxLink("(\\]\\(|\\bhref=\")((?:\\./|\\.\\./reference/lispbm/)?)([A-Za-z0-9_-]+\\.md)?"
+                                           "(?:#([^)\"\\s]+))?([)\"])");
+    static const QRegularExpression rxRules("^(---\\s*)+|(\\s*\\n---)+$");
+    static const int maxChapters = 20;
+
+    // The pages that the files, and with # after that their headings, are on
+    QHash<QString, QString> pages;
+    // The file of each page
+    QHash<QString, QString> files;
+    auto add = [&](const QString &file, const QString &section, const QString &title, bool isChapter,
+                   const QStringList &lines) {
+        Entry e;
+        e.markdown = true;
+        e.section = section;
+        e.title = title;
+        e.text = resolveImages(lines.join('\n').trimmed(), folder);
+        e.text.remove(rxRules);
+        // README is the first page of a folder on the website
+        const QString name = isChapter ? HelpSearch::anchor(title) :
+                             file == "README.md" ? file.chopped(3) : file.chopped(3).replace('_', '-');
+        e.link = lispReference() + name + ".md";
+        for (int i = 2;files.contains(e.link);i++) {
+            e.link = lispReference() + name + QString("-%1.md").arg(i);
+        }
+        if (!pages.contains(file)) {
+            pages.insert(file, e.link);
+        }
+        files.insert(e.link, file);
+        mDocs.append(e);
+        return e.link;
+    };
+
+    const int first = mDocs.size();
+    QStringList names = QDir(folder).entryList({"*.md"}, QDir::Files, QDir::Name);
+    for (const QString name: {"lbmref.md", "README.md"}) {
+        if (names.removeOne(name)) {
+            names.prepend(name);
+        }
+    }
+    for (const auto &name: names) {
+        const QStringList lines = QString::fromUtf8(Utility::readAllFromFile(folder + "/" + name)).remove('\r').split('\n');
+        QVector<int> headings;
+        int chapters = 0;
+        bool code = false;
+        for (int i = 0;i < lines.size();i++) {
+            code ^= lines.at(i).trimmed().startsWith("```");
+            if (!code && lines.at(i).startsWith('#')) {
+                headings.append(i);
+                chapters += lines.at(i).startsWith("## ");
+            }
+        }
+
+        const bool split = chapters > maxChapters;
+        QString section, title;
+        QStringList text, anchors;
+        auto finish = [&]() {
+            if (text.join(QString()).trimmed().isEmpty()) {
+                return;
+            }
+            const QString link = add(name, split ? section : tr("LispBM Libraries"), title, title != section, text);
+            for (const auto &a: anchors) {
+                if (!pages.contains(name + "#" + a)) {
+                    pages.insert(name + "#" + a, a == anchors.first() ? link : link + "#" + a);
+                }
+            }
+        };
+        for (int i = 0;i < lines.size();i++) {
+            const auto m = headings.contains(i) ? rxHeading.match(lines.at(i)) : QRegularExpressionMatch();
+            const QString heading = m.captured(2).remove(rxMarkup).trimmed();
+            const bool isTitle = m.hasMatch() && section.isEmpty();
+            if (isTitle || (split && m.hasMatch() && m.capturedLength(1) <= 2)) {
+                finish();
+                section = isTitle ? heading : section;
+                title = heading;
+                text.clear();
+                anchors.clear();
+            } else {
+                text.append(lines.at(i));
+            }
+            if (m.hasMatch()) {
+                anchors.append(HelpSearch::anchor(heading));
+            }
+        }
+        finish();
+    }
+
+    for (int i = 0;i < mDocs.size();i++) {
+        Entry &e = mDocs[i];
+        const QString file = files.value(e.link);
+        QString text;
+        qsizetype last = 0;
+        for (const auto &m: rxLink.globalMatch(e.text)) {
+            // Only those from the reference can leave out the folder
+            const bool isHere = i >= first && !m.captured(2).startsWith("..");
+            const QString name = m.captured(3).isEmpty() ? file : m.captured(3);
+            if (name.isEmpty() || !(isHere || m.captured(2).startsWith(".."))) {
+                continue;
+            }
+            const QString to = pages.value(m.captured(4).isEmpty() ? name : name + "#" + m.captured(4), pages.value(name));
+            if (!to.isEmpty()) {
+                text += e.text.mid(last, m.capturedStart() - last) + m.captured(1) + to + m.captured(5);
+                last = m.capturedEnd();
+            }
+        }
+        e.text = text + e.text.mid(last);
+    }
 }
 
 void KnowledgeBase::addChangelog(const QString &product, const QString &name, const QString &text)

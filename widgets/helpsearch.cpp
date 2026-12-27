@@ -175,6 +175,43 @@ void HelpSearch::addDoc(const QString &section, const QString &title, const QStr
     part(heading, text.mid(start));
 }
 
+// Each function is found by itself
+void HelpSearch::addLisp(const QString &section, const QString &title, const QString &keywords, const QString &link,
+                         const QString &text)
+{
+    static const QRegularExpression rxHeading("^#+ +(.*?)\\s*$");
+    static const QRegularExpression rxMarkup("<[^>]*>|[`\\\\]");
+    static const QRegularExpression rxRules("^---$", QRegularExpression::MultilineOption);
+
+    QString heading, body;
+    auto part = [&]() {
+        Item i;
+        i.section = QObject::tr("LispBM Reference");
+        i.title = heading.isEmpty() ? title : heading;
+        i.heading = i.title;
+        i.place = section == title || heading.isEmpty() ? section : section + " / " + title;
+        i.link = heading.isEmpty() ? link : link + "#" + anchor(heading);
+        i.text = body.remove(rxRules).trimmed();
+        i.isArticle = true;
+        if (!i.text.isEmpty()) {
+            add(i, title + " " + keywords, 0.7);
+        }
+        body.clear();
+    };
+
+    bool code = false;
+    for (const auto &line: text.split('\n')) {
+        code ^= line.trimmed().startsWith("```");
+        if (const auto m = rxHeading.match(line); !code && m.hasMatch()) {
+            part();
+            heading = m.captured(1).remove(rxMarkup).trimmed();
+        } else {
+            body += line + "\n";
+        }
+    }
+    part();
+}
+
 // A line below another one is about it, so it gets the text of that one first
 void HelpSearch::addChanges(const QString &product, const QString &link, const QString &text)
 {
@@ -271,6 +308,7 @@ void HelpSearch::build(const KnowledgeBase &kb, VescInterface *vesc)
     mTerms.clear();
     mVersions.clear();
     mChanges = QSharedPointer<HelpSearch>::create();
+    mLisp = QSharedPointer<HelpSearch>::create();
 
     for (const auto &e: kb.entries()) {
         if (e.link.startsWith(KnowledgeBase::changelogs())) {
@@ -278,7 +316,12 @@ void HelpSearch::build(const KnowledgeBase &kb, VescInterface *vesc)
         } else if (e.markdown) {
             // The text of the page says what the drawings show
             static const QRegularExpression rxImage("!\\[[^\\]]*\\]\\([^)]*\\)\\n*");
-            addDoc(e.section, e.title, e.keywords, e.link, QString(e.text).remove(rxImage));
+            const QString text = QString(e.text).remove(rxImage);
+            if (e.link.startsWith(KnowledgeBase::lispReference())) {
+                mLisp->addLisp(e.section, e.title, e.keywords, e.link, text);
+            } else {
+                addDoc(e.section, e.title, e.keywords, e.link, text);
+            }
         } else {
             Item i;
             i.section = e.section;
@@ -311,6 +354,7 @@ void HelpSearch::build(const KnowledgeBase &kb, VescInterface *vesc)
 
     finish();
     mChanges->finish();
+    mLisp->finish();
 }
 
 // Has to be called when all of the items are there
@@ -489,7 +533,8 @@ QVector<HelpSearch::Hit> HelpSearch::search(const QString &query, int num, bool 
     for (int i = 0;i < mItems.size();i++) {
         if (scores.at(i) > 0.0) {
             const double title = double(titleWords.at(i)) / qMax(1, int(mItems.at(i).titleTerms.size()));
-            hits.append({&mItems.at(i), scores.at(i) * (0.3 + 0.7 * found.at(i) / total) * (1.0 + 0.4 * qMin(1.0, title))});
+            hits.append({&mItems.at(i), scores.at(i) * (0.3 + 0.7 * found.at(i) / total) * (1.0 + 0.4 * qMin(1.0, title)),
+                         found.at(i) > 0.999 * total});
         }
     }
     std::stable_sort(hits.begin(), hits.end(), [](const Hit &a, const Hit &b) { return a.score > b.score; });
@@ -656,6 +701,9 @@ QVector<HelpSearch::Item> HelpSearch::parts(const Item &page) const
 {
     const QString link = page.link.section('#', 0, 0);
     QVector<Item> res;
+    if (mLisp && link.startsWith(KnowledgeBase::lispReference())) {
+        return mLisp->parts(page);
+    }
     for (const auto &item: mItems) {
         if (link.isEmpty() ? !item.isArticle && item.title == page.title && item.place == page.place && res.isEmpty() :
                              item.link.section('#', 0, 0) == link) {
@@ -708,6 +756,47 @@ QVector<HelpSearch::Item> HelpSearch::searchChanges(const QString &query, int nu
             if (res.size() >= num) {
                 break;
             }
+        }
+    }
+    return res;
+}
+
+QVector<HelpSearch::Item> HelpSearch::searchLisp(const QString &query, int num, bool typing, bool *isName) const
+{
+    static const QRegularExpression rxSpace("[\\s()'\"`,;]+");
+
+    *isName = false;
+    QVector<Item> res;
+    if (!mLisp) {
+        return res;
+    }
+
+    // The question mark can be the end of a question, or of a name such as list?
+    const QStringList words = query.toLower().split(rxSpace, Qt::SkipEmptyParts);
+    QStringList names = words;
+    for (const auto &w: words) {
+        if (w.endsWith('?')) {
+            names.append(w.chopped(1));
+        }
+    }
+    names.removeDuplicates();
+    for (const auto &name: names) {
+        // A word such as if or send is only meant as the function when there is nothing else
+        if (words.size() > 1 && !name.contains('-') && !name.endsWith('?')) {
+            continue;
+        }
+        for (const auto &item: mLisp->mItems) {
+            if (res.size() < num && item.heading.toLower() == name) {
+                res.append(item);
+                *isName = true;
+            }
+        }
+    }
+    for (const auto &h: mLisp->search(query, 3 * num, typing)) {
+        if (res.size() < num && h.hasAll && std::none_of(res.begin(), res.end(), [&](const Item &i) {
+            return i.link == h.item->link;
+        })) {
+            res.append(*h.item);
         }
     }
     return res;
@@ -923,8 +1012,10 @@ QVector<HelpSearch::Item> HelpSearch::find(const QString &question, const QStrin
         // that.
         QVector<Item> open = page;
         QHash<QString, double> byLink;
-        const auto hits = search(question + " " + words + " " + (earlier.isEmpty() ? QString() : earlier.last().question),
-                                 mItems.size());
+        const bool isLisp = mLisp && page.first().link.startsWith(KnowledgeBase::lispReference());
+        const HelpSearch *index = isLisp ? mLisp.data() : this;
+        const auto hits = index->search(question + " " + words + " " +
+                                        (earlier.isEmpty() ? QString() : earlier.last().question), index->mItems.size());
         for (const auto &h: hits) {
             byLink.insert(h.item->link, h.score);
         }
@@ -945,6 +1036,20 @@ QVector<HelpSearch::Item> HelpSearch::find(const QString &question, const QStrin
         pages[order.first()->link.section('#', 0, 0)] = 1;
     }
     res += changed;
+    // Those that the question has the name of, and otherwise the best ones when it is about scripts
+    static const QRegularExpression rxLisp("\\b(lisp|lispbm|lbm|scripts?|scripting|functions?|extensions?)\\b",
+                                           QRegularExpression::CaseInsensitiveOption);
+    bool isName = false;
+    auto lisp = searchLisp(question, 2, false, &isName);
+    if (!isName) {
+        lisp = question.contains(rxLisp) ? searchLisp(QString(question).remove(rxLisp), 2, false, &isName) : QVector<Item>();
+    }
+    for (int i = 0;i < lisp.size();i++) {
+        if (res.size() < num && !texts.contains(lisp.at(i).text)) {
+            res.insert(isName ? i : res.size(), lisp.at(i));
+            texts.insert(lisp.at(i).text);
+        }
+    }
     for (auto item: order) {
         if (res.size() < num && !texts.contains(item->text) && ++pages[item->link.section('#', 0, 0)] <= 2) {
             res.append(*item);

@@ -49,6 +49,12 @@ public:
         QString text;
     };
 
+    struct Heading {
+        int line;
+        int level;
+        QString title;
+    };
+
     explicit KnowledgeBase(QObject *parent = nullptr);
     // The links of the changelogs start with it
     static QString changelogs() { return "doc:/changelog/"; }
@@ -67,6 +73,8 @@ public:
     static QByteArray svgFromUri(const QString &uri);
     // The pictures of a page have the path to its folder after this
     static QString resolveImages(const QString &markdown, const QString &folder);
+    // Without the lines with # in code
+    static QVector<Heading> headings(const QStringList &lines);
     void read();
     void refresh();
     void reload();

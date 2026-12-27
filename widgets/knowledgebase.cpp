@@ -297,13 +297,29 @@ QString KnowledgeBase::resolveImages(const QString &markdown, const QString &fol
                              replace(rxMarkdown, "](" + folder + "/\\1/\\2)");
 }
 
+QVector<KnowledgeBase::Heading> KnowledgeBase::headings(const QStringList &lines)
+{
+    static const QRegularExpression rxHeading("^(#+) +(.*?)\\s*$");
+    static const QRegularExpression rxMarkup("<[^>]*>|[`\\\\]");
+
+    QVector<Heading> res;
+    bool code = false;
+    for (int i = 0;i < lines.size();i++) {
+        code ^= lines.at(i).trimmed().startsWith("```");
+        if (const auto m = rxHeading.match(lines.at(i)); !code && m.hasMatch()) {
+            // One of them is only the character that quotes an expression
+            const QString title = m.captured(2).remove(rxMarkup).trimmed();
+            res.append({i, int(m.capturedLength(1)), title.isEmpty() ? m.captured(2) : title});
+        }
+    }
+    return res;
+}
+
 // The files of the reference that have many chapters are as long as a book, so each chapter is a page. The links to and
 // between them go to those pages then.
 void KnowledgeBase::readLispReference()
 {
     static const QString folder = "documentation:reference/lispbm";
-    static const QRegularExpression rxHeading("^(#+) +(.*?)\\s*$");
-    static const QRegularExpression rxMarkup("<[^>]*>|[`\\\\]");
     static const QRegularExpression rxLink("(\\]\\(|\\bhref=\")((?:\\./|\\.\\./reference/lispbm/)?)([A-Za-z0-9_-]+\\.md)?"
                                            "(?:#([^)\"\\s]+))?([)\"])");
     static const QRegularExpression rxRules("^(---\\s*)+|(\\s*\\n---)+$");
@@ -346,15 +362,11 @@ void KnowledgeBase::readLispReference()
     }
     for (const auto &name: names) {
         const QStringList lines = QString::fromUtf8(Utility::readAllFromFile(folder + "/" + name)).remove('\r').split('\n');
-        QVector<int> headings;
+        QHash<int, Heading> headingAt;
         int chapters = 0;
-        bool code = false;
-        for (int i = 0;i < lines.size();i++) {
-            code ^= lines.at(i).trimmed().startsWith("```");
-            if (!code && lines.at(i).startsWith('#')) {
-                headings.append(i);
-                chapters += lines.at(i).startsWith("## ");
-            }
+        for (const auto &h: headings(lines)) {
+            headingAt.insert(h.line, h);
+            chapters += h.level == 2;
         }
 
         const bool split = chapters > maxChapters;
@@ -374,10 +386,10 @@ void KnowledgeBase::readLispReference()
             }
         };
         for (int i = 0;i < lines.size();i++) {
-            const auto m = headings.contains(i) ? rxHeading.match(lines.at(i)) : QRegularExpressionMatch();
-            const QString heading = m.captured(2).remove(rxMarkup).trimmed();
-            const bool isTitle = m.hasMatch() && section.isEmpty();
-            if (isTitle || (split && m.hasMatch() && m.capturedLength(1) <= 2)) {
+            const bool isHeading = headingAt.contains(i);
+            const QString heading = headingAt.value(i).title;
+            const bool isTitle = isHeading && section.isEmpty();
+            if (isTitle || (split && isHeading && headingAt.value(i).level <= 2)) {
                 finish();
                 section = isTitle ? heading : section;
                 title = heading;
@@ -386,7 +398,7 @@ void KnowledgeBase::readLispReference()
             } else {
                 text.append(lines.at(i));
             }
-            if (m.hasMatch()) {
+            if (isHeading) {
                 anchors.append(HelpSearch::anchor(heading));
             }
         }

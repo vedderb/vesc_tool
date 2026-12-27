@@ -27,6 +27,8 @@
 #include <QPushButton>
 #include <QLabel>
 #include <QStackedWidget>
+#include <QLineEdit>
+#include <QBoxLayout>
 #include <QListWidget>
 #include <QVariantAnimation>
 #include <QTimer>
@@ -99,6 +101,11 @@ private:
     void render(bool keepScroll = false);
     void openUrl(const QUrl &url);
     void scrollToHeading(const QString &anchor);
+    void scrollToHeading(int num);
+    void updateOutline();
+    void placeOutline();
+    void selectInOutline(int heading);
+    void openFromOutline(const QListWidgetItem *item);
     void setHeadings();
     void populateList();
     void searchEntered();
@@ -138,6 +145,14 @@ private:
     // The width to slide in to: the one it had when it was last closed
     int mWidth = 0;
     QTextBrowser *mBrowser;
+    // A list with a filter for finding the way in long texts and the glossary, next to the text or above it
+    QToolButton *mOutlineButton;
+    QWidget *mOutline;
+    QLineEdit *mOutlineFilter;
+    QListWidget *mOutlineList;
+    QBoxLayout *mTextLayout;
+    // The section or the page that it is for
+    QString mOutlineOf;
     QListWidget *mList;
     QListWidget *mRelated;
     QStackedWidget *mStack;

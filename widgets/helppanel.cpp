@@ -43,12 +43,16 @@
 #include <QScrollBar>
 #include <QTextDocumentFragment>
 #include <QStyledItemDelegate>
+#include <QSettings>
 
 // The side padding and the margins of the entries in the style sheet
 static const int kPadX = 10;
 static const int kPadY = 9;
 // Where an entry is, in smaller text below its title
 static const int kPlaceRole = Qt::UserRole + 1;
+// In the outline: the number of the heading on its page, or 0 for the start of the page, and what the filter looks in
+static const int kHeadingRole = Qt::UserRole + 2;
+static const int kFilterRole = Qt::UserRole + 3;
 
 // An entry is its title, wrapped, and where it is in smaller text below. Wrapped items are measured as wide as the list,
 // but drawn inside the side padding of the style sheet, which would cut off the last line of the ones that only just fit.
@@ -135,6 +139,10 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mBrowser = new QTextBrowser;
     mList = new QListWidget;
     mRelated = new QListWidget;
+    mOutlineButton = new QToolButton;
+    mOutline = new QWidget;
+    mOutlineFilter = new QLineEdit;
+    mOutlineList = new QListWidget;
     mStack = new QStackedWidget;
     mTitle = new QLabel;
     mBack = new QToolButton;
@@ -155,6 +163,9 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mForward->setToolTip(tr("Forward"));
     home->setIcon(QIcon(Utility::getIcon("icons/Home-96.png")));
     home->setToolTip(tr("Documentation, glossary and FAQ"));
+    mOutlineButton->setIcon(QIcon(Utility::getIcon("icons/Outline-96.png")));
+    mOutlineButton->setToolTip(tr("Contents: the terms of the glossary, or the headings of the text"));
+    mOutlineButton->setCheckable(true);
     mSearch->setToolTip(tr("Searches the documentation, the glossary, the FAQ, the help texts of the settings and the "
                            "fault codes. Shift+Enter makes a new line and Esc clears it."));
     mModelLabel->setProperty("muted", true);
@@ -180,10 +191,43 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
         });
     }
 
+    mOutlineFilter->setClearButtonEnabled(true);
+    mOutlineList->setWordWrap(true);
+    mOutlineList->setResizeMode(QListView::Adjust);
+    auto outlineLayout = new QVBoxLayout(mOutline);
+    outlineLayout->setContentsMargins(0, 0, 0, 0);
+    outlineLayout->addWidget(mOutlineFilter);
+    outlineLayout->addWidget(mOutlineList);
+    mOutline->hide();
+    connect(mOutlineButton, &QToolButton::clicked, this, [this](bool checked) {
+        QSettings().setValue(mOutlineButton->property("setting").toString(), checked);
+        render(true);
+    });
+    connect(mOutlineFilter, &QLineEdit::textChanged, this, [this](const QString &text) {
+        for (int i = 0;i < mOutlineList->count();i++) {
+            auto item = mOutlineList->item(i);
+            item->setHidden(!item->data(kFilterRole).toString().contains(text.trimmed(), Qt::CaseInsensitive));
+        }
+        mOutlineList->scrollToItem(mOutlineList->currentItem());
+    });
+    connect(mOutlineFilter, &QLineEdit::returnPressed, this, [this]() {
+        for (int i = 0;i < mOutlineList->count();i++) {
+            if (!mOutlineList->item(i)->isHidden()) {
+                openFromOutline(mOutlineList->item(i));
+                break;
+            }
+        }
+    });
+    connect(mOutlineList, &QListWidget::itemClicked, this, &HelpPanel::openFromOutline);
+    connect(mOutlineList, &QListWidget::itemActivated, this, &HelpPanel::openFromOutline);
+
     auto page = new QWidget;
     auto pageLayout = new QVBoxLayout(page);
     pageLayout->setContentsMargins(0, 0, 0, 0);
-    pageLayout->addWidget(mBrowser, 1);
+    mTextLayout = new QBoxLayout(QBoxLayout::TopToBottom);
+    mTextLayout->addWidget(mOutline, 2);
+    mTextLayout->addWidget(mBrowser, 3);
+    pageLayout->addLayout(mTextLayout, 1);
     pageLayout->addWidget(mRelated);
     mStack->addWidget(page);
     mStack->addWidget(mList);
@@ -192,6 +236,7 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     bar->addWidget(mBack);
     bar->addWidget(mForward);
     bar->addWidget(home);
+    bar->addWidget(mOutlineButton);
     bar->addStretch();
     bar->addWidget(mIncorrect);
     // As in the Lisp Assistant
@@ -365,6 +410,7 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     connect(mBrowser, &QTextBrowser::anchorClicked, this, &HelpPanel::openUrl);
     connect(mKb, &KnowledgeBase::updated, this, [this]() {
         mIndexValid = false;
+        mOutlineOf.clear();
         for (auto &p: mHistory) {
             if (auto e = p.markdown ? mKb->entryByLink(p.link) : nullptr) {
                 p.text = e->text;
@@ -508,6 +554,7 @@ void HelpPanel::slide(bool open)
 void HelpPanel::resizeEvent(QResizeEvent *event)
 {
     QDockWidget::resizeEvent(event);
+    placeOutline();
 
     // Images are sized to the width of the panel when the page is rendered, which does not change while it slides
     if (mSlide->state() == QAbstractAnimation::Stopped && mPos >= 0 &&
@@ -582,6 +629,7 @@ void HelpPanel::render(bool keepScroll)
                                             "feature requests.") :
                                          tr("Write down what is wrong or missing in this text and what it should say. "
                                             "Select the part that it is about first when the text is long."));
+    updateOutline();
 
     if (p.generated) {
         setSearch(p.text);
@@ -756,12 +804,14 @@ void HelpPanel::scrollToHeading(const QString &anchor)
         return str.toLower().remove(rx);
     };
     const QString heading = anchor.section('/', 0, 0), line = letters(anchor.section('/', 1));
+    int num = 0;
 
     // The text has its size only after a page of the panel that was hidden is laid out
     mStack->currentWidget()->layout()->activate();
     QTextBlock found;
     for (auto b = mBrowser->document()->begin();b.isValid();b = b.next()) {
         if (!found.isValid()) {
+            num += b.blockFormat().headingLevel() > 0;
             if (b.blockFormat().headingLevel() > 0 && HelpSearch::anchor(b.text()) == heading) {
                 found = b;
             }
@@ -775,7 +825,139 @@ void HelpPanel::scrollToHeading(const QString &anchor)
     }
     if (found.isValid()) {
         mBrowser->verticalScrollBar()->setValue(int(mBrowser->document()->documentLayout()->blockBoundingRect(found).top()));
+        selectInOutline(num);
     }
+}
+
+// The first heading is 1, and 0 is the start of the page. Not by name, as some operators of LispBM have no letters for an
+// anchor, and some functions are described twice.
+void HelpPanel::scrollToHeading(int num)
+{
+    mStack->currentWidget()->layout()->activate();
+    int top = 0;
+    for (auto b = mBrowser->document()->begin();b.isValid() && num > 0;b = b.next()) {
+        if (b.blockFormat().headingLevel() > 0 && --num == 0) {
+            top = int(mBrowser->document()->documentLayout()->blockBoundingRect(b).top());
+        }
+    }
+    mBrowser->verticalScrollBar()->setValue(top);
+}
+
+// The chapters of the LispBM reference with their headings, the terms of the glossary, the questions of the FAQ, or the
+// headings of any other page
+void HelpPanel::updateOutline()
+{
+    const Page &p = mHistory.at(mPos);
+    const auto e = p.generated || p.question ? nullptr : mKb->entryByLink(p.link);
+    if (!e) {
+        mOutlineButton->setEnabled(false);
+        mOutlineButton->setChecked(false);
+        mOutline->hide();
+        return;
+    }
+
+    const bool isGlossary = e->link.startsWith(KnowledgeBase::glossary());
+    const bool isList = isGlossary || !e->markdown;
+    QVector<const KnowledgeBase::Entry*> pages;
+    bool hasChapters = false;
+    for (const auto &i: mKb->entries()) {
+        if (i.section == e->section) {
+            pages.append(&i);
+            hasChapters |= i.isChapter;
+        }
+    }
+    if (!isList && !hasChapters) {
+        pages = {e};
+    }
+
+    const QString of = isList || hasChapters ? e->section : e->link;
+    if (of != mOutlineOf) {
+        mOutlineOf = of;
+        mOutlineFilter->clear();
+        mOutlineList->clear();
+        auto add = [this](const QString &title, int depth, const QString &others, const QString &link, int heading) {
+            auto item = new QListWidgetItem(QString(3 * depth, ' ') + title, mOutlineList);
+            item->setData(Qt::UserRole, link);
+            item->setData(kHeadingRole, heading);
+            item->setData(kFilterRole, title + "\n" + others);
+        };
+        for (const auto page: pages) {
+            if (isList || hasChapters) {
+                add(page->title, 0, page->keywords, page->link, 0);
+            }
+            const auto headings = isList ? QVector<KnowledgeBase::Heading>() : KnowledgeBase::headings(page->text.split('\n'));
+            QVector<int> above;
+            for (int i = 0;i < headings.size();i++) {
+                while (!above.isEmpty() && above.last() >= headings.at(i).level) {
+                    above.removeLast();
+                }
+                add(headings.at(i).title, above.size() + hasChapters, QString(), page->link, i + 1);
+                above.append(headings.at(i).level);
+            }
+        }
+        const int num = mOutlineList->count();
+        mOutlineFilter->setPlaceholderText(isGlossary ? tr("Filter %1 terms").arg(num) :
+                                           isList ? tr("Filter %1 questions").arg(num) : tr("Filter %1 headings").arg(num));
+    }
+
+    // They are there to look things up in, while other pages are read from the start
+    const bool isReference = isGlossary || e->link.startsWith(KnowledgeBase::lispReference());
+    const QString setting = isReference ? "help/outlineOfReference" : "help/outline";
+    const bool isUseful = mOutlineList->count() > 1;
+    const bool wasVisible = mOutline->isVisibleTo(this);
+    mOutlineButton->setProperty("setting", setting);
+    mOutlineButton->setEnabled(isUseful);
+    mOutlineButton->setChecked(isUseful && QSettings().value(setting, isReference).toBool());
+    mOutline->setVisible(mOutlineButton->isChecked());
+    placeOutline();
+
+    const auto now = mOutlineList->currentItem();
+    if (!now || now->data(Qt::UserRole).toString() != e->link) {
+        selectInOutline(0);
+    } else if (!wasVisible) {
+        mOutlineList->scrollToItem(now, QAbstractItemView::PositionAtCenter);
+    }
+}
+
+// In a narrow panel the lines would be too short next to it
+void HelpPanel::placeOutline()
+{
+    const bool isWide = mStack->width() >= 620;
+    mTextLayout->setDirection(isWide ? QBoxLayout::RightToLeft : QBoxLayout::TopToBottom);
+    mOutline->setMaximumWidth(isWide ? 260 : QWIDGETSIZE_MAX);
+    // The pictures get the width of the text that is there now
+    if (mTextLayout->parentWidget()->isVisible()) {
+        mTextLayout->parentWidget()->layout()->activate();
+    }
+}
+
+// The one with this number on the page that is open
+void HelpPanel::selectInOutline(int heading)
+{
+    const auto e = mKb->entryByLink(mHistory.at(mPos).link);
+    for (int i = 0;e && i < mOutlineList->count();i++) {
+        auto item = mOutlineList->item(i);
+        // A page on its own starts with its first heading
+        if (item->data(Qt::UserRole).toString() == e->link && item->data(kHeadingRole).toInt() >= heading) {
+            // The ones around it are seen too, but the list stays where it is when one of its rows is clicked
+            if (!mOutlineList->viewport()->rect().contains(mOutlineList->visualItemRect(item))) {
+                mOutlineList->scrollToItem(item, QAbstractItemView::PositionAtCenter);
+            }
+            mOutlineList->setCurrentItem(item);
+            break;
+        }
+    }
+}
+
+void HelpPanel::openFromOutline(const QListWidgetItem *item)
+{
+    const QString link = item->data(Qt::UserRole).toString();
+    const int heading = item->data(kHeadingRole).toInt();
+    if (mHistory.at(mPos).link != link) {
+        openUrl(QUrl(link));
+    }
+    scrollToHeading(heading);
+    selectInOutline(heading);
 }
 
 // All there is to read, or what the search finds

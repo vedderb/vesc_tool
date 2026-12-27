@@ -28,7 +28,6 @@
 #include <QDateTime>
 #include <QFileDialog>
 #include <QMessageBox>
-#include <QDir>
 #include <QVescCompleter>
 
 PageScripting::PageScripting(QWidget *parent) :

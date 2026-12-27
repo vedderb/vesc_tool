@@ -199,9 +199,13 @@ void HelpSearch::addDoc(const QString &section, const QString &title, const QStr
 void HelpSearch::addLisp(const QString &section, const QString &title, const QString &keywords, const QString &link,
                          const QString &text)
 {
-    static const QRegularExpression rxHeading("^#+ +(.*?)\\s*$");
-    static const QRegularExpression rxMarkup("<[^>]*>|[`\\\\]");
     static const QRegularExpression rxRules("^---$", QRegularExpression::MultilineOption);
+
+    const QStringList lines = text.split('\n');
+    QHash<int, QString> headings;
+    for (const auto &h: KnowledgeBase::headings(lines)) {
+        headings.insert(h.line, h.title);
+    }
 
     QString heading, body;
     auto part = [&]() {
@@ -210,7 +214,8 @@ void HelpSearch::addLisp(const QString &section, const QString &title, const QSt
         i.title = heading.isEmpty() ? title : heading;
         i.heading = i.title;
         i.place = section == title || heading.isEmpty() ? section : section + " / " + title;
-        i.link = heading.isEmpty() ? link : link + "#" + anchor(heading);
+        // Some operators have no letters for an anchor
+        i.link = anchor(heading).isEmpty() ? link : link + "#" + anchor(heading);
         i.text = body.remove(rxRules).trimmed();
         i.isArticle = true;
         if (!i.text.isEmpty()) {
@@ -219,14 +224,12 @@ void HelpSearch::addLisp(const QString &section, const QString &title, const QSt
         body.clear();
     };
 
-    bool code = false;
-    for (const auto &line: text.split('\n')) {
-        code ^= line.trimmed().startsWith("```");
-        if (const auto m = rxHeading.match(line); !code && m.hasMatch()) {
+    for (int i = 0;i < lines.size();i++) {
+        if (headings.contains(i)) {
             part();
-            heading = m.captured(1).remove(rxMarkup).trimmed();
+            heading = headings.value(i);
         } else {
-            body += line + "\n";
+            body += lines.at(i) + "\n";
         }
     }
     part();

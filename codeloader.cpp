@@ -25,10 +25,7 @@
 #include <QEventLoop>
 #include <QFileDialog>
 #include <QMessageBox>
-#include <QNetworkAccessManager>
 #include <QUrl>
-#include <QNetworkRequest>
-#include <QNetworkReply>
 #include <QEventLoop>
 #include <QQmlEngine>
 #include <QQmlComponent>

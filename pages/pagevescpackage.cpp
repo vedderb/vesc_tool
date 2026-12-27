@@ -20,7 +20,6 @@
 #include "pagevescpackage.h"
 #include "ui_pagevescpackage.h"
 #include "utility.h"
-#include "widgets/scripteditor.h"
 #include <QMessageBox>
 #include <QFileDialog>
 #include <QProgressDialog>

@@ -124,8 +124,7 @@ public:
     static QString anchor(const QString &heading);
 
 private:
-    // How often a term is in an item, where the title and the keywords count more
-    // The items with a term, in their order, and how often they have it
+    // The items with a term, in their order, and how often it is in them, where the title and the keywords count more
     typedef QVector<QPair<int, double>> Postings;
 
     struct Version {

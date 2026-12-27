@@ -75,8 +75,9 @@ public:
     bool isBound(const QString &s) const {
         static const QSet<QString> constants = {"t", "nil", "true", "false", "_", "."};
         // Without the documentation nothing is known about the functions of the firmware
-        return !index.hasDocs() || defined.contains(s) || listed.contains(s) || index.isKnown(s) || LispTrial::functions().contains(s) ||
-               constants.contains(s) || s.startsWith('?') || s.startsWith('@') || (nativeLib && s.startsWith("ext-"));
+        return !index.hasDocs() || defined.contains(s) || listed.contains(s) || index.isKnown(s) ||
+               LispTrial::functions().contains(s) || constants.contains(s) || s.startsWith('?') || s.startsWith('@') ||
+               (nativeLib && s.startsWith("ext-"));
     }
 
     // Thousands of names, as in a text that is not LispBM, would take many seconds

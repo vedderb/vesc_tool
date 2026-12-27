@@ -565,13 +565,30 @@ static QList<LispCheck::Issue> outputIssues(const QStringList &pins, const QStri
              .arg(pins.first()), true}};
 }
 
+// A current in A that goes to set-current-rel can become the maximum current. What is in the file already is fine.
+static QList<LispCheck::Issue> currentIssues(const QString &request, const QString &platform, const QString &code,
+                                             const QString &file)
+{
+    static const QRegularExpression relativeRx("%|\\b(percent|relative|throttle)\\b",
+                                               QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression callRx("\\(set-current-rel\\s+(?!0(\\.0*)?[\\s)])");
+    if (!code.contains(callRx) || file.contains(callRx) || request.contains(relativeRx) ||
+            !LispAiPrompt::drivesAmps(request, platform)) {
+        return QList<LispCheck::Issue>();
+    }
+    return {{0, QObject::tr("The request has the current in A, which (set-current x) takes with x as the number of A. "
+                            "(set-current-rel x) takes -1.0 to 1.0 of the maximum current, so do not use it here."),
+             true}};
+}
+
 // The problems of the code of an answer, with the lines as they are in that code
 QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
 {
     const QString context = contextOf(code);
     const auto pinIssues = mPlatform == "Express" ? pwmPinIssues(mRequest, code) :
             outputIssues(LispAiPrompt::outputs(mRequest, mRequest + " " + mTarget + " " + mEdit.file, mPlatform),
-                         code + (mInFile ? mEdit.file : QString()));
+                         code + (mInFile ? mEdit.file : QString())) +
+            currentIssues(mRequest, mPlatform, code, mEdit.file);
     if (!mInFile) {
         return LispCheck::check(code, context, mPlatform, mFirmware) + pinIssues;
     }

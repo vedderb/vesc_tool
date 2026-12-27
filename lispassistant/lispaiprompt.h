@@ -75,6 +75,8 @@ public:
     static bool onlyTells(const QString &request);
     // The numbers in such a request that the code does not have, as text for the facts of the message
     static QString toldNumbers(const QString &request, const QString &code);
+    // If a request has the current in A that the motor should get, which is for set-current and not for set-current-rel
+    static bool drivesAmps(const QString &request, const QString &platform);
     // What the prompt says about such a platform
     static QString namedTarget(const QString &platform);
     // The functions that code calls and that the request says to do without, as in "it does not have set-servo", or

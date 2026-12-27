@@ -644,6 +644,13 @@ QString dutyOf(const QString &request, const QString &platform)
                 "which is (abs (get-duty)) from 0.0 to 1.0" : QString();
 }
 
+// The system prompt says that set-current-rel drives and takes percent, so models give it 0.1 for 10 A
+QString currentOf(const QString &request, const QString &platform)
+{
+    return LispAiPrompt::drivesAmps(request, platform) ?
+                "(set-current x) drives with a current in A, so x is the number of A" : QString();
+}
+
 // Speeds in a request in the unit of get-speed, percent, what a curve is and the sizes of values in buffers, for the
 // same reason as the times below. code is what the request is about.
 QString unitsOf(const QString &request, const QString &code, const QString &platform)
@@ -697,7 +704,7 @@ QString unitsOf(const QString &request, const QString &code, const QString &plat
     if (platform != "Express" && ppmPin.match(request).hasMatch()) {
         res.append("the PPM pin is 'pin-ppm for the gpio functions");
     }
-    res += QStringList({dutyOf(request, platform), servoOf(request, platform)});
+    res += QStringList({dutyOf(request, platform), currentOf(request, platform), servoOf(request, platform)});
     res.removeAll(QString());
     return res.isEmpty() ? QString() : "Note: " + res.join("; ") + ".";
 }
@@ -1245,6 +1252,20 @@ bool LispAiPrompt::onlyTells(const QString &request)
     return subject.match(request).hasMatch() && !asks.match(request).hasMatch();
 }
 
+// Not for a current that is compared, a limit or only read, and not for a ramp, as the example for that has set-current
+bool LispAiPrompt::drivesAmps(const QString &request, const QString &platform)
+{
+    static const QRegularExpression ampsRx("((?<!above |over |below |under |than |least |most |exceeds |[-\\d.])-?"
+                                           "\\d+(\\.\\d+)? ?|\\bin )(A|[Aa]mps?)\\b");
+    static const QRegularExpression drivesRx("^(?![\\s\\S]*\\b(limit|ramp))("
+                                             "[\\s\\S]*\\b(driv(e|es|ing)|spin|run the motor)\\b|"
+                                             "(?![\\s\\S]*\\b(prints?|plots?|shows?|logs?|reads?|send|graph)\\b)[\\s\\S]*"
+                                             "\\b(motor current|(give|through|to) the motor)\\b)",
+                                             QRegularExpression::CaseInsensitiveOption);
+    return platform != "Express" && !drawsOnDisplay(request) && ampsRx.match(request).hasMatch() &&
+            drivesRx.match(request).hasMatch();
+}
+
 QString LispAiPrompt::toldNumbers(const QString &request, const QString &code)
 {
     // Not a part of a name, as in "VL IO 39P", "ADC2" and "output 2", which code has as other numbers
@@ -1482,7 +1503,7 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
     if (!target.isEmpty()) {
         msg += "Target from here on: " + target + ".\n\n";
     }
-    QStringList notes({dutyOf(request, platform), servoOf(request, platform)});
+    QStringList notes({dutyOf(request, platform), currentOf(request, platform), servoOf(request, platform)});
     notes.removeAll(QString());
     const QString note = task.writesCode && !notes.isEmpty() ? "\nNote: " + notes.join("; ") + "." : QString();
     msg += importedDefinitions(LispIndex::symbols(request + " " + (withFile ? edit.selection() : QString())), context,

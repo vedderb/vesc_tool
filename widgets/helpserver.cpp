@@ -248,7 +248,9 @@ void HelpServer::build()
     }
     const QDir images("documentation:reference/lispbm/images");
     for (const auto &name: images.entryList(QDir::Files, QDir::Name)) {
-        mImages.insert("lispbm-reference/" + name, Utility::readAllFromFile(images.filePath(name)));
+        const QString path = images.filePath(name);
+        mImages.insert("lispbm-reference/" + name, name.endsWith(".png") ? KnowledgeBase::onWhite(path) :
+                                                                           Utility::readAllFromFile(path));
     }
 
     mPages = QJsonDocument(QJsonObject({{"version", QString::number(VT_VERSION, 'f', 2)},

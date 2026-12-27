@@ -846,8 +846,12 @@ void HelpPanel::populateList()
 
     QString section;
     for (const auto &e: mKb->entries()) {
-        if (e.section != section) {
-            section = e.section;
+        if (e.isChapter) {
+            continue;
+        }
+        const QString now = e.link.startsWith(KnowledgeBase::lispReference()) ? tr("LispBM Reference") : e.section;
+        if (now != section) {
+            section = now;
             addHeader(mList, section);
         }
         addEntry(mList, e.title, e.link);

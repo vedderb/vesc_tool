@@ -318,7 +318,10 @@ void HelpSearch::build(const KnowledgeBase &kb, VescInterface *vesc)
             static const QRegularExpression rxImage("!\\[[^\\]]*\\]\\([^)]*\\)\\n*");
             const QString text = QString(e.text).remove(rxImage);
             if (e.link.startsWith(KnowledgeBase::lispReference())) {
-                mLisp->addLisp(e.section, e.title, e.keywords, e.link, text);
+                // Without the list of the chapters, which are found by themselves
+                static const QRegularExpression rxChapter("^- \\[[^\\]]*\\]\\(" + KnowledgeBase::lispReference() + "[^)#]*\\)$",
+                                                          QRegularExpression::MultilineOption);
+                mLisp->addLisp(e.section, e.title, e.keywords, e.link, QString(text).remove(rxChapter));
             } else {
                 addDoc(e.section, e.title, e.keywords, e.link, text);
             }

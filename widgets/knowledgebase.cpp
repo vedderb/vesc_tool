@@ -134,8 +134,11 @@ QString KnowledgeBase::drawings(const QString &html, int maxWidth, qreal pixelRa
         const QString path = m.captured(1);
         const QSize size = path.isEmpty() || path.endsWith(".svg") ? QSize() : QImageReader(path).size();
         if (size.isValid()) {
+            const QString src = path.endsWith(".png") && Utility::isDarkMode() ?
+                        "data:image/png;base64," + QString::fromLatin1(onWhite(path).toBase64()) :
+                        Utility::fileUrl(path).toString();
             res += html.mid(last, m.capturedStart() - last) + QString("<img src=\"%1\" width=\"%2\">").
-                   arg(Utility::fileUrl(path).toString()).arg(qMin(size.width(), maxWidth));
+                   arg(src).arg(qMin(size.width(), maxWidth));
             last = m.capturedEnd();
             continue;
         }
@@ -147,6 +150,27 @@ QString KnowledgeBase::drawings(const QString &html, int maxWidth, qreal pixelRa
     }
 
     return res + html.mid(last);
+}
+
+QByteArray KnowledgeBase::onWhite(const QString &path)
+{
+    const QByteArray data = Utility::readAllFromFile(path);
+    const QImage img = QImage::fromData(data);
+    if (!img.hasAlphaChannel()) {
+        return data;
+    }
+
+    QImage res(img.size(), QImage::Format_RGB32);
+    res.fill(Qt::white);
+    QPainter p(&res);
+    p.drawImage(0, 0, img);
+    p.end();
+
+    QByteArray png;
+    QBuffer buf(&png);
+    buf.open(QIODevice::WriteOnly);
+    res.save(&buf, "PNG");
+    return png;
 }
 
 static const QRegularExpression &rxOnlineImage()
@@ -265,6 +289,7 @@ void KnowledgeBase::readLispReference()
         e.markdown = true;
         e.section = section;
         e.title = title;
+        e.isChapter = isChapter;
         e.text = resolveImages(lines.join('\n').trimmed(), folder);
         e.text.remove(rxRules);
         // README is the first page of a folder on the website
@@ -303,10 +328,12 @@ void KnowledgeBase::readLispReference()
         }
 
         const bool split = chapters > maxChapters;
+        const int page = mDocs.size();
         QString section, title;
         QStringList text, anchors;
         auto finish = [&]() {
-            if (text.join(QString()).trimmed().isEmpty()) {
+            const bool isFirst = split && !section.isEmpty() && title == section && !pages.contains(name);
+            if (text.join(QString()).trimmed().isEmpty() && !isFirst) {
                 return;
             }
             const QString link = add(name, split ? section : tr("LispBM Libraries"), title, title != section, text);
@@ -334,6 +361,14 @@ void KnowledgeBase::readLispReference()
             }
         }
         finish();
+
+        if (split) {
+            QString list = "\n\n### " + tr("Chapters") + "\n\n";
+            for (int i = page + 1;i < mDocs.size();i++) {
+                list += "- [" + mDocs.at(i).title + "](" + mDocs.at(i).link + ")\n";
+            }
+            mDocs[page].text = (mDocs.at(page).text + list).trimmed();
+        }
     }
 
     for (int i = 0;i < mDocs.size();i++) {

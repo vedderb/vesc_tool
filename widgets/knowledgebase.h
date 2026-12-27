@@ -42,6 +42,8 @@ public:
         QString html;
         // Pages of the documentation are markdown, in text, and have a link that starts with doc:
         bool markdown = false;
+        // The chapters of a long text are not in the list of all pages, as its first page has a list of them
+        bool isChapter = false;
         // What people search for that is not in the text
         QString keywords;
         QString text;
@@ -57,6 +59,8 @@ public:
     QString localImages(const QString &html, int maxWidth, qreal pixelRatio = 1.0);
     // Only the drawings that are built in, and those in the help texts of the settings
     static QString drawings(const QString &html, int maxWidth, qreal pixelRatio);
+    // A picture as it is, or on white when it is transparent, as black text can't be read on a dark background
+    static QByteArray onWhite(const QString &path);
     // The drawing in the data URI of an image in a help text, or nothing when it is something else
     static QByteArray svgFromUri(const QString &uri);
     // The pictures of a page have the path to its folder after this

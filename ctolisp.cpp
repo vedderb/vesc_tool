@@ -600,6 +600,19 @@ private:
     Lines commentsFor(int line, int *first = nullptr);
     int mTmp = 0;
     int mLine = 0;
+    int mDepth = 0;
+
+    // Statements and expressions in each other, where too many would use up the stack
+    struct Nested {
+        Translator *t;
+        Nested(Translator *t) : t(t) {
+            if (t->mDepth >= 300) {
+                throw Err{t->peek().line, "Too many nested expressions or blocks"};
+            }
+            t->mDepth++;
+        }
+        ~Nested() { t->mDepth--; }
+    };
 
     QList<Tok> lex(const QString &src, int line);
     const Tok &peek(int o = 0) { return mToks[qMin(mPos + o, mToks.size() - 1)]; }
@@ -1100,6 +1113,7 @@ Node *Translator::block()
 
 Node *Translator::statement()
 {
+    Nested nested(this);
     int line = peek().line;
     if (accept("{")) {
         return block();
@@ -1210,12 +1224,15 @@ Node *Translator::expr()
 Node *Translator::binary(int minPrec)
 {
     Node *l = unary();
-    for (;;) {
+    for (int num = 0;; num++) {
         int p = peek().kind == Tok::Punct ? binPrec.value(peek().text) : 0;
         if (p == 0 || p < minPrec) {
             return l;
         }
         Tok op = next();
+        if (num > 500) {
+            throw Err{op.line, "The expression is too long"};
+        }
         l = mk(Node::Binary, op.line, op.text, {l, binary(p + 1)});
     }
 }
@@ -1223,6 +1240,7 @@ Node *Translator::binary(int minPrec)
 Node *Translator::unary()
 {
     static const QSet<QString> ops = {"-", "+", "!", "~", "++", "--", "*", "&"};
+    Nested nested(this);
     int line = peek().line;
     if (peek().kind == Tok::Punct && ops.contains(peek().text)) {
         QString op = next().text;

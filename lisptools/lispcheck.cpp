@@ -68,13 +68,26 @@ public:
                constants.contains(s) || s.startsWith('?') || s.startsWith('@') || (nativeLib && s.startsWith("ext-"));
     }
 
+    // Thousands of names, as in a text that is not LispBM, would take many seconds
+    bool isManyNames() const {
+        return reported.size() >= 100;
+    }
+    QString misspelled(const QString &name, const QSet<QString> &others) const {
+        return isManyNames() ? QString() : index.misspelled(name, others);
+    }
+
     // If a name that is not found is one that exists with a mistake in it, or one from another language
     bool isMistake(const QString &name) const {
-        return !LispIndex::otherName(name).isEmpty() || !index.misspelled(name, defined + LispTrial::functions()).isEmpty();
+        return !LispIndex::otherName(name).isEmpty() || !misspelled(name, defined).isEmpty() ||
+               !misspelled(name, LispTrial::functions()).isEmpty();
     }
 
     QString suggestions(const QString &name) {
-        const QString own = index.misspelled(name, defined);
+        if (isManyNames()) {
+            return QString();
+        }
+
+        const QString own = misspelled(name, defined);
         if (defined.contains(own)) {
             return " Did you mean `" + own + "`?";
         }
@@ -96,10 +109,11 @@ public:
     void expr(const Node &n) {
         switch (n.type) {
         case Node::Symbol:
-            if (!isBound(n.text)) {
+            // The search for similar names takes too long to do it for each use of the name
+            if (!isBound(n.text) && !reported.contains("var " + n.text)) {
                 issue(n.line, "var " + n.text,
                       QString("Line %1: `%2` is used but is not defined in the code or the documentation.")
-                      .arg(n.line).arg(n.text) + (defined.contains(index.misspelled(n.text, defined)) ?
+                      .arg(n.line).arg(n.text) + (defined.contains(misspelled(n.text, defined)) ?
                                                       suggestions(n.text) : QString()), false, !isMistake(n.text));
             }
             break;
@@ -347,6 +361,10 @@ public:
         }
 
         if (!isBound(name)) {
+            if (reported.contains("call " + name)) {
+                return;
+            }
+
             // The extensions of the BMS are not in the documentation
             issue(head.line, "call " + name,
                   QString("Line %1: `%2` is not a LispBM or VESC function and it is not defined in the code.%3")

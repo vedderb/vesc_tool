@@ -472,7 +472,14 @@ void LispTrial::stop()
 #ifdef HAS_LISPBM
         vl5_api.kill();
 #endif
-        mThread->wait();
+        // Some functions run without an end with a much too large number, such as the angle of img-arc, and do not notice
+        // that. The firmware ends LispBM in the same way then.
+        if (!mThread->wait(2000)) {
+            mThread->terminate();
+            mThread->wait();
+            mResult.prints.append(tr("Error: A function did not end, so the simulation was stopped. Did it get a much too "
+                                     "large number?"));
+        }
         delete mThread;
         mThread = nullptr;
     }

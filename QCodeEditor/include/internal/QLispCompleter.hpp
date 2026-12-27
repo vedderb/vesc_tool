@@ -27,6 +27,7 @@ protected:
 
 private:
     QTextBrowser *m_doc = nullptr;
+    QList<LispDoc> m_definitions;
     QString m_mainDoc;
     void showDocWindow(const QRect &geo, const QString &title);
     void createDoc();

@@ -117,7 +117,6 @@
     (setq face-num (+ face-num (* (- places 1) 6) 4))
 })
 
-; The first corner, the corner after the last, and the same for the faces, of each stroke
 ; Everything starts again after period seconds. The strokes come from far away at the
 ; start and leave at the end, one after the other.
 (def period 27.0)
@@ -125,6 +124,8 @@
 (def go-start 23.2)
 (def travel-time 1.7)
 (def part-num (length strokes))
+
+; The first corner, the corner after the last, and the same for the faces, of each stroke
 (def parts (bufcreate (* part-num 8)))
 (def aways (bufcreate (* part-num 4))) ; How far away the strokes are now
 (def far-away 40960)                   ; They are not drawn from here on

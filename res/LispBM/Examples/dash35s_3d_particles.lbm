@@ -1,0 +1,504 @@
+; The VESC logo made of about 1000 glowing dots for the Dash35S. The dots fly apart and
+; form a sphere, a galaxy or a ring, and come back together as the logo. LispBM moves
+; every dot and writes its pixels to the image in every frame.
+;
+; Buttons:
+; 0: Sphere
+; 1: Galaxy
+; 2: Ring
+; 3: Switch between bytecode and interpreted code
+; Without a button press the shapes follow each other.
+;
+; The function that moves the dots is defined twice, where the second one has
+; ;; no-compile before it so that it stays interpreted.
+;
+; To run it without a display, select the simulated Dash35S with the arrow at
+; the Upload button. Compile to Bytecode on Upload has to be enabled in the
+; preferences, and the firmware has to support bytecode. Otherwise both versions
+; are interpreted and run at the same speed.
+;
+; Every frame starts when the one before it is done, to show how fast it can be.
+; The simulator therefore says that the code is too slow for the display.
+
+(disp-reset)
+(disp-orientation 3)
+(disp-set-bl 70)
+
+(def color-text 0xE8ECF4)
+(def color-dim 0x9AA6C4)
+(def color-bytecode 0x30D880)
+(def color-interpreted 0xFF9030)
+
+; Letters of 5 x 7 pixels in the format of img-text, starting at the space
+(def font [
+    5 7 91 1
+    0 0 0 0 0 132 16 2 8 0 74 1 0 0 0 74 125 245 149 2 196 23 71 31 1
+    115 33 34 116 6 38 21 83 147 5 132 0 0 0 0 136 8 33 8 2 130 32 132 136 0
+    64 145 79 20 0 128 144 79 8 0 0 0 192 136 0 0 128 15 0 0 0 0 0 140 1
+    16 33 34 68 0 46 230 58 163 3 196 16 66 136 3 46 66 38 194 7 46 66 7 163 3
+    76 165 244 17 2 63 60 8 163 3 46 132 23 163 3 31 34 34 132 0 46 70 23 163 3
+    46 70 15 161 3 192 24 96 12 0 192 24 96 68 0 136 136 32 8 2 0 124 240 1 0
+    130 32 136 136 0 46 66 68 0 1 46 246 218 130 3 68 197 248 99 4 47 198 23 227 3
+    46 134 16 162 3 47 198 24 227 3 63 132 23 194 7 63 132 23 66 0 46 134 30 163 7
+    49 198 31 99 4 142 16 66 136 3 28 33 132 146 1 49 149 81 82 4 33 132 16 194 7
+    113 215 24 99 4 113 214 28 99 4 46 198 24 163 3 47 198 23 66 0 46 198 88 179 3
+    47 198 87 82 4 46 6 7 163 3 159 16 66 8 1 49 198 24 163 3 49 198 168 20 1
+    49 198 90 119 4 49 42 162 98 4 49 42 66 8 1 31 34 34 194 7 78 8 33 132 3
+    33 8 130 32 4 14 33 132 144 3 68 69 0 0 0 0 0 0 192 7 134 32 0 0 0
+    0 56 232 163 7 33 188 24 227 3 0 184 16 162 3 16 250 24 163 7 0 184 248 131 3
+    76 136 39 132 0 192 199 232 161 3 33 188 24 99 4 4 24 66 136 3 16 64 8 163 3
+    33 149 81 82 4 134 16 66 136 3 0 172 90 99 4 0 188 24 99 4 0 184 24 163 3
+    224 197 248 66 0 192 199 232 33 4 0 188 24 66 0 0 248 224 224 3 66 60 33 36 3
+    0 196 24 163 7 0 196 24 21 1 0 196 88 171 2 0 68 69 84 4 0 196 232 161 3
+    0 124 68 196 7
+])
+
+; The scene and the numbers below it. Only the scene is drawn in every frame.
+(def width 480)
+(def scene-height 276)
+(def scene (img-buffer 'rgb565 width scene-height))
+(def scene-back (img-buffer 'rgb565 width scene-height))
+(def panel (img-buffer 'rgb565 width (- 320 scene-height)))
+
+(def middle-x 240)
+(def middle-y 112)
+(def floor-y 206) ; The dots are reflected below it
+
+; Positions are integers where 1024 is 1.0, and 1.0 is 124 pixels at the middle
+(def camera-dist 5120)
+(def zoom 620)
+
+; The outline of the logo as strokes, with a color for each. A stroke has x y of its
+; right and left edge for each place along it, where the logo is 1007 wide.
+(def strokes '(
+    (0xF55F22 (
+        0 138 0 138  42 138 39 50  60 138 53 42  83 138 70 50
+        97 146 101 120  118 194 117 127  140 243 135 111  155 249 142 95
+        170 242 150 77  197 181 165 42  224 120 180 8  245 73 190 1
+        277 1 277 1
+    ))
+    (0xEBEBEB (
+        297 54 338 54  302 66 347 61  325 123 369 116  352 192 390 171
+        372 213 395 176  399 220 399 177  430 210 403 176  448 187 408 169
+        465 142 427 121  483 97 446 74  483 97 472 55  526 97 520 54
+        568 97 568 54  653 97 653 54
+    ))
+    (0xEBEBEB (
+        653 115 653 159  577 115 577 159  502 115 545 159  501 174 545 174
+        512 206 545 176  540 220 547 176  630 220 630 176  715 220 715 176
+        797 220 792 176  822 208 792 176  835 183 792 173  835 152 792 162
+        822 127 792 159  797 115 788 159  714 115 707 158  714 113 685 148
+        714 110 671 121  714 102 671 91  714 99 683 66  714 97 707 54
+        772 97 772 54  830 97 830 54
+    ))
+    (0xEBEBEB (
+        1007 54 1007 97  950 54 950 97  889 54 896 97  865 67 896 99
+        853 90 896 104  853 137 896 137  853 184 896 170  866 208 896 174
+        891 220 896 176  950 220 950 176  1007 220 1007 176
+    ))
+))
+(def logo-scale 0.44) ; Pixels on the display
+(def dot-step 4)      ; Pixels between the dots of the logo
+
+(def dot-num 0)
+(def shapes nil) ; x y z as i16 for each dot, for the logo and the other shapes
+(def hues nil)   ; Which of the colors each dot has, for the same shapes
+(def noise nil)  ; Where each dot flies on the way and how late it starts, as 4 x i16
+
+; The colors of the dots with 16 levels each. Every one is a picture of 3 x 3 pixels
+; as in the memory of an rgb565 image, which are 3 rows of 6 bytes.
+(def dot-colors '(
+    0xFFFFFF 0xFF5A1E 0xDCE6FF 0x30A0FF
+    0x20E0FF 0x6070FF 0xB050FF 0xFF50C0
+    0xFF7040 0xFFC040 0xFFF0B0 0x40FFB0
+))
+(def dots (bufcreate (* (length dot-colors) 16 18)))
+
+(defun build-dots () {
+    (var img (img-buffer 'rgb565 3 3))
+    (var ind 0)
+    (loopforeach color dot-colors
+        (looprange level 0 16 {
+            (var k (/ (+ level 1) 16.0))
+            (var side (color-mix 0x04050C color (* k 0.85)))
+            (var corner (color-mix 0x04050C color (* k 0.4)))
+            (var middle (color-mix 0x04050C (color-mix color 0xFFFFFF (* k k 0.6)) k))
+            (img-clear img corner)
+            (img-setpix img 1 0 side)
+            (img-setpix img 0 1 side)
+            (img-setpix img 2 1 side)
+            (img-setpix img 1 2 side)
+            (img-setpix img 1 1 middle)
+            ; The first 5 bytes of an image are its size and format
+            (bufcpy dots ind img 5 18)
+            (setq ind (+ ind 18))
+        })
+    )
+})
+
+(defun put-dot (shape i x y z hue) {
+    (var buf (ix shapes shape))
+    (bufset-i16 buf (* i 6) (to-i (* x 1024.0)))
+    (bufset-i16 buf (+ (* i 6) 2) (to-i (* y 1024.0)))
+    (bufset-i16 buf (+ (* i 6) 4) (to-i (* z 1024.0)))
+    (bufset-u8 (ix hues shape) i hue)
+})
+
+(defun build-logo () {
+    ; Draw the logo and take a dot from every few pixels of it
+    (var w (to-i (* 1007 logo-scale)))
+    (var h (to-i (* 250 logo-scale)))
+    (var img (img-buffer 'indexed4 (+ w 1) (+ h 1)))
+    (var hue 1)
+    (loopforeach stroke strokes {
+        (var edges (map (fn (v) (to-i (+ 0.5 (* v logo-scale)))) (second stroke)))
+        (loopwhile (> (length edges) 4) {
+            (var (ax ay bx by cx cy dx dy) edges)
+            (img-triangle img ax ay bx by cx cy hue '(filled))
+            (img-triangle img bx by cx cy dx dy hue '(filled))
+            (setq edges (drop edges 4))
+        })
+        (setq hue 2)
+    })
+
+    (var found nil)
+    (looprange y 0 (/ h dot-step)
+        (looprange x 0 (/ w dot-step) {
+            (var px (+ (* x dot-step) 1))
+            (var py (+ (* y dot-step) 1))
+            (var c (img-getpix img px py))
+            (if (> c 0) (setq found (cons (list px py c) found)))
+        }))
+    (setq dot-num (length found))
+
+    (setq shapes (map (fn (i) (bufcreate (* dot-num 6))) (range 4)))
+    (setq hues (map (fn (i) (bufcreate dot-num)) (range 4)))
+    (var i 0)
+    (loopforeach dot found {
+        (var (x y c) dot)
+        (put-dot 0 i (/ (- x (* 0.5 w)) 124.0) (/ (- y (* 0.5 h)) 124.0) 0.0 c)
+        (setq i (+ i 1))
+    })
+})
+
+(defun build-shapes () {
+    (setq noise (bufcreate (* dot-num 8)))
+    (looprange i 0 dot-num {
+        (var k (/ (to-float i) dot-num)) ; 0.0 to 1.0
+        (var turn (* i 2.39996)) ; The golden angle spreads the dots evenly
+        (var luck (/ (mod (* i 7919) 1000) 1000.0))
+
+        ; Sphere
+        (var y (- 1.0 (* 2.0 k)))
+        (var r (sqrt (- 1.0 (* y y))))
+        (put-dot 1 i (* 0.73 r (cos turn)) (* -0.73 y) (* 0.73 r (sin turn))
+            (+ 3 (to-i (* 4.99 k))))
+
+        ; Galaxy with 3 arms that wind around the middle
+        (setq r (+ 0.08 (* 1.5 (sqrt k))))
+        (var arm (+ (* 2.0944 (mod i 3)) (* 2.6 r) (* 0.9 (- luck 0.5))))
+        (var thick (* 0.22 (- 1.0 (* 0.6 r)) (- (/ (mod (* i 3571) 1000) 500.0) 1.0)))
+        (put-dot 2 i (* r (cos arm)) thick (* r (sin arm))
+            (cond ((< r 0.45) 10) ((< r 0.7) 9) ((< r 0.95) 7) ((< r 1.25) 6) (t 5)))
+
+        ; Ring, with the dots in turns around it
+        (var a (* 6.283185 k 25.0))
+        (var b (* 6.283185 k))
+        (setq r (+ 1.05 (* 0.36 (cos a))))
+        (put-dot 3 i (* r (cos b)) (* 0.36 (sin a)) (* r (sin b))
+            (+ 3 (mod (to-i (* 18.0 k)) 9)))
+
+        (var out (+ 0.3 (* 0.9 luck)))
+        (setq y (- (/ (mod (* i 6131) 1000) 500.0) 1.0))
+        (setq r (sqrt (- 1.0 (* y y))))
+        (bufset-i16 noise (* i 8) (to-i (* 1024 out r (cos turn))))
+        (bufset-i16 noise (+ (* i 8) 2) (to-i (* 600 out y)))
+        (bufset-i16 noise (+ (* i 8) 4) (to-i (* 1024 out r (sin turn))))
+        (bufset-i16 noise (+ (* i 8) 6) (mod (* i 4243) 1024))
+    })
+})
+
+(defun draw-back () {
+    (looprange y 0 scene-height
+        (img-line scene-back 0 y width y (if (< y floor-y)
+            (color-mix 0x02030A 0x120E30 (/ (to-float y) floor-y))
+            (color-mix 0x0C0A22 0x020208 (/ (to-float (- y floor-y)) (- scene-height floor-y))))))
+    (looprange i 0 120
+        (img-setpix scene-back
+            (mod (+ (* i 197) (* i i 31)) width) (mod (+ (* i 83) (* i i 7)) floor-y)
+            (ix '(0x404868 0x7078A0 0xC0C8F0) (mod i 3))))
+    (img-line scene-back 0 floor-y width floor-y 0x2A2458)
+    (img-clear panel 0x020208)
+})
+
+; Move all dots and draw them. They are on the way from one shape to another, where move
+; is 0 at the start and 2048 when the last dot has arrived. The matrix rotates them.
+(defun draw-dots (from to from-hues to-hues move glint sa ca sb cb) {
+    (var m10 (/ (* sb sa) 1024))
+    (var m12 (- (/ (* cb sa) 1024)))
+    (var m20 (- (/ (* sb ca) 1024)))
+    (var m22 (/ (* cb ca) 1024))
+
+    (looprange i 0 dot-num {
+        (var p (* i 6))
+        (var q (* i 8))
+        (var x (bufget-i16 to p))
+        (var y (bufget-i16 to (+ p 2)))
+        (var z (bufget-i16 to (+ p 4)))
+        (var hue (bufget-u8 to-hues i))
+        (var level 13)
+
+        (var k (- move (bufget-i16 noise (+ q 6))))
+        (if (< k 1024) {
+            (if (< k 0) (setq k 0))
+            ; Far away from both shapes on half of the way
+            (var burst (/ (* k (- 1024 k)) 140))
+            (if (< k 512) (setq hue (bufget-u8 from-hues i)))
+            ; Slow at the start and at the end
+            (setq k (/ (* (/ (* k k) 1024) (- 3072 (* k 2))) 1024))
+            (var x0 (bufget-i16 from p))
+            (var y0 (bufget-i16 from (+ p 2)))
+            (var z0 (bufget-i16 from (+ p 4)))
+            (setq x (+ x0 (/ (+ (* (- x x0) k) (* (bufget-i16 noise q) burst)) 1024)))
+            (setq y (+ y0 (/ (+ (* (- y y0) k) (* (bufget-i16 noise (+ q 2)) burst)) 1024)))
+            (setq z (+ z0 (/ (+ (* (- z z0) k) (* (bufget-i16 noise (+ q 4)) burst)) 1024)))
+            (setq level (+ level (/ burst 500)))
+        })
+
+        ; A bright line moves over the logo
+        (var shift (- (+ x (/ y 2)) glint))
+        (if (and (> shift -90) (< shift 90)) { (setq hue 0) (setq level 17) })
+
+        (var depth (/ (+ (* m20 x) (* sa y) (* m22 z)) 1024))
+        (var dist (+ camera-dist depth))
+        (var sx (+ middle-x (/ (* (/ (+ (* cb x) (* sb z)) 1024) zoom) dist)))
+        (var sy (+ middle-y (/ (* (/ (+ (* m10 x) (* ca y) (* m12 z)) 1024) zoom) dist)))
+
+        ; Dots that are further away are darker
+        (setq level (- level (/ depth 130)))
+        (if (< level 1) (setq level 1))
+        (if (> level 15) (setq level 15))
+
+        (if (and (> sx 0) (< sx 478) (> sy 0) (< sy floor-y)) {
+            (var dot (* (+ (* hue 16) level) 18))
+            (var pos (+ 5 (* (+ (* sy 480) sx) 2)))
+            (bufcpy scene pos dots dot 6)
+            (bufcpy scene (+ pos 960) dots (+ dot 6) 6)
+            (bufcpy scene (+ pos 1920) dots (+ dot 12) 6)
+
+            ; The reflection is half as high
+            (setq sy (+ floor-y (/ (- floor-y sy) 2)))
+            (if (< sy 275)
+                (bufcpy scene (+ 5 (* (+ (* sy 480) sx) 2)) dots (+ (* (+ (* hue 16) (/ level 4)) 18) 6) 6))
+        })
+    })
+})
+
+;; no-compile
+(defun draw-dots-i (from to from-hues to-hues move glint sa ca sb cb) {
+    (var m10 (/ (* sb sa) 1024))
+    (var m12 (- (/ (* cb sa) 1024)))
+    (var m20 (- (/ (* sb ca) 1024)))
+    (var m22 (/ (* cb ca) 1024))
+
+    (looprange i 0 dot-num {
+        (var p (* i 6))
+        (var q (* i 8))
+        (var x (bufget-i16 to p))
+        (var y (bufget-i16 to (+ p 2)))
+        (var z (bufget-i16 to (+ p 4)))
+        (var hue (bufget-u8 to-hues i))
+        (var level 13)
+
+        (var k (- move (bufget-i16 noise (+ q 6))))
+        (if (< k 1024) {
+            (if (< k 0) (setq k 0))
+            ; Far away from both shapes on half of the way
+            (var burst (/ (* k (- 1024 k)) 140))
+            (if (< k 512) (setq hue (bufget-u8 from-hues i)))
+            ; Slow at the start and at the end
+            (setq k (/ (* (/ (* k k) 1024) (- 3072 (* k 2))) 1024))
+            (var x0 (bufget-i16 from p))
+            (var y0 (bufget-i16 from (+ p 2)))
+            (var z0 (bufget-i16 from (+ p 4)))
+            (setq x (+ x0 (/ (+ (* (- x x0) k) (* (bufget-i16 noise q) burst)) 1024)))
+            (setq y (+ y0 (/ (+ (* (- y y0) k) (* (bufget-i16 noise (+ q 2)) burst)) 1024)))
+            (setq z (+ z0 (/ (+ (* (- z z0) k) (* (bufget-i16 noise (+ q 4)) burst)) 1024)))
+            (setq level (+ level (/ burst 500)))
+        })
+
+        ; A bright line moves over the logo
+        (var shift (- (+ x (/ y 2)) glint))
+        (if (and (> shift -90) (< shift 90)) { (setq hue 0) (setq level 17) })
+
+        (var depth (/ (+ (* m20 x) (* sa y) (* m22 z)) 1024))
+        (var dist (+ camera-dist depth))
+        (var sx (+ middle-x (/ (* (/ (+ (* cb x) (* sb z)) 1024) zoom) dist)))
+        (var sy (+ middle-y (/ (* (/ (+ (* m10 x) (* ca y) (* m12 z)) 1024) zoom) dist)))
+
+        ; Dots that are further away are darker
+        (setq level (- level (/ depth 130)))
+        (if (< level 1) (setq level 1))
+        (if (> level 15) (setq level 15))
+
+        (if (and (> sx 0) (< sx 478) (> sy 0) (< sy floor-y)) {
+            (var dot (* (+ (* hue 16) level) 18))
+            (var pos (+ 5 (* (+ (* sy 480) sx) 2)))
+            (bufcpy scene pos dots dot 6)
+            (bufcpy scene (+ pos 960) dots (+ dot 6) 6)
+            (bufcpy scene (+ pos 1920) dots (+ dot 12) 6)
+
+            ; The reflection is half as high
+            (setq sy (+ floor-y (/ (- floor-y sy) 2)))
+            (if (< sy 275)
+                (bufcpy scene (+ 5 (* (+ (* sy 480) sx) 2)) dots (+ (* (+ (* hue 16) (/ level 4)) 18) 6) 6))
+        })
+    })
+})
+
+(def use-bytecode t)
+
+; Frames per second and milliseconds for draw-dots in each frame, with bytecode and
+; interpreted. They are nil until they have been measured.
+(def stats (list nil nil))
+
+(defun text (x y color str)
+    (img-text panel x y color -1 font str '(scale 2) '(align center))
+)
+
+(defun draw-stats (x name color ind) {
+    (var active (eq use-bytecode (= ind 0)))
+    (var values (ix stats ind))
+    (if active (img-rectangle panel (- x 103) 0 206 42 color '(rounded 8) '(thickness 2)))
+    (text x 5 color name)
+    (text x 23 (if active color-text color-dim) (if values
+        (str-merge (str-from-n (first values) "%.1f fps ") (str-from-n (second values) "dots %.0f ms"))
+        (if active "Measuring" "Not run yet")))
+})
+
+(defun draw-panel () {
+    (img-clear panel 0x020208)
+    (draw-stats 104 "BYTECODE" color-bytecode 0)
+    (draw-stats 376 "INTERPRETED" color-interpreted 1)
+
+    ; How much faster the dots are
+    (var a (ix stats 0))
+    (var b (ix stats 1))
+    (text 240 5 color-text (if (and a b) (str-from-n (/ (second b) (second a)) "%.1fx") "Button"))
+    (text 240 23 color-dim (if (and a b) "faster" "3"))
+    (disp-render panel 0 scene-height)
+})
+
+; The number of the button that is pressed, or nil
+(defun button-pressed () {
+    ; The buttons share pins with USB
+    (if (connected-usb) nil {
+        (btn-pull-en t)
+        (sleep 0.03)
+        (var (a b) (btn-read))
+        (btn-pull-en nil)
+        (cond
+            ((< a 0.3) 3)
+            ((and (>= b 0.2) (< b 0.57)) 0)
+            ((and (>= b 0.57) (< b 1.0)) 1)
+            ((and (>= b 1.0) (< b 1.6)) 2))
+    })
+})
+
+(build-logo)
+(build-shapes)
+(build-dots)
+(draw-back)
+
+(def shape-wanted nil) ; From a button
+
+(loopwhile-thd ("Buttons" 150) t {
+    (var button (button-pressed))
+    (if button {
+        (if (= button 3)
+            (setq use-bytecode (not use-bytecode))
+            (setq shape-wanted (+ button 1)))
+        (loopwhile (button-pressed) (sleep 0.02))
+    })
+    (sleep 0.02)
+})
+
+(def from 3)          ; Shape that the dots come from
+(def to 0)            ; and where they go
+(def next 1)          ; Next shape after the logo without a button
+(def move-start (systime))
+(def move-time 2.2)
+(def spin 0.0)        ; Angle around the vertical axis when the dots started
+(def tilts '(0.0 0.35 0.55 0.95)) ; How much the shapes are tilted
+
+; When the dots have arrived they stay for a while, or until a button is pressed
+(defun choose-shape (time) {
+    (var there (- time move-time))
+    (if (and (> there 0.0) (or shape-wanted (> there (if (= to 0) 4.5 5.0)))) {
+        (setq spin (angle time))
+        (setq from to)
+        (setq to (cond
+            (shape-wanted (if (= shape-wanted from) 0 shape-wanted))
+            ((= from 0) next)
+            (t 0)))
+        (if (and (= from 0) (not shape-wanted)) (setq next (+ (mod next 3) 1)))
+        (setq shape-wanted nil)
+        (setq move-start (systime))
+    })
+})
+
+; 0.0 to 1.0, slow at the start and at the end
+(defun smooth (k) (cond ((< k 0.0) 0.0) ((> k 1.0) 1.0) (t (* k k (- 3.0 (* 2.0 k))))))
+
+; Angle around the vertical axis. The logo looks at the camera and moves a bit from side
+; to side, and the other shapes spin.
+(defun angle (time)
+    (if (= to 0) {
+        (var full (* 6.283185 (+ 1 (to-i (/ spin 6.283185)))))
+        (+ spin (* (- full spin) (smooth (/ time move-time)))
+            (* 0.45 (sin (* 1.1 time)) (smooth (/ time move-time))))
+    } (+ spin (* 0.9 time (smooth (/ time move-time)))))
+)
+
+(loopwhile-thd ("Scene" 250) t {
+    (var compiled use-bytecode)
+    (draw-panel)
+
+    (var frames 0)
+    (var dots-time 0.0)
+    (var frame-time 0.0)
+    (var shown (systime))
+
+    ; Until button 3 is pressed
+    (loopwhile (eq compiled use-bytecode) {
+        (var frame-start (systime))
+        (choose-shape (secs-since move-start))
+        (var time (secs-since move-start))
+
+        (var k (smooth (/ time move-time)))
+        (var tilt (+ (* (ix tilts from) (- 1.0 k)) (* (ix tilts to) k)))
+        (var turn (angle time))
+        (var glint (if (= to 0) (to-i (* 1500.0 (- time move-time 1.6))) 10000))
+
+        (bufcpy scene 5 scene-back 5 (* scene-height width 2))
+        (var dots-start (systime))
+        ((if compiled draw-dots draw-dots-i)
+            (ix shapes from) (ix shapes to) (ix hues from) (ix hues to)
+            (to-i (* 2048.0 (/ time move-time))) glint
+            (to-i (* 1024 (sin tilt))) (to-i (* 1024 (cos tilt)))
+            (to-i (* 1024 (sin turn))) (to-i (* 1024 (cos turn))))
+        (setq dots-time (+ dots-time (secs-since dots-start)))
+        (disp-render scene 0 0)
+
+        ; Time for the buttons and the REPL
+        (sleep 0.001)
+
+        (setq frames (+ frames 1))
+        (setq frame-time (+ frame-time (secs-since frame-start)))
+        (if (> (secs-since shown) 1.0) {
+            (setix stats (if compiled 0 1) (list (/ frames frame-time) (/ (* 1000.0 dots-time) frames)))
+            (draw-panel)
+            (setq shown (systime))
+        })
+    })
+})

@@ -1,0 +1,809 @@
+; A brushless motor with the VESC logo in 3D for the Dash35S, which shows how the coils
+; turn it. It is an outrunner with 12 teeth and 14 magnets. The bell with the magnets
+; rotates, and slides off to show the coils inside. Every coil is as bright as the
+; current in it, and the tip of a tooth is red or blue when it is a magnetic north or
+; south pole, as the magnets are.
+;
+; The lines at the bottom are the currents in the three phases. Next to them are the
+; magnets as an arrow (red) and the pull of the coils on them (white). FOC keeps the
+; pull 90 degrees ahead of the magnets, or behind them to brake.
+;
+; Buttons:
+; 0: Less throttle, and backwards below 0
+; 1: Open or close the motor
+; 2: More throttle
+; 3: Switch between bytecode and interpreted code
+; Without a button press for a while it runs by itself.
+;
+; The functions that do most of the math are defined twice, where the second one has
+; ;; no-compile before it so that it stays interpreted. The math uses integers where
+; 1024 is 1.0, as they are faster than floats and need no garbage collection.
+;
+; To run it without a display, select the simulated Dash35S with the arrow at
+; the Upload button. Compile to Bytecode on Upload has to be enabled in the
+; preferences, and the firmware has to support bytecode. Otherwise both versions
+; are interpreted and run at the same speed.
+;
+; Every frame starts when the one before it is done, to show how fast it can be.
+; The simulator therefore says that the code is too slow for the display.
+
+(disp-reset)
+(disp-orientation 3)
+(disp-set-bl 70)
+
+(def color-text 0xE8ECF4)
+(def color-dim 0x9AA6C4)
+(def color-bytecode 0x30D880)
+(def color-interpreted 0xFF9030)
+(def color-north 0xF03830)
+(def color-south 0x3868F0)
+(def phase-colors '(0xFFC020 0x30E070 0xC060FF))
+
+; Letters of 5 x 7 pixels in the format of img-text, starting at the space
+(def font [
+    5 7 91 1
+    0 0 0 0 0 132 16 2 8 0 74 1 0 0 0 74 125 245 149 2 196 23 71 31 1
+    115 33 34 116 6 38 21 83 147 5 132 0 0 0 0 136 8 33 8 2 130 32 132 136 0
+    64 145 79 20 0 128 144 79 8 0 0 0 192 136 0 0 128 15 0 0 0 0 0 140 1
+    16 33 34 68 0 46 230 58 163 3 196 16 66 136 3 46 66 38 194 7 46 66 7 163 3
+    76 165 244 17 2 63 60 8 163 3 46 132 23 163 3 31 34 34 132 0 46 70 23 163 3
+    46 70 15 161 3 192 24 96 12 0 192 24 96 68 0 136 136 32 8 2 0 124 240 1 0
+    130 32 136 136 0 46 66 68 0 1 46 246 218 130 3 68 197 248 99 4 47 198 23 227 3
+    46 134 16 162 3 47 198 24 227 3 63 132 23 194 7 63 132 23 66 0 46 134 30 163 7
+    49 198 31 99 4 142 16 66 136 3 28 33 132 146 1 49 149 81 82 4 33 132 16 194 7
+    113 215 24 99 4 113 214 28 99 4 46 198 24 163 3 47 198 23 66 0 46 198 88 179 3
+    47 198 87 82 4 46 6 7 163 3 159 16 66 8 1 49 198 24 163 3 49 198 168 20 1
+    49 198 90 119 4 49 42 162 98 4 49 42 66 8 1 31 34 34 194 7 78 8 33 132 3
+    33 8 130 32 4 14 33 132 144 3 68 69 0 0 0 0 0 0 192 7 134 32 0 0 0
+    0 56 232 163 7 33 188 24 227 3 0 184 16 162 3 16 250 24 163 7 0 184 248 131 3
+    76 136 39 132 0 192 199 232 161 3 33 188 24 99 4 4 24 66 136 3 16 64 8 163 3
+    33 149 81 82 4 134 16 66 136 3 0 172 90 99 4 0 188 24 99 4 0 184 24 163 3
+    224 197 248 66 0 192 199 232 33 4 0 188 24 66 0 0 248 224 224 3 66 60 33 36 3
+    0 196 24 163 7 0 196 24 21 1 0 196 88 171 2 0 68 69 84 4 0 196 232 161 3
+    0 124 68 196 7
+])
+
+; The scene and the numbers below it. Only the scene is drawn in every frame.
+(def width 480)
+(def scene-height 276)
+(def scene (img-buffer 'rgb565 width scene-height))
+(def scene-back (img-buffer 'rgb565 width scene-height))
+(def panel (img-buffer 'rgb565 width (- 320 scene-height)))
+
+(def middle-x 240)
+(def middle-y 105)
+(def zoom 500)
+
+; The outline of the logo as strokes, with a color for each. A stroke has x y of its
+; right and left edge for each place along it, where the logo is 1007 wide.
+(def strokes '(
+    (0xF55F22 (
+        0 138 0 138  42 138 39 50  60 138 53 42  83 138 70 50
+        97 146 101 120  118 194 117 127  140 243 135 111  155 249 142 95
+        170 242 150 77  197 181 165 42  224 120 180 8  245 73 190 1
+        277 1 277 1
+    ))
+    (0xEBEBEB (
+        297 54 338 54  302 66 347 61  325 123 369 116  352 192 390 171
+        372 213 395 176  399 220 399 177  430 210 403 176  448 187 408 169
+        465 142 427 121  483 97 446 74  483 97 472 55  526 97 520 54
+        568 97 568 54  653 97 653 54
+    ))
+    (0xEBEBEB (
+        653 115 653 159  577 115 577 159  502 115 545 159  501 174 545 174
+        512 206 545 176  540 220 547 176  630 220 630 176  715 220 715 176
+        797 220 792 176  822 208 792 176  835 183 792 173  835 152 792 162
+        822 127 792 159  797 115 788 159  714 115 707 158  714 113 685 148
+        714 110 671 121  714 102 671 91  714 99 683 66  714 97 707 54
+        772 97 772 54  830 97 830 54
+    ))
+    (0xEBEBEB (
+        1007 54 1007 97  950 54 950 97  889 54 896 97  865 67 896 99
+        853 90 896 104  853 137 896 137  853 184 896 170  866 208 896 174
+        891 220 896 176  950 220 950 176  1007 220 1007 176
+    ))
+))
+
+; The axis of the motor is z, and the lid with the logo is at the front where z is
+; negative. The radius of the bell is 1.0.
+(def tooth-num 12)
+(def round-num 28) ; Faces around the bell
+
+; Phase and direction of the winding on each tooth
+(def windings '((0 1) (0 -1) (2 -1) (2 1) (1 1) (1 -1) (0 -1) (0 1) (2 1) (2 -1) (1 -1) (1 1)))
+
+; Parts that move away from each other when the motor is opened
+(def part-base 0)
+(def part-stator 1)
+(def part-ring 2)
+(def part-lid 3)
+(def part-moves '(1.95 1.35 -0.75 -1.75))
+(def parts (bufcreate 32)) ; First corner and face of each, and those after the last
+
+; Positions and directions are x y z as i16, where 1024 is 1.0
+(def corner-max 640)
+(def face-max 450)
+(def points (bufcreate (* corner-max 6))) ; Corners
+(def screen (bufcreate (* corner-max 8))) ; x y on the screen as i16 and the distance as i32
+(def quads (bufcreate (* face-max 8)))    ; Where the 4 corners of a face are in screen as u16
+(def normals (bufcreate (* face-max 6)))  ; Direction of a face
+(def paints (bufcreate (* face-max 2)))   ; Color of a face in palette
+(def orders (bufcreate face-max))         ; Faces with a higher number are drawn first
+(def colors (bufcreate (* face-max 4)))   ; Color of a face with the light on it
+
+; Red, green and blue as i16. The first 24 are the coils and the tips of the teeth, which
+; change with the current.
+(def palette-colors '(0x3A404E 0x4A5162 0xFF6A20 0xA8B0C0 0xF03830 0x3868F0 0x585E6C 0xF55F22 0xEBEBEB))
+(def palette (bufcreate (* 6 (+ 24 (length palette-colors)))))
+(def paint-dark 24)
+(def paint-dark-2 25)
+(def paint-mark 26)
+(def paint-steel 27)
+(def paint-north 28)
+(def paint-south 29)
+(def paint-base 30)
+(def paint-logo 31)
+
+(def matrix (bufcreate 18)) ; Rotation of the part, as i16
+(def light (bufcreate 18))  ; Directions of the two lights and of the reflection
+
+(defun set-paint (ind color) {
+    (bufset-i16 palette (* ind 6) (mod (/ color 65536) 256))
+    (bufset-i16 palette (+ (* ind 6) 2) (mod (/ color 256) 256))
+    (bufset-i16 palette (+ (* ind 6) 4) (mod color 256))
+})
+
+(defun cross (a b) {
+    (var (ax ay az) a)
+    (var (bx by bz) b)
+    (list (- (* ay bz) (* az by)) (- (* az bx) (* ax bz)) (- (* ax by) (* ay bx)))
+})
+
+(def corner-num 0)
+(def face-num 0)
+(def corners (mkarray corner-max)) ; As lists, only needed to build the motor
+
+(defun add-corner (x y z) {
+    (setix corners corner-num (list x y z))
+    (bufset-i16 points (* corner-num 6) (to-i (* x 1024.0)))
+    (bufset-i16 points (+ (* corner-num 6) 2) (to-i (* y 1024.0)))
+    (bufset-i16 points (+ (* corner-num 6) 4) (to-i (* z 1024.0)))
+    (setq corner-num (+ corner-num 1))
+    (- corner-num 1)
+})
+
+; Corner at an angle and radius, and to the side of that
+(defun add-round (angle r side z)
+    (add-corner (- (* r (cos angle)) (* side (sin angle))) (+ (* r (sin angle)) (* side (cos angle))) z)
+)
+
+; Add a face between 4 corners. It is seen from the side that out points to.
+(defun add-face (a b c d out paint order) {
+    (var (ax ay az) (ix corners a))
+    (var (bx by bz) (ix corners b))
+    (var (cx cy cz) (ix corners c))
+    (var (dx dy dz) (ix corners d))
+    (var (nx ny nz) (cross (list (- cx ax) (- cy ay) (- cz az)) (list (- dx bx) (- dy by) (- dz bz))))
+    (var size (sqrt (+ (* nx nx) (* ny ny) (* nz nz))))
+    (var (ox oy oz) out)
+    (if (> size 0.00001) {
+        (if (< (+ (* nx ox) (* ny oy) (* nz oz)) 0.0) {
+            (setq size (- size))
+            (var tmp b)
+            (setq b d)
+            (setq d tmp)
+        })
+        (bufset-u16 quads (* face-num 8) (* a 8))
+        (bufset-u16 quads (+ (* face-num 8) 2) (* b 8))
+        (bufset-u16 quads (+ (* face-num 8) 4) (* c 8))
+        (bufset-u16 quads (+ (* face-num 8) 6) (* d 8))
+        (bufset-i16 normals (* face-num 6) (to-i (/ (* 1024.0 nx) size)))
+        (bufset-i16 normals (+ (* face-num 6) 2) (to-i (/ (* 1024.0 ny) size)))
+        (bufset-i16 normals (+ (* face-num 6) 4) (to-i (/ (* 1024.0 nz) size)))
+        (bufset-u16 paints (* face-num 2) (* paint 6))
+        (bufset-u8 orders face-num order)
+        (setq face-num (+ face-num 1))
+    })
+})
+
+; Flat round face at the front, from corners that are step apart
+(defun add-disc (first-corner step num paint order)
+    (loopfor i 1 (< i (- num 1)) (+ i 2) {
+        (var next (if (< (+ i 2) num) (+ i 2) (+ i 1)))
+        (add-face first-corner (+ first-corner (* i step)) (+ first-corner (* (+ i 1) step))
+            (+ first-corner (* next step)) '(0.0 0.0 -1.0) paint order)
+    })
+)
+
+; Side of a cylinder from z0 to z1
+(defun add-cylinder (num r z0 z1 paint order) {
+    (var c corner-num)
+    (looprange i 0 num {
+        (var a (/ (* 6.283185 i) num))
+        (add-round a r 0.0 z0)
+        (add-round a r 0.0 z1)
+    })
+    (looprange i 0 num {
+        (var a (/ (* 6.283185 (+ i 0.5)) num))
+        (var n (* 2 (mod (+ i 1) num)))
+        (add-face (+ c (* i 2)) (+ c n) (+ c n 1) (+ c (* i 2) 1) (list (cos a) (sin a) 0.0) paint order)
+    })
+    c
+})
+
+(defun begin-part (part) {
+    (bufset-u16 parts (* part 8) corner-num)
+    (bufset-u16 parts (+ (* part 8) 4) face-num)
+})
+
+(defun end-part (part) {
+    (bufset-u16 parts (+ (* part 8) 2) corner-num)
+    (bufset-u16 parts (+ (* part 8) 6) face-num)
+})
+
+(defun build-motor () {
+    (begin-part part-base)
+    (add-disc (add-cylinder 20 0.66 0.40 0.56 paint-base 7) 2 20 paint-base 7)
+    (add-disc (add-cylinder 10 0.14 -0.10 0.40 paint-steel 6) 2 10 paint-steel 6)
+    (end-part part-base)
+
+    (begin-part part-stator)
+    (var c corner-num)
+    (looprange i 0 tooth-num
+        (add-round (* 6.283185 (/ (+ i 0.5) tooth-num)) 0.40 0.0 -0.22))
+    (add-disc c 1 tooth-num paint-steel 5)
+    (looprange i 0 tooth-num {
+        (var a (* 6.283185 (/ (to-float i) tooth-num)))
+        (var out (list (cos a) (sin a) 0.0))
+        (var left (list (- (sin a)) (cos a) 0.0))
+        (var right (list (sin a) (- (cos a)) 0.0))
+        ; The coil, and the tip of the tooth outside of it. Both get wider to the outside.
+        (loopforeach box (list (list 0.34 0.67 0.085 0.155 0.30 i) (list 0.67 0.82 0.19 0.20 0.24 (+ i 12))) {
+            (var (r0 r1 w0 w1 h paint) box)
+            (setq c corner-num)
+            (loopforeach z (list (- h) h) {
+                (add-round a r0 (- w0) z)
+                (add-round a r0 w0 z)
+                (add-round a r1 w1 z)
+                (add-round a r1 (- w1) z)
+            })
+            (add-face c (+ c 1) (+ c 2) (+ c 3) '(0.0 0.0 -1.0) paint 5)
+            (add-face (+ c 1) (+ c 2) (+ c 6) (+ c 5) left paint 5)
+            (add-face c (+ c 3) (+ c 7) (+ c 4) right paint 5)
+            (add-face (+ c 2) (+ c 3) (+ c 7) (+ c 6) out paint 5)
+        })
+    })
+    (end-part part-stator)
+
+    ; The ring with the magnets inside
+    (begin-part part-ring)
+    (setq c corner-num)
+    (looprange i 0 round-num {
+        (var a (/ (* 6.283185 i) round-num))
+        (loopforeach r '(1.0 0.87)
+            (loopforeach z '(-0.42 0.42) (add-round a r 0.0 z)))
+    })
+    (looprange i 0 round-num {
+        (var a (/ (* 6.283185 (+ i 0.5)) round-num))
+        (var out (list (cos a) (sin a) 0.0))
+        (var in (list (- (cos a)) (- (sin a)) 0.0))
+        (var p (+ c (* i 4)))
+        (var n (+ c (* 4 (mod (+ i 1) round-num))))
+        (add-face p n (+ n 1) (+ p 1) out (cond
+            ((= (mod i 14) 0) paint-mark)
+            ((= (mod i 2) 0) paint-dark)
+            (t paint-dark-2)) 4)
+        (add-face (+ p 2) (+ n 2) (+ n 3) (+ p 3) in
+            (if (= (mod (/ i 2) 2) 0) paint-north paint-south) 6)
+        (add-face p n (+ n 2) (+ p 2) '(0.0 0.0 -1.0) paint-steel 4)
+    })
+    (end-part part-ring)
+
+    ; The lid with the logo
+    (begin-part part-lid)
+    (setq c (add-cylinder round-num 1.0 -0.54 -0.40 paint-dark-2 3))
+    (var disc corner-num)
+    (looprange i 0 round-num (add-round (/ (* 6.283185 i) round-num) 0.94 0.0 -0.54))
+    (add-disc disc 1 round-num paint-dark 2)
+    (looprange i 0 round-num {
+        (var n (mod (+ i 1) round-num))
+        (add-face (+ c (* i 2)) (+ c (* n 2)) (+ disc n) (+ disc i) '(0.0 0.0 -1.0) paint-steel 2)
+    })
+    (var paint paint-logo)
+    (loopforeach stroke strokes {
+        (var edges (second stroke))
+        (var before nil)
+        (loopwhile edges {
+            (var (rx ry lx ly) (take edges 4))
+            (setq edges (drop edges 4))
+            (var r (add-corner (/ (- rx 503.0) 560.0) (/ (- ry 125.0) 560.0) -0.55))
+            (var l (add-corner (/ (- lx 503.0) 560.0) (/ (- ly 125.0) 560.0) -0.55))
+            (if before (add-face (- r 2) (- r 1) l r '(0.0 0.0 -1.0) paint 1))
+            (setq before t)
+        })
+        (setq paint (+ paint-logo 1))
+    })
+    (end-part part-lid)
+
+    (looprange i 0 (length palette-colors) (set-paint (+ 24 i) (ix palette-colors i)))
+    (setq corners nil)
+})
+
+(defun draw-back () {
+    (looprange y 0 scene-height
+        (img-line scene-back 0 y width y (color-mix 0x0A1024 0x020308 (/ (to-float y) scene-height))))
+    ; A light behind the motor
+    (loopfor r 200 (> r 0) (- r 4)
+        (img-circle scene-back middle-x middle-y r (color-mix 0x263258 0x080D1E (/ r 200.0)) '(filled)))
+    (img-rectangle scene-back 0 212 480 64 0x04060E '(filled))
+    (img-line scene-back 0 212 480 212 0x283048)
+    (img-line scene-back 8 244 400 244 0x1C2338)
+    (img-circle scene-back 444 244 27 0x283048)
+    (img-clear panel 0x020308)
+})
+
+; Rotate the corners of a part and put them on the screen. The part is move away from its
+; place on the axis, and the camera is camera away.
+(defun transform (part move camera) {
+    (var m00 (bufget-i16 matrix 0))
+    (var m01 (bufget-i16 matrix 2))
+    (var m02 (bufget-i16 matrix 4))
+    (var m10 (bufget-i16 matrix 6))
+    (var m11 (bufget-i16 matrix 8))
+    (var m12 (bufget-i16 matrix 10))
+    (var m20 (bufget-i16 matrix 12))
+    (var m21 (bufget-i16 matrix 14))
+    (var m22 (bufget-i16 matrix 16))
+
+    (looprange i (bufget-u16 parts (* part 8)) (bufget-u16 parts (+ (* part 8) 2)) {
+        (var p (* i 6))
+        (var s (* i 8))
+        (var x (bufget-i16 points p))
+        (var y (bufget-i16 points (+ p 2)))
+        (var z (+ (bufget-i16 points (+ p 4)) move))
+        (var dist (+ camera (/ (+ (* m20 x) (* m21 y) (* m22 z)) 1024)))
+        (bufset-i16 screen s
+            (+ middle-x (/ (* (/ (+ (* m00 x) (* m01 y) (* m02 z)) 1024) zoom) dist)))
+        (bufset-i16 screen (+ s 2)
+            (+ middle-y (/ (* (/ (+ (* m10 x) (* m11 y) (* m12 z)) 1024) zoom) dist)))
+        (bufset-i32 screen (+ s 4) dist)
+    })
+})
+
+;; no-compile
+(defun transform-i (part move camera) {
+    (var m00 (bufget-i16 matrix 0))
+    (var m01 (bufget-i16 matrix 2))
+    (var m02 (bufget-i16 matrix 4))
+    (var m10 (bufget-i16 matrix 6))
+    (var m11 (bufget-i16 matrix 8))
+    (var m12 (bufget-i16 matrix 10))
+    (var m20 (bufget-i16 matrix 12))
+    (var m21 (bufget-i16 matrix 14))
+    (var m22 (bufget-i16 matrix 16))
+
+    (looprange i (bufget-u16 parts (* part 8)) (bufget-u16 parts (+ (* part 8) 2)) {
+        (var p (* i 6))
+        (var s (* i 8))
+        (var x (bufget-i16 points p))
+        (var y (bufget-i16 points (+ p 2)))
+        (var z (+ (bufget-i16 points (+ p 4)) move))
+        (var dist (+ camera (/ (+ (* m20 x) (* m21 y) (* m22 z)) 1024)))
+        (bufset-i16 screen s
+            (+ middle-x (/ (* (/ (+ (* m00 x) (* m01 y) (* m02 z)) 1024) zoom) dist)))
+        (bufset-i16 screen (+ s 2)
+            (+ middle-y (/ (* (/ (+ (* m10 x) (* m11 y) (* m12 z)) 1024) zoom) dist)))
+        (bufset-i32 screen (+ s 4) dist)
+    })
+})
+
+; Calculate the colors of the faces of a part that are seen and add them to the list res.
+; Every value in it has the order and the distance for sorting and the number of the face.
+(defun shade (part res) {
+    (var ax (bufget-i16 light 0))
+    (var ay (bufget-i16 light 2))
+    (var az (bufget-i16 light 4))
+    (var bx (bufget-i16 light 6))
+    (var by (bufget-i16 light 8))
+    (var bz (bufget-i16 light 10))
+    (var hx (bufget-i16 light 12))
+    (var hy (bufget-i16 light 14))
+    (var hz (bufget-i16 light 16))
+
+    (looprange f (bufget-u16 parts (+ (* part 8) 4)) (bufget-u16 parts (+ (* part 8) 6)) {
+        (var q (* f 8))
+        (var a (bufget-u16 quads q))
+        (var b (bufget-u16 quads (+ q 2)))
+        (var c (bufget-u16 quads (+ q 4)))
+        (var d (bufget-u16 quads (+ q 6)))
+
+        ; From the two diagonals, as the corners go around in the other direction
+        ; when a face points away
+        (if (< (* (- (bufget-i16 screen c) (bufget-i16 screen a))
+                  (- (bufget-i16 screen (+ d 2)) (bufget-i16 screen (+ b 2))))
+               (* (- (bufget-i16 screen (+ c 2)) (bufget-i16 screen (+ a 2)))
+                  (- (bufget-i16 screen d) (bufget-i16 screen b)))) {
+            (var n (* f 6))
+            (var nx (bufget-i16 normals n))
+            (var ny (bufget-i16 normals (+ n 2)))
+            (var nz (bufget-i16 normals (+ n 4)))
+
+            ; A warm light from the top left, a blue one from the right and a reflection
+            (var warm (/ (+ (* nx ax) (* ny ay) (* nz az)) 1024))
+            (var cold (/ (+ (* nx bx) (* ny by) (* nz bz)) 1024))
+            (var shine (/ (+ (* nx hx) (* ny hy) (* nz hz)) 1024))
+            (if (< warm 0) (setq warm 0))
+            (if (< cold 0) (setq cold 0))
+            (if (< shine 700) (setq shine 0) {
+                ; To the power of 16
+                (setq shine (/ (* shine shine) 1024))
+                (setq shine (/ (* shine shine) 1024))
+                (setq shine (/ (* shine shine) 1024))
+                (setq shine (/ (* shine shine) 1024))
+            })
+
+            (var paint (bufget-u16 paints (* f 2)))
+            (var glow 0)
+            (if (< paint 144) { (setq glow 480) (setq cold (/ cold 4)) }) ; The coils are bright without light
+            (var red (+ (* (bufget-i16 palette paint) (+ 300 glow warm (/ cold 4))) (* shine 90)))
+            (var green (+ (* (bufget-i16 palette (+ paint 2)) (+ 300 glow (/ (* warm 7) 8) (/ cold 2))) (* shine 85)))
+            (var blue (+ (* (bufget-i16 palette (+ paint 4)) (+ 330 glow (/ (* warm 3) 4) cold)) (* shine 80)))
+
+            ; 261120 is 255 * 1024
+            (bufset-u32 colors (* f 4) (+
+                (* (if (> red 261120) 255 (/ red 1024)) 65536)
+                (* (if (> green 261120) 255 (/ green 1024)) 256)
+                (if (> blue 261120) 255 (/ blue 1024))))
+
+            (var depth (/ (+ (bufget-i32 screen (+ a 4)) (bufget-i32 screen (+ b 4))
+                             (bufget-i32 screen (+ c 4)) (bufget-i32 screen (+ d 4))) 8))
+            (setq res (cons (+ (* (+ (* (bufget-u8 orders f) 8192) depth) 512) f) res))
+        })
+    })
+    res
+})
+
+;; no-compile
+(defun shade-i (part res) {
+    (var ax (bufget-i16 light 0))
+    (var ay (bufget-i16 light 2))
+    (var az (bufget-i16 light 4))
+    (var bx (bufget-i16 light 6))
+    (var by (bufget-i16 light 8))
+    (var bz (bufget-i16 light 10))
+    (var hx (bufget-i16 light 12))
+    (var hy (bufget-i16 light 14))
+    (var hz (bufget-i16 light 16))
+
+    (looprange f (bufget-u16 parts (+ (* part 8) 4)) (bufget-u16 parts (+ (* part 8) 6)) {
+        (var q (* f 8))
+        (var a (bufget-u16 quads q))
+        (var b (bufget-u16 quads (+ q 2)))
+        (var c (bufget-u16 quads (+ q 4)))
+        (var d (bufget-u16 quads (+ q 6)))
+
+        ; From the two diagonals, as the corners go around in the other direction
+        ; when a face points away
+        (if (< (* (- (bufget-i16 screen c) (bufget-i16 screen a))
+                  (- (bufget-i16 screen (+ d 2)) (bufget-i16 screen (+ b 2))))
+               (* (- (bufget-i16 screen (+ c 2)) (bufget-i16 screen (+ a 2)))
+                  (- (bufget-i16 screen d) (bufget-i16 screen b)))) {
+            (var n (* f 6))
+            (var nx (bufget-i16 normals n))
+            (var ny (bufget-i16 normals (+ n 2)))
+            (var nz (bufget-i16 normals (+ n 4)))
+
+            ; A warm light from the top left, a blue one from the right and a reflection
+            (var warm (/ (+ (* nx ax) (* ny ay) (* nz az)) 1024))
+            (var cold (/ (+ (* nx bx) (* ny by) (* nz bz)) 1024))
+            (var shine (/ (+ (* nx hx) (* ny hy) (* nz hz)) 1024))
+            (if (< warm 0) (setq warm 0))
+            (if (< cold 0) (setq cold 0))
+            (if (< shine 700) (setq shine 0) {
+                ; To the power of 16
+                (setq shine (/ (* shine shine) 1024))
+                (setq shine (/ (* shine shine) 1024))
+                (setq shine (/ (* shine shine) 1024))
+                (setq shine (/ (* shine shine) 1024))
+            })
+
+            (var paint (bufget-u16 paints (* f 2)))
+            (var glow 0)
+            (if (< paint 144) { (setq glow 480) (setq cold (/ cold 4)) }) ; The coils are bright without light
+            (var red (+ (* (bufget-i16 palette paint) (+ 300 glow warm (/ cold 4))) (* shine 90)))
+            (var green (+ (* (bufget-i16 palette (+ paint 2)) (+ 300 glow (/ (* warm 7) 8) (/ cold 2))) (* shine 85)))
+            (var blue (+ (* (bufget-i16 palette (+ paint 4)) (+ 330 glow (/ (* warm 3) 4) cold)) (* shine 80)))
+
+            ; 261120 is 255 * 1024
+            (bufset-u32 colors (* f 4) (+
+                (* (if (> red 261120) 255 (/ red 1024)) 65536)
+                (* (if (> green 261120) 255 (/ green 1024)) 256)
+                (if (> blue 261120) 255 (/ blue 1024))))
+
+            (var depth (/ (+ (bufget-i32 screen (+ a 4)) (bufget-i32 screen (+ b 4))
+                             (bufget-i32 screen (+ c 4)) (bufget-i32 screen (+ d 4))) 8))
+            (setq res (cons (+ (* (+ (* (bufget-u8 orders f) 8192) depth) 512) f) res))
+        })
+    })
+    res
+})
+
+(defun draw-faces (faces)
+    (loopforeach i faces {
+        (var f (mod i 512))
+        (var q (* f 8))
+        (var a (bufget-u16 quads q))
+        (var b (bufget-u16 quads (+ q 2)))
+        (var c (bufget-u16 quads (+ q 4)))
+        (var d (bufget-u16 quads (+ q 6)))
+        (var ax (bufget-i16 screen a))
+        (var ay (bufget-i16 screen (+ a 2)))
+        (var cx (bufget-i16 screen c))
+        (var cy (bufget-i16 screen (+ c 2)))
+        (var color (bufget-u32 colors (* f 4)))
+        (img-triangle scene ax ay (bufget-i16 screen b) (bufget-i16 screen (+ b 2)) cx cy color '(filled))
+        (img-triangle scene ax ay cx cy (bufget-i16 screen d) (bufget-i16 screen (+ d 2)) color '(filled))
+    })
+)
+
+; Set the matrix and the lights for a part that is rotated by angle around the axis, with
+; the camera turned by turn and tilt. The lights are rotated the other way instead of all
+; faces.
+(defun set-matrix (angle turn tilt) {
+    (var c (cos angle))
+    (var s (sin angle))
+    (var sb (sin turn))
+    (var cb (cos turn))
+    (var sa (sin tilt))
+    (var ca (cos tilt))
+    (var rows (map (fn (r) {
+        (var (x y z) r)
+        (list (+ (* x c) (* y s)) (- (* y c) (* x s)) z)
+    }) (list (list cb 0.0 sb) (list (* sb sa) ca (- (* cb sa))) (list (- (* sb ca)) sa (* cb ca)))))
+    (var ((m00 m01 m02) (m10 m11 m12) (m20 m21 m22)) rows)
+
+    (var ind 0)
+    (loopforeach v (list m00 m01 m02 m10 m11 m12 m20 m21 m22) {
+        (bufset-i16 matrix ind (to-i (* 1024.0 v)))
+        (setq ind (+ ind 2))
+    })
+    (setq ind 0)
+    (loopforeach l '((-0.52 -0.62 -0.59) (0.85 0.10 -0.52) (-0.29 -0.35 -0.89)) {
+        (var (x y z) l)
+        (loopforeach v (list
+            (+ (* m00 x) (* m10 y) (* m20 z))
+            (+ (* m01 x) (* m11 y) (* m21 z))
+            (+ (* m02 x) (* m12 y) (* m22 z))) {
+            (bufset-i16 light ind (to-i (* 1024.0 v)))
+            (setq ind (+ ind 2))
+        })
+    })
+})
+
+; The motor. The angle is that of the bell, and the electrical one is 7 times as large as
+; there are 7 pairs of magnets.
+(def motor-angle 0.0)
+(def motor-speed 0.0)   ; Turns per second, 100 times slower than shown
+(def motor-current 0.0) ; -1.0 to 1.0, negative brakes when it runs forwards
+(def throttle 0.4)      ; -1.0 to 1.0
+(def opened 0.0)        ; 0.0 to 1.0
+(def open-wanted nil)
+
+(defun clamp (v lim) (cond ((> v lim) lim) ((< v (- lim)) (- lim)) (t v)))
+
+; Current that is needed to keep the speed
+(defun drag () (+ (* 0.8 motor-speed) (* 0.25 (clamp (* 8.0 motor-speed) 1.0))))
+
+(defun run-motor (dt) {
+    (setq motor-current (clamp (+ (* 4.0 (- (* 0.55 throttle) motor-speed)) (drag)) 1.0))
+    (setq motor-speed (+ motor-speed (* dt 0.35 (- motor-current (drag)))))
+    (setq motor-angle (+ motor-angle (* dt motor-speed 6.283185)))
+    (if (> (abs motor-angle) 6.283185)
+        (setq motor-angle (- motor-angle (* 6.283185 (to-i (/ motor-angle 6.283185))))))
+    (setq opened (+ opened (clamp (- (if open-wanted 1.0 0.0) opened) (* 0.7 dt))))
+})
+
+; Current in a phase at an electrical angle, so that the coils pull 90 degrees ahead of
+; the magnets
+(defun phase-current (phase angle)
+    (* motor-current (sin (- angle 0.261799 (* 2.094395 phase))))
+)
+
+(defun paint-coils () {
+    (var i 0)
+    (loopforeach w windings {
+        (var (phase direction) w)
+        (var current (phase-current phase (* 7.0 motor-angle)))
+        (set-paint i (color-mix 0x282420 (ix phase-colors phase) (+ 0.12 (* 0.88 (abs current)))))
+        (var pole (* current direction))
+        (set-paint (+ i 12) (color-mix 0x70747E (if (> pole 0.0) color-north color-south) (abs pole)))
+        (setq i (+ i 1))
+    })
+})
+
+; The currents and the arrows below the motor
+(defun draw-currents () {
+    (var angle (* 7.0 motor-angle))
+    (looprange phase 0 3 {
+        (var color (ix phase-colors phase))
+        (var x0 nil)
+        (var y0 0)
+        (loopfor x 0 (<= x 400) (+ x 10) {
+            (var y (- 244 (to-i (* 26.0 (phase-current phase (- angle (* (- 400 x) 0.032)))))))
+            (if x0 (img-line scene x0 y0 x y color '(thickness 1)))
+            (setq x0 x)
+            (setq y0 y)
+        })
+        (img-circle scene 400 y0 3 0xFFFFFF '(filled))
+    })
+    (draw-arrow angle 24.0 color-north)
+    (draw-arrow (+ angle (if (> motor-current 0.0) 1.570796 -1.570796)) (* 24.0 (abs motor-current)) 0xFFFFFF)
+})
+
+(defun draw-arrow (angle len color) {
+    (var c (cos angle))
+    (var s (sin angle))
+    (var at (fn (along side) (list
+        (to-i (+ 444.0 (- (* c along) (* s side))))
+        (to-i (+ 244.0 (* s along) (* c side))))))
+    (var (x0 y0) (at (* 0.6 len) 0.0))
+    (var (x1 y1) (at len 0.0))
+    (var (x2 y2) (at (* 0.55 len) 5.0))
+    (var (x3 y3) (at (* 0.55 len) -5.0))
+    (img-line scene 444 244 x0 y0 color '(thickness 1))
+    (if (> len 6.0) (img-triangle scene x1 y1 x2 y2 x3 y3 color '(filled)))
+})
+
+(def use-bytecode t)
+
+; Frames per second and milliseconds for transform and shade in each frame, with
+; bytecode and interpreted. They are nil until they have been measured.
+(def stats (list nil nil))
+
+(defun text (img x y color str align)
+    (img-text img x y color -1 font str '(scale 2) align)
+)
+
+(defun draw-stats (x name color ind) {
+    (var active (eq use-bytecode (= ind 0)))
+    (var values (ix stats ind))
+    (if active (img-rectangle panel (- x 103) 0 206 42 color '(rounded 8) '(thickness 2)))
+    (text panel x 5 color name '(align center))
+    (text panel x 23 (if active color-text color-dim) (if values
+        (str-merge (str-from-n (first values) "%.1f fps ") (str-from-n (second values) "math %.0f ms"))
+        (if active "Measuring" "Not run yet")) '(align center))
+})
+
+(defun draw-panel () {
+    (img-clear panel 0x020308)
+    (draw-stats 104 "BYTECODE" color-bytecode 0)
+    (draw-stats 376 "INTERPRETED" color-interpreted 1)
+
+    ; How much faster the math is
+    (var a (ix stats 0))
+    (var b (ix stats 1))
+    (text panel 240 5 color-text
+        (if (and a b) (str-from-n (/ (second b) (second a)) "%.1fx") "Button") '(align center))
+    (text panel 240 23 color-dim (if (and a b) "math" "3") '(align center))
+    (disp-render panel 0 scene-height)
+})
+
+(defun smooth (k) (* k k (- 3.0 (* 2.0 k))))
+
+; Draw a frame and return the seconds that the math took
+(defun draw-motor (time compiled) {
+    (var start (systime))
+    (var open (smooth opened))
+    (var turn (+ 0.62 (* 0.30 open) (* 0.10 (sin (* 0.5 time)))))
+    (var tilt (+ 0.24 (* 0.05 (sin (* 0.37 time)))))
+    (var camera (to-i (* 1024 (+ 5.6 (* 2.0 open)))))
+    (var faces nil)
+    ; The base and the stator do not rotate, and they are not seen when the motor is closed
+    (looprange part (if (> open 0.0) 0 part-ring) 4 {
+        (if (= part part-base) (set-matrix 0.0 turn tilt))
+        (if (= part part-ring) (set-matrix motor-angle turn tilt))
+        (var move (to-i (* 1024 open (ix part-moves part))))
+        (if compiled {
+            (transform part move camera)
+            (setq faces (shade part faces))
+        } {
+            (transform-i part move camera)
+            (setq faces (shade-i part faces))
+        })
+    })
+    (setq faces (sort > faces))
+    (var math (secs-since start))
+
+    (bufcpy scene 5 scene-back 5 (* scene-height width 2))
+    (draw-faces faces)
+    (draw-currents)
+    (text scene 8 6 color-text (str-from-n (to-i (* 6000.0 motor-speed)) "%d rpm") '(align left))
+    (text scene 8 24 color-dim "100x slower" '(align left))
+    (text scene 472 6 color-text (str-from-n (to-i (* 100.0 motor-current)) "%d A") '(align right))
+    (var percent (to-i (+ (* 100.0 throttle) (if (< throttle 0.0) -0.5 0.5))))
+    (text scene 472 24 color-dim (str-from-n percent "Throttle %d %%") '(align right))
+    (disp-render scene 0 0)
+    math
+})
+
+; The number of the button that is pressed, or nil
+(defun button-pressed () {
+    ; The buttons share pins with USB
+    (if (connected-usb) nil {
+        (btn-pull-en t)
+        (sleep 0.03)
+        (var (a b) (btn-read))
+        (btn-pull-en nil)
+        (cond
+            ((< a 0.3) 3)
+            ((and (>= b 0.2) (< b 0.57)) 0)
+            ((and (>= b 0.57) (< b 1.0)) 1)
+            ((and (>= b 1.0) (< b 1.6)) 2))
+    })
+})
+
+(def button-time nil) ; When the motor was controlled with a button
+
+(loopwhile-thd ("Buttons" 150) t {
+    (var button (button-pressed))
+    (if button {
+        (cond
+            ((= button 0) (setq throttle (clamp (- throttle 0.2) 1.0)))
+            ((= button 1) (setq open-wanted (not open-wanted)))
+            ((= button 2) (setq throttle (clamp (+ throttle 0.2) 1.0)))
+            (t (setq use-bytecode (not use-bytecode))))
+        (if (!= button 3) (setq button-time (systime)))
+        (loopwhile (button-pressed) (sleep 0.02))
+    })
+    (sleep 0.02)
+})
+
+; What the motor does by itself: until when, throttle and open
+(def program '((4.0 0.4 nil) (8.0 1.0 nil) (12.0 1.0 t) (16.0 0.3 t) (21.0 -0.6 t) (25.0 -0.6 nil)))
+
+(defun run-program (time) {
+    (var at (mod (to-i (* time 1000.0)) 25000))
+    (var step (first (filter (fn (s) (< at (* 1000.0 (first s)))) program)))
+    (setq throttle (second step))
+    (setq open-wanted (third step))
+})
+
+(build-motor)
+(draw-back)
+
+(def started (systime))
+(def last-frame (systime))
+(loopwhile-thd ("Scene" 250) t {
+    (var compiled use-bytecode)
+    (draw-panel)
+
+    (var frames 0)
+    (var math-time 0.0)
+    (var frame-time 0.0)
+    (var shown (systime))
+
+    ; Until button 3 is pressed
+    (loopwhile (eq compiled use-bytecode) {
+        (var frame-start (systime))
+        (var time (secs-since started))
+        (if (or (not button-time) (> (secs-since button-time) 20.0)) (run-program time))
+
+        ; In short steps, so that it also works with few frames per second
+        (var dt (secs-since last-frame))
+        (setq last-frame (systime))
+        (looprange i 0 5 (run-motor (* 0.2 dt)))
+        (paint-coils)
+        (setq math-time (+ math-time (draw-motor time compiled)))
+
+        ; Time for the buttons and the REPL
+        (sleep 0.001)
+
+        (setq frames (+ frames 1))
+        (setq frame-time (+ frame-time (secs-since frame-start)))
+        (if (> (secs-since shown) 1.0) {
+            (setix stats (if compiled 0 1) (list (/ frames frame-time) (/ (* 1000.0 math-time) frames)))
+            (draw-panel)
+            (setq shown (systime))
+        })
+    })
+})

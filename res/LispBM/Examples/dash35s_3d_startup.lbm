@@ -1,0 +1,634 @@
+; A startup animation with the VESC logo for the Dash35S that ends in a dashboard. The
+; logo flies in and light moves over it. Then it breaks up, and every piece flies to its
+; place as a segment of the gauges. They go to zero once and show the values of the ESC
+; after that.
+;
+; The values are read from the status messages of the first ESC on the CAN-bus, so
+; CAN Status Messages 1 to 5 have to be enabled on it. Without an ESC the gauges show
+; made-up values and DEMO.
+;
+; Buttons:
+; 0: Show the animation again
+; 1: Switch between km/h and mph
+;
+; To run it without a display, select the simulated Dash35S with the arrow at
+; the Upload button. The simulated vehicle has an ESC.
+
+(disp-reset)
+(disp-orientation 3)
+(disp-set-bl 70)
+
+; Settings of the vehicle, as the status messages have the ERPM and the voltage
+(def motor-poles 14)
+(def gear-ratio 3.0)
+(def wheel-diameter 0.083) ; Meters
+(def battery-cells 12)
+(def speed-max 50)         ; End of the speedometer in km/h or mph
+(def power-max 1500)       ; End of the power gauge in watts
+
+(def color-text 0xE8ECF4)
+(def color-dim 0x8C98B8)
+(def color-off 0x1A2036)   ; Segments that are off
+(def color-top 0x03040A)   ; Background at the top and at the bottom
+(def color-bottom 0x0C1228)
+
+; Letters of 5 x 7 pixels in the format of img-text, starting at the space
+(def font [
+    5 7 91 1
+    0 0 0 0 0 132 16 2 8 0 74 1 0 0 0 74 125 245 149 2 196 23 71 31 1
+    115 33 34 116 6 38 21 83 147 5 132 0 0 0 0 136 8 33 8 2 130 32 132 136 0
+    64 145 79 20 0 128 144 79 8 0 0 0 192 136 0 0 128 15 0 0 0 0 0 140 1
+    16 33 34 68 0 46 230 58 163 3 196 16 66 136 3 46 66 38 194 7 46 66 7 163 3
+    76 165 244 17 2 63 60 8 163 3 46 132 23 163 3 31 34 34 132 0 46 70 23 163 3
+    46 70 15 161 3 192 24 96 12 0 192 24 96 68 0 136 136 32 8 2 0 124 240 1 0
+    130 32 136 136 0 46 66 68 0 1 46 246 218 130 3 68 197 248 99 4 47 198 23 227 3
+    46 134 16 162 3 47 198 24 227 3 63 132 23 194 7 63 132 23 66 0 46 134 30 163 7
+    49 198 31 99 4 142 16 66 136 3 28 33 132 146 1 49 149 81 82 4 33 132 16 194 7
+    113 215 24 99 4 113 214 28 99 4 46 198 24 163 3 47 198 23 66 0 46 198 88 179 3
+    47 198 87 82 4 46 6 7 163 3 159 16 66 8 1 49 198 24 163 3 49 198 168 20 1
+    49 198 90 119 4 49 42 162 98 4 49 42 66 8 1 31 34 34 194 7 78 8 33 132 3
+    33 8 130 32 4 14 33 132 144 3 68 69 0 0 0 0 0 0 192 7 134 32 0 0 0
+    0 56 232 163 7 33 188 24 227 3 0 184 16 162 3 16 250 24 163 7 0 184 248 131 3
+    76 136 39 132 0 192 199 232 161 3 33 188 24 99 4 4 24 66 136 3 16 64 8 163 3
+    33 149 81 82 4 134 16 66 136 3 0 172 90 99 4 0 188 24 99 4 0 184 24 163 3
+    224 197 248 66 0 192 199 232 33 4 0 188 24 66 0 0 248 224 224 3 66 60 33 36 3
+    0 196 24 163 7 0 196 24 21 1 0 196 88 171 2 0 68 69 84 4 0 196 232 161 3
+    0 124 68 196 7
+])
+
+(def width 480)
+(def height 320)
+(def scene (img-buffer 'rgb565 width height))
+(def scene-back (img-buffer 'rgb565 width height))
+
+; The gauges are rings of segments around the same point. For each gauge the number of
+; segments, the first and the last angle in degrees and the inner and outer radius.
+(def middle-x 240)
+(def middle-y 150)
+(def gauge-speed 0)
+(def gauge-power 1)
+(def gauge-battery 2)
+(def gauges '((60 135 405 112 134) (24 145 215 172 190) (24 35 -35 172 190)))
+(def gauge-first '(0 60 84)) ; First segment of each gauge
+(def piece-num 108)
+
+; The outline of the logo as strokes, with a color for each. A stroke has x y of its
+; right and left edge for each place along it, where the logo is 1007 wide.
+(def strokes '(
+    (0xF55F22 (
+        0 138 0 138  42 138 39 50  60 138 53 42  83 138 70 50
+        97 146 101 120  118 194 117 127  140 243 135 111  155 249 142 95
+        170 242 150 77  197 181 165 42  224 120 180 8  245 73 190 1
+        277 1 277 1
+    ))
+    (0xEBEBEB (
+        297 54 338 54  302 66 347 61  325 123 369 116  352 192 390 171
+        372 213 395 176  399 220 399 177  430 210 403 176  448 187 408 169
+        465 142 427 121  483 97 446 74  483 97 472 55  526 97 520 54
+        568 97 568 54  653 97 653 54
+    ))
+    (0xEBEBEB (
+        653 115 653 159  577 115 577 159  502 115 545 159  501 174 545 174
+        512 206 545 176  540 220 547 176  630 220 630 176  715 220 715 176
+        797 220 792 176  822 208 792 176  835 183 792 173  835 152 792 162
+        822 127 792 159  797 115 788 159  714 115 707 158  714 113 685 148
+        714 110 671 121  714 102 671 91  714 99 683 66  714 97 707 54
+        772 97 772 54  830 97 830 54
+    ))
+    (0xEBEBEB (
+        1007 54 1007 97  950 54 950 97  889 54 896 97  865 67 896 99
+        853 90 896 104  853 137 896 137  853 184 896 170  866 208 896 174
+        891 220 896 176  950 220 950 176  1007 220 1007 176
+    ))
+))
+(def logo-scale (/ 1.0 335.0))
+(def logo-depth 0.08)
+(def camera-dist 5.0)
+(def zoom 620.0)
+
+; For each piece the 4 corners in the logo as x y in i16, where 1024 is 1.0
+(def homes (bufcreate (* piece-num 16)))
+(def home-colors (bufcreate (* piece-num 4)))
+(def ends (bufcreate piece-num)) ; 1 if a stroke starts at the piece, 2 if it ends there
+
+; The corners of the segments that the pieces become, as x y in f32 on the display
+(def goals (bufcreate (* piece-num 32)))
+(def shown (bufcreate (* piece-num 4))) ; Color of each segment on the display
+
+; The way of each piece from the logo to its segment in i16, where 16 is a pixel: the
+; middle at the start and at the end, how far it flies off and the 4 corners seen from the
+; middle at the start and at the end
+(def ways (bufcreate (* piece-num 44)))
+
+(def corners (bufcreate 32)) ; Of the piece that is drawn as x y in i16, front and back
+
+(defun smooth (k) (cond ((< k 0.0) 0.0) ((> k 1.0) 1.0) (t (* k k (- 3.0 (* 2.0 k))))))
+
+; Every piece is a list with x (for sorting), color, ends and the corners
+(defun build-pieces () {
+    (var pieces nil)
+    (loopforeach stroke strokes {
+        (var edges (second stroke))
+        (var end 1)
+        (loopwhile (> (length edges) 4) {
+            (if (= (length edges) 8) (setq end (+ end 2)))
+            (setq pieces (cons (make-piece (first stroke) end (take edges 8)) pieces))
+            (setq edges (drop edges 4))
+            (setq end 0)
+        })
+    })
+
+    ; Split the longest piece until there is one for each segment
+    (loopwhile (< (length pieces) piece-num) {
+        (setq pieces (sort (fn (a b) (> (first a) (first b))) pieces))
+        (var (size x color end c) (first pieces))
+        (var (x0 y0 x1 y1 x2 y2 x3 y3) c)
+        (var mx0 (* 0.5 (+ x0 x2)))
+        (var my0 (* 0.5 (+ y0 y2)))
+        (var mx1 (* 0.5 (+ x1 x3)))
+        (var my1 (* 0.5 (+ y1 y3)))
+        (setq pieces (append (list
+            (make-piece color (bitwise-and end 1) (list x0 y0 x1 y1 mx0 my0 mx1 my1))
+            (make-piece color (bitwise-and end 2) (list mx0 my0 mx1 my1 x2 y2 x3 y3)))
+            (rest pieces)))
+    })
+
+    ; The pieces to the left go to the power gauge and those to the right to the battery
+    (setq pieces (sort (fn (a b) (< (second a) (second b))) pieces))
+    (var i 0)
+    (loopforeach piece pieces {
+        (var (size x color end c) piece)
+        (var seg (cond ((< i 24) (+ 60 i)) ((< i 84) (- i 24)) (t i)))
+        (var (x0 y0 x1 y1 x2 y2 x3 y3) c)
+        (var at (* seg 16))
+        (loopforeach v (list x0 y0 x1 y1 x3 y3 x2 y2) {
+            (bufset-i16 homes at (to-i (* 1024.0 logo-scale (- v (if (= (mod at 4) 0) 503.0 125.0)))))
+            (setq at (+ at 2))
+        })
+        (bufset-u32 home-colors (* seg 4) color)
+        (bufset-u8 ends seg end)
+        (setq i (+ i 1))
+    })
+})
+
+(defun make-piece (color end c) {
+    (var (x0 y0 x1 y1 x2 y2 x3 y3) c)
+    (var size (+ (abs (- x0 x2)) (abs (- y0 y2)) (abs (- x1 x3)) (abs (- y1 y3))))
+    (list size (+ x0 x1 x2 x3) color end c)
+})
+
+(defun build-goals () {
+    (var seg 0)
+    (loopforeach gauge gauges {
+        (var (num from to inner outer) gauge)
+        (var step (/ (to-float (- to from)) num))
+        (looprange i 0 num {
+            (var a (+ from (* step i)))
+            (var b (+ a (* step 0.72))) ; With a gap to the next one
+            (var at (* seg 32))
+            (loopforeach p (list (list a inner) (list a outer) (list b outer) (list b inner)) {
+                (var angle (* 0.0174533 (first p)))
+                (bufset-f32 goals at (+ middle-x (* (second p) (cos angle))))
+                (bufset-f32 goals (+ at 4) (+ middle-y (* (second p) (sin angle))))
+                (setq at (+ at 8))
+            })
+            (setq seg (+ seg 1))
+        })
+    })
+})
+
+(defun build-ways () {
+    (var front (* 16.0 (/ zoom (- camera-dist logo-depth))))
+    (looprange i 0 piece-num {
+        (var at (* i 44))
+        (var put (fn (v) { (bufset-i16 ways at (to-i v)) (setq at (+ at 2)) }))
+        (var start (map (fn (j) (* front (/ (bufget-i16 homes (+ (* i 16) (* j 2))) 1024.0))) (range 8)))
+        (var goal (map (fn (j) (* 16.0 (bufget-f32 goals (+ (* i 32) (* j 4))))) (range 8)))
+        (var center (fn (c) (list (* 0.5 (+ (ix c 0) (ix c 4))) (* 0.5 (+ (ix c 1) (ix c 5))))))
+        (var (sx sy) (center start))
+        (var (gx gy) (center goal))
+        (var angle (* 2.39996 i))
+        (loopforeach v (list (+ (* 16 middle-x) sx) (+ (* 16 middle-y) sy) gx gy
+            (* 1120 (cos angle)) (* 960 (sin angle))) (put v))
+        (looprange j 0 4 {
+            (put (- (ix start (* j 2)) sx))
+            (put (- (ix start (+ (* j 2) 1)) sy))
+            (put (- (ix goal (* j 2)) gx))
+            (put (- (ix goal (+ (* j 2) 1)) gy))
+        })
+    })
+})
+
+(defun draw-back () {
+    (looprange y 0 height
+        (img-line scene-back 0 y width y (color-mix color-top color-bottom (/ (to-float y) height))))
+    (looprange i 0 70
+        (img-setpix scene-back (mod (+ (* i 197) (* i i 31)) width) (mod (+ (* i 83) (* i i 7)) height)
+            (ix '(0x20283C 0x303A54 0x505C80) (mod i 3))))
+})
+
+; Draw a face between 4 of the corners if it is seen from the outside
+(defun draw-face (a b c d color) {
+    (var ax (bufget-i16 corners a))
+    (var ay (bufget-i16 corners (+ a 2)))
+    (var bx (bufget-i16 corners b))
+    (var by (bufget-i16 corners (+ b 2)))
+    (var cx (bufget-i16 corners c))
+    (var cy (bufget-i16 corners (+ c 2)))
+    (var dx (bufget-i16 corners d))
+    (var dy (bufget-i16 corners (+ d 2)))
+    (if (< (* (- cx ax) (- dy by)) (* (- cy ay) (- dx bx))) {
+        (img-triangle scene ax ay bx by cx cy color '(filled))
+        (img-triangle scene ax ay cx cy dx dy color '(filled))
+    })
+})
+
+; Draw the logo as a solid shape, where away is how far away it is and glint where the
+; light is
+(defun draw-logo (turn tilt away glint) {
+    (var sb (sin turn))
+    (var cb (cos turn))
+    (var sa (sin tilt))
+    (var ca (cos tilt))
+
+    ; The rotation as integers where 1024 is 1.0, and how far the back is from the front
+    (var m00 (to-i (* 1024 cb)))
+    (var m10 (to-i (* 1024 sb sa)))
+    (var m11 (to-i (* 1024 ca)))
+    (var m20 (to-i (* -1024 sb ca)))
+    (var m21 (to-i (* 1024 sa)))
+    (var depth-x (to-i (* 1024 logo-depth sb)))
+    (var depth-y (to-i (* -1024 logo-depth cb sa)))
+    (var depth-z (to-i (* 1024 logo-depth cb ca)))
+    (var camera (to-i (* 1024 (+ camera-dist away))))
+    (var zoom-i (to-i zoom))
+    (setq glint (to-i (* 1024 glint)))
+
+    ; The pieces that are furthest away first
+    (var order nil)
+    (looprange i 0 piece-num {
+        (var at (* i 16))
+        (var x (+ (bufget-i16 homes at) (bufget-i16 homes (+ at 8))))
+        (var y (+ (bufget-i16 homes (+ at 2)) (bufget-i16 homes (+ at 10))))
+        (var px (/ (* m00 x) 2048))
+        (var py (/ (+ (* m10 x) (* m11 y)) 2048))
+        (var pz (/ (+ (* m20 x) (* m21 y)) 2048))
+        ; About the distance, where those to the side are slightly further away
+        (var dist (+ (* 8 (+ camera pz)) (/ (+ (* px px) (* py py)) (/ camera 4))))
+        (setq order (cons (+ (* dist 128) i) order))
+    })
+
+    (var facing (abs (* cb ca)))
+    (var shades (map (fn (color) (map (fn (k) (color-mix 0x05060A color k))
+        (list (+ 0.24 (* 0.64 facing)) (- 0.62 (* 0.3 facing)) 0.22 (+ 0.2 (* 0.5 facing)))))
+        '(0xF55F22 0xEBEBEB)))
+
+    (loopforeach o (sort > order) {
+        (var i (mod o 128))
+        (var at (* i 16))
+        (looprange j 0 4 {
+            (var x (bufget-i16 homes (+ at (* j 4))))
+            (var y (bufget-i16 homes (+ at (* j 4) 2)))
+            (var px (/ (* m00 x) 1024))
+            (var py (/ (+ (* m10 x) (* m11 y)) 1024))
+            (var pz (+ camera (/ (+ (* m20 x) (* m21 y)) 1024)))
+            (var near (- pz depth-z))
+            (var far (+ pz depth-z))
+            (bufset-i16 corners (* j 4) (+ middle-x (/ (* zoom-i (- px depth-x)) near)))
+            (bufset-i16 corners (+ (* j 4) 2) (+ middle-y (/ (* zoom-i (- py depth-y)) near)))
+            (bufset-i16 corners (+ (* j 4) 16) (+ middle-x (/ (* zoom-i (+ px depth-x)) far)))
+            (bufset-i16 corners (+ (* j 4) 18) (+ middle-y (/ (* zoom-i (+ py depth-y)) far)))
+        })
+
+        (var (lit dark darker back) (ix shades (if (= (bufget-u32 home-colors (* i 4)) 0xF55F22) 0 1)))
+        (var near (abs (- (+ (bufget-i16 homes at) (/ (bufget-i16 homes (+ at 2)) 2)) glint)))
+        (if (< near 400) (setq lit (color-mix lit 0xFFFFFF (- 0.9 (* near 0.00225)))))
+        (var end (bufget-u8 ends i))
+
+        (draw-face 16 20 24 28 back)
+        (draw-face 0 16 28 12 dark)    ; Along the stroke
+        (draw-face 4 8 24 20 dark)
+        (if (= (mod end 2) 1) (draw-face 0 4 20 16 darker))
+        (if (>= end 2) (draw-face 8 12 28 24 darker))
+        (draw-face 0 12 8 4 lit)       ; Front
+    })
+})
+
+; Draw the pieces on their way from the logo to the gauges, time seconds after the start
+(defun draw-pieces (time) {
+    (looprange i 0 piece-num {
+        (var luck (mod (* i 37) piece-num))
+        (var part (smooth (/ (- time (* 0.0065 luck)) 1.3)))
+        (var k (to-i (* 1024 part)))
+        (var burst (/ (* k (- 1024 k)) 256))
+        (var at (* i 44))
+
+        ; The middle of the piece
+        (var x (bufget-i16 ways at))
+        (var y (bufget-i16 ways (+ at 2)))
+        (setq x (+ x (/ (+ (* (- (bufget-i16 ways (+ at 4)) x) k) (* (bufget-i16 ways (+ at 8)) burst)) 1024)))
+        (setq y (+ y (/ (+ (* (- (bufget-i16 ways (+ at 6)) y) k) (* (bufget-i16 ways (+ at 10)) burst)) 1024)))
+
+        ; It turns around once and comes closer
+        (var a (* 6.283185 part (if (= (mod i 2) 0) 1 -1)))
+        (var grow (+ 1024 (/ (* burst luck) 120)))
+        (var c (to-i (* grow (cos a))))
+        (var s (to-i (* grow (sin a))))
+        (looprange j 0 4 {
+            (var from (+ at 12 (* j 8)))
+            (var dx (bufget-i16 ways from))
+            (var dy (bufget-i16 ways (+ from 2)))
+            (setq dx (+ dx (/ (* (- (bufget-i16 ways (+ from 4)) dx) k) 1024)))
+            (setq dy (+ dy (/ (* (- (bufget-i16 ways (+ from 6)) dy) k) 1024)))
+            (bufset-i16 corners (* j 4) (/ (+ x (/ (- (* c dx) (* s dy)) 1024)) 16))
+            (bufset-i16 corners (+ (* j 4) 2) (/ (+ y (/ (+ (* s dx) (* c dy)) 1024)) 16))
+        })
+
+        (var color (bufget-u32 home-colors (* i 4)))
+        (if (> k 0) (setq color (color-mix (color-mix color 0xFFFFFF (* 0.0005 burst)) (full-color i) (* part part))))
+        (var ax (bufget-i16 corners 0))
+        (var ay (bufget-i16 corners 2))
+        (var cx (bufget-i16 corners 8))
+        (var cy (bufget-i16 corners 10))
+        (img-triangle scene ax ay (bufget-i16 corners 4) (bufget-i16 corners 6) cx cy color '(filled))
+        (img-triangle scene ax ay cx cy (bufget-i16 corners 12) (bufget-i16 corners 14) color '(filled))
+    })
+})
+
+(defun draw-quad (points color) {
+    (var ((ax ay) (bx by) (cx cy) (dx dy)) points)
+    (img-triangle scene ax ay bx by cx cy color '(filled))
+    (img-triangle scene ax ay cx cy dx dy color '(filled))
+})
+
+; The rest is the dashboard, where only what has changed is drawn and sent to the display
+
+(defun show-part (x y w h) {
+    (var part (img-buffer 'rgb565 w h))
+    (img-blit part scene (- x) (- y) -1)
+    (disp-render part x y)
+})
+
+; Color of a segment that is on, where k is its place in the gauge from 0.0 to 1.0
+(defun segment-color (gauge k)
+    (cond
+        ((= gauge gauge-speed) (cond
+            ((< k 0.5) (color-mix 0x20D0FF 0x5060FF (* 2.0 k)))
+            ((< k 0.8) (color-mix 0x5060FF 0xFF40A0 (/ (- k 0.5) 0.3)))
+            (t (color-mix 0xFF40A0 0xFF5A1E (/ (- k 0.8) 0.2)))))
+        ((= gauge gauge-power) (if power-back 0x30D880 (color-mix 0xFFB030 0xFF5A1E k)))
+        (t (if battery-low 0xFF4030 0x30D880)))
+)
+(def power-back nil)  ; The motor brakes and charges the battery
+(def battery-low nil)
+
+; Color of a piece when all gauges are at the end
+(defun full-color (seg) (cond
+    ((< seg 60) (segment-color gauge-speed (/ seg 60.0)))
+    ((< seg 84) (segment-color gauge-power (/ (- seg 60) 24.0)))
+    (t (segment-color gauge-battery 1.0))
+))
+
+(defun segment-points (seg)
+    (map (fn (j) (list
+        (to-i (bufget-f32 goals (+ (* seg 32) j)))
+        (to-i (bufget-f32 goals (+ (* seg 32) j 4))))) '(0 8 16 24))
+)
+
+; Turn on the segments of a gauge up to a value from 0.0 to 1.0
+(defun show-gauge (gauge value) {
+    (var num (first (ix gauges gauge)))
+    (var first-seg (ix gauge-first gauge))
+    (var on (to-i (+ 0.5 (* value num))))
+    (looprange i 0 num {
+        (var seg (+ first-seg i))
+        (var color (cond
+            ((>= i on) color-off)
+            ((and (= i (- on 1)) (!= gauge gauge-battery)) 0xFFFFFF)
+            (t (segment-color gauge (/ (to-float i) num)))))
+        (if (!= color (bufget-u32 shown (* seg 4))) {
+            (bufset-u32 shown (* seg 4) color)
+            (var points (segment-points seg))
+            (draw-quad points color)
+            (var xs (sort < (map first points)))
+            (var ys (sort < (map second points)))
+            (var x (* 2 (/ (- (first xs) 1) 2)))
+            (var y (- (first ys) 1))
+            (show-part x y (* 2 (/ (+ (- (ix xs 3) x) 4) 2)) (+ (- (ix ys 3) y) 3))
+        })
+    })
+})
+
+; Text on the background, centered at x. It is drawn when it has changed.
+(def texts nil)
+(defun show-text (x y w color scale str) {
+    (var key (+ (* y 1000) x))
+    (var new (list color str))
+    (if (not-eq new (assoc texts key)) {
+        (setq texts (setassoc texts key new))
+        (var img (img-buffer 'rgb565 w (* 8 scale)))
+        (img-blit img scene-back (- (- x (/ w 2))) (- y) -1)
+        (img-text img (/ w 2) 0 color -1 font str (list 'scale scale) '(align center))
+        (disp-render img (- x (/ w 2)) y)
+    })
+})
+
+; Large digits with 7 segments, which are x y x y of a line in a digit
+(def digit-lines '(
+    (6 4 30 4) (32 6 32 30) (32 36 32 60) (6 62 30 62) (4 36 4 60) (4 6 4 30) (6 33 30 33)))
+(def digit-on '(63 6 91 79 102 109 125 7 127 111)) ; One bit for each line
+(def digits (img-buffer 'rgb565 136 70))
+(def digits-shown -1)
+
+(defun show-digits (value) {
+    (if (!= value digits-shown) {
+        (setq digits-shown value)
+        (img-blit digits scene-back -172 -108 -1)
+        (looprange i 0 3 {
+            (var part (ix (list (/ value 100) (/ value 10) value) i))
+            (var on (if (and (= part 0) (< i 2)) 0 (ix digit-on (mod part 10))))
+            ; The ones that are on after the others, as they share corners
+            (looprange lit 0 2
+                (looprange j 0 7 {
+                    (var (x0 y0 x1 y1) (ix digit-lines j))
+                    (if (= lit (mod (shr on j) 2))
+                        ; Slanted to the right
+                        (img-line digits
+                            (+ (* i 44) x0 (/ (- 66 y0) 9)) y0 (+ (* i 44) x1 (/ (- 66 y1) 9)) y1
+                            (if (= lit 1) color-text 0x141A2E) '(thickness 3)))
+                })
+            )
+        })
+        (disp-render digits 172 108)
+    })
+})
+
+(def use-mph nil)
+
+(defun show-values (speed power battery volts temp-esc temp-motor trip demo) {
+    (setq power-back (< power 0.0))
+    (setq battery-low (< battery 0.2))
+    (if use-mph (setq speed (* 0.621371 speed)))
+    (show-gauge gauge-speed (limit (/ speed speed-max)))
+    (show-gauge gauge-power (limit (/ (abs power) power-max)))
+    (show-gauge gauge-battery (limit battery))
+    (show-digits (to-i (+ 0.5 speed)))
+    (show-text 240 190 60 color-dim 2 (if use-mph "mph" "km/h"))
+    (show-text 76 262 100 color-text 2 (str-from-n (* 10 (to-i (/ power 10.0))) "%d W"))
+    (show-text 404 262 100 color-text 2 (str-from-n (to-i (* 100.0 (limit battery))) "%d %%"))
+    (show-text 60 296 116 color-dim 2 (str-from-n (to-i temp-esc) "ESC %d C"))
+    (show-text 180 296 116 color-dim 2 (str-from-n (to-i temp-motor) "MOT %d C"))
+    (show-text 300 296 116 color-dim 2 (str-from-n volts "%.1f V"))
+    (show-text 420 296 116 color-dim 2 (str-from-n (* trip (if use-mph 0.621371 1.0))
+        (if use-mph "%.1f mi" "%.1f km")))
+    (show-text 240 84 60 0xFFB030 2 (if demo "DEMO" ""))
+})
+
+(defun limit (v) (cond ((< v 0.0) 0.0) ((> v 1.0) 1.0) (t v)))
+
+; A small logo in the gap of the speedometer
+(defun draw-small-logo () {
+    (loopforeach stroke strokes {
+        (var points (map (fn (v) (to-i (+ 0.5 (* v 0.11)))) (second stroke)))
+        (loopwhile (> (length points) 4) {
+            (var (ax ay bx by cx cy dx dy) points)
+            (draw-quad (list (list (+ ax 185) (+ ay 238)) (list (+ bx 185) (+ by 238))
+                (list (+ dx 185) (+ dy 238)) (list (+ cx 185) (+ cy 238))) (first stroke))
+            (setq points (drop points 4))
+        })
+    })
+    (show-part 184 236 114 32)
+})
+
+(def replay nil)
+
+(defun intro () {
+    (var start (systime))
+    (var time 0.0)
+    (loopwhile (< time 2.9) {
+        (bufcpy scene 5 scene-back 5 (* width height 2))
+        (var k (- 1.0 (limit (/ time 1.7))))
+        (draw-logo (* 7.0 k k) (* -0.8 k) (* 30.0 k k k) (* 3.4 (- time 2.3)))
+        (disp-render scene 0 0)
+        (sleep 0.001)
+        (setq time (secs-since start))
+    })
+
+    (setq power-back nil)
+    (setq battery-low nil)
+    (setq start (systime))
+    (setq time 0.0)
+    (loopwhile (< time 2.0) {
+        (bufcpy scene 5 scene-back 5 (* width height 2))
+        (draw-pieces time)
+        (disp-render scene 0 0)
+        (sleep 0.001)
+        (setq time (secs-since start))
+    })
+    (bufcpy scene 5 scene-back 5 (* width height 2))
+    (looprange i 0 piece-num (draw-quad (segment-points i) (full-color i)))
+    (disp-render scene 0 0)
+
+    ; Everything else is not on the display yet
+    (setq texts nil)
+    (setq digits-shown -1)
+    (looprange i 0 piece-num (bufset-u32 shown (* i 4) (full-color i)))
+    (draw-small-logo)
+
+    ; The numbers of the speedometer
+    (looprange i 0 6 {
+        (var angle (* 0.0174533 (+ 135 (* 54 i))))
+        (show-text (+ middle-x (to-i (* 94.0 (cos angle)))) (+ middle-y -7 (to-i (* 96.0 (sin angle)))) 24
+            color-dim 2 (str-from-n (/ (* speed-max i) 5)))
+    })
+
+    ; All gauges start at the end and go to 0
+    (setq start (systime))
+    (setq time 0.0)
+    (loopwhile (< time 1.1) {
+        (var k (- 1.0 (smooth (- time 0.1))))
+        (show-gauge gauge-speed k)
+        (show-gauge gauge-power k)
+        (show-gauge gauge-battery k)
+        (show-digits (to-i (* k speed-max)))
+        (sleep 0.01)
+        (setq time (secs-since start))
+    })
+})
+
+; The first ESC that sends status messages, or nil
+(defun find-esc () {
+    (var res nil)
+    (loopforeach id (can-list-devs)
+        (if (and (not res) (< (can-msg-age id 1) 1.0) (>= (can-msg-age id 1) 0.0)) (setq res id)))
+    res
+})
+
+(defun esc-values (id) {
+    (var wheel (/ (* 3.14159 wheel-diameter) gear-ratio)) ; Meters per turn of the motor
+    (var volts (canget-vin id))
+    (list
+        (abs (* 3.6 wheel (/ (canget-rpm id) (* 30.0 motor-poles)))) ; km/h
+        (* volts (canget-current-in id))
+        ; From 3.3 V to 4.2 V for each cell, which is only about right
+        (/ (- (/ volts battery-cells) 3.3) 0.9)
+        volts
+        (canget-temp-fet id)
+        (canget-temp-motor id)
+        (abs (/ (* wheel (canget-dist id)) (* 3000.0 motor-poles)))) ; km
+})
+
+(defun demo-values (time) {
+    (var speed (* 21.0 (- 1.0 (cos (* 0.5 time)))))
+    (list speed (+ 150.0 (* 900.0 (sin (* 0.5 time)))) 0.76 47.2 31.0 42.0 (* time 0.006))
+})
+
+(defun button-pressed () {
+    ; The buttons share pins with USB
+    (if (connected-usb) nil {
+        (btn-pull-en t)
+        (sleep 0.03)
+        (var (a b) (btn-read))
+        (btn-pull-en nil)
+        (cond
+            ((< a 0.3) 3)
+            ((and (>= b 0.2) (< b 0.57)) 0)
+            ((and (>= b 0.57) (< b 1.0)) 1)
+            ((and (>= b 1.0) (< b 1.6)) 2))
+    })
+})
+
+(loopwhile-thd ("Buttons" 150) t {
+    (var button (button-pressed))
+    (if button {
+        (cond
+            ((= button 0) (setq replay t))
+            ((= button 1) (setq use-mph (not use-mph))))
+        (loopwhile (button-pressed) (sleep 0.02))
+    })
+    (sleep 0.02)
+})
+
+(build-pieces)
+(build-goals)
+(build-ways)
+(draw-back)
+
+(loopwhile-thd ("Dash" 250) t {
+    (intro)
+    (setq replay nil)
+    (var start (systime))
+    (var speed 0.0)
+    (var power 0.0)
+    (var battery 0.0)
+    (loopwhile (not replay) {
+        (var id (find-esc))
+        (var values (if id (esc-values id) (demo-values (secs-since start))))
+        ; The gauges follow the values smoothly
+        (setq speed (+ speed (* 0.2 (- (first values) speed))))
+        (setq power (+ power (* 0.2 (- (second values) power))))
+        (setq battery (+ battery (* 0.2 (- (ix values 2) battery))))
+        (apply show-values (append (list speed power battery) (drop values 3) (list (not id))))
+        (sleep 0.04)
+    })
+})

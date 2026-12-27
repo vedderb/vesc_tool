@@ -92,6 +92,9 @@
         <file>res/LispBM/Examples/bytecode_speed_test.lbm</file>
         <file>res/LispBM/Examples/dash35s_3d_lights.lbm</file>
         <file>res/LispBM/Examples/dash35s_3d_logo.lbm</file>
+        <file>res/LispBM/Examples/dash35s_3d_motor.lbm</file>
+        <file>res/LispBM/Examples/dash35s_3d_particles.lbm</file>
+        <file>res/LispBM/Examples/dash35s_3d_startup.lbm</file>
         <file>res/LispBM/Examples/loop.lbm</file>
         <file>res/LispBM/Examples/can_js.lbm</file>
         <file>res/LispBM/Examples/aux_out.lbm</file>

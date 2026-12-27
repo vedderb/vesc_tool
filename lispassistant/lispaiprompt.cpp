@@ -581,6 +581,17 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
             found.append({score, &r});
         }
     }
+    // These two have all of gpio_output.lisp and most of once_when.lisp, which should not take the place of an example
+    // for what happens, such as a CAN frame that arrives
+    auto isFile = [](const QString &file) { return [file](const auto &f) { return f.second->file == file; }; };
+    if (std::any_of(found.begin(), found.end(), isFile("on_for.lisp")) ||
+            std::any_of(found.begin(), found.end(), isFile("stays_on.lisp"))) {
+        found.erase(std::remove_if(found.begin(), found.end(), isFile("gpio_output.lisp")), found.end());
+        auto once = std::find_if(found.begin(), found.end(), isFile("once_when.lisp"));
+        if (once != found.end()) {
+            once->first = 1;
+        }
+    }
     std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
 
     // An example for a display has all of a program, so the best one comes first. Next to it comes an example for what
@@ -672,19 +683,30 @@ QString dutyOf(const QString &request, const QString &platform)
                 "which is (abs (get-duty)) from 0.0 to 1.0" : QString();
 }
 
-// The motor has an angle in degrees too, which models take for "when the motor is over 90 degrees". Not for another
-// controller, which has other functions for its temperatures.
+// The motor has an angle in degrees too, which models take for "when the motor is over 90 degrees", and they take the
+// temperature of the motor when "the controller is warmer than 60 degrees". Not for another controller, which has other
+// functions for its temperatures.
 QString degreesOf(const QString &request, const QString &platform)
 {
     static const auto opt = QRegularExpression::CaseInsensitiveOption;
-    static const QRegularExpression rx("\\b(motor|controller|esc|vesc|mosfets?|fets?)\\b[^.,]*\\b(above|over|below|"
-                                       "under|than|reach(es)?|at (least|most))\\b[^.,\\d]*\\d+ ?deg(rees)?\\b", opt);
+    // The last name before the number, as in "release the motor when the MOSFETs are hotter than 85 degrees"
+    static const QRegularExpression rx("\\b(motor|controller|esc|vesc|mosfets?|fets?)\\b"
+                                       "((?!\\b(motor|controller|esc|vesc|mosfets?|fets?)\\b)[^.,])*\\b(above|over|"
+                                       "below|under|than|reach(es)?|at (least|most))\\b[^.,\\d]*"
+                                       "\\d+ ?deg(rees)?\\b", opt);
     static const QRegularExpression otherRx("\\b(angle|position|encoder|phase|turn(s|ed)?|lean\\w*|tilt\\w*|pitch|roll|"
-                                            "yaw|imu|hot(ter)?|warm(er)?|cool\\w*|cold(er)?|temp\\w*|can[- ]?id)\\b",
-                                            opt);
-    return platform != "Express" && rx.match(request).hasMatch() && !request.contains(otherRx) ?
-                "the degrees in the request are a temperature, which is (get-temp-mot) for the motor and "
-                "(get-temp-fet) for the controller" : QString();
+                                            "yaw|imu|temp\\w*|can[- ]?id)\\b", opt);
+    if (platform == "Express" || request.contains(otherRx)) {
+        return QString();
+    }
+
+    QStringList res;
+    for (auto it = rx.globalMatch(request); it.hasNext();) {
+        res.append(it.next().captured(1).toLower() == "motor" ? "(get-temp-mot) for the motor" :
+                                                                "(get-temp-fet) for the controller");
+    }
+    res.removeDuplicates();
+    return res.isEmpty() ? QString() : "the degrees in the request are a temperature, which is " + res.join(" and ");
 }
 
 // Models drive the motor of this controller instead, as the system prompt only has the commands for that

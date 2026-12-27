@@ -100,6 +100,8 @@
         <file alias="hill_hold.lisp">recipes/hill_hold.lisp</file>
         <file alias="lowpass.c">recipes/lowpass.c</file>
         <file alias="lowpass.lisp">recipes/lowpass.lisp</file>
+        <file alias="on_for.c">recipes/on_for.c</file>
+        <file alias="on_for.lisp">recipes/on_for.lisp</file>
         <file alias="once_when.c">recipes/once_when.c</file>
         <file alias="once_when.lisp">recipes/once_when.lisp</file>
         <file alias="pid_limit.c">recipes/pid_limit.c</file>
@@ -110,6 +112,8 @@
         <file alias="plot_xy.lisp">recipes/plot_xy.lisp</file>
         <file alias="print_values.c">recipes/print_values.c</file>
         <file alias="print_values.lisp">recipes/print_values.lisp</file>
+        <file alias="stays_on.c">recipes/stays_on.c</file>
+        <file alias="stays_on.lisp">recipes/stays_on.lisp</file>
         <file alias="throttle_adc.c">recipes/throttle_adc.c</file>
         <file alias="throttle_adc.lisp">recipes/throttle_adc.lisp</file>
         <file alias="throttle_ppm.c">recipes/throttle_ppm.c</file>

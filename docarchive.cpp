@@ -126,40 +126,67 @@ DocArchive::Version DocArchive::version(const QString &dir)
     return res;
 }
 
+// What is at an address, and false when it could not be downloaded
+static bool get(const QString &url, int timeoutMs, const QString &dest, QByteArray *data)
+{
+    QNetworkAccessManager manager;
+    QNetworkRequest request((QUrl(url)));
+    // Without any data for this long
+    request.setTransferTimeout(timeoutMs);
+    QNetworkReply *reply = manager.get(request);
+
+    QEventLoop loop;
+    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    loop.exec();
+    Utility::logDownload(reply, dest);
+
+    // It is not finished when VESC Tool is closed meanwhile
+    const bool ok = reply->isFinished() && reply->error() == QNetworkReply::NoError;
+    if (ok) {
+        *data = reply->readAll();
+    }
+    reply->abort();
+    delete reply;
+    return ok;
+}
+
+/**
+ * @brief DocArchive::newestCommit
+ * Ask GitHub for the newest commit of the branch, in the way that git does. The answer is less than 1 kB.
+ *
+ * @return
+ * The commit, or an empty string when it is not known.
+ */
+QString DocArchive::newestCommit()
+{
+    static const QRegularExpression rx("([0-9a-f]{40}) refs/heads/main\\n");
+    QByteArray data;
+    get("https://github.com/vedderb/vesc_documentation/info/refs?service=git-upload-pack", 10000, QString(), &data);
+    return rx.match(QString::fromLatin1(data)).captured(1);
+}
+
 /**
  * @brief DocArchive::download
- * Download the newest documentation and use it when it is newer than what is built in.
+ * Download the newest documentation, unless it is already here, and use it when it is newer than what is built in.
  *
  * @return
  * What went wrong, or an empty string.
  */
 QString DocArchive::download()
 {
-    QNetworkAccessManager manager;
-    QNetworkRequest request((QUrl(url())));
-    // Without any data for this long
-    request.setTransferTimeout(30000);
-    QNetworkReply *reply = manager.get(request);
-
-    QEventLoop loop;
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
-    Utility::logDownload(reply, path());
-
-    QString error;
-    if (reply->isFinished() && reply->error() == QNetworkReply::NoError) {
-        QByteArray data = reply->readAll();
-        QBuffer buffer(&data);
-        buffer.open(QIODevice::ReadOnly);
-        error = install(&buffer);
-    } else {
-        // It is not finished when VESC Tool is closed meanwhile
-        error = tr("Download Failed");
+    // The downloaded one is not in use when a newer one is built in
+    const QString newest = newestCommit();
+    if (!newest.isEmpty() && (newest == version().commit || newest == version(path()).commit)) {
+        return QString();
     }
 
-    reply->abort();
-    delete reply;
-    return error;
+    QByteArray data;
+    if (!get(url(), 30000, path(), &data)) {
+        return tr("Download Failed");
+    }
+    QBuffer buffer(&data);
+    buffer.open(QIODevice::ReadOnly);
+    return install(&buffer);
 }
 
 /**

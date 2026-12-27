@@ -43,6 +43,7 @@ public:
     static void init();
     static Version version(const QString &dir = mRoot);
     static QString folder(const QString &dir, double version = VT_VERSION);
+    static QString newestCommit();
     static QString download();
     static QString install(QIODevice *zip);
     static QString url();

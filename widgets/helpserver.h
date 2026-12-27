@@ -58,6 +58,7 @@ private:
     QTcpServer mServer;
     QScopedPointer<KnowledgeBase> mKb;
     QTimer mRefreshTimer;
+    QTimer mUpdateDocsTimer;
     // Several pictures can arrive at almost the same time
     QTimer mBuildTimer;
     HelpSearch mSearch;

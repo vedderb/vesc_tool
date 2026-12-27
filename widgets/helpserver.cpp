@@ -45,6 +45,8 @@ static const int kMaxQuery = 200;
 static const int kMaxConnections = 200;
 static const int kMaxHits = 20;
 static const int kRefreshMs = 60 * 60 * 1000;
+// Only the commit is downloaded when there is nothing newer
+static const int kUpdateDocsMs = 5 * 60 * 1000;
 
 static QString fromHtml(const QString &html)
 {
@@ -179,8 +181,9 @@ HelpServer::HelpServer()
     mBuildTimer.setSingleShot(true);
     connect(&mBuildTimer, &QTimer::timeout, this, &HelpServer::build);
     connect(&mRefreshTimer, &QTimer::timeout, this, &HelpServer::refresh);
-    connect(&mRefreshTimer, &QTimer::timeout, this, &HelpServer::updateDocs);
+    connect(&mUpdateDocsTimer, &QTimer::timeout, this, &HelpServer::updateDocs);
     mRefreshTimer.start(kRefreshMs);
+    mUpdateDocsTimer.start(kUpdateDocsMs);
     refresh();
     // With what is there first, as the download waits
     QTimer::singleShot(0, this, &HelpServer::updateDocs);
@@ -208,7 +211,7 @@ void HelpServer::refresh()
     mKb->refresh();
 }
 
-// What is pushed to the repository of the documentation is on the website within an hour
+// What is pushed to the repository of the documentation is on the website within some minutes
 void HelpServer::updateDocs()
 {
     const QString before = DocArchive::version().commit;

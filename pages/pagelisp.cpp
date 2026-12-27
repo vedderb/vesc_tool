@@ -29,6 +29,7 @@
 #include "utility.h"
 #include "virtualdisplay.h"
 #include "widgets/helpdialog.h"
+#include "widgets/helppanel.h"
 #include "widgets/lispprogramdialog.h"
 #include "lisptools/lispcheck.h"
 #include "lisptools/lispparser.h"
@@ -1136,9 +1137,9 @@ void PageLisp::on_rescaleButton_clicked()
 
 void PageLisp::on_helpButton_clicked()
 {
-    QFile file("://res/LispBM/editor.md");
-    file.open(QIODevice::ReadOnly);
-    HelpDialog::showHelp(this, "VESC Tool Script Editor", Utility::md2html(QString::fromUtf8(file.readAll())));
+    if (auto p = HelpPanel::find()) {
+        p->showPage("doc:/lispbm/README.md");
+    }
 }
 
 void PageLisp::on_docButton_clicked()

@@ -60,6 +60,11 @@
         <file>faults/img/battery-voltage.svg</file>
         <file>faults/img/led-blinks.svg</file>
         <file>faults/img/temperature.svg</file>
+        <file>lispbm/README.md</file>
+        <file>lispbm/bytecode.md</file>
+        <file>lispbm/c-code.md</file>
+        <file>lispbm/checking.md</file>
         <file>lispbm/other-editors.md</file>
+        <file>lispbm/simulation.md</file>
     </qresource>
 </RCC>

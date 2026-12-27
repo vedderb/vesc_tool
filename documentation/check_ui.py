@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the pages about VESC Tool, faults and encoders against the source code.
+"""Checks the pages about VESC Tool, LispBM, faults and encoders against the source code.
 
 check_ui.py [folder of vesc_tool]
 
@@ -20,7 +20,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
 HERE = os.path.dirname(os.path.abspath(__file__))
-FOLDERS = ("controllers", "data-analysis", "faults", "encoders")
+FOLDERS = ("controllers", "data-analysis", "faults", "encoders", "lispbm")
 DOC = os.path.join(HERE, "data-analysis")
 WS = os.path.dirname(ROOT)
 bad = checks = 0
@@ -309,6 +309,9 @@ FACTS = [
     ("encoders/troubleshooting.md", "Below 0.7 and above 1.3", "../bldc/encoder/enc_sincos.c", r"SINCOS_MIN_AMPLITUDE\s+0\.7[\s\S]*SINCOS_MAX_AMPLITUDE\s+1\.3"),
     ("encoders/troubleshooting.md", "more than 15 degrees for more than 0.5 s", "../bldc/encoder/encoder.c", r"gap > 15\.0[\s\S]{0,400}elapsed_ms > 500\)[\s\S]{0,120}FAULT_CODE_ENCODER_SLIP"),
     ("encoders/troubleshooting.md", "between 0 and 200, and 255", "../bldc/motor/mcpwm_foc.c", r"ang \* 200\.0 / 360\.0\);[\s\S]*?= 255;"),
+    ("lispbm/simulation.md", "stops the code after 5 seconds", "pages/pagelisp.cpp", r'"seconds", 5\.0'),
+    ("lispbm/simulation.md", "input voltage of 50.4 V and a speed of 0", "lisptools/lisptrial.cpp", r'signal\("vin", t, 50\.4\)'),
+    ("lispbm/simulation.md", "simulated Dash35B, Dash35S or Dash16", "dashsim/dashsim.h", r"enum Type \{ Dash35B, Dash35S, Dash16 \}"),
     ("motor-analysis.md", "with 5 % margin", "pages/pagemotorcomparison.h", r"vbus_min = .*/ 0\.95;"),
 ]
 for page, words, file, pattern in FACTS:

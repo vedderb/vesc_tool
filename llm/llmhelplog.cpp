@@ -141,13 +141,14 @@ bool LlmHelpLog::exportText(const QString &path)
     }
 
     QString text;
-    int missing = 0;
+    int missing = 0, features = 0;
     for (const auto &r: reports) {
         EntryText entry(r);
         if (r.contains("missing")) {
-            missing++;
-            entry.start(", NOT ANSWERED");
-            entry.add("Question", "missing");
+            const bool isFeature = r.value("feature").toBool();
+            (isFeature ? features : missing)++;
+            entry.start(isFeature ? ", FEATURE REQUEST" : ", NOT ANSWERED");
+            entry.add(isFeature ? "Feature" : "Question", "missing");
             entry.add("Searched for", "words");
             if (r.contains("found")) {
                 entry.addFound();
@@ -192,9 +193,10 @@ bool LlmHelpLog::exportText(const QString &path)
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         return false;
     }
-    file.write(QString("The help of VESC Tool\nFeedback: %1\nQuestions: %2, marked as not answered: %3\n"
-                       "The numbers in brackets in an answer are those of what was found.\n%4").
-               arg(reports.size() - missing).arg(questions.size() + missing).arg(notAnswered + missing).
-               arg(text).toUtf8());
+    file.write(QString("The help of VESC Tool\nFeedback: %1\nFeature requests: %2\n"
+                       "Questions: %3, marked as not answered: %4\n"
+                       "The numbers in brackets in an answer are those of what was found.\n%5").
+               arg(reports.size() - missing - features).arg(features).arg(questions.size() + missing).
+               arg(notAnswered + missing).arg(text).toUtf8());
     return file.flush() && file.error() == QFile::NoError;
 }

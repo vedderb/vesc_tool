@@ -25,6 +25,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QVBoxLayout>
 
 HelpReport::HelpReport(const QJsonObject &report, QWidget *parent) : QDialog(parent), mReport(report)
@@ -73,14 +74,23 @@ HelpReport::HelpReport(const QJsonObject &report, QWidget *parent) : QDialog(par
     mExport = new QPushButton(tr("Export as Text..."));
     mExport->setAutoDefault(false);
     mExport->hide();
-    mIncorrect = newEdit(isMissing ? tr("A question, or a topic that should have a page") :
+    mIncorrect = newEdit(isMissing ? tr("What you want to know, or what the feature should do and what you need it for") :
                                      tr("A mistake and how you know, something that is missing, or an idea"));
     mCorrect = newEdit(tr("Optional"));
 
     mForm = new QWidget;
     auto form = new QVBoxLayout(mForm);
     form->setContentsMargins(0, 6, 0, 0);
-    form->addWidget(new QLabel(isMissing ? tr("What are you looking for?") : tr("What is wrong or could be better?")));
+    if (isMissing) {
+        auto documentation = new QRadioButton(tr("Something in the documentation"));
+        documentation->setChecked(true);
+        mFeature = new QRadioButton(tr("A new feature in VESC Tool or the firmware"));
+        form->addWidget(new QLabel(tr("What are you looking for?")));
+        form->addWidget(documentation);
+        form->addWidget(mFeature);
+        form->addSpacing(6);
+    }
+    form->addWidget(new QLabel(isMissing ? tr("Describe it") : tr("What is wrong or could be better?")));
     form->addWidget(mIncorrect, 1);
     auto correct = new QLabel(tr("What should it say?"));
     form->addWidget(correct);
@@ -128,6 +138,7 @@ void HelpReport::save()
 {
     if (mReport.contains("missing")) {
         mReport.insert("missing", written());
+        mReport.insert("feature", mFeature->isChecked());
     } else {
         mReport.insert("incorrect", mIncorrect->toPlainText().trimmed());
         mReport.insert("correct", mCorrect->toPlainText().trimmed());

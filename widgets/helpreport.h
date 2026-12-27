@@ -26,9 +26,11 @@
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
+class QRadioButton;
 
 // Asks for feedback on a text of the help: what is wrong or could be better, and what it should say. Or for what the
-// user did not find in the help. That is kept on this computer, see LlmHelpLog, until the user exports it.
+// user did not find in the help, or a feature that VESC Tool or the firmware should have. That is kept on this
+// computer, see LlmHelpLog, until the user exports it.
 class HelpReport : public QDialog
 {
     Q_OBJECT
@@ -44,6 +46,8 @@ private:
     QJsonObject mReport;
     QPlainTextEdit *mIncorrect;
     QPlainTextEdit *mCorrect;
+    // Only for what was not found
+    QRadioButton *mFeature = nullptr;
     QLabel *mStatus;
     // Asks for the text, and is hidden once it is saved
     QWidget *mForm;

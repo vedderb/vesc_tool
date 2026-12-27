@@ -27,8 +27,8 @@
 // for, in their own words, and what the documentation does not answer yet or has wrong. Next to the requests to the
 // model that belong to it, each question has an entry of the kind question with what was found for it and the answer.
 // An entry of the kind feedback says if the user got an answer, with the ID of the question. An entry of the kind
-// report is about anything in the help or about something that is not in it, and is also kept when the log is off and
-// without a language model.
+// report is about anything in the help, about something that is not in it or a feature request, and is also kept when
+// the log is off and without a language model.
 class LlmHelpLog
 {
 public:

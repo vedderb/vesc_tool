@@ -26,6 +26,7 @@
 #include "llm/llmlocal.h"
 #include "vescinterface.h"
 #include "utility.h"
+#include "docarchive.h"
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QApplication>
@@ -510,7 +511,7 @@ void HelpPanel::resizeEvent(QResizeEvent *event)
 
     // Images are sized to the width of the panel when the page is rendered, which does not change while it slides
     if (mSlide->state() == QAbstractAnimation::Stopped && mPos >= 0 &&
-            (mHistory.at(mPos).text.contains("<img") || mHistory.at(mPos).text.contains("](:/documentation/"))) {
+            (mHistory.at(mPos).text.contains("<img") || mHistory.at(mPos).text.contains("](documentation:"))) {
         render(true);
     }
 }
@@ -545,8 +546,8 @@ void HelpPanel::showEvent(QShowEvent *event)
 {
     QDockWidget::showEvent(event);
 
-    // The knowledge base is only read and downloaded once the panel is used
-    mKb->refresh();
+    // Only read once the panel is used
+    mKb->read();
     mModelChecked.start();
     mModel->checkAvailable();
     if (mPos < 0) {
@@ -658,7 +659,10 @@ void HelpPanel::openUrl(const QUrl &link)
 {
     const Page *now = mPos >= 0 ? &mHistory.at(mPos) : nullptr;
     QUrl url = link;
-    if (url.scheme() == "incorrect") {
+    if (url.scheme() == "update") {
+        emit updateRequested();
+        return;
+    } else if (url.scheme() == "incorrect") {
         report(url.path().toInt());
         return;
     } else if (url.scheme() == "feedback") {
@@ -786,6 +790,12 @@ void HelpPanel::populateList()
         item->setFlags(Qt::NoItemFlags);
     };
 
+    if (!DocArchive::version().isValid()) {
+        note(tr("This build of VESC Tool comes without the documentation and examples."));
+        addEntry(mList, tr("Update Documentation"), "update:", tr("Downloads them from github.com, and the glossary and "
+                                                                  "FAQ from vesclabs.com"));
+    }
+
     if (!query.trimmed().isEmpty()) {
         const auto hits = index().search(query, 30, true);
         const auto changes = index().searchChanges(query, 10);
@@ -822,10 +832,6 @@ void HelpPanel::populateList()
             addHeader(mList, section);
         }
         addEntry(mList, e.title, e.link);
-    }
-    if (!mKb->isDownloaded()) {
-        addHeader(mList, tr("Glossary and FAQ"));
-        note(tr("Downloaded from vesclabs.com when online"));
     }
 }
 

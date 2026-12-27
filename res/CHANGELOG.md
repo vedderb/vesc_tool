@@ -40,7 +40,8 @@
 * Markdown text supports tables and LispBM highlighting in code blocks.
 * LispBM autocompletion shows the documentation of VESC and VESC Express extensions next to the list, and the highlighter knows all documented names.
 * LispBM documentation window with links between documents, back and forward, a searchable outline, pinning and a toolbar button for the symbol at the cursor.
-* LispBM documentation is downloaded together with the package archive.
+* Update Documentation in the Help menu downloads the newest pages, examples, LispBM reference, glossary and FAQ. All of them are also built in, and nothing is downloaded before that.
+* The examples of the LispBM and QML pages are in folders, also in the mobile version. New examples for Bluetooth, such as driving a vehicle with two motors with an Xbox controller.
 * LispBM editor: go to definition with F2 or Ctrl+click, also into the other files of the program, back and forward with Alt+Left/Right, documentation for the symbol at the cursor with F1, rename with Shift+F2 and highlighting of all occurrences of the symbol at the cursor.
 * LispBM autocompletion includes definitions from the file and the other files of the program, with the comments above them as documentation. Local vars are only offered and found with F2 where they are in scope.
 * LispBM auto-indentation (Ctrl+I) ignores brackets in strings, comments and character literals, is a single undo step and is much faster.

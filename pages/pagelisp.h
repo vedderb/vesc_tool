@@ -49,6 +49,7 @@ public:
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
     void reloadParams();
+    void loadExamples();
     bool hasUnsavedTabs();
     void disablePolling();
     bool openFileTab(QString fileName);
@@ -65,7 +66,6 @@ private slots:
     void on_clearRecentButton_clicked();
     void on_recentList_doubleClicked();
     void on_openExampleButton_clicked();
-    void on_exampleList_doubleClicked();
     void on_runButton_clicked();
     void on_stopButton_clicked();
     void on_uploadButton_clicked();
@@ -78,7 +78,6 @@ private slots:
     void on_replHelpButton_clicked();
     void on_streamButton_clicked();
     void on_recentFilterEdit_textChanged(const QString &arg1);
-    void on_exampleFilterEdit_textChanged(const QString &arg1);
     void on_infoButton_clicked();
     void on_checkButton_clicked();
 
@@ -109,7 +108,7 @@ private:
     void removeEditor(ScriptEditor *editor);
     void setEditorDirty(ScriptEditor * editor);
     void setEditorClean(ScriptEditor * editor);
-    void openExample();
+    void openExample(const QString &path);
     void openRecentList();
     bool eraseCode(int size);
     void navigate(NavHistory &from, NavHistory &to);

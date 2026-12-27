@@ -20,6 +20,7 @@
 #include "helpserver.h"
 #include "knowledgebase.h"
 #include "utility.h"
+#include "docarchive.h"
 #include "vescinterface.h"
 #include <QApplication>
 #include <QCryptographicHash>
@@ -178,8 +179,11 @@ HelpServer::HelpServer()
     mBuildTimer.setSingleShot(true);
     connect(&mBuildTimer, &QTimer::timeout, this, &HelpServer::build);
     connect(&mRefreshTimer, &QTimer::timeout, this, &HelpServer::refresh);
+    connect(&mRefreshTimer, &QTimer::timeout, this, &HelpServer::updateDocs);
     mRefreshTimer.start(kRefreshMs);
     refresh();
+    // With what is there first, as the download waits
+    QTimer::singleShot(0, this, &HelpServer::updateDocs);
 
     connect(&mServer, &QTcpServer::newConnection, this, [this]() {
         while (auto socket = mServer.nextPendingConnection()) {
@@ -204,6 +208,16 @@ void HelpServer::refresh()
     mKb->refresh();
 }
 
+// What is pushed to the repository of the documentation is on the website within an hour
+void HelpServer::updateDocs()
+{
+    const QString before = DocArchive::version().commit;
+    DocArchive::download();
+    if (DocArchive::version().commit != before) {
+        mKb->reloadDocs();
+    }
+}
+
 void HelpServer::build()
 {
     VescInterface vesc;
@@ -226,8 +240,8 @@ void HelpServer::build()
         }
     }
 
-    for (const auto &dir: QDir(":/documentation").entryList(QDir::Dirs, QDir::Name)) {
-        const QDir img(":/documentation/" + dir + "/img");
+    for (const auto &dir: QDir("documentation:").entryList(QDir::Dirs, QDir::Name)) {
+        const QDir img("documentation:" + dir + "/img");
         for (const auto &name: img.entryList(QDir::Files, QDir::Name)) {
             mImages.insert(dir + "/" + name, Utility::readAllFromFile(img.filePath(name)));
         }
@@ -236,6 +250,7 @@ void HelpServer::build()
     mPages = QJsonDocument(QJsonObject({{"version", QString::number(VT_VERSION, 'f', 2)},
                                         {"released", VT_IS_TEST_VERSION == 0},
                                         {"commit", QT_STRINGIFY(VT_GIT_COMMIT)},
+                                        {"documentation", DocArchive::version().commit},
                                         {"pages", pages}})).toJson(QJsonDocument::Compact);
 }
 
@@ -298,7 +313,7 @@ QString HelpServer::toWeb(const QString &markdown, const QString &link) const
     static const QRegularExpression rxCode("<table width=\"100%\"><tr><td class=\"code\"[^>]*><span[^>]*>(.*?)</span></td></tr></table>", dots);
     static const QRegularExpression rxCell("<(t[hd])(?: bgcolor=\"[^\"]*\")?([^>]*)><span>(.*?)</span></\\1>", dots);
     static const QRegularExpression rxQuote("<table width=\"100%\"><tr><td class=\"(quote[^\"]*)\">(.*?)</td></tr></table>", dots);
-    static const QRegularExpression rxImage("src=\":/documentation/([a-z0-9-]+)/img/");
+    static const QRegularExpression rxImage("src=\"documentation:([a-z0-9-]+)/img/");
     static const QRegularExpression rxHeading("<h([1-6])>(.*?)</h\\1>", dots);
     static const QRegularExpression rxLink("<a href=\"([^\"]*)\"");
 
@@ -348,7 +363,7 @@ QJsonArray HelpServer::docPages() const
 // The FAQ and glossary of VESC Labs, which say where the original is
 QJsonArray HelpServer::onlinePages()
 {
-    static const QRegularExpression rxFile("src=\"(file:[^\"]+)\"");
+    static const QRegularExpression rxFile("src=\"((?:file|qrc):[^\"]+)\"");
     static const QRegularExpression rxName("^[a-z0-9-]+$");
 
     mOnline.clear();
@@ -371,7 +386,8 @@ QJsonArray HelpServer::onlinePages()
     for (const auto &e: faq + glossary) {
         // Those that are not downloaded yet are left out until they are
         const QString html = replaceEach(mKb->localImages(e.html, 10000), rxFile, [this](const QRegularExpressionMatch &m) {
-            const QString path = QUrl(m.captured(1)).toLocalFile();
+            const QUrl url(m.captured(1));
+            const QString path = url.isLocalFile() ? url.toLocalFile() : ":" + url.path();
             const QString name = "vesclabs/" + QFileInfo(path).fileName();
             mImages.insert(name, Utility::readAllFromFile(path));
             return "src=\"doc:/img/" + name + "\"";

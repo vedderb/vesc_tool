@@ -143,7 +143,10 @@ If you have custom hardware and you want to add support for it in the official r
 
 Make sure that the required dependencies are installed. There is some advice in the [build_lin](./build_lin) file's comments. If you have Nix installed see below.
 
+The first command gets the [documentation](https://github.com/vedderb/vesc_documentation) and the examples, so that they are built in. It can be left out, as **Help > Update Documentation** in VESC Tool downloads them too.
+
 ```shell
+./update_documentation.sh
 qmake -config release "CONFIG += release_lin build_original exclude_fw"
 make -j8
 ./build/lin/vesc_tool_6.06

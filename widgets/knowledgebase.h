@@ -27,7 +27,7 @@
 #include <QSet>
 #include <QUrl>
 
-// The documentation that is built in, and the FAQ and glossary of the VESC Labs knowledge base, read from the WordPress
+// The documentation of VESC Tool, and the FAQ and glossary of the VESC Labs knowledge base, read from the WordPress
 // REST API of vesclabs.com and kept on disk so that they work offline
 class KnowledgeBase : public QObject
 {
@@ -51,8 +51,6 @@ public:
     // The links of the changelogs start with it
     static QString changelogs() { return "doc:/changelog/"; }
     const QVector<Entry> &entries() const { return mEntries; }
-    // If the FAQ and glossary are here, which are downloaded
-    bool isDownloaded() const { return mEntries.size() > mDocs.size(); }
     const Entry *entryByLink(const QUrl &url) const;
     QString localImages(const QString &html, int maxWidth, qreal pixelRatio = 1.0);
     // Only the drawings that are built in, and those in the help texts of the settings
@@ -61,11 +59,14 @@ public:
     static QByteArray svgFromUri(const QString &uri);
     void read();
     void refresh();
-    void clear();
+    void reload();
+    void reloadDocs();
+    bool update();
     void updateFwChangelog();
 
 signals:
     void updated();
+    void refreshed(bool ok);
     void imageReady(const QUrl &url);
 
 private:
@@ -73,20 +74,18 @@ private:
     void addChangelog(const QString &product, const QString &name, const QString &text);
     void load(const QJsonObject &data);
     void fetch(const QString &type, int page);
-    void fetchImage(const QUrl &url);
-    QString imagePath(const QUrl &url) const;
+    void fetchImages();
+    static QString imageName(const QUrl &url);
 
     QNetworkAccessManager mNet;
     QVector<Entry> mDocs;
     QVector<Entry> mEntries;
     QJsonObject mData;
     QJsonObject mFetched;
-    QSet<QUrl> mImageFetches;
     QString mDir;
     int mPending = 0;
     bool mFailed = false;
     bool mLoaded = false;
-    bool mUpToDate = false;
 };
 
 #endif // KNOWLEDGEBASE_H

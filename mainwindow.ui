@@ -1018,6 +1018,7 @@
     <addaction name="separator"/>
     <addaction name="actionVESCToolChangelog"/>
     <addaction name="actionFirmwareChangelog"/>
+    <addaction name="actionUpdateDocumentation"/>
     <addaction name="separator"/>
     <addaction name="actionAbout"/>
     <addaction name="actionLibrariesUsed"/>
@@ -1558,6 +1559,14 @@ p, li { white-space: pre-wrap; }
   <action name="actionRemoveDownloadedConfigs">
    <property name="text">
     <string>Remove Downloaded Configs</string>
+   </property>
+  </action>
+  <action name="actionUpdateDocumentation">
+   <property name="text">
+    <string>Update Documentation</string>
+   </property>
+   <property name="toolTip">
+    <string>Download the newest pages, examples and LispBM reference for this version, and the glossary and FAQ</string>
    </property>
   </action>
   <action name="actionCachedFiles">

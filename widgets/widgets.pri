@@ -61,6 +61,7 @@ HEADERS += \
     $$PWD/vtextbrowser.h \
     $$PWD/parameditstring.h \
     $$PWD/paramdialog.h \
+    $$PWD/examplelist.h \
     $$PWD/historylineedit.h \
     $$PWD/detectallfocdialog.h \
     $$PWD/dirsetup.h \
@@ -110,6 +111,7 @@ SOURCES += \
     $$PWD/vtextbrowser.cpp \
     $$PWD/parameditstring.cpp \
     $$PWD/paramdialog.cpp \
+    $$PWD/examplelist.cpp \
     $$PWD/historylineedit.cpp \
     $$PWD/detectallfocdialog.cpp \
     $$PWD/dirsetup.cpp \

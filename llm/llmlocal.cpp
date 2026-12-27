@@ -781,7 +781,7 @@ void LlmSpeed::checkReady()
 void LlmSpeed::ask()
 {
     // Text as in a real question. The answer has a fixed length, so that both do the same.
-    QFile file("://documentation/faults/current.md");
+    QFile file("documentation:faults/current.md");
     file.open(QIODevice::ReadOnly);
     const QJsonObject body({{"prompt", QString::fromUtf8(file.readAll()).left(3000)}, {"n_predict", 40},
                             {"ignore_eos", true}, {"cache_prompt", false}, {"temperature", 0.0}});

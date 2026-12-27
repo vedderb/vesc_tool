@@ -29,6 +29,7 @@
 #include "codeloader.h"
 #include "configparam.h"
 #include "utility.h"
+#include "docarchive.h"
 #include "heatshrink/heatshrinkif.h"
 #include "minimp3/qminimp3.h"
 #include "virtualdisplay.h"
@@ -431,6 +432,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationName("VESC");
     QCoreApplication::setOrganizationDomain("vesc-project.com");
     QCoreApplication::setApplicationName("VESC Tool");
+    DocArchive::init();
     QSettings set;
     repairSettings(set);
     bool isDark = set.value("darkMode", true).toBool();

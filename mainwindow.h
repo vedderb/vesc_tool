@@ -173,8 +173,11 @@ private slots:
     void on_actionRestartLispBM_triggered();
     void on_actionRemoveDownloadedConfigs_triggered();
     void on_actionCachedFiles_triggered();
+    void on_actionUpdateDocumentation_triggered();
 
 private:
+    void reloadDocumentation();
+
     Ui::MainWindow *ui;
 
     QSettings mSettings;

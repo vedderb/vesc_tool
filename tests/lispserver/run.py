@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Plays an editor for the language server of LispBM, and tries the options --lispCheck, --lispDoc and --lispRun.
 # Usage: run.py <path to vesc_tool> [folder]...
-# What the server shows for all scripts in the folders, such as res/LispBM/Examples, is compared with --lispCheck and
+# What the server shows for all scripts in the folders, such as documentation/examples/lispbm, is compared with --lispCheck and
 # --lispAiCheck, as they are and with a mistake in each. It uses a home folder of its own, so the settings of the user are
 # not read or changed.
 

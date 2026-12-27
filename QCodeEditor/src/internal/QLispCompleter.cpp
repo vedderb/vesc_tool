@@ -228,12 +228,10 @@ QList<LispDoc> QLispCompleter::readDoc(const QStringList &docPaths)
 
 QString QLispCompleter::resolveImages(QString doc, const QString &path)
 {
-    // Images downloaded next to the doc are preferred, and the bundled ones cover failed downloads.
-    // src is quoted as the download directory can contain spaces, and markdown image titles are
-    // dropped as maddy would read them as part of the path.
+    // The browser needs the path that documentation: stands for. src is quoted as it can contain spaces, and markdown image
+    // titles are dropped as maddy would read them as part of the path.
     auto imgPath = [&](const QString &name) {
-        QString local = QFileInfo(path).absolutePath() + "/images/" + name;
-        return QFile::exists(local) ? local : ":/res/LispBM/doc/images/" + name;
+        return QFileInfo(path).absolutePath() + "/images/" + name;
     };
 
     auto replaceImages = [&](const QRegularExpression &rx, const QString &format) {
@@ -252,7 +250,7 @@ QString QLispCompleter::resolveImages(QString doc, const QString &path)
     replaceImages(QRegularExpression(R"(\]\(\.?/?images/([^\s)]+)[^)]*\))"), "](%1)");
 
     // The drawings of the documentation of VESC Tool
-    doc.replace("](img/", "](" + QFileInfo(path).absolutePath() + "/img/");
+    doc.replace("](img/", "](" + path.section('/', 0, -2) + "/img/");
     return doc;
 }
 
@@ -397,6 +395,7 @@ void QLispCompleter::showFullDoc(QTextBrowser *doc)
     QString path = doc->property("docPath").toString();
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
+        doc->setPlainText(tr("Help > Update Documentation downloads the documentation."));
         return;
     }
 
@@ -451,7 +450,7 @@ void QLispCompleter::openLink(QTextBrowser *doc, const QUrl &url)
 
     // The docs are stored in one folder, so a link into another folder is found by its file name
     QString current = doc->property("docPath").toString();
-    QString dir = QFileInfo(current).absolutePath();
+    QString dir = current.section('/', 0, -2);
     QString path = url.path();
     QString target = path.isEmpty() ? current : QString();
     for (auto p: {dir + "/" + path, dir + "/" + QFileInfo(path).fileName()}) {

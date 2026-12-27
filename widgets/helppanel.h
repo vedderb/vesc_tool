@@ -55,6 +55,9 @@ public:
     static HelpPanel *find();
     KnowledgeBase *knowledgeBase() const { return mKb; }
 
+signals:
+    void updateRequested();
+
 protected:
     void resizeEvent(QResizeEvent *event) override;
     void closeEvent(QCloseEvent *event) override;

@@ -45,6 +45,7 @@ $DOCKER_CMD run --rm -it \
     cd /home/builder/vesc_tool
     git fetch origin "$BUILD_BRANCH" --depth 1
     git checkout -B "$BUILD_BRANCH" FETCH_HEAD
+    ./update_documentation.sh
 
     rm -rf build/lin/*
     mkdir -p build/lin

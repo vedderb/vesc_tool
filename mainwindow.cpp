@@ -42,6 +42,8 @@
 #include "widgets/cachemanager.h"
 #include "widgets/scripteditor.h"
 #include "utility.h"
+#include "docarchive.h"
+#include <QLocale>
 #include "widgets/paramdialog.h"
 #include "widgets/paramtable.h"
 #include "widgets/searchbox.h"
@@ -306,6 +308,7 @@ MainWindow::MainWindow(QWidget *parent) :
 
     auto helpPanel = new HelpPanel(this);
     helpPanel->setVesc(mVesc);
+    connect(helpPanel, &HelpPanel::updateRequested, ui->actionUpdateDocumentation, &QAction::trigger);
     addDockWidget(Qt::RightDockWidgetArea, helpPanel);
     helpPanel->hide();
     helpPanel->toggleViewAction()->setObjectName("actionHelpPanel");
@@ -2958,6 +2961,53 @@ void MainWindow::on_actionRemoveDownloadedConfigs_triggered()
     mVesc->removeDownloadedConfigs();
 }
 
+// Everything that is shown from the documentation
+void MainWindow::reloadDocumentation()
+{
+    findChild<HelpPanel*>()->knowledgeBase()->reloadDocs();
+    mPageLisp->loadExamples();
+    mPageScripting->loadExamples();
+
+    // Reloading deletes the completer popups, which are top level widgets too, so collect the editors first
+    QList<ScriptEditor*> editors;
+    for (auto w: QApplication::topLevelWidgets()) {
+        editors.append(w->findChildren<ScriptEditor*>());
+    }
+    for (auto editor: editors) {
+        editor->reloadLispDocs();
+    }
+}
+
+void MainWindow::on_actionUpdateDocumentation_triggered()
+{
+    ui->actionUpdateDocumentation->setEnabled(false);
+    mVesc->emitStatusMessage(tr("Downloading documentation..."), true);
+    const QString before = DocArchive::version().commit;
+    const QString error = DocArchive::download();
+    const bool online = findChild<HelpPanel*>()->knowledgeBase()->update();
+    ui->actionUpdateDocumentation->setEnabled(true);
+
+    const auto now = DocArchive::version();
+    if (now.commit != before) {
+        reloadDocumentation();
+    }
+
+    const QString date = QLocale().toString(now.date.toLocalTime().date(), QLocale::ShortFormat);
+    QStringList text;
+    if (!error.isEmpty() && !now.isValid()) {
+        text.append(tr("The documentation could not be downloaded: %1.").arg(error));
+    } else if (!error.isEmpty()) {
+        text.append(tr("The documentation could not be updated: %1. It is still the one from %2.").arg(error, date));
+    } else if (now.commit != before) {
+        text.append(tr("The documentation is updated to the one from %1.").arg(date));
+    } else {
+        text.append(tr("The documentation is up to date. It is from %1.").arg(date));
+    }
+    text.append(online ? tr("The glossary and FAQ are up to date.") :
+                         tr("The glossary and FAQ could not be downloaded from vesclabs.com."));
+    mVesc->emitMessageDialog(tr("Update Documentation"), text.join("<br><br>"), error.isEmpty() && online);
+}
+
 void MainWindow::on_actionCachedFiles_triggered()
 {
     CacheManager dialog(mVesc, this);
@@ -2968,16 +3018,11 @@ void MainWindow::on_actionCachedFiles_triggered()
         } else if (name == "vesc_pkg_all.rcc") {
             mPagePackage->reloadArchive();
         } else if (name == "knowledge_base") {
-            findChild<HelpPanel*>()->knowledgeBase()->clear();
-        } else if (name == "lispbm_doc") {
-            // Reloading deletes the completer popups, which are top level widgets too, so collect the editors first
-            QList<ScriptEditor*> editors;
-            for (auto w: QApplication::topLevelWidgets()) {
-                editors.append(w->findChildren<ScriptEditor*>());
-            }
-            for (auto editor: editors) {
-                editor->reloadLispDocs();
-            }
+            DocArchive::init();
+            findChild<HelpPanel*>()->knowledgeBase()->reload();
+        } else if (name == "documentation") {
+            DocArchive::init();
+            reloadDocumentation();
         }
     });
     dialog.exec();

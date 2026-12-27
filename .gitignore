@@ -50,6 +50,12 @@ build_android_signed
 *.DS_Store
 
 res/firmwares/*/
+
+# From update_documentation.sh
+/documentation
+/res/knowledge_base
+/res_documentation.qrc
+/.documentation_tmp
 /build
 
 # Nix output

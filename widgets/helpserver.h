@@ -72,6 +72,7 @@ private:
 
     HelpServer();
     void refresh();
+    void updateDocs();
     void build();
     QJsonArray docPages() const;
     QJsonArray onlinePages();

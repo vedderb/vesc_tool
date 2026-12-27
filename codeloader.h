@@ -74,7 +74,7 @@ public:
     // How many times the local archive was loaded, for what keeps something of its packages
     static int packageArchiveLoads() { return mPackageArchiveLoads; }
     Q_INVOKABLE QVariantList reloadPackageArchive();
-    Q_INVOKABLE bool downloadPackageArchive(bool withLispDocs = true);
+    Q_INVOKABLE bool downloadPackageArchive();
     QString installPackageArchive(QString path, int *packages = nullptr);
     static QStringList lispDocPaths();
 
@@ -94,7 +94,6 @@ signals:
 private:
     static int mPackageArchiveLoads;
 
-    void downloadLispDocs(QString docDir);
     VescInterface *mVesc;
     bool mAbortDownloadUpload;
     QQmlEngine *mQmlEngine;

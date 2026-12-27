@@ -74,7 +74,8 @@ public:
 
     bool isBound(const QString &s) const {
         static const QSet<QString> constants = {"t", "nil", "true", "false", "_", "."};
-        return defined.contains(s) || listed.contains(s) || index.isKnown(s) || LispTrial::functions().contains(s) ||
+        // Without the documentation nothing is known about the functions of the firmware
+        return !index.hasDocs() || defined.contains(s) || listed.contains(s) || index.isKnown(s) || LispTrial::functions().contains(s) ||
                constants.contains(s) || s.startsWith('?') || s.startsWith('@') || (nativeLib && s.startsWith("ext-"));
     }
 
@@ -203,8 +204,8 @@ public:
     bool sleeps(const Node &n) const {
         static const QSet<QString> waits = {"sleep", "yield", "recv", "recv-to", "wait", "mutex-lock",
                                             "uart-read", "uart-read-bytes", "uart-read-until", "can-recv-sid",
-                                            "can-recv-eid", "canmsg-recv", "esp-now-recv", "tcp-recv",
-                                            "tcp-recv-to-char", "sleep-light"};
+                                            "can-recv-eid", "can2-recv-sid", "can2-recv-eid", "canmsg-recv",
+                                            "esp-now-recv", "tcp-recv", "tcp-recv-to-char", "sleep-light"};
         if (n.type == Node::List && !n.kids.isEmpty() && n.kids.first().type == Node::Symbol) {
             const QString &h = n.kids.first().text;
             if (waits.contains(h) || (defined.contains(h) && !index.isKnown(h))) {

@@ -246,8 +246,7 @@ Item {
                     repeat: false
                     running: false
                     onTriggered: {
-                        // The mobile UI has no LispBM editor that would show the docs
-                        mLoader.downloadPackageArchive(false)
+                        mLoader.downloadPackageArchive()
                         reloadArchive()
                         enableDialog()
                     }

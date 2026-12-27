@@ -20,6 +20,7 @@
 #include "lispindex.h"
 #include "codeloader.h"
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -156,8 +157,7 @@ void LispIndex::update()
     QStringList docPaths = CodeLoader::lispDocPaths();
     QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QString key;
-    for (const auto &path: docPaths + QStringList({appData + "/vesc_pkg_all.rcc",
-                                                   appData + "/knowledge_base/data.json"})) {
+    for (const auto &path: docPaths + QStringList({appData + "/vesc_pkg_all.rcc", "glossary:data.json"})) {
         key += path + QFileInfo(path).lastModified().toString(Qt::ISODateWithMs) + "\n";
     }
     // The archive can be replaced on disk before VESC Tool loads the new one
@@ -190,6 +190,7 @@ void LispIndex::update()
         }
     }
 
+    mHasDocs = QFileInfo::exists(docPaths.first());
     readDocs(docPaths);
     readKnowledgeBase();
     readExamples();
@@ -308,7 +309,7 @@ void LispIndex::readDocs(const QStringList &paths)
     QHash<QString, QString> hardware;
     for (const auto &path: paths) {
         QFile f(path);
-        if (path.startsWith(":/documentation/") && f.open(QIODevice::ReadOnly)) {
+        if (path.startsWith("documentation:controllers/") && f.open(QIODevice::ReadOnly)) {
             const QString page = QString::fromUtf8(f.readAll());
             hardware[path] = hardwareRx.match(page).captured(1).trimmed();
             if (!hardware[path].isEmpty()) {
@@ -351,7 +352,7 @@ void LispIndex::readDocs(const QStringList &paths)
 
     // The pages have a table of platforms for each function of the firmware. One without it is from a library.
     auto isLibrary = [&](const QString &path, const QString &entry) {
-        return path.startsWith(":/documentation/") && !platformRx.match(entry).hasMatch();
+        return path.startsWith("documentation:controllers/") && !platformRx.match(entry).hasMatch();
     };
 
     auto addEntry = [&](const QString &name, const QString &path, QString doc) {
@@ -497,7 +498,7 @@ void LispIndex::readDocs(const QStringList &paths)
 
 void LispIndex::readKnowledgeBase()
 {
-    QFile f(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/knowledge_base/data.json");
+    QFile f("glossary:data.json");
     if (!f.open(QIODevice::ReadOnly)) {
         return;
     }
@@ -524,7 +525,16 @@ void LispIndex::readKnowledgeBase()
 
 void LispIndex::readExamples()
 {
-    for (const auto &fi: QDir("://res/LispBM/Examples/").entryInfoList(QDir::Files, QDir::Name)) {
+    QFileInfoList files;
+    QDirIterator it("documentation:examples/lispbm", QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        it.next();
+        files.append(it.fileInfo());
+    }
+    std::sort(files.begin(), files.end(), [](const QFileInfo &a, const QFileInfo &b) {
+        return a.fileName() < b.fileName();
+    });
+    for (const auto &fi: files) {
         // The 3D demos are long, and their math came up for requests about something else
         if (fi.fileName().contains("_3d_")) {
             continue;

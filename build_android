@@ -2,6 +2,9 @@
 
 set -e
 
+# Newest documentation and examples
+./update_documentation.sh
+
 export ANDROID_HOME=~/Android/Latest/Sdk
 export ANDROID_NDK_HOST=linux-x86_64
 export ANDROID_NDK_PLATFORM=android-23

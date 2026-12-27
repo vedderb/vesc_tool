@@ -215,6 +215,7 @@ SOURCES += main.cpp\
     setupwizardapp.cpp \
     setupwizardmotor.cpp \
     startupwizard.cpp \
+    docarchive.cpp \
     utility.cpp \
     tcpserversimple.cpp \
     hexfile.cpp \
@@ -248,6 +249,7 @@ HEADERS  += mainwindow.h \
     setupwizardapp.h \
     setupwizardmotor.h \
     startupwizard.h \
+    docarchive.h \
     utility.h \
     tcpserversimple.h \
     hexfile.h \
@@ -304,9 +306,15 @@ include(minimp3/minimp3.pri)
 
 RESOURCES += res.qrc \
     res_custom_module.qrc \
-    res_lisp.qrc \
     res_qml.qrc
-RESOURCES += documentation/documentation.qrc
+# The documentation, examples, glossary and FAQ. update_documentation.sh gets them. Without them the program works too, and
+# downloads them with Help > Update Documentation.
+exists($$PWD/res_documentation.qrc) {
+    RESOURCES += res_documentation.qrc
+    RESOURCES += res/knowledge_base/knowledge_base.qrc
+} else {
+    message("Building without documentation and examples. Run ./update_documentation.sh first to include them.")
+}
 RESOURCES += res/config/res_config.qrc
 RESOURCES += res/qml_compat/res_qml_compat.qrc
 

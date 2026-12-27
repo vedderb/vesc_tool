@@ -45,6 +45,7 @@ DOCKER_ARGS=(
 if [ "${USE_LOCAL}" -eq 1 ]; then
     LOCAL_REPO_DIR="$(dirname "${SCRIPT_DIR}")"
     OUT_PREFIX="local"
+    "${LOCAL_REPO_DIR}/update_documentation.sh"
     DOCKER_ARGS+=(-v "${LOCAL_REPO_DIR}:/workspace/vesc_tool")
     echo "Building VESC Tool for Android from local working tree (${LOCAL_REPO_DIR})..."
 else
@@ -63,6 +64,7 @@ docker run "${DOCKER_ARGS[@]}" \
 
         if [ "${USE_LOCAL}" -eq 0 ]; then
             git clone --depth 1 --branch "${BRANCH}" "${REPO_URL}" "$PROJECT_DIR"
+            "$PROJECT_DIR/update_documentation.sh"
         fi
 
         BUILD_ROOT="$PROJECT_DIR/build/android"

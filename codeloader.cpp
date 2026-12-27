@@ -1245,18 +1245,6 @@ bool CodeLoader::installVescPackageFromPath(QString path)
     return installVescPackage(f.readAll());
 }
 
-// Earlier files take priority when several document the same name
-static const QList<QPair<QString, QString>> lispDocs = {
-    {"README.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/README.md"},
-    {"lbmref.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/lispBM/doc/lbmref.md"},
-    {"dynref.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/lispBM/doc/dynref.md"},
-    {"displayref.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/lispBM/doc/displayref.md"},
-    {"ttfref.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/lispBM/doc/ttfref.md"},
-    {"express_display.md", "https://raw.githubusercontent.com/vedderb/vesc_express/main/main/display/README.md"},
-    {"express_wifi.md", "https://raw.githubusercontent.com/vedderb/vesc_express/main/main/wifi/README.md"},
-    {"express_ble.md", "https://raw.githubusercontent.com/vedderb/vesc_express/main/main/ble/README.md"},
-};
-
 int CodeLoader::mPackageArchiveLoads = 0;
 
 bool CodeLoader::loadPackageArchiveResource()
@@ -1320,17 +1308,13 @@ QVariantList CodeLoader::reloadPackageArchive()
     return res;
 }
 
-bool CodeLoader::downloadPackageArchive(bool withLispDocs)
+bool CodeLoader::downloadPackageArchive()
 {
     QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QString error = Utility::downloadResource("http://home.vedder.se/vesc_pkg/vesc_pkg_all.rcc", appDataLoc + "/vesc_pkg_all.rcc",
                                               [this](qint64 bytesReceived, qint64 bytesTotal) {
         emit downloadProgress(bytesReceived, bytesTotal);
     });
-
-    if (error.isEmpty() && withLispDocs) {
-        downloadLispDocs(appDataLoc + "/lispbm_doc/");
-    }
 
     return error.isEmpty();
 }
@@ -1401,67 +1385,25 @@ QString CodeLoader::installPackageArchive(QString path, int *packages)
     return error;
 }
 
-void CodeLoader::downloadLispDocs(QString docDir)
-{
-    QDir().mkpath(docDir + "images");
-    QMap<QString, QString> images;
-
-    for (const auto &doc: lispDocs) {
-        if (!Utility::downloadUrlEventloop(doc.second, docDir + doc.first)) {
-            continue;
-        }
-
-        QString baseUrl = doc.second.left(doc.second.lastIndexOf('/') + 1);
-        auto it = QRegularExpression(R"((?:src="?|\]\()\.?/?(images/[^\s">)]+))").
-                globalMatch(QString::fromUtf8(Utility::readAllFromFile(docDir + doc.first)));
-        while (it.hasNext()) {
-            QString img = it.next().captured(1);
-            images[img] = baseUrl + img;
-        }
-    }
-
-    // In parallel, as one request at a time takes tens of seconds for all images
-    QNetworkAccessManager manager;
-    QEventLoop loop;
-    int pending = images.size();
-    for (auto it = images.begin(); it != images.end(); ++it) {
-        QNetworkReply *reply = manager.get(QNetworkRequest(QUrl(it.value())));
-        QString dest = docDir + it.key();
-        connect(reply, &QNetworkReply::finished, [&loop, &pending, reply, dest]() {
-            Utility::logDownload(reply, dest);
-            if (reply->error() == QNetworkReply::NoError) {
-                QFile file(dest);
-                if (file.open(QIODevice::WriteOnly)) {
-                    file.write(reply->readAll());
-                }
-            }
-
-            reply->deleteLater();
-            if (--pending == 0) {
-                loop.quit();
-            }
-        });
-    }
-
-    if (pending > 0) {
-        loop.exec();
-    }
-}
-
 QStringList CodeLoader::lispDocPaths()
 {
+    // Earlier files take priority when several document the same name
+    const QString reference = "documentation:reference/lispbm";
+    QStringList names({"README.md", "lbmref.md", "dynref.md", "displayref.md", "ttfref.md"});
+    names += QDir(reference).entryList({"*.md"}, QDir::Files, QDir::Name);
+    names.removeDuplicates();
+
     QStringList res;
-    QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/lispbm_doc/";
-    for (const auto &doc: lispDocs) {
-        res.append(QFile::exists(dir + doc.first) ? dir + doc.first : ":/res/LispBM/doc/" + doc.first);
+    for (const auto &name: names) {
+        res.append(reference + "/" + name);
     }
 
     // The pages about controllers have the functions that only those have, in the same format. The one about the pins of
     // the VESC Express has none, and is only for the help.
-    const QDir pages(":/documentation/controllers");
-    for (const auto &name: pages.entryList({"*.md"}, QDir::Files, QDir::Name)) {
+    const QString pages = "documentation:controllers";
+    for (const auto &name: QDir(pages).entryList({"*.md"}, QDir::Files, QDir::Name)) {
         if (name != "README.md" && name != "vesc-express-pins.md") {
-            res.append(pages.filePath(name));
+            res.append(pages + "/" + name);
         }
     }
     return res;

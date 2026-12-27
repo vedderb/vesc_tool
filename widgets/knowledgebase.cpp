@@ -19,6 +19,8 @@
 
 #include "knowledgebase.h"
 #include "utility.h"
+#include "docarchive.h"
+#include <QEventLoop>
 #include <QNetworkReply>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -123,7 +125,7 @@ static QString drawing(QByteArray svg, int maxWidth, qreal pixelRatio)
 
 QString KnowledgeBase::drawings(const QString &html, int maxWidth, qreal pixelRatio)
 {
-    static const QRegularExpression rx("<img\\b[^>]*?\\bsrc=\"(?:(:/documentation/[^\"]+)|(data:image/svg\\+xml;base64,[^\"]+))\"[^>]*>");
+    static const QRegularExpression rx("<img\\b[^>]*?\\bsrc=\"(?:(documentation:[^\"]+)|(data:image/svg\\+xml;base64,[^\"]+))\"[^>]*>");
     QString res;
     qsizetype last = 0;
 
@@ -139,44 +141,46 @@ QString KnowledgeBase::drawings(const QString &html, int maxWidth, qreal pixelRa
     return res + html.mid(last);
 }
 
-// Points the images of the site to their copies on disk, as QTextBrowser does not download images. The ones
-// not downloaded yet are left out until imageReady.
-QString KnowledgeBase::localImages(const QString &html, int maxWidth, qreal pixelRatio)
+static const QRegularExpression &rxOnlineImage()
 {
     static const QRegularExpression rx("<img\\b[^>]*?\\bsrc=\"(https?://[^\"]+)\"[^>]*>");
+    return rx;
+}
+
+// Points the images of the site to their copies on disk, as QTextBrowser does not download images. The ones that are not
+// there are left out until imageReady.
+QString KnowledgeBase::localImages(const QString &html, int maxWidth, qreal pixelRatio)
+{
     QString res;
     qsizetype last = 0;
 
-    for (const auto &m: rx.globalMatch(html)) {
+    for (const auto &m: rxOnlineImage().globalMatch(html)) {
         res += html.mid(last, m.capturedStart() - last);
         last = m.capturedEnd();
 
-        QUrl url(m.captured(1));
-        QString path = imagePath(url);
+        const QString path = "glossary:" + imageName(m.captured(1));
         QSize size = QImageReader(path).size();
         if (size.isValid()) {
             res += QString("<img src=\"%1\" width=\"%2\">").
-                   arg(QUrl::fromLocalFile(path).toString()).arg(qMin(size.width(), maxWidth));
-        } else {
-            fetchImage(url);
+                   arg(Utility::fileUrl(path).toString()).arg(qMin(size.width(), maxWidth));
         }
     }
 
     return drawings(res + html.mid(last), maxWidth, pixelRatio);
 }
 
-// The pages in the resources, with those of each folder in the order that its overview links to them
+// The pages of the documentation, with those of each folder in the order that its overview links to them
 void KnowledgeBase::readDocs()
 {
     static const QRegularExpression rxFront("^---\\n(.*?)\\n---\\s*", QRegularExpression::DotMatchesEverythingOption);
     static const QRegularExpression rxLink("\\]\\(([a-z0-9-]+\\.md)\\)");
     static const QRegularExpression rxTitle("^# (.*)\\s*");
 
-    for (const auto &dir: QDir(":/documentation").entryList(QDir::Dirs, QDir::Name)) {
+    for (const auto &dir: QDir("documentation:").entryList(QDir::Dirs, QDir::Name)) {
         QStringList names({"README.md"});
         QString section;
         for (int i = 0;i < names.size();i++) {
-            QFile f(":/documentation/" + dir + "/" + names.at(i));
+            QFile f("documentation:" + dir + "/" + names.at(i));
             if (!f.open(QIODevice::ReadOnly)) {
                 continue;
             }
@@ -194,7 +198,7 @@ void KnowledgeBase::readDocs()
                 }
             }
             e.text.remove(0, front.capturedLength());
-            e.text.replace("](img/", "](:/documentation/" + dir + "/img/");
+            e.text.replace("](img/", "](documentation:" + dir + "/img/");
 
             // The panel has the title above the text
             auto title = rxTitle.match(e.text.left(e.text.indexOf('\n') + 1));
@@ -206,7 +210,7 @@ void KnowledgeBase::readDocs()
                         names.append(m.captured(1));
                     }
                 }
-                for (const auto &name: QDir(":/documentation/" + dir).entryList({"*.md"}, QDir::Files, QDir::Name)) {
+                for (const auto &name: QDir("documentation:" + dir).entryList({"*.md"}, QDir::Files, QDir::Name)) {
                     if (!names.contains(name)) {
                         names.append(name);
                     }
@@ -234,7 +238,7 @@ void KnowledgeBase::addChangelog(const QString &product, const QString &name, co
     }
 }
 
-// The documentation and the copy on disk of the rest, once
+// The documentation, and the FAQ and glossary that are built in or were downloaded after that, once
 void KnowledgeBase::read()
 {
     if (mLoaded) {
@@ -245,18 +249,17 @@ void KnowledgeBase::read()
     if (mDocs.isEmpty()) {
         readDocs();
     }
-    QDir().mkpath(mDir + "/img");
-    QFile f(mDir + "/data.json");
+    QFile f("glossary:data.json");
     load(f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject());
     emit updated();
 }
 
-// Reads the copy on disk the first time, and updates it from the site until that has succeeded once
+// Downloads the FAQ and glossary with their pictures
 void KnowledgeBase::refresh()
 {
     read();
 
-    if (mPending > 0 || mUpToDate) {
+    if (mPending > 0) {
         return;
     }
 
@@ -267,14 +270,42 @@ void KnowledgeBase::refresh()
     }
 }
 
-// After the copy on disk is deleted, so that the next refresh downloads it again
-void KnowledgeBase::clear()
+// After the copy on disk is deleted
+void KnowledgeBase::reload()
 {
     mLoaded = false;
-    mUpToDate = false;
-    mImageFetches.clear();
-    load(QJsonObject());
-    emit updated();
+    read();
+}
+
+/**
+ * @brief KnowledgeBase::update
+ * Download the FAQ and glossary again, and wait for them.
+ *
+ * @return
+ * false when that did not work. The ones from before are kept then.
+ */
+bool KnowledgeBase::update()
+{
+    bool res = false;
+    QEventLoop loop;
+    connect(this, &KnowledgeBase::refreshed, &loop, [&](bool ok) {
+        res = ok;
+        loop.quit();
+    });
+    refresh();
+    loop.exec();
+    return res;
+}
+
+// After newer documentation is downloaded, or removed
+void KnowledgeBase::reloadDocs()
+{
+    if (mLoaded) {
+        mDocs.clear();
+        readDocs();
+        load(mData);
+        emit updated();
+    }
 }
 
 // The changelog of the firmware comes with the configurations, so it can change when they are downloaded or removed
@@ -352,46 +383,71 @@ void KnowledgeBase::fetch(const QString &type, int page)
             mFailed = true;
         }
 
-        if (mPending > 0 || mFailed) {
+        if (mPending > 0) {
+            return;
+        } else if (mFailed) {
+            emit refreshed(false);
             return;
         }
 
-        mUpToDate = true;
         if (mFetched != mData) {
-            QFile f(mDir + "/data.json");
-            if (f.open(QIODevice::WriteOnly)) {
+            QDir().mkpath(mDir + "/img");
+            QFile f(mDir + "/data.json"), date(mDir + "/version.txt");
+            if (f.open(QIODevice::WriteOnly) && date.open(QIODevice::WriteOnly)) {
                 f.write(QJsonDocument(mFetched).toJson(QJsonDocument::Compact));
+                date.write("date " + QDateTime::currentDateTimeUtc().toString(Qt::ISODate).toUtf8() + "\n");
+                f.close();
+                date.close();
+                DocArchive::init();
             }
             load(mFetched);
             emit updated();
         }
+        fetchImages();
     });
 }
 
-void KnowledgeBase::fetchImage(const QUrl &url)
+// The pictures in the FAQ that are not on disk
+void KnowledgeBase::fetchImages()
 {
-    // Tried once per session, so that rendering pages offline does not keep requesting them
-    if (mImageFetches.contains(url)) {
+    QSet<QUrl> urls;
+    for (const auto &e: mEntries) {
+        for (const auto &m: rxOnlineImage().globalMatch(e.html)) {
+            const QUrl url(m.captured(1));
+            if (!QImageReader("glossary:" + imageName(url)).size().isValid()) {
+                urls.insert(url);
+            }
+        }
+    }
+
+    if (urls.isEmpty()) {
+        emit refreshed(true);
         return;
     }
-    mImageFetches.insert(url);
 
-    QNetworkRequest req(url);
-    req.setTransferTimeout();
-    QNetworkReply *reply = mNet.get(req);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, url]() {
-        reply->deleteLater();
-        QFile f(imagePath(url));
-        if (reply->error() == QNetworkReply::NoError && f.open(QIODevice::WriteOnly)) {
-            f.write(reply->readAll());
-            f.close();
-            emit imageReady(url);
-        }
-    });
+    QDir().mkpath(mDir + "/img");
+    mPending += urls.size();
+    for (const auto &url: urls) {
+        QNetworkRequest req(url);
+        req.setTransferTimeout();
+        QNetworkReply *reply = mNet.get(req);
+        connect(reply, &QNetworkReply::finished, this, [this, reply, url]() {
+            reply->deleteLater();
+            QFile f(mDir + "/" + imageName(url));
+            if (reply->error() == QNetworkReply::NoError && f.open(QIODevice::WriteOnly)) {
+                f.write(reply->readAll());
+                f.close();
+                emit imageReady(url);
+            }
+            if (--mPending == 0) {
+                emit refreshed(true);
+            }
+        });
+    }
 }
 
-QString KnowledgeBase::imagePath(const QUrl &url) const
+QString KnowledgeBase::imageName(const QUrl &url)
 {
-    return mDir + "/img/" + QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha1).toHex() +
+    return "img/" + QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha1).toHex() +
            "." + QFileInfo(url.path()).suffix();
 }

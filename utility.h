@@ -199,6 +199,8 @@ public:
     Q_INVOKABLE static QString drawings(QString html, int maxWidth, double pixelRatio);
 
     Q_INVOKABLE static QByteArray readAllFromFile(const QString &filePath);
+    Q_INVOKABLE static QVariantList listExamples(const QString &root, const QString &folder, const QString &filter);
+    static QUrl fileUrl(const QString &path);
     Q_INVOKABLE static QVariantList parseHexFile(QString path);
 
     static QByteArray removeFirmwareHeader(QByteArray in);

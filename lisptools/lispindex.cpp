@@ -522,6 +522,10 @@ void LispIndex::readKnowledgeBase()
 void LispIndex::readExamples()
 {
     for (const auto &fi: QDir("://res/LispBM/Examples/").entryInfoList(QDir::Files, QDir::Name)) {
+        // The 3D demos are long, and their math came up for requests about something else
+        if (fi.fileName().contains("_3d_")) {
+            continue;
+        }
         QFile f(fi.absoluteFilePath());
         if (f.open(QIODevice::ReadOnly)) {
             addCode(QString::fromUtf8(f.readAll()), "example " + fi.fileName());

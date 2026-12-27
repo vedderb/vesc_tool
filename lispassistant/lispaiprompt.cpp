@@ -651,6 +651,23 @@ QString currentOf(const QString &request, const QString &platform)
                 "(set-current x) drives with a current in A, so x is the number of A" : QString();
 }
 
+// The system prompt does not have set-rpm, so models give the ERPM to set-current or to get-rpm-set
+QString rpmOf(const QString &request, const QString &platform)
+{
+    if (!LispAiPrompt::setsRpm(request, platform)) {
+        return QString();
+    }
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression erpmRx("\\berpm\\b", opt);
+    static const QRegularExpression canRx("\\bcan[- ]?id (\\d+)\\b", opt);
+    const auto can = canRx.match(request);
+    return (can.hasMatch() ? "(canset-rpm " + can.captured(1) + " x) runs the motor on CAN ID " + can.captured(1) :
+                             QString("(set-rpm x) runs the motor")) +
+            " at a speed of x ERPM, while get-rpm and get-rpm-set only read" +
+            (request.contains(erpmRx) ? "" : ". The request has RPM, and ERPM is the RPM times half the number of "
+                                             "poles, so multiply it by (conf-get 'si-motor-poles) and divide it by 2");
+}
+
 // Speeds in a request in the unit of get-speed, percent, what a curve is and the sizes of values in buffers, for the
 // same reason as the times below. code is what the request is about.
 QString unitsOf(const QString &request, const QString &code, const QString &platform)
@@ -704,7 +721,8 @@ QString unitsOf(const QString &request, const QString &code, const QString &plat
     if (platform != "Express" && ppmPin.match(request).hasMatch()) {
         res.append("the PPM pin is 'pin-ppm for the gpio functions");
     }
-    res += QStringList({dutyOf(request, platform), currentOf(request, platform), servoOf(request, platform)});
+    res += QStringList({dutyOf(request, platform), currentOf(request, platform), rpmOf(request, platform),
+                        servoOf(request, platform)});
     res.removeAll(QString());
     return res.isEmpty() ? QString() : "Note: " + res.join("; ") + ".";
 }
@@ -1266,6 +1284,24 @@ bool LispAiPrompt::drivesAmps(const QString &request, const QString &platform)
             drivesRx.match(request).hasMatch();
 }
 
+bool LispAiPrompt::setsRpm(const QString &request, const QString &platform)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    // Not a speed that is compared or read, as in "while the motor runs at 3000 ERPM"
+    static const QString clause = "((?!\\b(when|if|while|until)\\b)[^.,])*";
+    static const QString speed = "(?<!above |over |below |under |than |least |most |exceeds |reaches |[-\\d.])"
+                                 "-?\\d+ ?e?rpm\\b";
+    static const QRegularExpression runsRx("\\b(run|spin|drive|go|(keep|hold|turn) the motor)\\b" + clause + speed,
+                                           opt);
+    static const QRegularExpression speedRx(speed + "|\\bin e?rpm\\b", opt);
+    static const QRegularExpression readsRx("\\b(prints?|plots?|shows?|logs?|send|graph|leds?|lights?|lamp|relay|"
+                                            "output|pin \\d+|pedals?|wheel|limit|"
+                                            "(when|if|while|until) (the )?(motor|speed|erpm)\\b[^.,]*rpm)\\b", opt);
+    return platform != "Express" && !drawsOnDisplay(request) &&
+            (runsRx.match(request).hasMatch() ||
+             (speedRx.match(request).hasMatch() && !readsRx.match(request).hasMatch()));
+}
+
 QString LispAiPrompt::toldNumbers(const QString &request, const QString &code)
 {
     // Not a part of a name, as in "VL IO 39P", "ADC2" and "output 2", which code has as other numbers
@@ -1503,7 +1539,8 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
     if (!target.isEmpty()) {
         msg += "Target from here on: " + target + ".\n\n";
     }
-    QStringList notes({dutyOf(request, platform), currentOf(request, platform), servoOf(request, platform)});
+    QStringList notes({dutyOf(request, platform), currentOf(request, platform), rpmOf(request, platform),
+                       servoOf(request, platform)});
     notes.removeAll(QString());
     const QString note = task.writesCode && !notes.isEmpty() ? "\nNote: " + notes.join("; ") + "." : QString();
     msg += importedDefinitions(LispIndex::symbols(request + " " + (withFile ? edit.selection() : QString())), context,

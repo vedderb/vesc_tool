@@ -565,20 +565,33 @@ static QList<LispCheck::Issue> outputIssues(const QStringList &pins, const QStri
              .arg(pins.first()), true}};
 }
 
-// A current in A that goes to set-current-rel can become the maximum current. What is in the file already is fine.
-static QList<LispCheck::Issue> currentIssues(const QString &request, const QString &platform, const QString &code,
+// A current in A that goes to set-current-rel can become the maximum current, and so can a speed that goes to a command
+// for the current. What is in the file already is fine.
+static QList<LispCheck::Issue> commandIssues(const QString &request, const QString &platform, const QString &code,
                                              const QString &file)
 {
-    static const QRegularExpression relativeRx("%|\\b(percent|relative|throttle)\\b",
-                                               QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression callRx("\\(set-current-rel\\s+(?!0(\\.0*)?[\\s)])");
-    if (!code.contains(callRx) || file.contains(callRx) || request.contains(relativeRx) ||
-            !LispAiPrompt::drivesAmps(request, platform)) {
+    static const QRegularExpression percentRx("%|\\b(percent|relative|throttle)\\b",
+                                              QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression relativeRx("\\(set-current-rel\\s+(?!0(\\.0*)?[\\s)])");
+    static const QRegularExpression notSpeedRx("\\((can)?set-current(-rel)?\\s+(?!0(\\.0*)?[\\s)])|\\(get-rpm-set\\s");
+    static const QRegularExpression speedRx("\\((can)?set-rpm\\s");
+    auto isNew = [&](const QRegularExpression &rx) { return code.contains(rx) && !file.contains(rx); };
+
+    QString issue;
+    if (request.contains(percentRx)) {
         return QList<LispCheck::Issue>();
+    } else if (LispAiPrompt::drivesAmps(request, platform)) {
+        if (isNew(relativeRx)) {
+            issue = QObject::tr("The request has the current in A, which `(set-current x)` takes with x as the number "
+                                "of A. `(set-current-rel x)` takes -1.0 to 1.0 of the maximum current, so do not use "
+                                "it here.");
+        }
+    } else if (LispAiPrompt::setsRpm(request, platform) && isNew(notSpeedRx) && !code.contains(speedRx)) {
+        issue = QObject::tr("The request has the speed of the motor, which `(set-rpm x)` takes with x in ERPM, and "
+                            "`(canset-rpm id x)` for another controller. Commands for the current and `get-rpm-set` do "
+                            "not set it.");
     }
-    return {{0, QObject::tr("The request has the current in A, which (set-current x) takes with x as the number of A. "
-                            "(set-current-rel x) takes -1.0 to 1.0 of the maximum current, so do not use it here."),
-             true}};
+    return issue.isEmpty() ? QList<LispCheck::Issue>() : QList<LispCheck::Issue>({{0, issue, true}});
 }
 
 // The problems of the code of an answer, with the lines as they are in that code
@@ -588,7 +601,7 @@ QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
     const auto pinIssues = mPlatform == "Express" ? pwmPinIssues(mRequest, code) :
             outputIssues(LispAiPrompt::outputs(mRequest, mRequest + " " + mTarget + " " + mEdit.file, mPlatform),
                          code + (mInFile ? mEdit.file : QString())) +
-            currentIssues(mRequest, mPlatform, code, mEdit.file);
+            commandIssues(mRequest, mPlatform, code, mEdit.file);
     if (!mInFile) {
         return LispCheck::check(code, context, mPlatform, mFirmware) + pinIssues;
     }

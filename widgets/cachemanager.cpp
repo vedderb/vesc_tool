@@ -120,13 +120,28 @@ void CacheManager::remove(const QList<QTreeWidgetItem*> &items)
     }
 
     QStringList names;
+    bool downloadedAgain = false;
+    bool builtIn = false;
     for (auto item: items) {
         names.append(item->text(0));
+        QString file = QFileInfo(item->data(0, Qt::UserRole).toString()).fileName();
+        if (file == "documentation" || file == "knowledge_base") {
+            builtIn = true;
+        } else if (file != "lispbm_doc") { // Nothing uses the one of earlier versions
+            downloadedAgain = true;
+        }
     }
 
-    if (QMessageBox::question(this, tr("Delete Cached Files"),
-                              tr("Delete the following? They will be downloaded again when needed.\n\n%1").
-                              arg(names.join("\n"))) != QMessageBox::Yes) {
+    QString text = tr("Delete the following?") + "\n\n" + names.join("\n");
+    if (builtIn) {
+        text += "\n\n" + tr("The documentation and FAQ that came with VESC Tool will be used until the next Update Documentation.");
+    }
+    if (downloadedAgain) {
+        text += "\n\n" + (builtIn ? tr("The rest will be downloaded again when needed.") :
+                                    tr("They will be downloaded again when needed."));
+    }
+
+    if (QMessageBox::question(this, tr("Delete Cached Files"), text) != QMessageBox::Yes) {
         return;
     }
 

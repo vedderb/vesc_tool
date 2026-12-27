@@ -284,6 +284,16 @@ QString LispAiPrompt::systemPrompt(bool edit, bool explain)
 
 namespace {
 
+// A buzzer or a horn on a pin is switched like a light. Models use foc-beep for it when they see it, which beeps with
+// the motor.
+bool soundsOnPin(const QString &request)
+{
+    static const QRegularExpression rx("\\b(buzzer|beeper|horn|siren)s?( (that|which))?( is)?( connected)? (on|at|to) "
+                                       "(the |a |an )?([\\w-]+ )?(pin|output|gpio|relay)\\b",
+                                       QRegularExpression::CaseInsensitiveOption);
+    return rx.match(request).hasMatch();
+}
+
 // Reference for a prompt, from the most important to the least, until the budget is used
 class Reference
 {
@@ -428,12 +438,13 @@ public:
                                               QRegularExpression::CaseInsensitiveOption);
         bool other = otherRx.match(query).hasMatch();
         bool gps = gpsRx.match(query).hasMatch();
+        bool onPin = soundsOnPin(query);
         QVector<LispIndex::Hit> f;
         for (const auto &h: mIndex.search(query, {LispIndex::Function}, functions * 3, mPlatform, mFirmware,
                                           mNamed)) {
             const QString &n = h.chunk->name;
             if (f.size() < functions && (other || !(n.startsWith("canget-") || n.startsWith("canset-"))) &&
-                    (gps || !n.startsWith("gnss-"))) {
+                    (gps || !n.startsWith("gnss-")) && !(onPin && n.startsWith("foc-"))) {
                 f.append(h);
             }
         }
@@ -522,6 +533,9 @@ QStringList topicFunctions(const QString &request, const QString &platform)
     if (platform == "Express" && res.contains("set-servo")) {
         res += QStringList({"pwm-start", "pwm-set-duty"}); // It does not have set-servo
     }
+    if (soundsOnPin(request)) {
+        res.removeAll("foc-beep");
+    }
     res.removeDuplicates();
     return res;
 }
@@ -581,12 +595,21 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
             found.append({score, &r});
         }
     }
-    // These two have all of gpio_output.lisp and most of once_when.lisp, which should not take the place of an example
-    // for what happens, such as a CAN frame that arrives
+    // These have all of gpio_output.lisp and most of once_when.lisp, which should not take the place of an example
+    // for what happens, such as a CAN frame that arrives. With such a frame can_on_for.lisp takes the place of the
+    // other two, as the button of on_for.lisp ends up in the code next to the frame.
     auto isFile = [](const QString &file) { return [file](const auto &f) { return f.second->file == file; }; };
-    if (std::any_of(found.begin(), found.end(), isFile("on_for.lisp")) ||
-            std::any_of(found.begin(), found.end(), isFile("stays_on.lisp"))) {
-        found.erase(std::remove_if(found.begin(), found.end(), isFile("gpio_output.lisp")), found.end());
+    auto has = [&](const QString &file) { return std::any_of(found.begin(), found.end(), isFile(file)); };
+    auto drop = [&](const QString &file) {
+        found.erase(std::remove_if(found.begin(), found.end(), isFile(file)), found.end());
+    };
+    const bool onFrame = has("can_on_for.lisp");
+    if (onFrame || has("on_for.lisp") || has("stays_on.lisp")) {
+        drop("gpio_output.lisp");
+        if (onFrame) {
+            drop("on_for.lisp");
+            drop("stays_on.lisp");
+        }
         auto once = std::find_if(found.begin(), found.end(), isFile("once_when.lisp"));
         if (once != found.end()) {
             once->first = 1;

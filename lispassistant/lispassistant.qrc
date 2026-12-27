@@ -1,5 +1,7 @@
 <RCC>
     <qresource prefix="/res/LispBM/Assistant">
+        <file alias="can_on_for.c">recipes/can_on_for.c</file>
+        <file alias="can_on_for.lisp">recipes/can_on_for.lisp</file>
         <file alias="can_receive.c">recipes/can_receive.c</file>
         <file alias="can_receive.lisp">recipes/can_receive.lisp</file>
         <file alias="can_send.c">recipes/can_send.c</file>

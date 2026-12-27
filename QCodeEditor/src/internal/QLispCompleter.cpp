@@ -41,6 +41,21 @@
 #include "utility.h"
 #include "widgets/knowledgebase.h"
 
+// Where the symbol at a position in a line starts and ends
+static QPair<int, int> symbolAt(const QString &line, int pos)
+{
+    const QString separators = " \t()[]{}'\"`,";
+    int start = pos;
+    int end = pos;
+    while (start > 0 && !separators.contains(line.at(start - 1))) {
+        start--;
+    }
+    while (end < line.size() && !separators.contains(line.at(end))) {
+        end++;
+    }
+    return {start, end};
+}
+
 QLispCompleter::QLispCompleter(const QStringList &docPaths, QObject *parent) :
     QCompleter(parent)
 {
@@ -120,6 +135,14 @@ QLispCompleter::QLispCompleter(const QStringList &docPaths, QObject *parent) :
         }
     });
     connect(popup()->selectionModel(), &QItemSelectionModel::currentChanged, this, &QLispCompleter::updateDoc);
+    connect(this, QOverload<const QString&>::of(&QCompleter::activated), this, [this](const QString &name) {
+        if (auto edit = qobject_cast<QLineEdit*>(widget())) {
+            const auto symbol = symbolAt(edit->text(), edit->cursorPosition());
+            const QSignalBlocker blocker(edit); // What is inserted counts as edited and would be completed again
+            edit->setSelection(symbol.first, symbol.second - symbol.first);
+            edit->insert(name);
+        }
+    });
 }
 
 QLispCompleter::~QLispCompleter()
@@ -539,22 +562,43 @@ void QLispCompleter::showDocWindow(const QRect &geo, const QString &title)
     placeControls(m_doc);
 }
 
-void QLispCompleter::showDocAtCursor()
+// Suggests symbols in a line such as the REPL. The editor uses the completer again when it gets the focus.
+void QLispCompleter::completeLine(QLineEdit *edit)
 {
-    auto edit = qobject_cast<QPlainTextEdit*>(widget());
-    auto cursor = edit->textCursor();
-    QString line = cursor.block().text();
-    QString separators = " \t()[]{}'\"`,";
-    int start = cursor.positionInBlock();
-    int end = start;
-    while (start > 0 && !separators.contains(line.at(start - 1))) {
-        start--;
-    }
-    while (end < line.size() && !separators.contains(line.at(end))) {
-        end++;
+    if (widget() != edit) {
+        setWidget(edit);
     }
 
-    QString name = line.mid(start, end - start);
+    const QString line = edit->text().left(edit->cursorPosition());
+    const QString name = line.mid(symbolAt(line, line.size()).first);
+    if (name.size() < 2 || line.count('"') % 2 == 1) {
+        popup()->hide();
+        return;
+    }
+
+    // A complete name is selected if there is one, as Enter runs the line then
+    setCompletionPrefix(name);
+    const auto first = completionModel()->index(0, 0);
+    popup()->setCurrentIndex(completionModel()->match(first, Qt::DisplayRole, name, 1,
+                                                      Qt::MatchFixedString | Qt::MatchCaseSensitive).value(0, first));
+
+    auto rect = edit->inputMethodQuery(Qt::ImCursorRectangle).toRect();
+    rect.setWidth(popup()->sizeHintForColumn(0) + popup()->verticalScrollBar()->sizeHint().width());
+    complete(rect);
+}
+
+// For the symbol in the editor or in a line such as the REPL
+void QLispCompleter::showDocAtCursor(QWidget *edit)
+{
+    if (widget() != edit) {
+        setWidget(edit);
+    }
+
+    auto lineEdit = qobject_cast<QLineEdit*>(edit);
+    const auto cursor = lineEdit ? QTextCursor() : qobject_cast<QPlainTextEdit*>(edit)->textCursor();
+    const QString line = lineEdit ? lineEdit->text() : cursor.block().text();
+    const auto symbol = symbolAt(line, lineEdit ? lineEdit->cursorPosition() : cursor.positionInBlock());
+    const QString name = line.mid(symbol.first, symbol.second - symbol.first);
     QModelIndex index;
     for (int i = 0; i < model()->rowCount(); i++) {
         auto ind = model()->index(i, 0);
@@ -565,7 +609,7 @@ void QLispCompleter::showDocAtCursor()
     }
 
     popup()->hide();
-    QPoint pos = edit->mapToGlobal(QPoint(edit->width() - m_doc->width(), 0));
+    QPoint pos = edit->mapToGlobal(QPoint(edit->width() - m_doc->width(), lineEdit ? -m_doc->height() : 0));
     showDocWindow(QRect(pos, m_doc->size()), name);
 
     // Without documentation for the symbol at the cursor the main document is shown

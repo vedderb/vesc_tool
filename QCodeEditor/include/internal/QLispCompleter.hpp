@@ -4,6 +4,8 @@
 #include <QTextBrowser>
 #include <QToolButton>
 
+class QLineEdit;
+
 struct LispDoc
 {
     QString name;
@@ -19,7 +21,8 @@ public:
     explicit QLispCompleter(const QStringList &docPaths = QStringList(), QObject* parent=nullptr);
     ~QLispCompleter();
     static QList<LispDoc> readDoc(const QStringList &docPaths);
-    void showDocAtCursor();
+    void showDocAtCursor(QWidget *edit);
+    void completeLine(QLineEdit *edit);
     void setDefinitions(const QList<LispDoc> &definitions);
 
 protected:

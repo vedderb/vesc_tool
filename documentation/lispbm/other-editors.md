@@ -56,7 +56,7 @@ What is checked depends on what the code runs on. A comment in the main script t
 ; @hw Express
 ```
 
-The platform is `ESC` for motor controllers or `Express` for the VESC Express. A connected device goes before the comment.
+The platform is `ESC` for motor controllers or `Express` for the VESC Express. A connected device goes before the comment. For a script that runs on both, name [both of them](checking.md#scripts-for-both-platforms), as in `; @hw ESC Express`.
 
 Firmware can have a hardware file that adds functions to LispBM. That is a C file with lines such as `lbm_add_extension("lamp-set", ext_lamp_set)`. It is in the folder `bldc/hwconf` for motor controllers, in `vesc_express/main/hwconf` for the VESC Express, or in a repository of its own. Name it in the comment, with a path that is relative to the script:
 

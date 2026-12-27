@@ -22,6 +22,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <QShortcut>
 #include "pagelisp.h"
 #include "ctolisp.h"
 #include <QLispCompleter>
@@ -145,6 +146,24 @@ PageLisp::PageLisp(QWidget *parent) :
                                     ui->sideScroll->verticalScrollBar()->sizeHint().width());
     ui->splitter->setSizes(QList<int>({1000, 300}));
     ui->splitter_2->setSizes(QList<int>({1000, 500}));
+
+    // The REPL has the suggestions and the documentation of the file that is open
+    auto completer = [this]() {
+        auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+        return e ? qobject_cast<QLispCompleter*>(e->codeEditor()->completer()) : nullptr;
+    };
+    connect(ui->replEdit, &QLineEdit::textEdited, this, [this, completer]() {
+        if (auto c = completer()) {
+            c->completeLine(ui->replEdit);
+        }
+    });
+    auto docShortcut = new QShortcut(QKeySequence(Qt::Key_F1), ui->replEdit);
+    docShortcut->setContext(Qt::WidgetShortcut);
+    connect(docShortcut, &QShortcut::activated, this, [this, completer]() {
+        if (auto c = completer()) {
+            c->showDocAtCursor(ui->replEdit);
+        }
+    });
 
 #ifdef HAS_LISP_ASSISTANT
     // The assistant is between the editor and the side panel, and gets room when it is shown
@@ -1147,7 +1166,7 @@ void PageLisp::on_docButton_clicked()
     auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
     if (e) {
         if (auto c = qobject_cast<QLispCompleter*>(e->codeEditor()->completer())) {
-            c->showDocAtCursor();
+            c->showDocAtCursor(e->codeEditor());
         }
     }
 }

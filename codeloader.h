@@ -40,7 +40,9 @@ public:
     QString reduceLispFile(QString fileData);
     Q_INVOKABLE bool lispBytecodeSupported();
     bool lispCompileOnUpload();
-    QByteArray lispPackImports(QString codeStr, QString editorPath = QDir::currentPath(), bool reduceLisp = false);
+    // importFiles gets the file of each import tag, but not for those from packages
+    QByteArray lispPackImports(QString codeStr, QString editorPath = QDir::currentPath(), bool reduceLisp = false,
+                               QHash<QString, QString> *importFiles = nullptr);
     QByteArray lispPack(QString codeStr, QList<QPair<QString, QByteArray> > files);
     bool getImportFromLine(QString line, QString &path, QString &tag, bool &isInvalid);
     // Compiles the program and the imports that are Lisp code to bytecode. units gets the result of each, also

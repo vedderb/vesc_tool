@@ -9,7 +9,7 @@ This editor is for writing LispBM scripts that run on the VESC. LispBM is a smal
 - The **Binding Plot** polls and plots the global variables of the running script, and the **Experiment Plot** shows what the script sends with `plot-send-points`.
 - When the typing stops, a run button appears after the expression or function at the cursor, or after a selection. It runs that part in a simulation, with what the rest of the file defines, and shows the result in the Console. No device is needed, and a connected one is not touched. See [Running Parts of the Code](#running-parts-of-the-code).
 - **Examples** and **Recent** in the side panel open example scripts and recently used files.
-- **Info** shows the size of the code and **Bytecode** shows what the functions compile to.
+- **Info** shows the size of the code. **Check** lists the mistakes and warnings in all files of the program, and shows what its functions compile to.
 - While typing, auto-complete suggests symbols with their documentation. F1 or the documentation button shows the documentation of the symbol at the cursor.
 
 ## Keyboard Commands
@@ -55,6 +55,8 @@ The sensors have fixed values in the simulation, such as an input voltage of 50.
 
 Mistakes that can be found without running the code are underlined, with an explanation when hovering over them: brackets that do not match, functions that do not exist or that the connected device does not have, missing arguments and code that never runs. Red is for mistakes and orange for what may be one. When many names in a file are not found, or a file that it imports is missing, only those are marked that look like a misspelled one, as something else can define them. What stops a function from being compiled to bytecode is also orange. The check and the run button can be turned off in the preferences.
 
+The check button at the top lists the problems of the whole program in the tab Problems, with a button that goes to the line of each. It checks the file that is open, the files that it imports and the scripts that import it. Changes in other tabs count too, also when they are not saved. Names that are not found but not marked are there as a note. Refresh checks everything again.
+
 ### Several Files
 
 A file is checked together with the files that it imports and with the scripts that import it, so that it can use what they define. Those scripts are found in the folder of the file, in the one above it, in the other tabs and in the list of recent files. When a library is in a folder further away, open the main script that uses it once. If several scripts import a library, a name is only marked when none of them defines it.
@@ -79,7 +81,7 @@ The extensions that this file and the local files that it includes add with `lbm
 
 ## Bytecode
 
-When Compile to Bytecode on Upload is enabled in the preferences and the firmware supports it, the function definitions of the code and its imports are compiled to bytecode, which runs faster. The Bytecode button shows which functions were compiled and why the others were not.
+When Compile to Bytecode on Upload is enabled in the preferences and the firmware supports it, the function definitions of the code and its imports are compiled to bytecode, which runs faster. The tab Bytecode of the check button shows which functions were compiled and why the others were not.
 
 To keep code interpreted, put a comment line with
 

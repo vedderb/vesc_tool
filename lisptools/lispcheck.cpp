@@ -1403,13 +1403,17 @@ public:
 private:
     // A folder with a lot of scripts is not one program
     static const int maxFiles = 200;
+    static const qint64 maxSize = 50000000;
+    static const qint64 maxFileSize = 1000000;
     LispCheck::Program res;
     QStringList others;
-    QSet<QString> seen; // The files that are in the program
+    QStringList seen; // The files that are in the program
     QHash<QString, QString> texts;
+    qint64 size = 0; // Of the files that were read
     QSet<QString> platforms; // Those of the programs, empty for one that does not say it
 
-    QString text(const QFileInfo &file);
+    // Empty for a file without word
+    QString text(const QFileInfo &file, const QByteArray &word = QByteArray());
     QFileInfoList loaders(const QFileInfo &file);
     QString hardware(const QString &code, const QFileInfo &file, bool own);
     bool extensions(const QFileInfo &file, QSet<QString> &read, QSet<QString> &found);
@@ -1418,7 +1422,7 @@ private:
 void ProgramReader::add(const QString &code, const QFileInfo &file, int depth)
 {
     const bool own = seen.isEmpty();
-    seen.insert(file.canonicalFilePath());
+    seen.append(file.canonicalFilePath());
     const QString platform = hardware(code, file, own);
     // Not when a file that loads it lacks an import, such as an old test, as all of a program would go without the check
     res.code += LispCheck::importedCode(code, file.path(), 3, own ? &res.missing : nullptr, &seen);
@@ -1439,16 +1443,25 @@ void ProgramReader::add(const QString &code, const QFileInfo &file, int depth)
     if (own) {
         res.code.prepend(res.extensions);
         res.platform = platform.isEmpty() && platforms.size() == 1 ? *platforms.constBegin() : platform;
+        // Not those in packages, which are not files
+        for (const auto &f: seen.mid(1)) {
+            const QFileInfo fi(f);
+            if (fi.isFile() && fi.size() < maxFileSize) {
+                res.files.append(f);
+            }
+        }
     }
 }
 
-QString ProgramReader::text(const QFileInfo &file)
+QString ProgramReader::text(const QFileInfo &file, const QByteArray &word)
 {
     const QString path = file.absoluteFilePath();
     if (!texts.contains(path)) {
         QFile f(path);
-        texts.insert(path, file.isFile() && file.size() < 1000000 && f.open(QIODevice::ReadOnly) ?
-                         QString::fromUtf8(f.readAll()) : QString());
+        const QByteArray data = file.isFile() && file.size() < maxFileSize && size < maxSize && f.open(QIODevice::ReadOnly) ?
+                    f.readAll() : QByteArray();
+        size += data.size();
+        texts.insert(path, data.contains(word) ? QString::fromUtf8(data) : QString());
     }
     return texts.value(path);
 }
@@ -1472,7 +1485,7 @@ QFileInfoList ProgramReader::loaders(const QFileInfo &file)
 
     const QRegularExpression importRx("\\(\\s*import\\s+\"([^\"]*" + QRegularExpression::escape(file.fileName()) + ")\"");
     for (const auto &f: std::as_const(files)) {
-        const QString code = text(f);
+        const QString code = text(f, "import"); // Most files of a program import nothing, and are not kept
         auto it = importRx.globalMatch(code);
         while (it.hasNext()) {
             if (QFileInfo(f.dir(), it.next().captured(1)) == file) {
@@ -1545,7 +1558,7 @@ QString ProgramReader::hardware(const QString &code, const QFileInfo &file, bool
 
 } // namespace
 
-QString LispCheck::importedCode(const QString &code, const QString &dir, int depth, bool *missing, QSet<QString> *seen)
+QString LispCheck::importedCode(const QString &code, const QString &dir, int depth, bool *missing, QStringList *seen)
 {
     static const QRegularExpression importRx("\\(\\s*import\\s+\"([^\"]+)\"");
     QString res;
@@ -1553,7 +1566,7 @@ QString LispCheck::importedCode(const QString &code, const QString &dir, int dep
         return res;
     }
 
-    QSet<QString> files;
+    QStringList files;
     if (!seen) {
         seen = &files;
     }
@@ -1583,7 +1596,7 @@ QString LispCheck::importedCode(const QString &code, const QString &dir, int dep
                 }
                 continue;
             }
-            seen->insert(key);
+            seen->append(key);
             auto pkg = loader.unpackVescPackage(f.readAll());
             auto unpacked = loader.lispUnpackImports(pkg.lispData);
             if (tag.isEmpty()) {
@@ -1609,7 +1622,7 @@ QString LispCheck::importedCode(const QString &code, const QString &dir, int dep
             if (!fi.isFile() || seen->contains(fi.canonicalFilePath()) || !f.open(QIODevice::ReadOnly)) {
                 continue;
             }
-            seen->insert(fi.canonicalFilePath());
+            seen->append(fi.canonicalFilePath());
             text = QString::fromUtf8(f.readAll());
             subDir = fi.absolutePath();
         }
@@ -1714,6 +1727,41 @@ bool LispCheck::isSyntaxError(const QList<Issue> &issues)
 bool LispCheck::hasErrors(const QList<Issue> &issues)
 {
     return std::any_of(issues.begin(), issues.end(), [](const Issue &i) { return i.error; });
+}
+
+QList<LispCheck::Issue> LispCheck::checkFile(const QString &code, const Program &program, const QString &platform,
+                                             const QString &firmware)
+{
+    const auto expanded = CToLisp::expandBlocks(code);
+    if (!expanded.error.isEmpty()) {
+        return {{expanded.errorLine, "C code: " + expanded.error, true}};
+    }
+
+    QList<Issue> res;
+    const auto issues = program.issues + check(code, program.code, platform.isEmpty() ? program.platform : platform, firmware);
+    // Many names that are not found, or an import, mean that the file needs something that is not known here, such as the
+    // rest of a program or the functions of a certain hardware. Then only those are shown that look misspelled.
+    const auto unknown = std::count_if(issues.begin(), issues.end(), [](const Issue &i) { return i.unknown; });
+    const bool isPart = program.missing || unknown > 5 || platform == "BMS";
+    static const QRegularExpression importRx("(?m)^\\s*\\(\\s*import\\b");
+    const auto import = code.indexOf(importRx);
+    for (auto i: issues) {
+        // Without a line it is about something that the code imports, or the file is empty
+        if (i.line <= 0 && import < 0) {
+            continue;
+        } else if (i.line <= 0) {
+            i.line = code.left(import).count('\n') + 1;
+        }
+
+        static const QRegularExpression lineRx("^(Syntax error: )?Line \\d+(, column (\\d+))?: ");
+        const auto place = lineRx.match(i.text);
+        i.column = place.captured(3).toInt();
+        i.text = i.text.mid(place.capturedLength());
+        i.text = i.text.left(1).toUpper() + i.text.mid(1);
+        i.hidden = i.unknown && isPart;
+        res.append(i);
+    }
+    return res;
 }
 
 bool LispCheck::needsContext(const QString &code, const QString &context)

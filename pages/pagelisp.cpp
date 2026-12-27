@@ -29,34 +29,11 @@
 #include "utility.h"
 #include "virtualdisplay.h"
 #include "widgets/helpdialog.h"
-#include "lispbytecode.h"
+#include "widgets/lispprogramdialog.h"
 #include "lisptools/lispcheck.h"
 #include "lisptools/lispparser.h"
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QFontDatabase>
-#include <QHeaderView>
-#include <QPlainTextEdit>
-#include <QSplitter>
-#include <QPointer>
 #include <QTextDocument>
-#include <QTreeWidget>
 #include <climits>
-#include <QScrollBar>
-#include <QStyledItemDelegate>
-
-// A tree puts the widget of an item in the place of its text, which is narrower than the cell, so a button
-// sized to the cell does not fit. This gives it the whole cell, less a gap to the buttons next to it.
-class CellWidgetDelegate : public QStyledItemDelegate
-{
-public:
-    using QStyledItemDelegate::QStyledItemDelegate;
-
-    void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &) const override
-    {
-        editor->setGeometry(option.rect.adjusted(2, 2, -2, -2));
-    }
-};
 
 PageLisp::PageLisp(QWidget *parent) :
     QWidget(parent),
@@ -72,7 +49,7 @@ PageLisp::PageLisp(QWidget *parent) :
     ui->runButton->setIcon(Utility::getIcon("icons/Circled Play-96.png"));
     ui->stopButton->setIcon(Utility::getIcon("icons/Shutdown-96.png"));
     ui->infoButton->setIcon(Utility::getIcon("icons/About-96.png"));
-    ui->bytecodeButton->setIcon(Utility::getIcon("icons/Process-96.png"));
+    ui->checkButton->setIcon(Utility::getIcon("icons/Checklist-96.png"));
     ui->helpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
     ui->docButton->setIcon(Utility::getIcon("icons/Document-96.png"));
     ui->assistantButton->setIcon(Utility::getIcon("icons/Wizard-96.png"));
@@ -511,17 +488,9 @@ void PageLisp::makeEditorConnections(ScriptEditor *editor)
         openFileTab(fileName);
     });
     connect(editor, &ScriptEditor::gotoDefinitionInFile, [this](QString fileName, QString symbol) {
-        for (int i = 0;i < ui->fileTabs->count();i++) {
-            auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
-            if (e && QFileInfo(e->fileNow()) == QFileInfo(fileName)) {
-                ui->fileTabs->setCurrentIndex(i);
-                e->gotoDefinition(symbol);
-                return;
-            }
-        }
-
-        if (openFileTab(fileName)) {
-            qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget())->gotoDefinition(symbol);
+        if (auto e = editorOf(fileName)) {
+            ui->fileTabs->setCurrentWidget(e);
+            e->gotoDefinition(symbol);
         }
     });
     connect(editor, &ScriptEditor::navigatedFrom, [editor, this](int position) {
@@ -616,17 +585,9 @@ void PageLisp::createEditorTab(QString fileName, QString content)
 
 void PageLisp::showLine(ScriptEditor *editor, QString fileName, int line)
 {
-    for (int i = 0;!editor && i < ui->fileTabs->count();i++) {
-        auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
-        if (e && QFileInfo(e->fileNow()) == QFileInfo(fileName)) {
-            editor = e;
-        }
+    if (!editor) {
+        editor = editorOf(fileName);
     }
-
-    if (!editor && openFileTab(fileName)) {
-        editor = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
-    }
-
     if (editor) {
         ui->fileTabs->setCurrentWidget(editor);
         QTextCursor c(editor->codeEditor()->document()->findBlockByNumber(line - 1));
@@ -759,35 +720,19 @@ void PageLisp::openRecentList()
     auto *item = ui->recentList->currentItem();
 
     if (item) {
-        QString fileName = item->text();
-        QFile file(fileName);
-
-        if (!file.open(QIODevice::ReadOnly)) {
+        const QString fileName = item->text();
+        auto e = QFileInfo::exists(fileName) ? editorOf(fileName) : nullptr;
+        if (!e) {
             QMessageBox::critical(this, "Open LispBM File",
                                   "Could not open\n " + fileName + " for reading");
             return;
         }
 
-        bool fileOpen = false;
-        for (int i = 0;i < ui->fileTabs->count(); i++) {
-            auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
-            if (e->fileNow() == fileName) {
-                ui->fileTabs->setCurrentIndex(i);
-                fileOpen = true;
-                break;
-            }
-        }
-
-        if (!fileOpen) {
-            createEditorTab(fileName, file.readAll());
-        }
-
+        ui->fileTabs->setCurrentWidget(e);
         mRecentFiles.removeAll(fileName);
         mRecentFiles.prepend(fileName);
         updateRecentList();
         ui->recentList->setCurrentRow(0);
-
-        file.close();
     } else {
         QMessageBox::critical(this, "Open Recent",
                               "Please select a file.");
@@ -946,26 +891,46 @@ void PageLisp::setUploadDash(int dash)
     }
 }
 
-// The code of the open tab with its imports, empty when that is not possible
-QByteArray PageLisp::packCode(bool compile)
+// The editor of the open tab, with a message when there is none
+ScriptEditor *PageLisp::currentEditor()
 {
     auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
-    if (e == nullptr) {
-        mVesc->emitMessageDialog(tr("No tab is open"), tr(""), false);
-        return QByteArray();
+    if (!e) {
+        mVesc->emitMessageDialog(tr("No tab is open"), "", false);
     }
+    return e;
+}
 
-    const QFileInfo fi(e->fileNow());
-    QByteArray res = mLoader.lispPackImports(e->contentAsText(),
-                                             fi.exists() ? fi.canonicalPath() : QDir::currentPath(),
-                                             QSettings().value("reduceLisp", false).toBool());
+// The tab of a file, which is opened when needed
+ScriptEditor *PageLisp::editorOf(const QString &fileName)
+{
+    for (int i = 0;i < ui->fileTabs->count();i++) {
+        auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
+        if (e && QFileInfo(e->fileNow()) == QFileInfo(fileName)) {
+            return e;
+        }
+    }
+    return openFileTab(fileName) ? qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget()) : nullptr;
+}
+
+// The code of a tab with its imports, empty when that is not possible
+QByteArray PageLisp::packCode(ScriptEditor *editor, bool reduce)
+{
+    return mLoader.lispPackImports(editor->contentAsText(), editor->importDir(), reduce);
+}
+
+// The code of the open tab as it is uploaded
+QByteArray PageLisp::uploadCode(bool compile)
+{
+    auto e = currentEditor();
+    const QByteArray res = e ? packCode(e, QSettings().value("reduceLisp", false).toBool()) : QByteArray();
     return compile && !res.isEmpty() ? mLoader.lispCompile(res) : res;
 }
 
 // The display starts again with the code, and its window stays where it is
 void PageLisp::runOnDash()
 {
-    const QByteArray code = packCode(mVesc->compileLisp());
+    const QByteArray code = uploadCode(mVesc->compileLisp());
     if (code.isEmpty()) {
         return;
     }
@@ -1002,7 +967,7 @@ void PageLisp::on_uploadButton_clicked()
     dialog.setWindowModality(Qt::WindowModal);
     dialog.show();
 
-    VByteArray vb = packCode(mLoader.lispCompileOnUpload());
+    VByteArray vb = uploadCode(mLoader.lispCompileOnUpload());
     if (vb.isEmpty() || !mLoader.lispCheckSize(vb.size())) {
         return;
     }
@@ -1137,7 +1102,6 @@ void PageLisp::simulate(const QString &expression, int setupEnd)
 
     auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
     const QString file = e ? e->codeEditor()->toPlainText() : QString();
-    const QFileInfo fi(e ? e->fileNow() : QString());
 
     ui->tabWidget->setCurrentWidget(ui->tab);
     printNote(tr("Simulation: %1").arg(expression.simplified()));
@@ -1151,7 +1115,7 @@ void PageLisp::simulate(const QString &expression, int setupEnd)
     }
 
     mSimulation->stop();
-    if (!mSimulation->start(setup, {{"seconds", 5.0}}, expression, fi.exists() ? fi.path() : QDir::currentPath())) {
+    if (!mSimulation->start(setup, {{"seconds", 5.0}}, expression, e ? e->importDir() : QDir::currentPath())) {
         printNote(tr("The simulation could not start. Either an import was not found or the assistant uses it."));
     }
 }
@@ -1194,21 +1158,9 @@ void PageLisp::on_streamButton_clicked()
     dialog.setWindowModality(Qt::WindowModal);
     dialog.show();
 
-    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(ui->fileTabs->currentIndex()));
-
-    QString codeStr = "";
-
-    if (e == nullptr) {
-        mVesc->emitMessageDialog(
-            tr("No tab is open"),
-            tr(""),
-            false);
-        return;
+    if (auto e = currentEditor()) {
+        mLoader.lispStreamString(e->contentAsText(), ui->streamModeBox->currentIndex());
     }
-
-    codeStr = e->contentAsText();
-
-    mLoader.lispStreamString(codeStr, ui->streamModeBox->currentIndex());
 }
 
 void PageLisp::on_recentFilterEdit_textChanged(const QString &filter)
@@ -1237,30 +1189,16 @@ void PageLisp::on_exampleFilterEdit_textChanged(const QString &filter)
 
 void PageLisp::on_infoButton_clicked()
 {
-    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(ui->fileTabs->currentIndex()));
-
-    QString codeStr = "";
-    QString editorPath = QDir::currentPath();
-
-    if (e == nullptr) {
-        mVesc->emitMessageDialog(
-            tr("No tab is open"),
-            tr(""),
-            false);
+    auto e = currentEditor();
+    if (!e) {
         return;
     }
 
-    codeStr = e->contentAsText();
-    QFileInfo fi(e->fileNow());
-    if (fi.exists()) {
-        editorPath = fi.canonicalPath();
+    const QByteArray plain = packCode(e, false);
+    if (plain.isEmpty()) {
+        return;
     }
-
-    VByteArray vbNoReduce = mLoader.lispPackImports(codeStr, editorPath, false);
-    VByteArray vbReduce = mLoader.lispPackImports(codeStr, editorPath, true);
-    VByteArray vbCompiled = mLoader.lispCompile(vbNoReduce);
-    VByteArray vbReduceCompiled = mLoader.lispCompile(vbReduce);
-    bool reduceEnabled = QSettings().value("reduceLisp", false).toBool();
+    const QByteArray reduced = packCode(e, true);
 
     QString html = HelpDialog::tableStyle() +
                    QString(
@@ -1276,11 +1214,11 @@ void PageLisp::on_infoButton_clicked()
                        "imports that end with .lbm or .lisp are also reduced. "
                        "Both options can be enabled in the preferences, and bytecode is "
                        "only used when the firmware supports it."
-                       ).arg(vbNoReduce.size()).
-                   arg(vbReduce.size()).
-                   arg(vbCompiled.size()).
-                   arg(vbReduceCompiled.size()).
-                   arg(reduceEnabled ? tr("Yes") : tr("No")).
+                       ).arg(plain.size()).
+                   arg(reduced.size()).
+                   arg(mLoader.lispCompile(plain).size()).
+                   arg(mLoader.lispCompile(reduced).size()).
+                   arg(QSettings().value("reduceLisp", false).toBool() ? tr("Yes") : tr("No")).
                    arg(mLoader.lispCompileOnUpload() ? tr("Yes") : tr("No"));
 
     // Not the help panel, as this is about the open file rather than help
@@ -1288,170 +1226,13 @@ void PageLisp::on_infoButton_clicked()
     d->exec();
 }
 
-void PageLisp::on_bytecodeButton_clicked()
+void PageLisp::on_checkButton_clicked()
 {
-    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
-    if (e == nullptr) {
-        mVesc->emitMessageDialog(tr("No tab is open"), "", false);
-        return;
+    if (auto e = currentEditor()) {
+        // Not modal, so that the lines can be looked at in the editor with the dialog open
+        auto dialog = new LispProgramDialog(e, &mLoader, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog, &LispProgramDialog::lineTriggered, this, &PageLisp::showLine);
+        dialog->show();
     }
-
-    // Not modal, so that the lines can be looked at in the editor with the dialog open
-    auto dialog = new QDialog(this);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle(tr("Bytecode"));
-    dialog->resize(1000, 650);
-    auto layout = new QVBoxLayout(dialog);
-
-    auto summary = new QLabel;
-    summary->setWordWrap(true);
-    layout->addWidget(summary);
-
-    auto tree = new QTreeWidget;
-    tree->setHeaderLabels({tr("Function"), tr("Line"), tr("Result"), ""});
-    tree->setItemDelegateForColumn(3, new CellWidgetDelegate(tree));
-    // As the last column it would only get the space that is left, which can be less than the button
-    tree->header()->setStretchLastSection(false);
-
-    auto text = new QPlainTextEdit;
-    text->setReadOnly(true);
-    text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-
-    connect(tree, &QTreeWidget::currentItemChanged, text, [text](QTreeWidgetItem *item) {
-        text->setPlainText(item ? item->data(0, Qt::UserRole).toString() : "");
-    });
-
-    auto fill = [this, e = QPointer<ScriptEditor>(e), summary, tree]() {
-        if (!e) {
-            return false;
-        }
-
-        QFileInfo fi(e->fileNow());
-        auto path = fi.exists() ? fi.canonicalPath() : QDir::currentPath();
-        auto vb = mLoader.lispPackImports(e->contentAsText(), path, QSettings().value("reduceLisp", false).toBool());
-        if (vb.isEmpty()) {
-            return false;
-        }
-
-        // The functions come from the code without reduction, as the reduction moves the lines of the editor
-        QList<QPair<QString, LispBytecode>> units;
-        mLoader.lispCompile(mLoader.lispPackImports(e->contentAsText(), path, false), &units);
-        auto packed = mLoader.lispCompile(vb);
-        int compiled = 0, total = 0;
-        for (const auto &u: units) {
-            compiled += u.second.compiledNum();
-            total += u.second.functions.size();
-        }
-
-        summary->setText(tr("Compiled %1 of %2 function definitions, which makes the upload %3 bytes instead of %4. %5").
-                         arg(compiled).arg(total).arg(packed.size()).arg(vb.size()).
-                         arg(mLoader.lispBytecodeSupported() ?
-                                 tr("The firmware supports this bytecode version.") :
-                                 tr("The firmware does not support this bytecode version, so the code is uploaded uncompiled.")));
-
-        // Package imports are not files, so their lines cannot be shown
-        QHash<QString, QString> importFiles;
-        for (const auto &line: e->contentAsText().split("\n")) {
-            QString importPath, tag;
-            bool isInvalid;
-            if (mLoader.getImportFromLine(line, importPath, tag, isInvalid) && !isInvalid) {
-                QFileInfo f(path + "/" + importPath);
-                if (!f.exists()) {
-                    f = QFileInfo(importPath);
-                }
-                if (f.exists()) {
-                    importFiles[tag] = f.canonicalFilePath();
-                }
-            }
-        }
-
-        tree->clear();
-        QSize cell;
-        for (const auto &[name, bc]: units) {
-            auto unit = new QTreeWidgetItem(tree, {name, "", bc.error.isEmpty() ?
-                                                   tr("%1 of %2 compiled").arg(bc.compiledNum()).arg(bc.functions.size()) :
-                                                   tr("Not compiled")});
-            unit->setData(0, Qt::UserRole, bc.error.isEmpty() ? bc.lisp : bc.error);
-            unit->setExpanded(true);
-            for (const auto &f: bc.functions) {
-                auto item = new QTreeWidgetItem(unit, {f.name, QString::number(f.line),
-                                                       f.compiled ? tr("%1 bytes").arg(f.code.size()) : f.reason});
-                item->setData(0, Qt::UserRole, f.compiled ?
-                                  LispBytecode::disassemble(f.code) + "\nconsts: " + f.consts :
-                                  tr("Not compiled: %1\nAt line %2, column %3:\n\n%4").
-                                  arg(f.reason).arg(f.atLine).arg(f.atCol).arg(f.atSrc));
-                if (!f.compiled) {
-                    for (int i = 0;i < 3;i++) {
-                        item->setForeground(i, Utility::getAppQColor("red"));
-                    }
-                }
-
-                // The program is the tab itself, as it can be unsaved
-                bool isProgram = unit == tree->topLevelItem(0);
-                auto file = importFiles.value(name);
-                if (isProgram || !file.isEmpty()) {
-                    auto go = new QPushButton(tr("Go to line"));
-                    go->setAutoDefault(false);
-                    connect(go, &QPushButton::clicked, this, [this, editor = QPointer<ScriptEditor>(isProgram ? e.data() : nullptr),
-                            isProgram, file, line = f.line]() {
-                        if (!isProgram || editor) {
-                            showLine(editor, file, line);
-                        }
-                    });
-                    tree->setItemWidget(item, 3, go);
-                    // Its size is only known once the style sheet is applied. The cell has room for the gap.
-                    go->ensurePolished();
-                    cell = go->sizeHint() + QSize(4, 4);
-                }
-            }
-        }
-        // Every row, also those without a button, gets the height of the ones with
-        if (cell.isValid()) {
-            for (QTreeWidgetItemIterator it(tree); *it; ++it) {
-                (*it)->setSizeHint(3, cell);
-            }
-        }
-        for (int i = 0;i < 4;i++) {
-            tree->resizeColumnToContents(i);
-        }
-        return true;
-    };
-
-    if (!fill()) {
-        delete dialog;
-        return;
-    }
-    tree->setCurrentItem(tree->topLevelItem(0));
-
-    auto splitter = new QSplitter;
-    splitter->addWidget(tree);
-    splitter->addWidget(text);
-    splitter->setSizes({500, 500});
-    layout->addWidget(splitter, 1);
-
-    auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
-    auto refresh = buttons->addButton(tr("Refresh"), QDialogButtonBox::ActionRole);
-    refresh->setAutoDefault(false);
-    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-    connect(refresh, &QPushButton::clicked, dialog, [fill, tree, text]() {
-        auto cur = tree->currentIndex();
-        bool isUnit = !cur.parent().isValid();
-        int unitRow = isUnit ? cur.row() : cur.parent().row();
-        int treeScroll = tree->verticalScrollBar()->value();
-        int textScroll = text->verticalScrollBar()->value();
-
-        if (!fill()) {
-            return;
-        }
-
-        // The same row is selected again, as long as the functions stayed the same
-        auto unit = tree->topLevelItem(unitRow);
-        auto item = unit && !isUnit ? unit->child(cur.row()) : unit;
-        tree->setCurrentItem(item ? item : tree->topLevelItem(0));
-        tree->verticalScrollBar()->setValue(treeScroll);
-        text->verticalScrollBar()->setValue(textScroll);
-    });
-    layout->addWidget(buttons);
-
-    dialog->show();
 }

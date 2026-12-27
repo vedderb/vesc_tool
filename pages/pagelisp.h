@@ -73,7 +73,7 @@ private slots:
     void on_recentFilterEdit_textChanged(const QString &arg1);
     void on_exampleFilterEdit_textChanged(const QString &arg1);
     void on_infoButton_clicked();
-    void on_bytecodeButton_clicked();
+    void on_checkButton_clicked();
 
 private:
     Ui::PageLisp *ui;
@@ -112,7 +112,10 @@ private:
     void setUploadDash(int dash);
     void runOnDash();
     void dashPrint(int canId, const QString &str);
-    QByteArray packCode(bool compile);
+    ScriptEditor *currentEditor();
+    ScriptEditor *editorOf(const QString &fileName);
+    QByteArray packCode(ScriptEditor *editor, bool reduce);
+    QByteArray uploadCode(bool compile);
     void setRunning(bool running);
     void evalCode(const QString &code, bool program);
     VirtualVesc *runningDash();

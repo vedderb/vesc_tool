@@ -143,12 +143,12 @@
       </widget>
      </item>
      <item>
-      <widget class="QPushButton" name="bytecodeButton">
+      <widget class="QPushButton" name="checkButton">
        <property name="small" stdset="0">
         <bool>true</bool>
        </property>
        <property name="toolTip">
-        <string>Show the bytecode that the functions compile to</string>
+        <string>Check the program for mistakes, and show the bytecode of its functions</string>
        </property>
        <property name="text">
         <string/>

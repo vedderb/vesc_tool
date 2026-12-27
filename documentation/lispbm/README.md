@@ -1,7 +1,7 @@
 ---
 title: LispBM Scripting overview
 keywords: lispbm, lisp, script, scripting, program the controller, own code, custom code, editor, script editor, code editor, upload, stream, erase, read code, autorun, start on boot, console, repl, binding plot, variables, examples, recent files, file size, keyboard commands, keyboard shortcuts, hotkeys, keys, font size, autocomplete, auto-complete, documentation of a function, go to definition, rename, comment, indent
-sources: vesc_tool pages/pagelisp.cpp createUploadMenu on_checkButton_clicked on_infoButton_clicked autoRunBox simulateBox replHelpButton, QCodeEditor/src/internal/QCodeEditor.cpp runEmbeddedTriggered runWindowTriggered renameTriggered, widgets/scripteditor.cpp runPartTriggered
+sources: vesc_tool pages/pagelisp.cpp createUploadMenu on_checkButton_clicked on_infoButton_clicked autoRunBox simulateBox replHelpButton docShortcut, QCodeEditor/src/internal/QCodeEditor.cpp runEmbeddedTriggered runWindowTriggered renameTriggered, widgets/scripteditor.cpp runPartTriggered
 ---
 
 # LispBM Scripting
@@ -40,7 +40,7 @@ The buttons with only a symbol, to the right of Read, are for the code in the ed
 
 These are the tabs below the editor:
 
-- The **Console** shows what the script prints. In the line below it, the REPL runs what is typed on the device, or in the simulation with **Simulate** checked. The button at the end of that line prints the available commands.
+- The **Console** shows what the script prints. In the line below it, the REPL runs what is typed on the device, or in the simulation with **Simulate** checked. It suggests symbols and shows their documentation as the editor does, with what the open file defines. The button at the end of that line prints the available commands.
 - The **Binding Plot** reads and plots the global variables of the running script, and the [Experiment Plot](../data-analysis/experiment-plot.md) shows what the script sends with `plot-send-points`.
 - **Recent** and **Examples** open files that were used before and example scripts.
 
@@ -61,7 +61,7 @@ While typing, the editor suggests symbols with their documentation. The suggesti
 | Ctrl + S | Save the file |
 | Ctrl + F | Search and replace |
 | Ctrl + Space | Show suggestions |
-| F1 | Show the documentation of the symbol |
+| F1 | Show the documentation of the symbol, also in the REPL |
 | F2 or Ctrl + click | Go to the definition of the symbol |
 | Shift + F2 | Rename the symbol in the file |
 | Alt + Left or Right | Go back or forward |

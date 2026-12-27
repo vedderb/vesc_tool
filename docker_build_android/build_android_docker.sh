@@ -64,7 +64,8 @@ docker run "${DOCKER_ARGS[@]}" \
 
         if [ "${USE_LOCAL}" -eq 0 ]; then
             git clone --depth 1 --branch "${BRANCH}" "${REPO_URL}" "$PROJECT_DIR"
-            "$PROJECT_DIR/update_documentation.sh"
+            # Branches from before the documentation had its own repository do not have this
+            if [ -f "$PROJECT_DIR/update_documentation.sh" ]; then "$PROJECT_DIR/update_documentation.sh"; fi
         fi
 
         BUILD_ROOT="$PROJECT_DIR/build/android"

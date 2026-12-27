@@ -1290,7 +1290,7 @@ void HelpPanel::updateAsk()
     mSearch->setFixedHeight(available ? mSearch->fontMetrics().lineSpacing() * 5 :
                                         mSearch->fontMetrics().lineSpacing() * 2);
     mSearch->setPlaceholderText(canFollowUp() ? tr("Ask more about this") :
-                                canAskPage() ? tr("Ask about this page") :
+                                canAskPage() ? tr("Ask about this page, or click Search to look in all of the help") :
                                 available ? tr("Search or ask a question") : tr("Search the help"));
 }
 

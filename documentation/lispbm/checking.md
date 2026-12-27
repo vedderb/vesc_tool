@@ -1,7 +1,7 @@
 ---
 title: Checking LispBM code
-keywords: check, mistakes, errors, warnings, problems, underlined, red underline, orange underline, squiggly, lint, linter, syntax error, brackets, unknown function, not defined, variable not bound, misspelled, typo, several files, project, library, import, main script, false warning, hardware comment, @hw, hw_conf.c, own extensions, custom firmware, lbm_add_extension, platform
-sources: vesc_tool lisptools/lispcheck.cpp checkFile importedCode loaders hardware, widgets/lispprogramdialog.cpp checkNext, widgets/scripteditor.cpp addCheckMarkers addBytecodeMarkers, pages/pagelisp.cpp updateTarget on_checkButton_clicked, preferences.cpp checkLispBox
+keywords: check, mistakes, errors, warnings, problems, underlined, red underline, orange underline, squiggly, lint, linter, syntax error, brackets, unknown function, not defined, variable not bound, misspelled, typo, several files, project, library, import, main script, false warning, hardware comment, @hw, hw_conf.c, own extensions, custom firmware, lbm_add_extension, platform, both platforms, hw-type, sysinfo
+sources: vesc_tool lisptools/lispcheck.cpp checkFile importedCode loaders hardware, widgets/lispprogramdialog.cpp checkNext, widgets/scripteditor.cpp updateMarkers addMarkers, pages/pagelisp.cpp updateTarget on_checkButton_clicked, preferences.cpp checkLispBox
 ---
 
 # Checking LispBM code
@@ -41,6 +41,16 @@ A comment in the main script, such as at the start of it, can tell what the scri
 
 The platform is `ESC` or `Express`. It is used when no device is connected and no [simulated display](simulation.md#simulated-displays) is chosen. The Lisp Assistant writes code for it too, unless the request names another one.
 
+## Scripts for both platforms
+
+A script can find out what it runs on, for example with `(eq (sysinfo 'hw-type) 'hw-esc)`, and use functions that only one of the platforms has. Name both in the comment then:
+
+```clj
+; @hw ESC Express
+```
+
+The functions of both are then allowed everywhere in the program, also when a device is connected. The check does not find out which parts run on which of them.
+
 ## Firmware with extensions of its own
 
 If the firmware has a hardware file that adds functions to LispBM, name that file in the comment. The path is relative to the script:
@@ -55,4 +65,4 @@ The functions that this file and the local files that it includes add with `lbm_
 ; @hw Express ../conf/hw_conf.c
 ```
 
-For more files, use one comment for each.
+For more files, use one comment for each. When they are for different platforms, the script counts as one for both.

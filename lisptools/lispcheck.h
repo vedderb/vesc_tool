@@ -70,6 +70,7 @@ public:
         QString code; // The extensions and the other files, each of them once
         // ESC or Express, when the comments that name the hardware have it
         QString platform;
+        bool isForBoth = false; // They have ESC and Express
         bool missing = false; // If there is a file that was not found
         QList<Issue> issues; // About the comment in the file itself
         QStringList files; // The other files, first what the file imports
@@ -80,7 +81,7 @@ public:
     static Program program(const QString &code, const QString &fileName, const QStringList &others = QStringList(),
                            const QHash<QString, QString> &open = {});
     // The issues of a file as they are shown to the user: each has a line of the file, and its text is without the line.
-    // Without a platform the one of the program is used.
+    // Without a platform the one of the program is used. A program for both is not checked for one of them.
     static QList<Issue> checkFile(const QString &code, const Program &program, const QString &platform,
                                   const QString &firmware);
     // The functions of a file that are not compiled to bytecode and why, each at what stops it. Those that a comment

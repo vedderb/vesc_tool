@@ -1417,7 +1417,7 @@ private:
     // Empty for a file without word
     QString text(const QFileInfo &file, const QByteArray &word = QByteArray());
     QFileInfoList loaders(const QFileInfo &file);
-    QString hardware(const QString &code, const QFileInfo &file, bool own);
+    QSet<QString> hardware(const QString &code, const QFileInfo &file, bool own);
     bool extensions(const QFileInfo &file, QSet<QString> &read, QSet<QString> &found);
 };
 
@@ -1425,14 +1425,15 @@ void ProgramReader::add(const QString &code, const QFileInfo &file, int depth)
 {
     const bool own = seen.isEmpty();
     seen.append(file.canonicalFilePath());
-    const QString platform = hardware(code, file, own);
+    const auto named = hardware(code, file, own);
     // Not when a file that loads it lacks an import, such as an old test, as all of a program would go without the check
     res.code += LispCheck::importedCode(code, file.path(), 3, own ? &res.missing : nullptr, &seen, open);
 
     // One that others load is not a program of its own, so it does not have to say what it is for
     const auto from = depth > 0 ? loaders(file) : QFileInfoList();
-    if (!platform.isEmpty() || from.isEmpty()) {
-        platforms.insert(platform);
+    platforms.unite(named);
+    if (named.isEmpty() && from.isEmpty()) {
+        platforms.insert(QString());
     }
     for (const auto &f: from) {
         if (!seen.contains(f.canonicalFilePath())) {
@@ -1441,10 +1442,12 @@ void ProgramReader::add(const QString &code, const QFileInfo &file, int depth)
         }
     }
 
-    // A file that programs for different platforms load can be for any of them
+    // A file that programs for different platforms load is for all of them
     if (own) {
         res.code.prepend(res.extensions);
-        res.platform = platform.isEmpty() && platforms.size() == 1 ? *platforms.constBegin() : platform;
+        const auto &all = named.isEmpty() ? platforms : named;
+        res.platform = all.size() == 1 ? *all.constBegin() : QString();
+        res.isForBoth = all.size() == 2 && !all.contains(QString());
         // Not those in packages, which are not files
         for (const auto &f: seen.mid(1)) {
             const QFileInfo fi(f);
@@ -1537,17 +1540,19 @@ bool ProgramReader::extensions(const QFileInfo &file, QSet<QString> &read, QSet<
 }
 
 // What the comments that name the hardware give, such as ; @hw Express ../conf/hw_conf.c, where the platform and the
-// file can be left out. Gives the platform.
-QString ProgramReader::hardware(const QString &code, const QFileInfo &file, bool own)
+// file can be left out. Gives the platforms.
+QSet<QString> ProgramReader::hardware(const QString &code, const QFileInfo &file, bool own)
 {
-    static const QRegularExpression rx("^[ \\t]*;+[ \\t]*@hw(?:[ \\t]+(ESC|Express)(?!\\S))?(?:[ \\t]+(\\S.*?))?\\s*?$",
+    static const QRegularExpression rx("^[ \\t]*;+[ \\t]*@hw((?:[ \\t,]+(?:ESC|Express)(?![^\\s,]))*)(?:[ \\t]+(\\S.*?))?\\s*?$",
                                        QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
     QSet<QString> named, found;
     auto it = rx.globalMatch(code);
     while (it.hasNext()) {
         const auto m = it.next();
-        if (!m.captured(1).isEmpty()) {
-            named.insert(m.captured(1).toLower() == "esc" ? "ESC" : "Express");
+        for (const QString &name: {"ESC", "Express"}) {
+            if (m.captured(1).contains(name, Qt::CaseInsensitive)) {
+                named.insert(name);
+            }
         }
         QSet<QString> read;
         if (!m.captured(2).isEmpty() && !extensions(QFileInfo(file.dir(), m.captured(2)), read, found)) {
@@ -1559,8 +1564,7 @@ QString ProgramReader::hardware(const QString &code, const QFileInfo &file, bool
             }
         }
     }
-    const auto &platform = named.isEmpty() ? found : named;
-    return platform.size() == 1 ? *platform.constBegin() : QString();
+    return named.isEmpty() ? found : named;
 }
 
 } // namespace
@@ -1747,7 +1751,9 @@ QList<LispCheck::Issue> LispCheck::checkFile(const QString &code, const Program 
     }
 
     QList<Issue> res;
-    const auto issues = program.issues + check(code, program.code, platform.isEmpty() ? program.platform : platform, firmware);
+    // A script for both has functions that the connected device does not have
+    const QString target = program.isForBoth ? QString() : platform.isEmpty() ? program.platform : platform;
+    const auto issues = program.issues + check(code, program.code, target, firmware);
     // Many names that are not found, or an import, mean that the file needs something that is not known here, such as the
     // rest of a program or the functions of a certain hardware. Then only those are shown that look misspelled.
     const auto unknown = std::count_if(issues.begin(), issues.end(), [](const Issue &i) { return i.unknown; });

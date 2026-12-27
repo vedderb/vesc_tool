@@ -1393,7 +1393,8 @@ void Rules::connectorOutput(const Node &n)
 // Puts the files of the programs together that a file is part of
 class ProgramReader {
 public:
-    explicit ProgramReader(const QStringList &others) : others(others.mid(0, maxFiles)) {}
+    ProgramReader(const QStringList &others, const QHash<QString, QString> &open) :
+        others(others.mid(0, maxFiles)), open(open) {}
 
     // A file with what it imports, the hardware that its comments name and the files that load it. The first one is the
     // file itself. depth is for files that load one that loads the file.
@@ -1407,6 +1408,7 @@ private:
     static const qint64 maxFileSize = 1000000;
     LispCheck::Program res;
     QStringList others;
+    const QHash<QString, QString> &open;
     QStringList seen; // The files that are in the program
     QHash<QString, QString> texts;
     qint64 size = 0; // Of the files that were read
@@ -1425,7 +1427,7 @@ void ProgramReader::add(const QString &code, const QFileInfo &file, int depth)
     seen.append(file.canonicalFilePath());
     const QString platform = hardware(code, file, own);
     // Not when a file that loads it lacks an import, such as an old test, as all of a program would go without the check
-    res.code += LispCheck::importedCode(code, file.path(), 3, own ? &res.missing : nullptr, &seen);
+    res.code += LispCheck::importedCode(code, file.path(), 3, own ? &res.missing : nullptr, &seen, open);
 
     // One that others load is not a program of its own, so it does not have to say what it is for
     const auto from = depth > 0 ? loaders(file) : QFileInfoList();
@@ -1455,6 +1457,11 @@ void ProgramReader::add(const QString &code, const QFileInfo &file, int depth)
 
 QString ProgramReader::text(const QFileInfo &file, const QByteArray &word)
 {
+    const auto it = open.isEmpty() ? open.constEnd() : open.constFind(file.canonicalFilePath());
+    if (it != open.constEnd()) {
+        return *it;
+    }
+
     const QString path = file.absoluteFilePath();
     if (!texts.contains(path)) {
         QFile f(path);
@@ -1558,7 +1565,8 @@ QString ProgramReader::hardware(const QString &code, const QFileInfo &file, bool
 
 } // namespace
 
-QString LispCheck::importedCode(const QString &code, const QString &dir, int depth, bool *missing, QStringList *seen)
+QString LispCheck::importedCode(const QString &code, const QString &dir, int depth, bool *missing, QStringList *seen,
+                                const QHash<QString, QString> &open)
 {
     static const QRegularExpression importRx("\\(\\s*import\\s+\"([^\"]+)\"");
     QString res;
@@ -1623,22 +1631,23 @@ QString LispCheck::importedCode(const QString &code, const QString &dir, int dep
                 continue;
             }
             seen->append(fi.canonicalFilePath());
-            text = QString::fromUtf8(f.readAll());
+            text = open.contains(fi.canonicalFilePath()) ? open.value(fi.canonicalFilePath()) : QString::fromUtf8(f.readAll());
             subDir = fi.absolutePath();
         }
 
         if (!text.isEmpty()) {
             res += "\n" + fileMark() + QFileInfo(path.section('@', -1)).fileName() + "\n" + text + "\n" +
-                    importedCode(text, subDir, depth - 1, missing, seen);
+                    importedCode(text, subDir, depth - 1, missing, seen, open);
         }
     }
 
     return res;
 }
 
-LispCheck::Program LispCheck::program(const QString &code, const QString &fileName, const QStringList &others)
+LispCheck::Program LispCheck::program(const QString &code, const QString &fileName, const QStringList &others,
+                                      const QHash<QString, QString> &open)
 {
-    ProgramReader reader(others);
+    ProgramReader reader(others, open);
     reader.add(code, QFileInfo(fileName));
     return reader.program();
 }
@@ -1762,6 +1771,75 @@ QList<LispCheck::Issue> LispCheck::checkFile(const QString &code, const Program 
         res.append(i);
     }
     return res;
+}
+
+// Only the symbol that stops a definition from being compiled is marked, as the whole expression would cover entire
+// functions for e.g. recv
+QList<LispCheck::Issue> LispCheck::notCompiled(const QString &code)
+{
+    static const QRegularExpression noCompileFile("(?m)^\\s*;+\\s*no-compile-file\\s*$");
+    QList<Issue> res;
+    const auto expanded = CToLisp::expandBlocks(code);
+    if (!expanded.error.isEmpty() || code.contains(noCompileFile)) {
+        return res;
+    }
+
+    static const QRegularExpression symbolRx("[^\\s()\\[\\]{}\"'`,;]+");
+    static const QRegularExpression nonSpace("\\S");
+    const auto lines = code.split('\n');
+    for (const auto &fn: LispBytecode::compile(expanded.lisp, "check").functions) {
+        if (fn.compiled || fn.atLine < 1 || fn.atLine > lines.size()) {
+            continue;
+        }
+
+        // Definitions marked with no-compile are left uncompiled on purpose
+        int prev = fn.line - 2;
+        while (prev >= 0 && lines.at(prev).trimmed().isEmpty()) {
+            prev--;
+        }
+        if (prev >= 0 && LispBytecode::isNoCompileFlag(lines.at(prev))) {
+            continue;
+        }
+
+        // The column of the compiler counts UTF-8 bytes
+        const QString line = lines.at(fn.atLine - 1);
+        const int col = QString::fromUtf8(line.toUtf8().left(fn.atCol - 1)).size();
+        auto symbol = symbolRx.match(line, col);
+
+        // A reason that applies to the whole definition is shown on its name. Only the definition itself starts
+        // at the first character of its line.
+        if (fn.atLine == fn.line && col == line.indexOf(nonSpace)) {
+            symbol = symbolRx.match(line, symbol.capturedEnd());
+        }
+
+        if (symbol.hasMatch()) {
+            Issue i;
+            i.line = fn.atLine;
+            i.text = QString("%1 is not compiled to bytecode: %2").arg(fn.name, fn.reason);
+            i.error = false;
+            i.column = symbol.capturedStart() + 1;
+            i.length = symbol.capturedLength();
+            res.append(i);
+        }
+    }
+    return res;
+}
+
+QPair<int, int> LispCheck::place(const Issue &issue, const QString &line)
+{
+    static const QRegularExpression nameRx("`([^`]+)`");
+    static const QRegularExpression nonSpace("\\S");
+    const int end = line.size();
+    const QString name = nameRx.match(issue.text).captured(1);
+    if (issue.column > 0) {
+        const int start = qBound(0, issue.column - 1, qMax(0, end - 1));
+        return {start, issue.length > 0 ? qMin(start + issue.length, end) : end};
+    } else if (!name.isEmpty() && line.contains(name)) {
+        const int start = line.indexOf(name);
+        return {start, start + int(name.size())};
+    }
+    const int start = line.indexOf(nonSpace);
+    return {start < 0 ? end : start, end};
 }
 
 bool LispCheck::needsContext(const QString &code, const QString &context)

@@ -35,6 +35,8 @@ namespace Ui {
 class PageLisp;
 }
 
+class LispServerPort;
+
 class PageLisp : public QWidget
 {
     Q_OBJECT
@@ -51,6 +53,9 @@ public:
     void disablePolling();
     bool openFileTab(QString fileName);
     bool openUnsavedCode();
+    // Turns the language server for other editors on or off as it is set in the preferences. tell is for when that was
+    // just changed, so that it matters if it does not work.
+    void updateLispServer(bool tell);
     // The files that were opened in the page before and that still exist, the last one first
     static QStringList recentFiles();
 
@@ -87,6 +92,7 @@ private:
     CodeLoader mLoader;
     LispTrial *mSimulation;
     UnsavedCode *mUnsavedCode;
+    LispServerPort *mLispServer;
     int mUploadDash; // The simulated display that the Upload button runs the code on, -1 for the connected device
 #ifdef HAS_LISP_ASSISTANT
     LispAssistant *mAssistant;

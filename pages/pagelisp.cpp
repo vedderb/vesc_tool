@@ -32,6 +32,7 @@
 #include "widgets/lispprogramdialog.h"
 #include "lisptools/lispcheck.h"
 #include "lisptools/lispparser.h"
+#include "lisptools/lispserver.h"
 #include <QTextDocument>
 #include <climits>
 
@@ -94,6 +95,7 @@ PageLisp::PageLisp(QWidget *parent) :
     });
 
     ui->simulateBox->setVisible(LispTrial::isAvailable());
+    mLispServer = new LispServerPort(this);
     mSimulation = new LispTrial(this);
     connect(mSimulation, &LispTrial::printed, this, [this](QString text) {
         // A device sends its lines without the end too
@@ -288,6 +290,7 @@ void PageLisp::setVesc(VescInterface *vesc)
     };
     connect(mVesc, &VescInterface::fwRxChanged, this, target);
     target();
+    updateLispServer(false);
 
     connect(mVesc->commands(), &Commands::lispPrintReceived, this, [this](QString str) {
         ui->debugEdit->queueConsoleText(str + "\n");
@@ -492,9 +495,21 @@ void PageLisp::updateTarget(ScriptEditor *editor)
         device.minor = fw.second;
         device.hwType = HW_TYPE_CUSTOM_MODULE;
     }
+    mLispServer->setTarget(LispCheck::platform(device), LispCheck::firmware(device));
     if (editor) {
         editor->setLispTarget(LispCheck::platform(device), LispCheck::firmware(device),
                               VirtualVesc::dashNames().value(mUploadDash));
+    }
+}
+
+void PageLisp::updateLispServer(bool tell)
+{
+    QSettings set;
+    const int port = set.value("scripting/lispServerPort", 65103).toInt();
+    const QString error = mLispServer->setPort(set.value("scripting/lispServer", false).toBool() ? port : 0);
+    if (!error.isEmpty() && tell) {
+        mVesc->emitMessageDialog(tr("Language Server"),
+                                 tr("The language server cannot use port %1: %2").arg(port).arg(error), false);
     }
 }
 

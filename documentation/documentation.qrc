@@ -60,5 +60,6 @@
         <file>faults/img/battery-voltage.svg</file>
         <file>faults/img/led-blinks.svg</file>
         <file>faults/img/temperature.svg</file>
+        <file>lispbm/other-editors.md</file>
     </qresource>
 </RCC>

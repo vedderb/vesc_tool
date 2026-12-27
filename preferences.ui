@@ -951,6 +951,48 @@
             </property>
            </widget>
           </item>
+          <item row="10" column="0">
+           <widget class="QCheckBox" name="lispServerBox">
+            <property name="text">
+             <string>Language Server for Other Editors on Port</string>
+            </property>
+           </widget>
+          </item>
+          <item row="10" column="1">
+           <widget class="QSpinBox" name="lispServerPortBox">
+            <property name="minimumSize">
+             <size>
+              <width>120</width>
+              <height>0</height>
+             </size>
+            </property>
+            <property name="minimum">
+             <number>1024</number>
+            </property>
+            <property name="maximum">
+             <number>65535</number>
+            </property>
+            <property name="value">
+             <number>65103</number>
+            </property>
+           </widget>
+          </item>
+          <item row="11" column="0" colspan="2">
+           <widget class="QLabel" name="label_lispServer">
+            <property name="text">
+             <string>Editors on this computer that support the Language Server Protocol can connect to this port while VESC Tool is running, for the check, documentation and completion of the LispBM editor. The documentation tells how, under LispBM in other editors.</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="indent">
+             <number>24</number>
+            </property>
+            <property name="hint" stdset="0">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>

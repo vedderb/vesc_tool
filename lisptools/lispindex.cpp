@@ -836,6 +836,19 @@ bool LispIndex::isKnown(const QString &name) const
             bufRx.match(n).hasMatch();
 }
 
+QStringList LispIndex::names() const
+{
+    static const QRegularExpression bracketRx("[(){}\\[\\],]");
+    QStringList res = mFunctions.keys();
+    for (const auto &k: mKeywords) {
+        if (!mFunctions.contains(k) && !k.contains(bracketRx)) {
+            res.append(k);
+        }
+    }
+    res.sort();
+    return res;
+}
+
 int LispIndex::editDistance(const QString &a, const QString &b)
 {
     QVector<int> prev(b.size() + 1), cur(b.size() + 1);
@@ -872,7 +885,10 @@ QString LispIndex::misspelled(const QString &name, const QSet<QString> &others) 
         } else if (dist == 2 && name.at(0) != other.at(0)) {
             return;
         }
-        if (dist > 0 && (dist < best || (dist == best && res.isEmpty()))) {
+        // The names are in a different order each time, so of those that are as close the first one in the alphabet is used,
+        // and those in others go before the functions
+        const bool first = res.isEmpty() || (other < res && others.contains(other) == others.contains(res));
+        if (dist > 0 && (dist < best || (dist == best && first))) {
             best = dist;
             res = other;
         }

@@ -128,8 +128,7 @@ private:
     QString localScopeCode(int *start);
     static QString markerSettings();
     void updateMarkers();
-    void addBytecodeMarkers(const QString &code, QList<QTextEdit::ExtraSelection> &markers);
-    void addCheckMarkers(const QString &code, QList<QTextEdit::ExtraSelection> &markers);
+    void addMarkers(const QList<LispCheck::Issue> &issues);
     void showMarkers();
     void updateRunButton();
     void placeRunButton();

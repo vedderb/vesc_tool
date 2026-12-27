@@ -67,6 +67,8 @@ Preferences::Preferences(QWidget *parent) :
     ui->compileLispBox->setChecked(mSettings.value("compileLisp", true).toBool());
     ui->checkLispBox->setChecked(mSettings.value("scripting/checkLisp", true).toBool());
     ui->runButtonBox->setChecked(mSettings.value("scripting/runButton", true).toBool());
+    ui->lispServerBox->setChecked(mSettings.value("scripting/lispServer", false).toBool());
+    ui->lispServerPortBox->setValue(mSettings.value("scripting/lispServerPort", 65103).toInt());
     ui->replMaxLineBox->setValue(mSettings.value("scripting/replMaxLines", 5000).toInt());
 
     connect(ui->tabWidget, &QTabWidget::currentChanged, this, [this] {
@@ -117,6 +119,7 @@ void Preferences::closeEvent(QCloseEvent *event)
     }
 
     saveSettingsChanged();
+    emit settingsSaved();
     event->accept();
 }
 
@@ -280,6 +283,8 @@ void Preferences::saveSettingsChanged()
     mSettings.setValue("compileLisp", ui->compileLispBox->isChecked());
     mSettings.setValue("scripting/checkLisp", ui->checkLispBox->isChecked());
     mSettings.setValue("scripting/runButton", ui->runButtonBox->isChecked());
+    mSettings.setValue("scripting/lispServer", ui->lispServerBox->isChecked());
+    mSettings.setValue("scripting/lispServerPort", ui->lispServerPortBox->value());
     mSettings.setValue("scripting/replMaxLines", ui->replMaxLineBox->value());
 
     mSettings.sync();

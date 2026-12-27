@@ -44,7 +44,6 @@ QStringList HelpSearch::terms(const QString &text, bool query)
         "some", "any", "all", "only", "very", "much", "many", "too", "about", "please", "help", "way", "tell",
         "mean", "means", "vesc", "im", "ive", "off"
     };
-    static const QRegularExpression rx("[\\p{L}\\p{N}_]+(?:-[\\p{L}\\p{N}]+)*");
     static const QRegularExpression verb("\\bcan (?=(i|you|we|it|they|he|she|the|a|an|my|one|this|that|be|not|"
                                          "someone|anyone)\\b)", QRegularExpression::CaseInsensitiveOption);
 
@@ -88,8 +87,25 @@ QStringList HelpSearch::terms(const QString &text, bool query)
         res.append(w);
     };
 
-    for (const auto &m: rx.globalMatch(str)) {
-        QString w = m.captured();
+    // Letters, numbers and _, and more letters and numbers after a -. Without a regular expression, as all of the help goes
+    // through here when the panel is searched for the first time.
+    for (qsizetype i = 0;i < str.size();) {
+        const qsizetype start = i;
+        bool hasDash = false;
+        while (i < str.size()) {
+            const QChar c = str.at(i);
+            const bool isDash = c == '-' && i > start && i + 1 < str.size() && str.at(i + 1).isLetterOrNumber();
+            if (!isDash && !c.isLetterOrNumber() && (c != '_' || hasDash)) {
+                break;
+            }
+            hasDash |= isDash;
+            i++;
+        }
+        if (i == start) {
+            i++;
+            continue;
+        }
+        QString w = str.mid(start, i - start);
         // The verb, which is in most texts, and not the bus
         if (!query && w == "can") {
             continue;
@@ -129,14 +145,18 @@ void HelpSearch::add(Item item, const QString &keywords, double keywordWeight)
         title.append(title.at(i - 1) + title.at(i));
     }
 
+    QHash<QString, double> weights;
     for (const auto &t: text) {
-        mTerms[t][ind] += 1.0;
+        weights[t] += 1.0;
     }
     for (const auto &t: title) {
-        mTerms[t][ind] += 3.0;
+        weights[t] += 3.0;
     }
     for (const auto &t: terms(keywords)) {
-        mTerms[t][ind] += keywordWeight;
+        weights[t] += keywordWeight;
+    }
+    for (auto it = weights.constBegin();it != weights.constEnd();++it) {
+        mTerms[it.key()].append({ind, it.value()});
     }
 
     item.length = text.size();
@@ -218,6 +238,7 @@ void HelpSearch::addChanges(const QString &product, const QString &link, const Q
     static const QRegularExpression rxVersion("^### (\\d\\S*)");
     static const QRegularExpression rxDate("^#### .*?(\\d{4}-\\d\\d-\\d\\d)");
     static const QRegularExpression rxLine("^(\\t*)\\* +(.*)$");
+    static const QRegularExpression rxEnd("[.:]$");
     static const QRegularExpression rxUrl("[,:]?\\s*(\\b[Ss]ee:?\\s+)*https?://[^\\s)]+");
 
     QStringList above;
@@ -250,7 +271,7 @@ void HelpSearch::addChanges(const QString &product, const QString &link, const Q
                 mVersions.last().text += "- " + i.title + "\n";
                 mChanges->add(i, product);
             }
-            above.append(QString(change).remove(QRegularExpression("[.:]$")));
+            above.append(QString(change).remove(rxEnd));
         }
     }
 }
@@ -371,8 +392,9 @@ void HelpSearch::finish()
 
     QVector<double> sums(mItems.size(), 0.0);
     for (const auto &p: mTerms) {
-        for (auto it = p.constBegin();it != p.constEnd();++it) {
-            sums[it.key()] += std::pow(idf(p.size()) * (1.0 + std::log(1.0 + it.value())), 2.0);
+        const double weight = idf(p.size());
+        for (const auto &[item, count]: p) {
+            sums[item] += std::pow(weight * (1.0 + std::log(1.0 + count)), 2.0);
         }
     }
     for (int i = 0;i < mItems.size();i++) {
@@ -510,11 +532,11 @@ QVector<HelpSearch::Hit> HelpSearch::search(const QString &query, int num, bool 
         QHash<int, double> tf;
         QSet<int> inTitle;
         for (auto e = expanded.constBegin();e != expanded.constEnd();++e) {
-            const Postings &p = mTerms[e.key()];
-            for (auto it = p.constBegin();it != p.constEnd();++it) {
-                tf[it.key()] += e.value() * it.value();
-                if (mItems.at(it.key()).titleTerms.contains(e.key())) {
-                    inTitle.insert(it.key());
+            const Postings p = mTerms.value(e.key());
+            for (const auto &[item, count]: p) {
+                tf[item] += e.value() * count;
+                if (mItems.at(item).titleTerms.contains(e.key())) {
+                    inTitle.insert(item);
                 }
             }
         }
@@ -573,8 +595,8 @@ QVector<HelpSearch::Hit> HelpSearch::related(const QString &title, const QString
         const double w = idf(p->size());
         const double wq = w * (1.0 + std::log(1.0 + q.value()));
         norm += wq * wq;
-        for (auto it = p->constBegin();it != p->constEnd();++it) {
-            scores[it.key()] += wq * w * (1.0 + std::log(1.0 + it.value()));
+        for (const auto &[item, count]: *p) {
+            scores[item] += wq * w * (1.0 + std::log(1.0 + count));
         }
     }
     norm = qMax(1e-6, std::sqrt(norm));

@@ -125,7 +125,8 @@ public:
 
 private:
     // How often a term is in an item, where the title and the keywords count more
-    typedef QHash<int, double> Postings;
+    // The items with a term, in their order, and how often they have it
+    typedef QVector<QPair<int, double>> Postings;
 
     struct Version {
         // Firmware or VESC Tool

@@ -595,25 +595,31 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
             found.append({score, &r});
         }
     }
-    // These have all of gpio_output.lisp and most of once_when.lisp, which should not take the place of an example
-    // for what happens, such as a CAN frame that arrives. With such a frame can_on_for.lisp takes the place of the
-    // other two, as the button of on_for.lisp ends up in the code next to the frame.
-    auto isFile = [](const QString &file) { return [file](const auto &f) { return f.second->file == file; }; };
-    auto has = [&](const QString &file) { return std::any_of(found.begin(), found.end(), isFile(file)); };
-    auto drop = [&](const QString &file) {
-        found.erase(std::remove_if(found.begin(), found.end(), isFile(file)), found.end());
+    // These have a finished function or all of the program. Next to an example that keeps track of a start, a press or
+    // a time itself models take that one, and leave out the time of the request. With a CAN frame can_on_for.lisp takes
+    // the place of the other two, as the button of on_for.lisp ends up in the code next to the frame.
+    auto has = [&](const QString &file) {
+        return std::any_of(found.begin(), found.end(), [&](const auto &f) { return f.second->file == file; });
     };
     const bool onFrame = has("can_on_for.lisp");
     if (onFrame || has("on_for.lisp") || has("stays_on.lisp")) {
-        drop("gpio_output.lisp");
+        static const QRegularExpression countRx("\\b(count|how (many|often)\\b)",
+                                                QRegularExpression::CaseInsensitiveOption);
+        QStringList drop = {"gpio_output.lisp"};
+        if (!countRx.match(request).hasMatch()) {
+            drop += "once_when.lisp";
+        }
         if (onFrame) {
-            drop("on_for.lisp");
-            drop("stays_on.lisp");
+            drop += QStringList({"on_for.lisp", "stays_on.lisp"});
+        } else {
+            drop += "warn_limited.lisp";
+            if (!request.contains("toggl", Qt::CaseInsensitive)) {
+                drop += "gpio_button.lisp";
+            }
         }
-        auto once = std::find_if(found.begin(), found.end(), isFile("once_when.lisp"));
-        if (once != found.end()) {
-            once->first = 1;
-        }
+        found.erase(std::remove_if(found.begin(), found.end(), [&](const auto &f) {
+            return drop.contains(f.second->file);
+        }), found.end());
     }
     std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
 
@@ -791,11 +797,23 @@ QString rateOf(const QString &request)
     return res.join("; ");
 }
 
+// Models take the current or the duty cycle for it, which a motor that stands still can have too
+QString turnsOf(const QString &request, const QString &platform)
+{
+    static const QRegularExpression rx("\\b(motor|wheel) (starts|begins|stops|turns|spins|is (turning|spinning|moving|"
+                                       "stopped|standing still|at standstill))\\b"
+                                       "(?![^.]*\\b(e?rpm|km/?h|mph|m/s|backwards?|reverse|direction)\\b)",
+                                       QRegularExpression::CaseInsensitiveOption);
+    return platform != "Express" && rx.match(request).hasMatch() ? "the motor turns while (abs (get-rpm)) is over 100" :
+                                                                  QString();
+}
+
 // What models get wrong about the commands and values of the request, each of which can be empty
 QStringList commandNotes(const QString &request, const QString &platform)
 {
     return {degreesOf(request, platform), dutyOf(request, platform), otherMotorOf(request, platform),
-                currentOf(request, platform), rpmOf(request, platform), servoOf(request, platform), rateOf(request)};
+                currentOf(request, platform), rpmOf(request, platform), turnsOf(request, platform),
+                servoOf(request, platform), rateOf(request)};
 }
 
 // Speeds in a request in the unit of get-speed, percent, what a curve is and the sizes of values in buffers, for the
@@ -1311,7 +1329,8 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
         }
         QString units = task.writesCode ? unitsOf(request, edit.selection(), platform) : QString();
         if (!units.isEmpty()) {
-            msg += "\n" + (asC ? proseInC(units).replace("(abs get_duty())", "fabsf(get_duty())") : units);
+            static const QRegularExpression absRx("\\(abs (get_\\w+\\(\\))\\)");
+            msg += "\n" + (asC ? proseInC(units).replace(absRx, "fabsf(\\1)") : units);
         }
         if (!pins.isEmpty()) {
             // Else the output gets the duty cycle of the motor

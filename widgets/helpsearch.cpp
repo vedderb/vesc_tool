@@ -56,6 +56,8 @@ QStringList HelpSearch::terms(const QString &text, bool query)
     // Not the over of over voltage
     static const QRegularExpression overCan("\\b(over|via)( the)? (?=CAN\\b)", QRegularExpression::CaseInsensitiveOption);
     str.remove(overCan);
+    // The help has both
+    str.replace("baudrate", "baud rate", Qt::CaseInsensitive);
 
     QStringList res;
     auto add = [&res](QString w) {

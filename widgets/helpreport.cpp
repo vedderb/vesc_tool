@@ -26,6 +26,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QUrl>
 #include <QVBoxLayout>
 
 HelpReport::HelpReport(const QJsonObject &report, QWidget *parent) : QDialog(parent), mReport(report)
@@ -97,8 +98,20 @@ HelpReport::HelpReport(const QJsonObject &report, QWidget *parent) : QDialog(par
     form->addWidget(mCorrect, 1);
     correct->setVisible(!isMissing);
     mCorrect->setVisible(!isMissing);
-    mStatus = newLabel(tr("This is saved on this computer and not sent to anyone. It can be exported as a text file to "
-                          "pass it on."));
+
+    // The page has its own form on the website, and the search finds it by its title
+    QString address = "https://vesc-project.com/docs/";
+    const QString pageTitle = page.value("title").toString();
+    if (pageTitle.isEmpty()) {
+        address += "#report";
+    } else {
+        address += "search/?q=" + QString::fromLatin1(QUrl::toPercentEncoding(pageTitle));
+    }
+    mStatus = newLabel(tr("This is saved on this computer and not sent to anyone. To send it to us, use the form "
+                          "<a href=\"%1\">on the website</a>. It can also be exported as a text file to pass it on.").
+                       arg(address));
+    mStatus->setTextFormat(Qt::RichText);
+    mStatus->setOpenExternalLinks(true);
 
     auto buttons = new QHBoxLayout;
     buttons->addWidget(mExport);
@@ -160,6 +173,7 @@ void HelpReport::save()
     if (questions > 0) {
         text += " " + tr("The file also has the questions to the help that are in the log.");
     }
+    mStatus->setTextFormat(Qt::PlainText);
     mStatus->setText(text);
     mForm->hide();
     mSave->hide();

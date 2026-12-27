@@ -141,8 +141,20 @@ bool LlmHelpLog::exportText(const QString &path)
     }
 
     QString text;
+    int missing = 0;
     for (const auto &r: reports) {
         EntryText entry(r);
+        if (r.contains("missing")) {
+            missing++;
+            entry.start(", NOT ANSWERED");
+            entry.add("Question", "missing");
+            entry.add("Searched for", "words");
+            if (r.contains("found")) {
+                entry.addFound();
+            }
+            text += entry.text;
+            continue;
+        }
         entry.start(", FEEDBACK");
         entry.addPage("About");
         entry.add("Question", "question");
@@ -182,6 +194,7 @@ bool LlmHelpLog::exportText(const QString &path)
     }
     file.write(QString("The help of VESC Tool\nFeedback: %1\nQuestions: %2, marked as not answered: %3\n"
                        "The numbers in brackets in an answer are those of what was found.\n%4").
-               arg(reports.size()).arg(questions.size()).arg(notAnswered).arg(text).toUtf8());
+               arg(reports.size() - missing).arg(questions.size() + missing).arg(notAnswered + missing).
+               arg(text).toUtf8());
     return file.flush() && file.error() == QFile::NoError;
 }

@@ -34,7 +34,9 @@ HelpReport::HelpReport(const QJsonObject &report, QWidget *parent) : QDialog(par
 
     const QJsonObject page = report.value("page").toObject();
     const QString question = report.value("question").toString();
-    auto title = new QLabel(question.isEmpty() ? page.value("title").toString() : question);
+    const bool isMissing = report.contains("missing");
+    auto title = new QLabel(isMissing ? tr("I cannot find what I'm looking for") :
+                            question.isEmpty() ? page.value("title").toString() : question);
     title->setTextFormat(Qt::PlainText);
     title->setProperty("dialogTitle", true);
     title->setWordWrap(true);
@@ -61,7 +63,7 @@ HelpReport::HelpReport(const QJsonObject &report, QWidget *parent) : QDialog(par
         edit->setPlaceholderText(placeholder);
         edit->setTabChangesFocus(true);
         edit->setMinimumHeight(edit->fontMetrics().lineSpacing() * 5);
-        connect(edit, &QPlainTextEdit::textChanged, this, [this]() { mSave->setEnabled(!isEmpty()); });
+        connect(edit, &QPlainTextEdit::textChanged, this, [this]() { mSave->setEnabled(!written().isEmpty()); });
         return edit;
     };
     mSave = new QPushButton(tr("Save"));
@@ -71,16 +73,20 @@ HelpReport::HelpReport(const QJsonObject &report, QWidget *parent) : QDialog(par
     mExport = new QPushButton(tr("Export as Text..."));
     mExport->setAutoDefault(false);
     mExport->hide();
-    mIncorrect = newEdit(tr("A mistake and how you know, something that is missing, or an idea"));
+    mIncorrect = newEdit(isMissing ? tr("A question, or a topic that should have a page") :
+                                     tr("A mistake and how you know, something that is missing, or an idea"));
     mCorrect = newEdit(tr("Optional"));
 
     mForm = new QWidget;
     auto form = new QVBoxLayout(mForm);
     form->setContentsMargins(0, 6, 0, 0);
-    form->addWidget(new QLabel(tr("What is wrong or could be better?")));
+    form->addWidget(new QLabel(isMissing ? tr("What are you looking for?") : tr("What is wrong or could be better?")));
     form->addWidget(mIncorrect, 1);
-    form->addWidget(new QLabel(tr("What should it say?")));
+    auto correct = new QLabel(tr("What should it say?"));
+    form->addWidget(correct);
     form->addWidget(mCorrect, 1);
+    correct->setVisible(!isMissing);
+    mCorrect->setVisible(!isMissing);
     mStatus = newLabel(tr("This is saved on this computer and not sent to anyone. It can be exported as a text file to "
                           "pass it on."));
 
@@ -97,7 +103,7 @@ HelpReport::HelpReport(const QJsonObject &report, QWidget *parent) : QDialog(par
     layout->addWidget(mForm, 1);
     layout->addWidget(mStatus);
     layout->addLayout(buttons);
-    resize(480, qMax(420, layout->totalMinimumHeightForWidth(480)));
+    resize(480, qMax(isMissing ? 0 : 420, layout->totalMinimumHeightForWidth(480)));
 
     connect(mSave, &QPushButton::clicked, this, &HelpReport::save);
     connect(mCancel, &QPushButton::clicked, this, &HelpReport::reject);
@@ -108,17 +114,24 @@ HelpReport::HelpReport(const QJsonObject &report, QWidget *parent) : QDialog(par
             mStatus->setText(message);
         }
     });
+
+    mIncorrect->setPlainText(report.value("missing").toString());
+    mIncorrect->moveCursor(QTextCursor::End);
 }
 
-bool HelpReport::isEmpty() const
+QString HelpReport::written() const
 {
-    return (mIncorrect->toPlainText() + mCorrect->toPlainText()).trimmed().isEmpty();
+    return (mIncorrect->toPlainText() + mCorrect->toPlainText()).trimmed();
 }
 
 void HelpReport::save()
 {
-    mReport.insert("incorrect", mIncorrect->toPlainText().trimmed());
-    mReport.insert("correct", mCorrect->toPlainText().trimmed());
+    if (mReport.contains("missing")) {
+        mReport.insert("missing", written());
+    } else {
+        mReport.insert("incorrect", mIncorrect->toPlainText().trimmed());
+        mReport.insert("correct", mCorrect->toPlainText().trimmed());
+    }
     if (!LlmHelpLog::addReport(mReport)) {
         QMessageBox::warning(this, windowTitle(), tr("The feedback could not be saved."));
         return;
@@ -149,7 +162,9 @@ void HelpReport::save()
 // Also for Esc and the close button of the window
 void HelpReport::reject()
 {
-    if (!mSaved && !isEmpty() &&
+    // The search that is there from the start is not lost
+    const QString text = written();
+    if (!mSaved && !text.isEmpty() && text != mReport.value("missing").toString() &&
             QMessageBox::question(this, windowTitle(), tr("Close without saving what you wrote?")) != QMessageBox::Yes) {
         return;
     }

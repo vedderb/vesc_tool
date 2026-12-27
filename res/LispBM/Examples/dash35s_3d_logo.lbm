@@ -1,0 +1,950 @@
+; The VESC logo as a solid shape in front of a sunset for the Dash35S, with three
+; lights that move around it. Its parts fly in from the sun one after the other, and
+; vanish into it again after a while. The rotation, the lighting and the sorting are done in
+; LispBM, and every frame is drawn from the start. The images are rgb565, which is
+; the format of the display and the fastest one to show.
+;
+; The math uses integers where 1024 is 1.0, as they are faster than floats and
+; need no garbage collection.
+;
+; Every button switches between bytecode and interpreted code. The functions
+; that do the work are defined twice for that, where the second one has
+; ;; no-compile before it so that it stays interpreted.
+;
+; To run it without a display, select the simulated Dash35S with the arrow at
+; the Upload button. Compile to Bytecode on Upload has to be enabled in the
+; preferences, and the firmware has to support bytecode. Otherwise both versions
+; are interpreted and run at the same speed.
+;
+; Every frame starts when the one before it is done, to show how fast it can be.
+; The simulator therefore says that the code is too slow for the display.
+
+(disp-reset)
+(disp-orientation 3)
+(disp-set-bl 70)
+
+(def color-text 0xE8ECF4)
+(def color-dim 0x9AA6C4)
+(def color-bytecode 0x30D880)
+(def color-interpreted 0xFF9030)
+
+; Letters of 5 x 7 pixels in the format of img-text, starting at the space
+(def font [
+    5 7 91 1
+    0 0 0 0 0 132 16 2 8 0 74 1 0 0 0 74 125 245 149 2 196 23 71 31 1
+    115 33 34 116 6 38 21 83 147 5 132 0 0 0 0 136 8 33 8 2 130 32 132 136 0
+    64 145 79 20 0 128 144 79 8 0 0 0 192 136 0 0 128 15 0 0 0 0 0 140 1
+    16 33 34 68 0 46 230 58 163 3 196 16 66 136 3 46 66 38 194 7 46 66 7 163 3
+    76 165 244 17 2 63 60 8 163 3 46 132 23 163 3 31 34 34 132 0 46 70 23 163 3
+    46 70 15 161 3 192 24 96 12 0 192 24 96 68 0 136 136 32 8 2 0 124 240 1 0
+    130 32 136 136 0 46 66 68 0 1 46 246 218 130 3 68 197 248 99 4 47 198 23 227 3
+    46 134 16 162 3 47 198 24 227 3 63 132 23 194 7 63 132 23 66 0 46 134 30 163 7
+    49 198 31 99 4 142 16 66 136 3 28 33 132 146 1 49 149 81 82 4 33 132 16 194 7
+    113 215 24 99 4 113 214 28 99 4 46 198 24 163 3 47 198 23 66 0 46 198 88 179 3
+    47 198 87 82 4 46 6 7 163 3 159 16 66 8 1 49 198 24 163 3 49 198 168 20 1
+    49 198 90 119 4 49 42 162 98 4 49 42 66 8 1 31 34 34 194 7 78 8 33 132 3
+    33 8 130 32 4 14 33 132 144 3 68 69 0 0 0 0 0 0 192 7 134 32 0 0 0
+    0 56 232 163 7 33 188 24 227 3 0 184 16 162 3 16 250 24 163 7 0 184 248 131 3
+    76 136 39 132 0 192 199 232 161 3 33 188 24 99 4 4 24 66 136 3 16 64 8 163 3
+    33 149 81 82 4 134 16 66 136 3 0 172 90 99 4 0 188 24 99 4 0 184 24 163 3
+    224 197 248 66 0 192 199 232 33 4 0 188 24 66 0 0 248 224 224 3 66 60 33 36 3
+    0 196 24 163 7 0 196 24 21 1 0 196 88 171 2 0 68 69 84 4 0 196 232 161 3
+    0 124 68 196 7
+])
+
+; The scene and the numbers below it, with the background of each. Only the scene is
+; drawn in every frame.
+(def width 480)
+(def scene-height 276)
+(def scene (img-buffer 'rgb565 width scene-height))
+(def scene-back (img-buffer 'rgb565 width scene-height))
+(def panel (img-buffer 'rgb565 width (- 320 scene-height)))
+(def panel-back (img-buffer 'rgb565 width (- 320 scene-height)))
+
+(def water-y 204) ; The first row of the water
+(def middle-x 240)
+(def middle-y 100)
+
+(def sun-y 122)
+(def sun-radius 92)
+
+(def camera-dist 5.0)
+(def zoom 620)
+
+; The outline of the logo as strokes, with a color for each. A stroke has x y of its
+; right and left edge for each place along it, where the logo is 1007 wide.
+(def strokes '(
+    (0xF55F22 (
+        0 138 0 138  42 138 39 50  60 138 53 42  83 138 70 50
+        97 146 101 120  118 194 117 127  140 243 135 111  155 249 142 95
+        170 242 150 77  197 181 165 42  224 120 180 8  245 73 190 1
+        277 1 277 1
+    ))
+    (0xEBEBEB (
+        297 54 338 54  302 66 347 61  325 123 369 116  352 192 390 171
+        372 213 395 176  399 220 399 177  430 210 403 176  448 187 408 169
+        465 142 427 121  483 97 446 74  483 97 472 55  526 97 520 54
+        568 97 568 54  653 97 653 54
+    ))
+    (0xEBEBEB (
+        653 115 653 159  577 115 577 159  502 115 545 159  501 174 545 174
+        512 206 545 176  540 220 547 176  630 220 630 176  715 220 715 176
+        797 220 792 176  822 208 792 176  835 183 792 173  835 152 792 162
+        822 127 792 159  797 115 788 159  714 115 707 158  714 113 685 148
+        714 110 671 121  714 102 671 91  714 99 683 66  714 97 707 54
+        772 97 772 54  830 97 830 54
+    ))
+    (0xEBEBEB (
+        1007 54 1007 97  950 54 950 97  889 54 896 97  865 67 896 99
+        853 90 896 104  853 137 896 137  853 184 896 170  866 208 896 174
+        891 220 896 176  950 220 950 176  1007 220 1007 176
+    ))
+))
+(def logo-scale (/ 1.0 335.0))
+(def logo-x 503.0) ; The middle, which it rotates around
+(def logo-y 125.0)
+
+(def logo-depth 28.0) ; From the middle to the front and to the back
+(def logo-bevel 9.0) ; Size of the slanted edges on the front
+
+; Every place has 6 corners: right edge, front right, front left, left edge, back left
+; and back right. There are 6 faces between two places and two at each end.
+(def corner-num 0)
+(def face-num 0)
+(loopforeach stroke strokes {
+    (var places (/ (length (second stroke)) 4))
+    (setq corner-num (+ corner-num (* places 6)))
+    (setq face-num (+ face-num (* (- places 1) 6) 4))
+})
+
+; The first corner, the corner after the last, and the same for the faces, of each stroke
+; Everything starts again after period seconds. The strokes come from far away at the
+; start and leave at the end, one after the other.
+(def period 27.0)
+(def come-start 0.4)
+(def go-start 23.2)
+(def travel-time 1.7)
+(def part-num (length strokes))
+(def parts (bufcreate (* part-num 8)))
+(def aways (bufcreate (* part-num 4))) ; How far away the strokes are now
+(def far-away 40960)                   ; They are not drawn from here on
+
+; Positions and directions are x y z as i16, where 1024 is 1.0
+(def points (bufcreate (* corner-num 6)))  ; Corners
+(def screen (bufcreate (* corner-num 8)))  ; x y on the screen as i16 and the distance as i32
+(def quads (bufcreate (* face-num 8)))   ; Where the 4 corners of a face are in screen as u16
+(def shapes (bufcreate (* face-num 12))) ; Middle and direction (normal) of a face
+(def paints (bufcreate (* face-num 6)))  ; Red, green and blue of a face
+(def colors (bufcreate (* face-num 4)))  ; Color of a face with the light on it
+
+(def light-num 3)
+(def light-radius 1.8) ; Of the paths around the logo, which has a radius of 1.5
+(def light-colors '(0xFFC88C 0x468CFF 0xFF5ABE))
+(def light-rgb (bufcreate (* light-num 6))) ; The same as red, green and blue from 0 to 255
+(def lights (bufcreate (* light-num 6)))    ; Position seen from the logo, which rotates
+(def lamps (bufcreate (* light-num 12)))    ; Position on the screen and distance as f32
+(def glint-x 0)                             ; Middle of the glint on the logo
+(def camera-dir (bufcreate 6))              ; Direction to the camera seen from the logo
+
+; The glow around the lights. One image with the color for each light, and how much
+; of it is visible in each pixel.
+(def glow-size 44)
+(def glows nil)
+(def glow-alpha (img-buffer 'indexed16 glow-size glow-size))
+
+(defun put-vec (buf ind values)
+    (loopforeach v values {
+        (bufset-i16 buf ind (to-i (* v 1024.0)))
+        (setq ind (+ ind 2))
+    })
+)
+
+; Seconds since everything started again
+(defun in-cycle (time) (- time (* period (to-i (/ time period)))))
+
+; Where a light is at time
+(defun light-pos (i time) {
+    (var a (+ (* time (+ 1.0 (* i 0.3))) (* i 2.1)))
+    (var lean (- (* i 0.25) 0.23)) ; Low enough to stay above the water
+    (var r (* light-radius (sin a)))
+    (list (* light-radius (cos a)) (* r (sin lean)) (* r (cos lean)))
+})
+
+; a * ka + b * kb for vectors
+(defun vec-mix (a ka b kb) {
+    (var (ax ay az) a)
+    (var (bx by bz) b)
+    (list (+ (* ax ka) (* bx kb)) (+ (* ay ka) (* by kb)) (+ (* az ka) (* bz kb)))
+})
+
+(defun cross (a b) {
+    (var (ax ay az) a)
+    (var (bx by bz) b)
+    (list (- (* ay bz) (* az by)) (- (* az bx) (* ax bz)) (- (* ax by) (* ay bx)))
+})
+
+(defun normalize (v) {
+    (var (x y z) v)
+    (var k (/ 1.0 (sqrt (+ (* x x) (* y y) (* z z)))))
+    (list (* x k) (* y k) (* z k))
+})
+
+; Add a face between 4 of the corners, which go around so that the outside is seen
+(defun add-face (corners a b c d color) {
+    (var pa (ix corners a))
+    (var pc (ix corners c))
+    ; Out of the logo, across both diagonals
+    (var out (cross (vec-mix pc 1.0 pa -1.0) (vec-mix (ix corners d) 1.0 (ix corners b) -1.0)))
+    (var (x y z) out)
+
+    ; Where an edge stays at the same place or the stroke is pointed there is no face
+    (if (> (+ (* x x) (* y y) (* z z)) 0.000000002) {
+        (var f face-num)
+        (setq face-num (+ face-num 1))
+        (bufset-u16 quads (* f 8) (* a 8))
+        (bufset-u16 quads (+ (* f 8) 2) (* b 8))
+        (bufset-u16 quads (+ (* f 8) 4) (* c 8))
+        (bufset-u16 quads (+ (* f 8) 6) (* d 8))
+        (put-vec shapes (* f 12) (vec-mix pa 0.5 pc 0.5))
+        (put-vec shapes (+ (* f 12) 6) (normalize out))
+        (put-vec paints (* f 6) (list
+            (/ (mod (/ color 65536) 256) 255.0)
+            (/ (mod (/ color 256) 256) 255.0)
+            (/ (mod color 256) 255.0)))
+    })
+})
+
+(defun build-logo () {
+    (var corners (mkarray corner-num))
+    (var n 0) ; Corners so far
+    (setq face-num 0) ; Some of them turn out to be empty
+
+    (var part 0)
+    (loopforeach stroke strokes {
+        (var first-face face-num)
+        (var color (first stroke))
+        (var edges (list-to-array (second stroke)))
+        (var places (/ (length edges) 4))
+
+        (looprange i 0 places {
+            (var rx (* logo-scale (- (ix edges (* i 4)) logo-x)))
+            (var ry (* logo-scale (- (ix edges (+ (* i 4) 1)) logo-y)))
+            (var lx (* logo-scale (- (ix edges (+ (* i 4) 2)) logo-x)))
+            (var ly (* logo-scale (- (ix edges (+ (* i 4) 3)) logo-y)))
+            (var h (* logo-scale logo-depth))
+
+            ; The slanted edges take at most 30 % of the width on each side
+            (var w (sqrt (+ (* (- lx rx) (- lx rx)) (* (- ly ry) (- ly ry)))))
+            (var bevel (* logo-scale logo-bevel))
+            (if (> bevel (* 0.3 w)) (setq bevel (* 0.3 w)))
+            (var k (if (> w 0.0) (/ bevel w) 0.0))
+            (var bx (* k (- lx rx)))
+            (var by (* k (- ly ry)))
+
+            (var c (+ n (* i 6)))
+            (setix corners c (list rx ry (- bevel h)))
+            (setix corners (+ c 1) (list (+ rx bx) (+ ry by) (- h)))
+            (setix corners (+ c 2) (list (- lx bx) (- ly by) (- h)))
+            (setix corners (+ c 3) (list lx ly (- bevel h)))
+            (setix corners (+ c 4) (list lx ly h))
+            (setix corners (+ c 5) (list rx ry h))
+        })
+        (looprange c n (+ n (* places 6))
+            (put-vec points (* c 6) (ix corners c)))
+
+        (looprange i 0 (- places 1)
+            (looprange j 0 6 {
+                (var a (+ n (* i 6)))
+                (var j2 (mod (+ j 1) 6))
+                (add-face corners (+ a j) (+ a 6 j) (+ a 6 j2) (+ a j2) color)
+            })
+        )
+
+        ; The two ends
+        (add-face corners n (+ n 1) (+ n 2) (+ n 3) color)
+        (add-face corners n (+ n 3) (+ n 4) (+ n 5) color)
+        (var end (+ n (* (- places 1) 6)))
+        (add-face corners (+ end 3) (+ end 2) (+ end 1) end color)
+        (add-face corners (+ end 5) (+ end 4) (+ end 3) end color)
+
+        (bufset-u16 parts (* part 8) n)
+        (setq n (+ n (* places 6)))
+        (bufset-u16 parts (+ (* part 8) 2) n)
+        (bufset-u16 parts (+ (* part 8) 4) first-face)
+        (bufset-u16 parts (+ (* part 8) 6) face-num)
+        (setq part (+ part 1))
+    })
+    (looprange i 0 light-num {
+        (var color (ix light-colors i))
+        (bufset-i16 light-rgb (* i 6) (mod (/ color 65536) 256))
+        (bufset-i16 light-rgb (+ (* i 6) 2) (mod (/ color 256) 256))
+        (bufset-i16 light-rgb (+ (* i 6) 4) (mod color 256))
+    })
+})
+
+(defun build-glows () {
+    (looprange i 0 light-num {
+        (var img (img-buffer 'rgb565 glow-size glow-size))
+        (img-clear img (ix light-colors i))
+        (setq glows (append glows (list img)))
+    })
+    (var middle (* 0.5 (- glow-size 1)))
+    (looprange y 0 glow-size
+        (looprange x 0 glow-size {
+            (var dx (- x middle))
+            (var dy (- y middle))
+            (var k (- 1.0 (/ (sqrt (+ (* dx dx) (* dy dy))) middle)))
+            (if (> k 0.0) (img-setpix glow-alpha x y (to-i (* 13.0 k k))))
+        })
+    )
+})
+
+; Height of a mountain ridge in pixels
+(defun ridge (x size phase)
+    (* size (+ 1.0
+        (* 0.5 (sin (+ (* x 0.021) phase)))
+        (* 0.3 (sin (+ (* x 0.053) (* phase 2.3))))
+        (* 0.12 (sin (+ (* x 0.17) (* phase 1.7))))))
+)
+
+; Draw the sky, the mountains and the water of the whole display
+(defun draw-back (img) {
+    (looprange y 0 water-y {
+        (var k (/ (to-float y) water-y))
+        (img-line img 0 y width y (if (< k 0.6)
+            (color-mix 0x02040C 0x141238 (/ k 0.6))
+            (color-mix 0x141238 0x6A2C5C (/ (- k 0.6) 0.4))))
+    })
+
+    (looprange i 0 90
+        (img-setpix img (mod (+ (* i 197) (* i i 31)) 480) (mod (+ (* i 83) (* i i 7)) 150)
+            (ix '(0x606880 0x9098B0 0xE0E8FF) (mod i 3))))
+
+    ; The sun, with gaps that get wider towards the bottom
+    (looprange y (- sun-y sun-radius) water-y {
+        (var dy (- y sun-y))
+        (var half (sqrt (- (* sun-radius sun-radius) (* dy dy))))
+        (var k (/ (to-float (+ dy sun-radius)) (+ sun-radius (- water-y sun-y))))
+        (if (or (< dy 0) (>= (mod dy 13) (+ 2 (/ dy 13))))
+            (img-line img (to-i (- middle-x half)) y (to-i (+ middle-x half)) y
+                (color-mix 0xD84878 0x5A1C80 k)))
+    })
+
+    (looprange x 0 width {
+        (var far (to-i (ridge x 24.0 1.0)))
+        (var near (to-i (ridge x 12.0 4.0)))
+        (img-line img x (- water-y far) x water-y 0x2C1840)
+        (img-line img x (- water-y near) x water-y 0x120C20)
+    })
+
+    (looprange y water-y 320
+        (img-line img 0 y width y
+            (color-mix 0x1C1230 0x02040A (/ (to-float (- y water-y)) (- 320 water-y)))))
+    (draw-water img 0.0)
+})
+
+; Mirror what is above the water in every second row, with waves
+(defun draw-water (img time) {
+    (var bytes (* width 2))
+    (var rows (- scene-height water-y))
+    (var step (/ (- water-y 8.0) rows))
+    (loopfor k 0 (< k rows) (+ k 2) {
+        (var wave (to-i (* (+ 0.7 (* k 0.05)) (sin (- (* k 0.45) (* time 3.0))))))
+        (var from (- water-y 1 (to-i (* k step))))
+        ; The first 5 bytes of an image are its size and format
+        (bufcpy img (+ 5 (* (+ water-y k) bytes)) img (+ 5 (* from bytes) (* wave 2)) bytes)
+    })
+})
+
+; Rotate the logo and the lights to where they are at time
+(defun transform (time) {
+    ; The logo faces the camera most of the time and turns around fast
+    ; It has done 3 turns and faces the camera again when it leaves.
+    (var cycle (in-cycle time))
+    (var turn (* cycle (/ 18.849556 (+ go-start 0.6))))
+    (setq turn (- turn (* 0.8 (sin turn))))
+    (var tilt (* 0.14 (sin (* time 0.7))))
+    (var sa (sin tilt))
+    (var ca (cos tilt))
+    (var sb (sin turn))
+    (var cb (cos turn))
+
+    ; The lights are rotated the other way instead of all faces
+    (looprange i 0 light-num {
+        (var (x y z) (light-pos i time))
+        (var p (* i 6))
+        (bufset-i16 lights p (to-i (* 1024 (+ (* cb x) (* sb sa y) (* sb ca z -1.0)))))
+        (bufset-i16 lights (+ p 2) (to-i (* 1024 (+ (* ca y) (* sa z)))))
+        (bufset-i16 lights (+ p 4) (to-i (* 1024 (+ (* sb x) (* cb sa y -1.0) (* cb ca z)))))
+
+        (var k (/ zoom (+ camera-dist z)))
+        (setq p (* i 12))
+        (bufset-f32 lamps p (+ middle-x (* k x)))
+        (bufset-f32 lamps (+ p 4) (+ middle-y (* k y)))
+        (bufset-f32 lamps (+ p 8) z)
+    })
+
+    ; The rotation matrix, where the second value of the first row is 0
+    (var m00 (to-i (* 1024 cb)))
+    (var m02 (to-i (* 1024 sb)))
+    (var m10 (to-i (* 1024 sb sa)))
+    (var m11 (to-i (* 1024 ca)))
+    (var m12 (to-i (* -1024 cb sa)))
+    (var m20 (to-i (* -1024 sb ca)))
+    (var m21 (to-i (* 1024 sa)))
+    (var m22 (to-i (* 1024 cb ca)))
+    (var camera (to-i (* 1024 camera-dist)))
+
+    (bufset-i16 camera-dir 0 (- m20))
+    (bufset-i16 camera-dir 2 (- m21))
+    (bufset-i16 camera-dir 4 (- m22))
+
+    (looprange part 0 part-num {
+        ; The strokes come and go one after the other, fast when they are far away
+        (var come (- 1.0 (/ (- cycle come-start (* part 0.35)) travel-time)))
+        (var go (/ (- cycle go-start (* part 0.25)) travel-time))
+        (var k (if (> come go) come go))
+        (var away (cond
+            ((< k 0.0) 0)
+            ((> k 1.0) far-away)
+            (t (to-i (* far-away k k k)))))
+        (bufset-i32 aways (* part 4) away)
+        (var from (+ camera away))
+
+        (looprange i (bufget-u16 parts (* part 8)) (bufget-u16 parts (+ (* part 8) 2)) {
+            (var p (* i 6))
+            (var s (* i 8))
+            (var x (bufget-i16 points p))
+            (var y (bufget-i16 points (+ p 2)))
+            (var z (bufget-i16 points (+ p 4)))
+            (var dist (+ from (/ (+ (* m20 x) (* m21 y) (* m22 z)) 1024)))
+            (bufset-i16 screen s
+                (+ middle-x (/ (* (/ (+ (* m00 x) (* m02 z)) 1024) zoom) dist)))
+            (bufset-i16 screen (+ s 2)
+                (+ middle-y (/ (* (/ (+ (* m10 x) (* m11 y) (* m12 z)) 1024) zoom) dist)))
+            (bufset-i32 screen (+ s 4) dist)
+        })
+    })
+
+    ; A glint moves over the logo from left to right every 4 seconds
+    (setq glint-x (- (* 1300 (mod (to-i (* cycle 1000.0)) 3917)) 2600000))
+    (setq glint-x (/ glint-x 1000))
+})
+
+;; no-compile
+(defun transform-i (time) {
+    ; The logo faces the camera most of the time and turns around fast
+    ; It has done 3 turns and faces the camera again when it leaves.
+    (var cycle (in-cycle time))
+    (var turn (* cycle (/ 18.849556 (+ go-start 0.6))))
+    (setq turn (- turn (* 0.8 (sin turn))))
+    (var tilt (* 0.14 (sin (* time 0.7))))
+    (var sa (sin tilt))
+    (var ca (cos tilt))
+    (var sb (sin turn))
+    (var cb (cos turn))
+
+    ; The lights are rotated the other way instead of all faces
+    (looprange i 0 light-num {
+        (var (x y z) (light-pos i time))
+        (var p (* i 6))
+        (bufset-i16 lights p (to-i (* 1024 (+ (* cb x) (* sb sa y) (* sb ca z -1.0)))))
+        (bufset-i16 lights (+ p 2) (to-i (* 1024 (+ (* ca y) (* sa z)))))
+        (bufset-i16 lights (+ p 4) (to-i (* 1024 (+ (* sb x) (* cb sa y -1.0) (* cb ca z)))))
+
+        (var k (/ zoom (+ camera-dist z)))
+        (setq p (* i 12))
+        (bufset-f32 lamps p (+ middle-x (* k x)))
+        (bufset-f32 lamps (+ p 4) (+ middle-y (* k y)))
+        (bufset-f32 lamps (+ p 8) z)
+    })
+
+    ; The rotation matrix, where the second value of the first row is 0
+    (var m00 (to-i (* 1024 cb)))
+    (var m02 (to-i (* 1024 sb)))
+    (var m10 (to-i (* 1024 sb sa)))
+    (var m11 (to-i (* 1024 ca)))
+    (var m12 (to-i (* -1024 cb sa)))
+    (var m20 (to-i (* -1024 sb ca)))
+    (var m21 (to-i (* 1024 sa)))
+    (var m22 (to-i (* 1024 cb ca)))
+    (var camera (to-i (* 1024 camera-dist)))
+
+    (bufset-i16 camera-dir 0 (- m20))
+    (bufset-i16 camera-dir 2 (- m21))
+    (bufset-i16 camera-dir 4 (- m22))
+
+    (looprange part 0 part-num {
+        ; The strokes come and go one after the other, fast when they are far away
+        (var come (- 1.0 (/ (- cycle come-start (* part 0.35)) travel-time)))
+        (var go (/ (- cycle go-start (* part 0.25)) travel-time))
+        (var k (if (> come go) come go))
+        (var away (cond
+            ((< k 0.0) 0)
+            ((> k 1.0) far-away)
+            (t (to-i (* far-away k k k)))))
+        (bufset-i32 aways (* part 4) away)
+        (var from (+ camera away))
+
+        (looprange i (bufget-u16 parts (* part 8)) (bufget-u16 parts (+ (* part 8) 2)) {
+            (var p (* i 6))
+            (var s (* i 8))
+            (var x (bufget-i16 points p))
+            (var y (bufget-i16 points (+ p 2)))
+            (var z (bufget-i16 points (+ p 4)))
+            (var dist (+ from (/ (+ (* m20 x) (* m21 y) (* m22 z)) 1024)))
+            (bufset-i16 screen s
+                (+ middle-x (/ (* (/ (+ (* m00 x) (* m02 z)) 1024) zoom) dist)))
+            (bufset-i16 screen (+ s 2)
+                (+ middle-y (/ (* (/ (+ (* m10 x) (* m11 y) (* m12 z)) 1024) zoom) dist)))
+            (bufset-i32 screen (+ s 4) dist)
+        })
+    })
+
+    ; A glint moves over the logo from left to right every 4 seconds
+    (setq glint-x (- (* 1300 (mod (to-i (* cycle 1000.0)) 3917)) 2600000))
+    (setq glint-x (/ glint-x 1000))
+})
+
+; Calculate the colors of the faces that point to the camera. Returns these faces
+; with the most distant one first, as numbers with the distance and the face.
+(defun shade () {
+    (var res nil)
+    (var vx (bufget-i16 camera-dir 0))
+    (var vy (bufget-i16 camera-dir 2))
+    (var vz (bufget-i16 camera-dir 4))
+
+    (looprange part 0 part-num {
+        ; The place of the stroke seen from the logo, and no lights when it is far away
+        (var away (bufget-i32 aways (* part 4)))
+        (var near-lights (if (< away 4096) light-num 0))
+        (var ox (/ (* away vx) 1024))
+        (var oy (/ (* away vy) 1024))
+        (var oz (/ (* away vz) 1024))
+
+        (var last (bufget-u16 parts (+ (* part 8) (if (< away far-away) 6 4))))
+        (looprange f (bufget-u16 parts (+ (* part 8) 4)) last {
+            (var q (* f 8))
+            (var a (bufget-u16 quads q))
+            (var b (bufget-u16 quads (+ q 2)))
+            (var c (bufget-u16 quads (+ q 4)))
+            (var d (bufget-u16 quads (+ q 6)))
+
+            ; From the two diagonals, as the corners go around in the other direction
+            ; when a face points away
+            (if (< (* (- (bufget-i16 screen c) (bufget-i16 screen a))
+                      (- (bufget-i16 screen (+ d 2)) (bufget-i16 screen (+ b 2))))
+                   (* (- (bufget-i16 screen (+ c 2)) (bufget-i16 screen (+ a 2)))
+                      (- (bufget-i16 screen d) (bufget-i16 screen b)))) {
+                (var s (* f 12))
+                (var on-x (bufget-i16 shapes s))
+                (var px (- on-x ox))
+                (var on-y (bufget-i16 shapes (+ s 2)))
+                (var py (- on-y oy))
+                (var pz (- (bufget-i16 shapes (+ s 4)) oz))
+                (var nx (bufget-i16 shapes (+ s 6)))
+                (var ny (bufget-i16 shapes (+ s 8)))
+                (var nz (bufget-i16 shapes (+ s 10)))
+
+                (var p (* f 6))
+                (var paint-r (bufget-i16 paints p))
+                (var paint-g (bufget-i16 paints (+ p 2)))
+                (var paint-b (bufget-i16 paints (+ p 4)))
+
+                ; A weak light from the camera, so that no side is black
+                (var soft (+ 40 (/ (* 80 (/ (+ (* nx vx) (* ny vy) (* nz vz)) 1024)) 1024)))
+                (var red (* soft paint-r))
+                (var green (* soft paint-g))
+                (var blue (* soft paint-b))
+
+                (var shift (- (+ on-x (/ on-y 2)) glint-x))
+                (if (< shift 0) (setq shift (- shift)))
+                (if (and (< shift 260) (< nz 0)) {
+                    (setq shift (* (- 260 shift) 600))
+                    (setq red (+ red shift))
+                    (setq green (+ green shift))
+                    (setq blue (+ blue shift))
+                })
+
+                (looprange i 0 near-lights {
+                    (var l (* i 6))
+                    (var dx (- (bufget-i16 lights l) px))
+                    (var dy (- (bufget-i16 lights (+ l 2)) py))
+                    (var dz (- (bufget-i16 lights (+ l 4)) pz))
+                    (var facing (+ (* nx dx) (* ny dy) (* nz dz)))
+
+                    (if (> facing 0) {
+                        (var dist2 (+ (* dx dx) (* dy dy) (* dz dz)))
+                        (var dist (to-i (sqrt dist2)))
+                        (var power (/ 2500000 (+ 1024 (/ dist2 1024))))
+                        (var diffuse (/ (* (/ facing dist) power) 1024))
+
+                        ; The reflection of the light, from the direction between light and camera
+                        (var hx (+ (/ (* dx 1024) dist) vx))
+                        (var hy (+ (/ (* dy 1024) dist) vy))
+                        (var hz (+ (/ (* dz 1024) dist) vz))
+                        (var h (/ (+ (* nx hx) (* ny hy) (* nz hz)) 1024))
+                        (var shine (/ (* h h) (+ 1 (/ (+ (* hx hx) (* hy hy) (* hz hz)) 1024))))
+                        (if (> shine 700) {
+                            ; To the power of 12, below this it is hardly visible
+                            (setq shine (/ (* shine shine) 1024))
+                            (setq shine (/ (* shine shine) 1024))
+                            (setq shine (/ (* (/ (* shine shine) 1024) shine) 1024))
+                            (setq shine (/ (* shine power) 3400))
+                        } (setq shine 0))
+
+                        (setq red (+ red (* (bufget-i16 light-rgb l)
+                            (+ (/ (* diffuse paint-r) 1024) shine))))
+                        (setq green (+ green (* (bufget-i16 light-rgb (+ l 2))
+                            (+ (/ (* diffuse paint-g) 1024) shine))))
+                        (setq blue (+ blue (* (bufget-i16 light-rgb (+ l 4))
+                            (+ (/ (* diffuse paint-b) 1024) shine))))
+                    })
+                })
+
+                ; 261120 is 255 * 1024
+                (bufset-u32 colors (* f 4) (+
+                    (* (if (> red 261120) 255 (/ red 1024)) 65536)
+                    (* (if (> green 261120) 255 (/ green 1024)) 256)
+                    (if (> blue 261120) 255 (/ blue 1024))))
+
+                (var depth (/ (+ (bufget-i32 screen (+ a 4)) (bufget-i32 screen (+ b 4))
+                                 (bufget-i32 screen (+ c 4)) (bufget-i32 screen (+ d 4))) 2))
+                (setq res (cons (+ (* depth 1024) f) res))
+            })
+        })
+    })
+
+    (sort > res)
+})
+
+;; no-compile
+(defun shade-i () {
+    (var res nil)
+    (var vx (bufget-i16 camera-dir 0))
+    (var vy (bufget-i16 camera-dir 2))
+    (var vz (bufget-i16 camera-dir 4))
+
+    (looprange part 0 part-num {
+        ; The place of the stroke seen from the logo, and no lights when it is far away
+        (var away (bufget-i32 aways (* part 4)))
+        (var near-lights (if (< away 4096) light-num 0))
+        (var ox (/ (* away vx) 1024))
+        (var oy (/ (* away vy) 1024))
+        (var oz (/ (* away vz) 1024))
+
+        (var last (bufget-u16 parts (+ (* part 8) (if (< away far-away) 6 4))))
+        (looprange f (bufget-u16 parts (+ (* part 8) 4)) last {
+            (var q (* f 8))
+            (var a (bufget-u16 quads q))
+            (var b (bufget-u16 quads (+ q 2)))
+            (var c (bufget-u16 quads (+ q 4)))
+            (var d (bufget-u16 quads (+ q 6)))
+
+            ; From the two diagonals, as the corners go around in the other direction
+            ; when a face points away
+            (if (< (* (- (bufget-i16 screen c) (bufget-i16 screen a))
+                      (- (bufget-i16 screen (+ d 2)) (bufget-i16 screen (+ b 2))))
+                   (* (- (bufget-i16 screen (+ c 2)) (bufget-i16 screen (+ a 2)))
+                      (- (bufget-i16 screen d) (bufget-i16 screen b)))) {
+                (var s (* f 12))
+                (var on-x (bufget-i16 shapes s))
+                (var px (- on-x ox))
+                (var on-y (bufget-i16 shapes (+ s 2)))
+                (var py (- on-y oy))
+                (var pz (- (bufget-i16 shapes (+ s 4)) oz))
+                (var nx (bufget-i16 shapes (+ s 6)))
+                (var ny (bufget-i16 shapes (+ s 8)))
+                (var nz (bufget-i16 shapes (+ s 10)))
+
+                (var p (* f 6))
+                (var paint-r (bufget-i16 paints p))
+                (var paint-g (bufget-i16 paints (+ p 2)))
+                (var paint-b (bufget-i16 paints (+ p 4)))
+
+                ; A weak light from the camera, so that no side is black
+                (var soft (+ 40 (/ (* 80 (/ (+ (* nx vx) (* ny vy) (* nz vz)) 1024)) 1024)))
+                (var red (* soft paint-r))
+                (var green (* soft paint-g))
+                (var blue (* soft paint-b))
+
+                (var shift (- (+ on-x (/ on-y 2)) glint-x))
+                (if (< shift 0) (setq shift (- shift)))
+                (if (and (< shift 260) (< nz 0)) {
+                    (setq shift (* (- 260 shift) 600))
+                    (setq red (+ red shift))
+                    (setq green (+ green shift))
+                    (setq blue (+ blue shift))
+                })
+
+                (looprange i 0 near-lights {
+                    (var l (* i 6))
+                    (var dx (- (bufget-i16 lights l) px))
+                    (var dy (- (bufget-i16 lights (+ l 2)) py))
+                    (var dz (- (bufget-i16 lights (+ l 4)) pz))
+                    (var facing (+ (* nx dx) (* ny dy) (* nz dz)))
+
+                    (if (> facing 0) {
+                        (var dist2 (+ (* dx dx) (* dy dy) (* dz dz)))
+                        (var dist (to-i (sqrt dist2)))
+                        (var power (/ 2500000 (+ 1024 (/ dist2 1024))))
+                        (var diffuse (/ (* (/ facing dist) power) 1024))
+
+                        ; The reflection of the light, from the direction between light and camera
+                        (var hx (+ (/ (* dx 1024) dist) vx))
+                        (var hy (+ (/ (* dy 1024) dist) vy))
+                        (var hz (+ (/ (* dz 1024) dist) vz))
+                        (var h (/ (+ (* nx hx) (* ny hy) (* nz hz)) 1024))
+                        (var shine (/ (* h h) (+ 1 (/ (+ (* hx hx) (* hy hy) (* hz hz)) 1024))))
+                        (if (> shine 700) {
+                            ; To the power of 12, below this it is hardly visible
+                            (setq shine (/ (* shine shine) 1024))
+                            (setq shine (/ (* shine shine) 1024))
+                            (setq shine (/ (* (/ (* shine shine) 1024) shine) 1024))
+                            (setq shine (/ (* shine power) 3400))
+                        } (setq shine 0))
+
+                        (setq red (+ red (* (bufget-i16 light-rgb l)
+                            (+ (/ (* diffuse paint-r) 1024) shine))))
+                        (setq green (+ green (* (bufget-i16 light-rgb (+ l 2))
+                            (+ (/ (* diffuse paint-g) 1024) shine))))
+                        (setq blue (+ blue (* (bufget-i16 light-rgb (+ l 4))
+                            (+ (/ (* diffuse paint-b) 1024) shine))))
+                    })
+                })
+
+                ; 261120 is 255 * 1024
+                (bufset-u32 colors (* f 4) (+
+                    (* (if (> red 261120) 255 (/ red 1024)) 65536)
+                    (* (if (> green 261120) 255 (/ green 1024)) 256)
+                    (if (> blue 261120) 255 (/ blue 1024))))
+
+                (var depth (/ (+ (bufget-i32 screen (+ a 4)) (bufget-i32 screen (+ b 4))
+                                 (bufget-i32 screen (+ c 4)) (bufget-i32 screen (+ d 4))) 2))
+                (setq res (cons (+ (* depth 1024) f) res))
+            })
+        })
+    })
+
+    (sort > res)
+})
+
+; Draw faces as two triangles each
+(defun draw-faces (faces) {
+    (loopforeach i faces {
+        (var f (mod i 1024))
+        (var q (* f 8))
+        (var a (bufget-u16 quads q))
+        (var b (bufget-u16 quads (+ q 2)))
+        (var c (bufget-u16 quads (+ q 4)))
+        (var d (bufget-u16 quads (+ q 6)))
+        (var ax (bufget-i16 screen a))
+        (var ay (bufget-i16 screen (+ a 2)))
+        (var cx (bufget-i16 screen c))
+        (var cy (bufget-i16 screen (+ c 2)))
+        (var color (bufget-u32 colors (* f 4)))
+        (img-triangle scene ax ay (bufget-i16 screen b) (bufget-i16 screen (+ b 2)) cx cy color '(filled))
+        (img-triangle scene ax ay cx cy (bufget-i16 screen d) (bufget-i16 screen (+ d 2)) color '(filled))
+    })
+})
+
+;; no-compile
+(defun draw-faces-i (faces) {
+    (loopforeach i faces {
+        (var f (mod i 1024))
+        (var q (* f 8))
+        (var a (bufget-u16 quads q))
+        (var b (bufget-u16 quads (+ q 2)))
+        (var c (bufget-u16 quads (+ q 4)))
+        (var d (bufget-u16 quads (+ q 6)))
+        (var ax (bufget-i16 screen a))
+        (var ay (bufget-i16 screen (+ a 2)))
+        (var cx (bufget-i16 screen c))
+        (var cy (bufget-i16 screen (+ c 2)))
+        (var color (bufget-u32 colors (* f 4)))
+        (img-triangle scene ax ay (bufget-i16 screen b) (bufget-i16 screen (+ b 2)) cx cy color '(filled))
+        (img-triangle scene ax ay cx cy (bufget-i16 screen d) (bufget-i16 screen (+ d 2)) color '(filled))
+    })
+})
+
+; Draw the lights that are behind the logo, or those in front of it. Seen from the
+; camera a light is behind it when it is further away than the point where the line
+; to it is closest to the middle of the logo.
+(defun draw-lamps (behind)
+    (looprange i 0 light-num {
+        (var p (* i 12))
+        (var z (bufget-f32 lamps (+ p 8)))
+        (if (eq behind (> z behind-z)) {
+            (var x (to-i (bufget-f32 lamps p)))
+            (var y (to-i (bufget-f32 lamps (+ p 4))))
+            (img-blit scene (ix glows i) (- x (/ glow-size 2)) (- y (/ glow-size 2)) -1
+                (list 'alpha-buffer glow-alpha))
+            (img-circle scene x y (to-i (/ 17.0 (+ camera-dist z))) 0xFFFFFF '(filled))
+        })
+    })
+)
+; A star with a glow, where size is up to 1.0
+(defun draw-star (x y size ind) {
+    (var long (to-i (* 46 size)))
+    (var short (to-i (* 24 size)))
+    (var side (to-i (* 11 size)))
+    (var color (ix light-colors ind))
+    (img-blit scene (ix glows ind) (- x (/ glow-size 2)) (- y (/ glow-size 2)) -1
+        (list 'alpha-buffer glow-alpha))
+    (img-line scene (- x long) y (+ x long) y color)
+    (img-line scene x (- y short) x (+ y short) color)
+    (img-line scene (- x side) (- y side) (+ x side) (+ y side) color)
+    (img-line scene (- x side) (+ y side) (+ x side) (- y side) color)
+    (img-line scene (- x (/ long 2)) y (+ x (/ long 2)) y 0xFFFFFF '(thickness 1))
+    (img-line scene x (- y (/ short 2)) x (+ y (/ short 2)) 0xFFFFFF '(thickness 1))
+    (img-circle scene x y (to-i (+ 1 (* 4 size))) 0xFFFFFF '(filled))
+})
+
+; A star flashes where a stroke appears or disappears, and a ring after the last one
+(defun draw-flashes (time) {
+    (var cycle (in-cycle time))
+    (looprange part 0 part-num {
+        ; The corner in the middle of the stroke
+        (var s (* 8 (/ (+ (bufget-u16 parts (* part 8)) (bufget-u16 parts (+ (* part 8) 2))) 2)))
+        (var x (bufget-i16 screen s))
+        (var y (bufget-i16 screen (+ s 2)))
+
+        (loopforeach at (list (+ come-start (* part 0.35)) (+ go-start travel-time (* part 0.25))) {
+            (var age (abs (- cycle at)))
+            (if (< age 0.35) (draw-star x y (- 1.0 (/ age 0.35)) (mod part light-num)))
+        })
+    })
+
+    (var age (- cycle go-start travel-time (* (- part-num 1) 0.25)))
+    (if (and (> age 0.0) (< age 0.8)) {
+        (var k (/ age 0.8))
+        (var grown (- 1.0 (* (- 1.0 k) (- 1.0 k)))) ; Fast at first
+        (img-circle scene middle-x middle-y (to-i (+ 6 (* 88 grown)))
+            (color-mix 0xFFFFFF 0x903878 k) (list 'thickness (+ 1 (to-i (* 5 (- 1.0 k))))))
+    })
+})
+
+(def behind-z (- (/ (* light-radius light-radius) camera-dist)))
+
+(def use-bytecode t)
+
+; Frames per second and milliseconds for transform and shade in each frame, with
+; bytecode and interpreted. They are nil until they have been measured.
+(def stats (list nil nil))
+
+(defun text (x y color str)
+    (img-text panel x y color -1 font str '(scale 2) '(align center))
+)
+
+(defun draw-stats (x name color ind) {
+    (var active (eq use-bytecode (= ind 0)))
+    (var values (ix stats ind))
+    (if active (img-rectangle panel (- x 103) 0 206 42 color '(rounded 8) '(thickness 2)))
+    (text x 5 color name)
+    (text x 23 (if active color-text color-dim) (if values
+        (str-merge (str-from-n (first values) "%.1f fps ") (str-from-n (second values) "math %.0f ms"))
+        (if active "Measuring" "Not run yet")))
+})
+
+(defun draw-panel () {
+    (img-blit panel panel-back 0 0 -1)
+    (draw-stats 104 "BYTECODE" color-bytecode 0)
+    (draw-stats 376 "INTERPRETED" color-interpreted 1)
+
+    ; How much faster the math is
+    (var a (ix stats 0))
+    (var b (ix stats 1))
+    (text 240 5 color-text (if (and a b) (str-from-n (/ (second b) (second a)) "%.1fx") "Press"))
+    (text 240 23 color-dim (if (and a b) "math" "button"))
+    (disp-render panel 0 scene-height)
+})
+
+(defun logo-there () {
+    (var res t)
+    (looprange part 0 part-num
+        (if (> (bufget-i32 aways (* part 4)) 0) (setq res nil)))
+    res
+})
+
+(defun button-pressed () {
+    ; The buttons share pins with USB
+    (if (connected-usb) nil {
+        (btn-pull-en t)
+        (sleep 0.03)
+        (var volts (btn-read))
+        (btn-pull-en nil)
+        (or (< (ix volts 0) 0.3)
+            (and (> (ix volts 1) 0.2) (< (ix volts 1) 1.6)))
+    })
+})
+
+(build-logo)
+(build-glows)
+{
+    (var back (img-buffer 'rgb565 width 320))
+    (draw-back back)
+    ; The first 5 bytes of an image are its size and format
+    (bufcpy scene-back 5 back 5 (* scene-height width 2))
+    (bufcpy panel-back 5 back (+ 5 (* scene-height width 2)) (* (- 320 scene-height) width 2))
+    (bufcpy scene 5 scene-back 5 (* scene-height width 2))
+}
+(draw-panel)
+
+(loopwhile-thd ("Buttons" 150) t {
+    (if (button-pressed) {
+        (setq use-bytecode (not use-bytecode))
+        (loopwhile (button-pressed) (sleep 0.02))
+    })
+    (sleep 0.02)
+})
+
+(def started (systime))
+(loopwhile-thd ("Scene" 250) t {
+    (var compiled use-bytecode)
+    (draw-panel)
+
+    (var frames 0)
+    (var math-time 0.0)
+    (var frame-time 0.0)
+    (var shown (systime))
+
+    ; Until a button is pressed
+    (loopwhile (eq compiled use-bytecode) {
+        (var time (secs-since started))
+        (var frame-start (systime))
+        (var faces nil)
+        (if compiled {
+            (transform time)
+            (setq faces (shade))
+        } {
+            (transform-i time)
+            (setq faces (shade-i))
+        })
+        (var math (secs-since frame-start))
+
+        ; All above the water
+        (bufcpy scene 5 scene-back 5 (* water-y width 2))
+        (draw-lamps t)
+        (if compiled (draw-faces faces) (draw-faces-i faces))
+        (draw-flashes time)
+        (draw-lamps nil)
+        (draw-water scene time)
+        (disp-render scene 0 0)
+
+        ; Time for the buttons and the REPL
+        (sleep 0.001)
+
+        ; Only while the whole logo is there, as the other frames are less work. Since the
+        ; button was pressed, as some angles take longer than others.
+        (if (logo-there) {
+            (setq frames (+ frames 1))
+            (setq math-time (+ math-time math))
+            (setq frame-time (+ frame-time (secs-since frame-start)))
+        })
+        (if (and (> frames 0) (> (secs-since shown) 1.0)) {
+            (setix stats (if compiled 0 1) (list (/ frames frame-time) (/ (* 1000.0 math-time) frames)))
+            (draw-panel)
+            (setq shown (systime))
+        })
+    })
+})

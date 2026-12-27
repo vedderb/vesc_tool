@@ -34,6 +34,8 @@
         <file alias="disp_text.lisp">recipes/disp_text.lisp</file>
         <file alias="disp_trip.c">recipes/disp_trip.c</file>
         <file alias="disp_trip.lisp">recipes/disp_trip.lisp</file>
+        <file alias="drive_time.c">recipes/drive_time.c</file>
+        <file alias="drive_time.lisp">recipes/drive_time.lisp</file>
         <file alias="eeprom_count.c">recipes/eeprom_count.c</file>
         <file alias="eeprom_count.lisp">recipes/eeprom_count.lisp</file>
         <file alias="imu_angles.c">recipes/imu_angles.c</file>

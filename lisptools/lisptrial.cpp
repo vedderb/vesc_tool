@@ -20,6 +20,7 @@
 #include "lisptrial.h"
 #include "codeloader.h"
 #include "ctolisp.h"
+#include <QMap>
 #include <QRegularExpression>
 #include <QSet>
 #include <cmath>
@@ -126,6 +127,67 @@ static QString servoPulse(double freq)
             .arg(freq, 0, 'f', 0).arg(ms, 0, 'f', 1).arg(1.0 / ms, 0, 'g', 3).arg(2.0 / ms, 0, 'g', 3);
 }
 
+// An argument of a call that is only recorded, which can have its type after the number
+static double argument(const QJsonArray &event, int ind)
+{
+    static const QRegularExpression typeRx("[a-z].*$");
+    return event.at(4).toString().section(' ', ind, ind).remove(typeRx).toDouble();
+}
+
+// Motor commands that are sent only once or too rarely, where the motor stops before the code wants it to
+static QStringList timeoutProblems(const LispTrial::Result &r)
+{
+    struct Command {
+        QString name;
+        double value = 0.0;
+        double time = 0.0;
+        double on = -1.0; // When the last command that was not 0 came
+        bool alone = false;
+    };
+    static const QSet<QString> names = {"current", "current-rel", "duty", "rpm", "brake", "brake-rel", "handbrake",
+                                        "handbrake-rel"};
+    QMap<int, Command> commands; // The last one to each controller, with -1 for the own motor
+    QStringList res;
+
+    // Many commands and then none is probably code that is done, or that stops the motor in this way
+    auto check = [&](int id, double time) {
+        const auto c = commands.value(id);
+        if (c.alone && time - c.time > 0.95 && res.isEmpty()) {
+            res.append(QObject::tr("`%1` got %2 at %3 s, and no command came for %4 s after that. The motor is released 1 "
+                                   "second after the last command, so send the command all the time in a loop with "
+                                   "`(sleep 0.02)`. If the motor should run for a time, end that loop when "
+                                   "`(secs-since start)` is over that time. What should happen less often, such as to "
+                                   "print, goes in a thread of its own with a stack of 150.")
+                       .arg((id < 0 ? "set-" : "canset-") + c.name).arg(c.value, 0, 'g', 4).arg(c.time, 0, 'f', 1)
+                       .arg(time - c.time, 0, 'f', 1));
+        }
+    };
+
+    for (const auto &e: r.events) {
+        const auto ev = e.toArray();
+        const double time = ev.at(0).toDouble();
+        const QString name = ev.at(1).toString().remove("set-");
+        const int id = ev.at(2).toInt();
+        if (name == "alive") { // From timeout-reset
+            check(-1, time);
+            commands[-1].alone = false;
+        } else if (names.contains(name)) {
+            check(id, time);
+            auto &c = commands[id];
+            c.name = name;
+            c.value = name.startsWith("handbrake") ? argument(ev, 0) : ev.at(3).toDouble();
+            c.time = time;
+            const bool on = fabs(c.value) > 1e-6;
+            c.alone = on && (c.on < 0.0 || time - c.on > 0.5);
+            c.on = on ? time : c.on;
+        }
+    }
+    for (auto id: commands.keys()) {
+        check(id, r.seconds);
+    }
+    return res;
+}
+
 QStringList LispTrial::problems(const Result &r, const QString &taskId, bool servo)
 {
     // The ranges of the commands, by their names in the simulation
@@ -148,10 +210,7 @@ QStringList LispTrial::problems(const Result &r, const QString &taskId, bool ser
         auto ev = e.toArray();
         QString what = ev.at(1).toString();
         double value = ev.at(3).toDouble();
-        // An argument of a call that is only recorded
-        auto arg = [&ev](int ind) {
-            return ev.at(4).toString().section(' ', ind, ind).remove(QRegularExpression("[a-z].*$")).toDouble();
-        };
+        auto arg = [&ev](int ind) { return argument(ev, ind); };
         if (what.startsWith("set-handbrake")) {
             value = arg(0);
         }
@@ -236,6 +295,7 @@ QStringList LispTrial::problems(const Result &r, const QString &taskId, bool ser
 
     // Without the errors, as those stop the code before it gets there
     if (r.ran && r.errors.isEmpty() && !r.incomplete) {
+        res.append(timeoutProblems(r));
         if (taskId == "plot" && !plotted) {
             res.append(QObject::tr("The code never sent a point to the plot. Use (plot-send-points x y) in the loop."));
         } else if (taskId == "throttle" && !drove) {
@@ -256,7 +316,7 @@ QStringList LispTrial::commands(const Result &r, int num)
         const QString what = ev.at(1).toString();
         const int id = ev.at(2).toInt();
         const QString text = ev.at(4).toString();
-        if (what == "print" || what == "display" || what == "timeout-reset") {
+        if (what == "print" || what == "display" || what == "alive") {
             continue;
         }
 
@@ -374,6 +434,7 @@ void LispTrial::stop()
 
 void LispTrial::end()
 {
+    mResult.seconds = mTime.elapsed() / 1000.0;
     stop();
     showPrints();
     saveScreens(1e9);

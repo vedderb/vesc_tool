@@ -55,6 +55,7 @@ public:
         // If an expression and all that it started ended before the time was up, and the first event of it
         bool ended = false;
         int firstEvent = 0;
+        double seconds = 0.0; // How long it ran
         // What the code had drawn on the display when the trial ended, which is null when it drew nothing
         QImage screen;
     };

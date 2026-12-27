@@ -2,9 +2,11 @@
 # Plays an editor for the language server of LispBM, and tries the options --lispCheck, --lispDoc and --lispRun.
 # Usage: run.py <path to vesc_tool> [folder]...
 # What the server shows for all scripts in the folders, such as res/LispBM/Examples, is compared with --lispCheck and
-# --lispAiCheck, as they are and with a mistake in each. That takes more than a second for each script. It uses a home folder of its own, so the settings of the user are not read or changed.
+# --lispAiCheck, as they are and with a mistake in each. It uses a home folder of its own, so the settings of the user are
+# not read or changed.
 
 import json, os, queue, random, re, shutil, socket, subprocess, sys, tempfile, threading, time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 TOOL = os.path.abspath(sys.argv[1])
@@ -86,13 +88,12 @@ class Client:
     def start(self, **options):
         return self.ask("initialize", processId=None, rootUri=None, capabilities={}, initializationOptions=options)
 
-    def settle(self, seconds=0.8):
-        """Until nothing new comes, longer than the server waits after a change."""
-        try:
-            while self.next(seconds):
-                pass
-        except queue.Empty:
-            pass
+    def settle(self, changed=True):
+        """Until everything that was sent is checked. The server waits for 300 ms after a change, but not after opening
+        a file. It checks one file between two answers, so this does not depend on how busy the computer is."""
+        for wait in [changed * 0.35] + [0] * 6:
+            self.ask("textDocument/hover", textDocument={"uri": "none:"}, position={"line": 0, "character": 0})
+            time.sleep(wait)
 
     def open(self, path, text=None):
         self.notify("textDocument/didOpen", textDocument={"uri": uri(path), "languageId": "lisp", "version": 1,
@@ -427,55 +428,57 @@ def mistake(path):
     return copy
 
 
-def compare(folder):
-    """The server and the two options have to agree about every script. It works on a copy of the folder."""
+def differences(path):
+    """What the server shows for a script and the two options do not, or the other way around."""
     kinds = {1: "error", 2: "warning"}
     prefix = re.compile(r"^(Syntax error: )?Line \d+(, column \d+)?: ")
+    res = []
+    c = Client()  # A new one, as the files that were open before count as a part of the program
+    c.start()
+    c.open(path, path.read_text(errors="replace"))
+    c.settle(False)
+    server = sorted((l, code or kinds[s], m.replace("\n", " ")) for l, s, m, code in c.problems(path))
+    if c.end() != 0 or c.garbage:
+        res.append(("the end", c.garbage))
+
+    name = os.path.relpath(path, HOME)
+    out = tool("--lispCheck", path)[1].split("\n")
+    rows = [r[len(name) + 1:].split(": ", 2) for r in out if r.startswith(name + ":")]
+    check = sorted((int(l), k, t) for l, k, t in rows if k != "note")
+    unknown = [n for l, k, t in rows if k == "note" for n in t.split(": ", 1)[1].split(", ")]
+    if server != check:
+        res.append(("--lispCheck", [r for r in server + check if (r in server) != (r in check)][:4]))
+
+    ai = []
+    for row in filter(None, tool("--lispAiCheck", path)[1].split("\n")):
+        if len(row.split("\t")) < 3:
+            continue  # A text can have more lines
+        line, kind, text = row.split("\t", 2)
+        text = prefix.sub("", text)
+        ai.append((int(line), text[:1].upper() + text[1:]))
+    own = [(l, t) for l, k, t in server if k != "bytecode"]
+    missing = [i for i in ai if i[0] > 0 and not any(i[0] == l and t.startswith(i[1]) for l, t in own) and
+               not any("`%s`" % n in i[1] for n in unknown)]
+    extra = [i for i in own if not any(i[0] == l and i[1].startswith(t) for l, t in ai) and not any(l == 0 for l, _ in ai)]
+    # Nothing else is shown when a C block cannot be translated, as in the editor
+    if (missing or extra) and not any(t.startswith("C code: ") for _, t in own):
+        res.append(("--lispAiCheck", (missing[:3], extra[:3])))
+    return path.name, res, len(server), len(unknown)
+
+
+def compare(folder):
+    """The server and the two options have to agree about every script. It works on a copy of the folder."""
     copy = HOME / "compare" / Path(folder).resolve().name
     shutil.copytree(folder, copy, ignore=shutil.ignore_patterns(".git", ".claude"))
     files = sorted(p for p in copy.rglob("*") if p.suffix in (".lisp", ".lbm") and p.is_file())
     files += [m for m in map(mistake, files) if m]
-    total = hidden = 0
-    slowest = (0, "")
-    for path in files:
-        c = Client()  # A new one, as the files that were open before count as a part of the program
-        c.start()
-        start = time.time()
-        c.open(path, path.read_text(errors="replace"))
-        c.ask("textDocument/hover", textDocument={"uri": uri(path)}, position={"line": 0, "character": 0})
-        c.settle(0.3)
-        slowest = max(slowest, (round(time.time() - start - 0.3, 2), path.name))
-        flat = lambda t: t.replace("\n", " ")
-        server = sorted((l, m[3] or kinds[m[1]], flat(m[2])) for m in c.problems(path) for l in [m[0]])
-        if c.end() != 0 or c.garbage:
-            ok("compare: " + path.name + ", the end", False, c.garbage)
-
-        name = os.path.relpath(path, HOME)
-        out = tool("--lispCheck", path)[1].split("\n")
-        rows = [r[len(name) + 1:].split(": ", 2) for r in out if r.startswith(name + ":")]
-        check = sorted((int(l), k, t) for l, k, t in rows if k != "note")
-        unknown = [n for l, k, t in rows if k == "note" for n in t.split(": ", 1)[1].split(", ")]
-        if server != check:
-            ok("compare: " + path.name + " with --lispCheck", False, [r for r in server + check if (r in server) != (r in check)][:4])
-
-        ai = []
-        for row in filter(None, tool("--lispAiCheck", path)[1].split("\n")):
-            if len(row.split("\t")) < 3:
-                continue  # A text can have more lines
-            line, kind, text = row.split("\t", 2)
-            text = prefix.sub("", text)
-            ai.append((int(line), text[:1].upper() + text[1:]))
-        own = [(l, t) for l, k, t in server if k != "bytecode"]
-        missing = [i for i in ai if i[0] > 0 and not any(i[0] == l and t.startswith(i[1]) for l, t in own) and
-                   not any("`%s`" % n in i[1] for n in unknown)]
-        extra = [i for i in own if not any(i[0] == l and i[1].startswith(t) for l, t in ai) and not any(l == 0 for l, _ in ai)]
-        if any(t.startswith("C code: ") for _, t in own):
-            missing = extra = []  # Nothing else is shown when a C block cannot be translated, as in the editor
-        if missing or extra:
-            ok("compare: " + path.name + " with --lispAiCheck", False, (missing[:3], extra[:3]))
-        total += len(server)
-        hidden += len(unknown)
-    print("%d scripts with %d messages and %d names that are not shown, the slowest takes %s s (%s)" % (len(files), total, hidden, *slowest))
+    with ThreadPoolExecutor(3) as pool:
+        results = list(pool.map(differences, files))
+    for name, res, _, _ in results:
+        for what, difference in res:
+            ok("compare: %s with %s" % (name, what), False, difference)
+    ok("compare: %d scripts with %d messages and %d names that are not shown" %
+       (len(files), sum(r[2] for r in results), sum(r[3] for r in results)), len(files) > 0)
 
 
 c = Client()

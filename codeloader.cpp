@@ -1586,7 +1586,7 @@ bool CodeLoader::createPackageFromDescription(QString path, VescPackage *pkgRes,
     if (pkgOutput.isEmpty()) {
         qWarning() << "No package output specified";
         result = false;
-    } else {
+    } else if (result) {
         QFile file(pkgOutput);
         if (file.open(QIODevice::WriteOnly)) {
             file.write(packVescPackage(pkg));

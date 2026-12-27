@@ -517,7 +517,8 @@ bool ScriptEditor::hasUnsavedContent()
     } else {
         QFile file(fileName);
         if (file.open(QIODevice::ReadOnly)) {
-            if (QString::fromUtf8(file.readAll()) !=
+            // The editor has \n at the end of all lines, whatever the file has
+            if (QString::fromUtf8(file.readAll()).replace("\r\n", "\n").replace('\r', '\n') !=
                     ui->codeEdit->toPlainText().toUtf8()) {
                 res = true;
             }

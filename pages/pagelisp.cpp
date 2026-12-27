@@ -64,6 +64,7 @@ PageLisp::PageLisp(QWidget *parent) :
 {
     ui->setupUi(this);
     mVesc = nullptr;
+    mUnsavedCode = new UnsavedCode(this);
 
     Utility::setPlotColors(ui->bindingPlot);
 
@@ -435,6 +436,70 @@ bool PageLisp::openFileTab(QString fileName)
     return false;
 }
 
+// Offers the code that was not saved when VESC Tool crashed. Returns true if it was opened.
+bool PageLisp::openUnsavedCode()
+{
+    const auto copies = mUnsavedCode->findOld();
+    if (copies.isEmpty()) {
+        mUnsavedCode->removeOld();
+        return false;
+    }
+
+    QStringList names;
+    for (const auto &c: copies) {
+        QFileInfo fi(c.fileName);
+        if (c.fileName.isEmpty()) {
+            names.append(tr("Unnamed: %1").arg(c.code.trimmed().section('\n', 0, 0).left(50)));
+        } else if (fi.exists() && fi.lastModified() > c.time) {
+            names.append(tr("%1 (the file has changed since then)").arg(fi.fileName()));
+        } else {
+            names.append(fi.fileName());
+        }
+    }
+
+    const auto answer = QMessageBox::question(this, tr("Unsaved LispBM Code"),
+                                              tr("VESC Tool was not closed properly. This code was not saved:\n\n%1\n\n"
+                                                 "Do you want to open it?").arg(names.join('\n')),
+                                              QMessageBox::Open | QMessageBox::Discard, QMessageBox::Open);
+    if (answer == QMessageBox::Discard) {
+        mUnsavedCode->removeOld();
+    }
+    if (answer != QMessageBox::Open) {
+        return false;
+    }
+
+    for (const auto &c: copies) {
+        ScriptEditor *editor = nullptr;
+        for (int i = 0; !editor && i < ui->fileTabs->count(); i++) {
+            auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
+            if (!c.fileName.isEmpty() && e->fileNow() == c.fileName && !e->isDirty) {
+                editor = e;
+            }
+        }
+        if (!editor && openFileTab(c.fileName)) {
+            editor = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+        }
+
+        if (editor) {
+            // Undo goes back to what is in the file
+            QTextCursor cursor(editor->codeEditor()->document());
+            cursor.select(QTextCursor::Document);
+            cursor.insertText(c.code);
+            ui->fileTabs->setCurrentWidget(editor);
+        } else {
+            createEditorTab(c.fileName, c.code);
+            editor = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+            editor->codeEditor()->document()->setModified(true);
+        }
+    }
+
+    // The code is still not saved, so it needs new copies before the old ones are removed
+    if (mUnsavedCode->update()) {
+        mUnsavedCode->removeOld();
+    }
+    return true;
+}
+
 // The device that the code is for, as it decides which functions the check of the code finds
 void PageLisp::updateTarget(ScriptEditor *editor)
 {
@@ -464,6 +529,7 @@ void PageLisp::updateRecentList()
 void PageLisp::makeEditorConnections(ScriptEditor *editor)
 {
     updateTarget(editor);
+    mUnsavedCode->watch(editor);
     connect(editor, &ScriptEditor::runPartTriggered, this, [this](const LispPart &part) {
         if (!part.example) {
             simulate(part.code, part.setupEnd);
@@ -670,7 +736,8 @@ void PageLisp::removeEditor(ScriptEditor *editor)
         shouldCloseTab = true;
     }
 
-    if (shouldCloseTab) {        
+    if (shouldCloseTab) {
+        mUnsavedCode->remove(editor);
         if (ui->fileTabs->count() == 1) {
             editor->codeEditor()->clear();
             editor->setFileNow("");
@@ -699,6 +766,8 @@ void PageLisp::setEditorDirty(ScriptEditor *editor)
 
 void PageLisp::setEditorClean(ScriptEditor *editor)
 {
+    mUnsavedCode->remove(editor);
+
     // Check if the editor is not already clean
     if (editor->isDirty == true) {
         // Set editor as clean

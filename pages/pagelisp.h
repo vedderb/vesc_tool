@@ -24,6 +24,7 @@
 #include <QPointer>
 #include "vescinterface.h"
 #include "widgets/scripteditor.h"
+#include "widgets/unsavedcode.h"
 #include "codeloader.h"
 #include "lisptools/lisptrial.h"
 #ifdef HAS_LISP_ASSISTANT
@@ -49,6 +50,7 @@ public:
     bool hasUnsavedTabs();
     void disablePolling();
     bool openFileTab(QString fileName);
+    bool openUnsavedCode();
 
 private slots:
     void on_openRecentButton_clicked();
@@ -82,6 +84,7 @@ private:
     QMap<QString, QVector<QPair<qint64, double> > > mBindingData;
     CodeLoader mLoader;
     LispTrial *mSimulation;
+    UnsavedCode *mUnsavedCode;
     int mUploadDash; // The simulated display that the Upload button runs the code on, -1 for the connected device
 #ifdef HAS_LISP_ASSISTANT
     LispAssistant *mAssistant;

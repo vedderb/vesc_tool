@@ -52,6 +52,9 @@
 * LispBM editor help as a document with an introduction, the keyboard commands and the C block documentation, and new C block examples.
 * LispBM editor: a run button and Ctrl + Enter run the expression, function or selection at the cursor in a simulation, without a device. With Simulate checked the REPL uses the simulation too.
 * LispBM editor: mistakes are underlined while typing, such as functions that do not exist or that the connected device does not have, missing arguments and code that never runs.
+* LispBM editor: code that was not saved can be opened again after VESC Tool crashed or was killed.
+* Exit in the File menu asks about scripts that are not saved, as closing the window does.
+* Fixed that scripts with Windows line endings always counted as not saved.
 * Lisp Assistant next to the LispBM editor, which writes, changes and explains code with a language model. The code is checked and tried in a simulation, and the model is asked to fix what is found.
 * Language models for the Lisp Assistant and the help panel can be downloaded and run on the computer, also without internet, or used from a server. They are set up with Language Model in the Tools menu, only in the desktop version.
 * Help panel on the right side instead of help popups, with back and forward, documentation about faults, encoders, the VESC Labs controllers, the CAN-bus and the Data Analysis pages, and the VESC Labs glossary and FAQ, proposed below related help texts and available offline.

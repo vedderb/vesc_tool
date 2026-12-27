@@ -1417,6 +1417,9 @@ void MainWindow::timerSlot()
         }
 
         has_run_start_checks = true;
+        if (mPageLisp->openUnsavedCode()) {
+            showPage("LispBM Scripting");
+        }
         checkUdev();
         Utility::checkVersion(mVesc);
     }
@@ -1736,7 +1739,8 @@ void MainWindow::on_actionLoadAppconfXml_triggered()
 
 void MainWindow::on_actionExit_triggered()
 {
-    qApp->exit();
+    // Closes the windows first, which asks about code that is not saved
+    qApp->quit();
 }
 
 #ifndef Q_OS_IOS

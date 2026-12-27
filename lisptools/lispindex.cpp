@@ -19,6 +19,7 @@
 
 #include "lispindex.h"
 #include "codeloader.h"
+#include "utility.h"
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -157,7 +158,7 @@ void LispIndex::update()
     QStringList docPaths = CodeLoader::lispDocPaths();
     QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QString key;
-    for (const auto &path: docPaths + QStringList({appData + "/vesc_pkg_all.rcc", "glossary:data.json"})) {
+    for (const auto &path: docPaths + QStringList({appData + "/vesc_pkg_all.rcc", "faq:data.json"})) {
         key += path + QFileInfo(path).lastModified().toString(Qt::ISODateWithMs) + "\n";
     }
     // The archive can be replaced on disk before VESC Tool loads the new one
@@ -498,7 +499,22 @@ void LispIndex::readDocs(const QStringList &paths)
 
 void LispIndex::readKnowledgeBase()
 {
-    QFile f("glossary:data.json");
+    // The glossary of the documentation
+    static const QRegularExpression rxFront("^---\\ntitle: (.*?)\\n.*?---\\n", QRegularExpression::DotMatchesEverythingOption);
+    for (const auto &name: QDir("glossary:").entryList({"*.md"}, QDir::Files, QDir::Name)) {
+        const QString md = QString::fromUtf8(Utility::readAllFromFile("glossary:" + name)).remove('\r');
+        const auto front = rxFront.match(md);
+        Chunk c;
+        c.kind = Glossary;
+        c.name = front.captured(1);
+        c.source = "Glossary";
+        c.text = QTextDocumentFragment::fromHtml(Utility::md2html(md.mid(front.capturedLength()))).toPlainText().trimmed();
+        if (!c.name.isEmpty() && !c.text.isEmpty()) {
+            add(c);
+        }
+    }
+
+    QFile f("faq:data.json");
     if (!f.open(QIODevice::ReadOnly)) {
         return;
     }
@@ -508,17 +524,14 @@ void LispIndex::readKnowledgeBase()
         return QTextDocumentFragment::fromHtml(html).toPlainText().trimmed();
     };
 
-    auto doc = QJsonDocument::fromJson(f.readAll()).object();
-    for (auto it = doc.constBegin(); it != doc.constEnd(); ++it) {
-        for (const auto &v: it.value().toArray()) {
-            Chunk c;
-            c.kind = Glossary;
-            c.name = rendered(v.toObject().value("title"));
-            c.source = it.key() == "vesc_faq" ? "VESC Labs FAQ" : "Glossary";
-            c.text = rendered(v.toObject().value("content"));
-            if (!c.name.isEmpty() && !c.text.isEmpty()) {
-                add(c);
-            }
+    for (const auto &v: QJsonDocument::fromJson(f.readAll()).object().value("vesc_faq").toArray()) {
+        Chunk c;
+        c.kind = Glossary;
+        c.name = rendered(v.toObject().value("title"));
+        c.source = "VESC Labs FAQ";
+        c.text = rendered(v.toObject().value("content"));
+        if (!c.name.isEmpty() && !c.text.isEmpty()) {
+            add(c);
         }
     }
 }

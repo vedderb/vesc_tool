@@ -45,7 +45,6 @@ static const struct {
     QString section;
     QString note;
 } kTypes[] = {
-    {"glossary_term", QObject::tr("Glossary"), ""},
     // Other vendors also make VESC-based hardware, which the answers about the products of VESC Labs do not cover
     {"vesc_faq", QObject::tr("VESC Labs FAQ"), QObject::tr("This answer is about hardware from VESC Labs. "
                                                            "Devices from other vendors may work differently.")},
@@ -190,7 +189,7 @@ QString KnowledgeBase::localImages(const QString &html, int maxWidth, qreal pixe
         res += html.mid(last, m.capturedStart() - last);
         last = m.capturedEnd();
 
-        const QString path = "glossary:" + imageName(m.captured(1));
+        const QString path = "faq:" + imageName(m.captured(1));
         QSize size = QImageReader(path).size();
         if (size.isValid()) {
             res += QString("<img src=\"%1\" width=\"%2\">").
@@ -201,10 +200,30 @@ QString KnowledgeBase::localImages(const QString &html, int maxWidth, qreal pixe
     return drawings(res + html.mid(last), maxWidth, pixelRatio);
 }
 
+// The title and what people search for are between two lines with --- at the start. There is no text when there is no file.
+KnowledgeBase::Entry KnowledgeBase::readPage(const QString &path, const QString &link)
+{
+    static const QRegularExpression rxFront("^---\\n(.*?)\\n---\\s*", QRegularExpression::DotMatchesEverythingOption);
+
+    Entry e;
+    e.markdown = true;
+    e.link = link;
+    e.text = QString::fromUtf8(Utility::readAllFromFile(path)).remove('\r');
+    const auto front = rxFront.match(e.text);
+    for (const auto &line: front.captured(1).split('\n')) {
+        if (line.startsWith("title: ")) {
+            e.title = line.mid(7);
+        } else if (line.startsWith("keywords: ") || line.startsWith("aliases: ")) {
+            e.keywords = line.section(' ', 1);
+        }
+    }
+    e.text.remove(0, front.capturedLength());
+    return e;
+}
+
 // The pages of the documentation, with those of each folder in the order that its overview links to them
 void KnowledgeBase::readDocs()
 {
-    static const QRegularExpression rxFront("^---\\n(.*?)\\n---\\s*", QRegularExpression::DotMatchesEverythingOption);
     static const QRegularExpression rxLink("\\]\\(([a-z0-9-]+\\.md)\\)");
     static const QRegularExpression rxTitle("^# (.*)\\s*");
 
@@ -212,24 +231,10 @@ void KnowledgeBase::readDocs()
         QStringList names({"README.md"});
         QString section;
         for (int i = 0;i < names.size();i++) {
-            QFile f("documentation:" + dir + "/" + names.at(i));
-            if (!f.open(QIODevice::ReadOnly)) {
+            Entry e = readPage("documentation:" + dir + "/" + names.at(i), "doc:/" + dir + "/" + names.at(i));
+            if (e.text.isEmpty()) {
                 continue;
             }
-
-            Entry e;
-            e.markdown = true;
-            e.link = "doc:/" + dir + "/" + names.at(i);
-            e.text = QString::fromUtf8(f.readAll()).remove('\r');
-            auto front = rxFront.match(e.text);
-            for (const auto &line: front.captured(1).split('\n')) {
-                if (line.startsWith("title: ")) {
-                    e.title = line.mid(7);
-                } else if (line.startsWith("keywords: ")) {
-                    e.keywords = line.mid(10);
-                }
-            }
-            e.text.remove(0, front.capturedLength());
             e.text = resolveImages(e.text, "documentation:" + dir);
 
             // The panel has the title above the text
@@ -253,9 +258,34 @@ void KnowledgeBase::readDocs()
         }
     }
 
+    // The glossary first, as it can have links to the reference, but it is long and comes last in the list
+    const int terms = mDocs.size();
+    readGlossary();
+    const int others = mDocs.size();
     readLispReference();
     addChangelog("Firmware", "firmware.md", Utility::fwChangeLog());
     addChangelog("VESC Tool", "vesc-tool.md", Utility::vescToolChangeLog());
+    std::rotate(mDocs.begin() + terms, mDocs.begin() + others, mDocs.end());
+}
+
+// A file for each term. All versions share them, so their links to pages name a version, and go to the page of this one.
+void KnowledgeBase::readGlossary()
+{
+    static const QRegularExpression rxVersion("\\]\\(\\.\\./\\d+\\.\\d\\d/");
+
+    QVector<Entry> terms;
+    for (const auto &name: QDir("glossary:").entryList({"*.md"}, QDir::Files)) {
+        Entry e = readPage("glossary:" + name, glossary() + name);
+        e.section = tr("Glossary");
+        e.text.replace(rxVersion, "](../");
+        if (!e.title.isEmpty() && !e.text.isEmpty()) {
+            terms.append(e);
+        }
+    }
+    std::sort(terms.begin(), terms.end(), [](const Entry &a, const Entry &b) {
+        return a.title.compare(b.title, Qt::CaseInsensitive) < 0;
+    });
+    mDocs += terms;
 }
 
 QString KnowledgeBase::resolveImages(const QString &markdown, const QString &folder)
@@ -406,7 +436,7 @@ void KnowledgeBase::addChangelog(const QString &product, const QString &name, co
     }
 }
 
-// The documentation, and the FAQ and glossary that are built in or were downloaded after that, once
+// The documentation, and the FAQ that is built in or was downloaded after that, once
 void KnowledgeBase::read()
 {
     if (mLoaded) {
@@ -417,12 +447,12 @@ void KnowledgeBase::read()
     if (mDocs.isEmpty()) {
         readDocs();
     }
-    QFile f("glossary:data.json");
+    QFile f("faq:data.json");
     load(f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject());
     emit updated();
 }
 
-// Downloads the FAQ and glossary with their pictures
+// Downloads the FAQ with its pictures
 void KnowledgeBase::refresh()
 {
     read();
@@ -447,10 +477,10 @@ void KnowledgeBase::reload()
 
 /**
  * @brief KnowledgeBase::update
- * Download the FAQ and glossary again, and wait for them.
+ * Download the FAQ again, and wait for it.
  *
  * @return
- * false when that did not work. The ones from before are kept then.
+ * false when that did not work. The one from before is kept then.
  */
 bool KnowledgeBase::update()
 {
@@ -582,7 +612,7 @@ void KnowledgeBase::fetchImages()
     for (const auto &e: mEntries) {
         for (const auto &m: rxOnlineImage().globalMatch(e.html)) {
             const QUrl url(m.captured(1));
-            if (!QImageReader("glossary:" + imageName(url)).size().isValid()) {
+            if (!QImageReader("faq:" + imageName(url)).size().isValid()) {
                 urls.insert(url);
             }
         }

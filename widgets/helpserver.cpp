@@ -377,30 +377,26 @@ QJsonArray HelpServer::docPages() const
     return res;
 }
 
-// The FAQ and glossary of VESC Labs, which say where the original is
+// The FAQ of VESC Labs, which says where the original is
 QJsonArray HelpServer::onlinePages()
 {
     static const QRegularExpression rxFile("src=\"((?:file|qrc):[^\"]+)\"");
     static const QRegularExpression rxName("^[a-z0-9-]+$");
 
     mOnline.clear();
-    QVector<KnowledgeBase::Entry> faq, glossary;
+    QVector<KnowledgeBase::Entry> faq;
     for (auto e: mKb->entries()) {
-        const bool isGlossary = e.link.contains("/glossary-term/");
         const QString name = QUrl(e.link).path().split('/', Qt::SkipEmptyParts).value(1);
         if (e.markdown || !e.link.startsWith("https://") || !rxName.match(name).hasMatch()) {
             continue;
         }
         e.title = e.title.simplified();
-        mOnline.insert(onlineKey(e.link), (isGlossary ? "glossary/" : "faq/") + name + "/");
-        (isGlossary ? glossary : faq).append(e);
+        mOnline.insert(onlineKey(e.link), "faq/" + name + "/");
+        faq.append(e);
     }
-    std::sort(glossary.begin(), glossary.end(), [](const KnowledgeBase::Entry &a, const KnowledgeBase::Entry &b) {
-        return a.title.compare(b.title, Qt::CaseInsensitive) < 0;
-    });
 
     QJsonArray res;
-    for (const auto &e: faq + glossary) {
+    for (const auto &e: faq) {
         // Those that are not downloaded yet are left out until they are
         const QString html = replaceEach(mKb->localImages(e.html, 10000), rxFile, [this](const QRegularExpressionMatch &m) {
             const QUrl url(m.captured(1));

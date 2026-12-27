@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gets the newest pages, examples and LispBM reference into documentation/, and the glossary and FAQ of vesclabs.com into
+# Gets the newest pages, examples, LispBM reference and glossary into documentation/, and the FAQ of vesclabs.com into
 # res/knowledge_base/, and makes res_documentation.qrc. When that file exists qmake builds all of it into VESC Tool. None of
 # them are in git. The version.txt in both folders says how new they are. Needs curl, tar and python3.
 #
@@ -36,7 +36,7 @@ fi
 tar -xz --strip-components=1 -C $tmp/new -f $tmp/get.tar.gz || { echo "Could not get the documentation from ${1:-$repo}"; exit 1; }
 grep -q '^commit [0-9a-f]\{40\}' $tmp/new/version.txt || { echo "version.txt of the documentation has no commit"; exit 1; }
 
-# The glossary and FAQ in the form that widgets/knowledgebase.cpp downloads them
+# The FAQ in the form that widgets/knowledgebase.cpp downloads it
 python3 - $tmp/kb <<'EOF'
 import datetime, hashlib, json, os, re, sys, urllib.request
 
@@ -45,14 +45,14 @@ def get(url):
 
 out, data, files = sys.argv[1], {}, ["data.json", "version.txt"]
 os.makedirs(out + "/img")
-for kind in ("glossary_term", "vesc_faq"):
+for kind in ("vesc_faq",):
     data[kind], page, pages = [], 1, 1
     while page <= pages:
         with get("https://www.vesclabs.com/wp-json/wp/v2/%s?per_page=100&page=%d&_fields=link,title,content" % (kind, page)) as r:
             data[kind] += json.load(r)
             pages, page = int(r.headers["X-WP-TotalPages"]), page + 1
     assert data[kind], kind + " is empty"
-html = "".join(e["content"]["rendered"] for e in data["vesc_faq"] + data["glossary_term"])
+html = "".join(e["content"]["rendered"] for e in data["vesc_faq"])
 for url in sorted(set(re.findall(r'<img\b[^>]*?\bsrc="(https?://[^"]+)"', html))):
     name = "img/%s%s" % (hashlib.sha1(url.encode()).hexdigest(), os.path.splitext(url)[1])
     with get(url) as r, open(out + "/" + name, "wb") as f:
@@ -76,7 +76,7 @@ sums > $tmp/sums && mv $tmp/sums documentation/.sums
 # Without the scripts of the repository
 {
     printf '<RCC>\n    <qresource prefix="/">\n        <file>documentation/version.txt</file>\n'
-    find documentation/[0-9]* -type f ! -name '*.py' ! -name '*.sh' | LC_ALL=C sort | sed 's|.*|        <file>&</file>|'
+    find documentation/[0-9]* documentation/glossary -type f ! -name '*.py' ! -name '*.sh' | LC_ALL=C sort | sed 's|.*|        <file>&</file>|'
     printf '    </qresource>\n</RCC>\n'
 } > res_documentation.qrc
 

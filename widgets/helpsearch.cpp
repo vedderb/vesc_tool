@@ -313,7 +313,7 @@ void HelpSearch::build(const KnowledgeBase &kb, VescInterface *vesc)
     for (const auto &e: kb.entries()) {
         if (e.link.startsWith(KnowledgeBase::changelogs())) {
             addChanges(e.title.section(" Changelog", 0, 0), e.link, e.text);
-        } else if (e.markdown) {
+        } else if (e.markdown && !e.link.startsWith(KnowledgeBase::glossary())) {
             // The text of the page says what the drawings show
             static const QRegularExpression rxImage("!\\[[^\\]]*\\]\\([^)]*\\)\\n*");
             const QString text = QString(e.text).remove(rxImage);
@@ -332,7 +332,7 @@ void HelpSearch::build(const KnowledgeBase &kb, VescInterface *vesc)
             i.link = e.link;
             i.text = e.text;
             i.isArticle = true;
-            add(i);
+            add(i, e.keywords);
         }
     }
 

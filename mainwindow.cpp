@@ -3003,8 +3003,8 @@ void MainWindow::on_actionUpdateDocumentation_triggered()
     } else {
         text.append(tr("The documentation is up to date. It is from %1.").arg(date));
     }
-    text.append(online ? tr("The glossary and FAQ are up to date.") :
-                         tr("The glossary and FAQ could not be downloaded from vesclabs.com."));
+    text.append(online ? tr("The FAQ of VESC Labs is up to date.") :
+                         tr("The FAQ of VESC Labs could not be downloaded from vesclabs.com."));
     mVesc->emitMessageDialog(tr("Update Documentation"), text.join("<br><br>"), error.isEmpty() && online);
 }
 

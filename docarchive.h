@@ -26,8 +26,9 @@
 
 // The pages and examples of https://github.com/vedderb/vesc_documentation, which has a folder for each version of VESC Tool
 // and the firmware. A copy is built in, and a newer one can be downloaded. Paths that start with documentation: such as
-// documentation:can/README.md are in the folder for this version, in the newest of the two. Paths that start with glossary: are the same for the glossary and FAQ of vesclabs.com, which
-// KnowledgeBase downloads.
+// documentation:can/README.md are in the folder for this version, in the newest of the two, and those that start with
+// glossary: are in its glossary, which all versions share. Paths that start with faq: are the same for the FAQ of
+// vesclabs.com, which KnowledgeBase downloads.
 class DocArchive
 {
     Q_DECLARE_TR_FUNCTIONS(DocArchive)

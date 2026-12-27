@@ -35,7 +35,7 @@ class ConfigParams;
 class QTcpSocket;
 
 // Serves the documentation, the help texts of the settings and the search of the help panel over HTTP as JSON, for a
-// website that shows them. The FAQ and glossary of VESC Labs are there too, and are updated from vesclabs.com every hour.
+// website that shows them. The FAQ of VESC Labs is there too, and is updated from vesclabs.com every hour.
 // It only answers GET requests and knows nothing about who asks:
 //
 // /pages            All pages as HTML, and the version that they are for

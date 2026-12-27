@@ -1566,7 +1566,7 @@ p, li { white-space: pre-wrap; }
     <string>Update Documentation</string>
    </property>
    <property name="toolTip">
-    <string>Download the newest pages, examples and LispBM reference for this version, and the glossary and FAQ</string>
+    <string>Download the newest pages, examples, LispBM reference, glossary and FAQ</string>
    </property>
   </action>
   <action name="actionCachedFiles">

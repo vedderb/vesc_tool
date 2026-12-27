@@ -27,8 +27,8 @@
 #include <QSet>
 #include <QUrl>
 
-// The documentation of VESC Tool, and the FAQ and glossary of the VESC Labs knowledge base, read from the WordPress
-// REST API of vesclabs.com and kept on disk so that they work offline
+// The documentation of VESC Tool with its glossary, and the FAQ of the VESC Labs knowledge base, read from the WordPress
+// REST API of vesclabs.com and kept on disk so that it works offline
 class KnowledgeBase : public QObject
 {
     Q_OBJECT
@@ -52,6 +52,8 @@ public:
     explicit KnowledgeBase(QObject *parent = nullptr);
     // The links of the changelogs start with it
     static QString changelogs() { return "doc:/changelog/"; }
+    // Those of the terms in the glossary
+    static QString glossary() { return "doc:/glossary/"; }
     // Those of the LispBM reference
     static QString lispReference() { return "doc:/lispbm-reference/"; }
     const QVector<Entry> &entries() const { return mEntries; }
@@ -78,7 +80,9 @@ signals:
     void imageReady(const QUrl &url);
 
 private:
+    static Entry readPage(const QString &path, const QString &link);
     void readDocs();
+    void readGlossary();
     void readLispReference();
     void addChangelog(const QString &product, const QString &name, const QString &text);
     void load(const QJsonObject &data);

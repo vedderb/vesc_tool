@@ -90,14 +90,16 @@ void DocArchive::init()
     const QString now = folder(mRoot);
     QDir::setSearchPaths("documentation", now.isEmpty() ? QStringList() : QStringList({now}));
 
+    QDir::setSearchPaths("glossary", {mRoot + "glossary/"});
+
     // Pictures that are only in one of them are found too
-    QStringList glossary({":/knowledge_base/", QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/knowledge_base/"});
-    const QDateTime date = version(glossary.last()).date;
-    const QDateTime builtInDate = version(glossary.first()).date;
+    QStringList faq({":/knowledge_base/", QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/knowledge_base/"});
+    const QDateTime date = version(faq.last()).date;
+    const QDateTime builtInDate = version(faq.first()).date;
     if (date.isValid() && (!builtInDate.isValid() || date > builtInDate)) {
-        std::reverse(glossary.begin(), glossary.end());
+        std::reverse(faq.begin(), faq.end());
     }
-    QDir::setSearchPaths("glossary", glossary);
+    QDir::setSearchPaths("faq", faq);
 }
 
 /**

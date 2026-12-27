@@ -792,8 +792,8 @@ void HelpPanel::populateList()
 
     if (!DocArchive::version().isValid()) {
         note(tr("This build of VESC Tool comes without the documentation and examples."));
-        addEntry(mList, tr("Update Documentation"), "update:", tr("Downloads them from github.com, and the glossary and "
-                                                                  "FAQ from vesclabs.com"));
+        addEntry(mList, tr("Update Documentation"), "update:", tr("Downloads them from github.com, and the FAQ of VESC "
+                                                                  "Labs from vesclabs.com"));
     }
 
     if (!query.trimmed().isEmpty()) {

@@ -28,7 +28,7 @@
 #include <QLabel>
 #include <QStackedWidget>
 #include <QLineEdit>
-#include <QBoxLayout>
+#include <QSplitter>
 #include <QListWidget>
 #include <QVariantAnimation>
 #include <QTimer>
@@ -104,6 +104,7 @@ private:
     void scrollToHeading(int num);
     void updateOutline();
     void placeOutline();
+    bool hasPictures() const;
     void selectInOutline(int heading);
     void openFromOutline(const QListWidgetItem *item);
     void setHeadings();
@@ -150,7 +151,9 @@ private:
     QWidget *mOutline;
     QLineEdit *mOutlineFilter;
     QListWidget *mOutlineList;
-    QBoxLayout *mTextLayout;
+    QSplitter *mSplitter;
+    // The pictures get their new width once it is not dragged any more
+    QTimer *mSplitterTimer;
     // The section or the page that it is for
     QString mOutlineOf;
     QListWidget *mList;

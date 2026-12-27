@@ -194,6 +194,7 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mOutlineFilter->setClearButtonEnabled(true);
     mOutlineList->setWordWrap(true);
     mOutlineList->setResizeMode(QListView::Adjust);
+    mOutlineList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto outlineLayout = new QVBoxLayout(mOutline);
     outlineLayout->setContentsMargins(0, 0, 0, 0);
     outlineLayout->addWidget(mOutlineFilter);
@@ -224,10 +225,29 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     auto page = new QWidget;
     auto pageLayout = new QVBoxLayout(page);
     pageLayout->setContentsMargins(0, 0, 0, 0);
-    mTextLayout = new QBoxLayout(QBoxLayout::TopToBottom);
-    mTextLayout->addWidget(mOutline, 2);
-    mTextLayout->addWidget(mBrowser, 3);
-    pageLayout->addLayout(mTextLayout, 1);
+    mSplitter = new QSplitter(Qt::Vertical);
+    mSplitter->setHandleWidth(8);
+    mSplitter->setChildrenCollapsible(false);
+    mSplitter->addWidget(mOutline);
+    mSplitter->addWidget(mBrowser);
+    pageLayout->addWidget(mSplitter, 1);
+    mSplitterTimer = new QTimer(this);
+    mSplitterTimer->setSingleShot(true);
+    mSplitterTimer->setInterval(100);
+    connect(mSplitterTimer, &QTimer::timeout, this, [this]() {
+        if (hasPictures()) {
+            render(true);
+        }
+    });
+    connect(mSplitter, &QSplitter::splitterMoved, this, [this]() {
+        const auto sizes = mSplitter->sizes();
+        const bool isWide = mSplitter->orientation() == Qt::Horizontal;
+        QSettings().setValue(isWide ? "help/outlineWidth" : "help/outlineHeight",
+                             double(sizes.at(mSplitter->indexOf(mOutline))) / (sizes.at(0) + sizes.at(1)));
+        if (isWide) {
+            mSplitterTimer->start();
+        }
+    });
     pageLayout->addWidget(mRelated);
     mStack->addWidget(page);
     mStack->addWidget(mList);
@@ -557,10 +577,14 @@ void HelpPanel::resizeEvent(QResizeEvent *event)
     placeOutline();
 
     // Images are sized to the width of the panel when the page is rendered, which does not change while it slides
-    if (mSlide->state() == QAbstractAnimation::Stopped && mPos >= 0 &&
-            (mHistory.at(mPos).text.contains("<img") || mHistory.at(mPos).text.contains("](documentation:"))) {
+    if (mSlide->state() == QAbstractAnimation::Stopped && hasPictures()) {
         render(true);
     }
+}
+
+bool HelpPanel::hasPictures() const
+{
+    return mPos >= 0 && (mHistory.at(mPos).text.contains("<img") || mHistory.at(mPos).text.contains("](documentation:"));
 }
 
 bool HelpPanel::eventFilter(QObject *watched, QEvent *event)
@@ -919,16 +943,24 @@ void HelpPanel::updateOutline()
     }
 }
 
-// In a narrow panel the lines would be too short next to it
+// In a narrow panel the lines would be too short next to it. Its share of the room is kept when the panel gets another size.
 void HelpPanel::placeOutline()
 {
     const bool isWide = mStack->width() >= 620;
-    mTextLayout->setDirection(isWide ? QBoxLayout::RightToLeft : QBoxLayout::TopToBottom);
-    mOutline->setMaximumWidth(isWide ? 260 : QWIDGETSIZE_MAX);
-    // The pictures get the width of the text that is there now
-    if (mTextLayout->parentWidget()->isVisible()) {
-        mTextLayout->parentWidget()->layout()->activate();
+    if (isWide != (mSplitter->orientation() == Qt::Horizontal)) {
+        mSplitter->setOrientation(isWide ? Qt::Horizontal : Qt::Vertical);
+        mSplitter->insertWidget(isWide ? 1 : 0, mOutline);
     }
+    // At once, as the pictures get the width of the text that is there now
+    if (mSplitter->isVisible()) {
+        mSplitter->parentWidget()->layout()->activate();
+    }
+    mSplitter->refresh();
+    const double share = isWide ? QSettings().value("help/outlineWidth", 0.33).toDouble() :
+                                  QSettings().value("help/outlineHeight", 0.4).toDouble();
+    const int total = (isWide ? mSplitter->width() : mSplitter->height()) - mSplitter->handleWidth();
+    const int size = qRound(total * qBound(0.05, share, 0.95));
+    mSplitter->setSizes(isWide ? QList<int>({total - size, size}) : QList<int>({size, total - size}));
 }
 
 // The one with this number on the page that is open

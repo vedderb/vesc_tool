@@ -38,7 +38,6 @@
 #include <QCheckBox>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QDir>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QSettings>
@@ -259,8 +258,13 @@ void LispAssistant::send()
     }
     QString context = edit.isEmpty() ? file : QString();
     if (editor) {
-        QFileInfo fi(editor->fileNow());
-        context += "\n" + LispCheck::importedCode(file, fi.exists() ? fi.absolutePath() : QDir::currentPath());
+        // Without a device the file can say what it is for
+        const auto program = editor->program(file, editor->fileNow());
+        if (platform.isEmpty()) {
+            platform = program.platform;
+            tgt = LispAiPrompt::namedTarget(platform);
+        }
+        context += "\n" + program.extensions + LispCheck::importedCode(file, editor->importDir());
     }
     auto place = [&]() {
         if (edit.isEmpty()) {

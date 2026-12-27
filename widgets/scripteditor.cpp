@@ -38,7 +38,6 @@
 #include "codeloader.h"
 #include "lispbytecode.h"
 #include "ctolisp.h"
-#include "lisptools/lispcheck.h"
 #include "lisptools/lisptrial.h"
 #include <QMenu>
 #include <QDialog>
@@ -184,7 +183,7 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
         }
 
         auto definition = lispDefinitionRegex(symbol);
-        for (const auto &fileName: importedLispFiles()) {
+        for (const auto &fileName: std::as_const(mProgram.files)) {
             QFile file(fileName);
             if (file.open(QIODevice::ReadOnly) && definition.match(QString::fromUtf8(file.readAll())).hasMatch()) {
                 emit navigatedFrom(from);
@@ -203,14 +202,15 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
     connect(ui->codeEdit, &QCodeEditor::textChanged, &mDefinitionTimer, qOverload<>(&QTimer::start));
     // QSettings does not notify about changes, so the settings from the preferences are polled
     connect(&mCompileLispTimer, &QTimer::timeout, [this]() {
-        if (markerSettings() != mMarkerSettings) {
+        if (isVisible() && markerSettings() != mMarkerSettings) {
             updateMarkers();
         }
     });
 
     connect(&mDefinitionTimer, &QTimer::timeout, [this]() {
         auto completer = qobject_cast<QLispCompleter*>(ui->codeEdit->completer());
-        if (!mIsModeLisp || !completer) {
+        // A tab that is not visible gets it when it is shown
+        if (!mIsModeLisp || !completer || !isVisible()) {
             return;
         }
 
@@ -220,17 +220,17 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
             return;
         }
 
+        updateMarkers();
         auto forms = lispDefinitionRegex(QString(), lispDefinitionForms);
         mFileDefinitions.clear();
         appendLispDefinitions(mFileDefinitions, ui->codeEdit->toPlainText(), fileNow(), forms);
-        for (const auto &fileName: importedLispFiles()) {
+        for (const auto &fileName: std::as_const(mProgram.files)) {
             QFile file(fileName);
             if (file.open(QIODevice::ReadOnly)) {
                 appendLispDefinitions(mFileDefinitions, QString::fromUtf8(file.readAll()), fileName, forms);
             }
         }
         completer->setDefinitions(mLocalDefinitions + mFileDefinitions);
-        updateMarkers();
     });
 
     // A var is local, so only the ones above the cursor in the same top-level form are offered. They are
@@ -478,6 +478,29 @@ void ScriptEditor::setLispTarget(const QString &platform, const QString &firmwar
     }
 }
 
+LispCheck::Program ScriptEditor::program(const QString &code, const QString &fileName)
+{
+    return LispCheck::program(code, fileName, mOtherFiles ? mOtherFiles() : QStringList());
+}
+
+QList<LispCheck::Issue> ScriptEditor::issues(const QString &code, const LispCheck::Program &program)
+{
+    auto res = LispCheck::checkFile(code, program, mPlatform, mFirmware);
+    for (auto &i: res) {
+        if (i.device && !mSimulated.isEmpty()) {
+            i.text += "\n\n" + tr("The code is checked for the simulated %1, as the Upload button is set to it. If the "
+                                  "code is for something else, change that in the menu of the button.").arg(mSimulated);
+        }
+    }
+    return res;
+}
+
+QString ScriptEditor::importDir()
+{
+    const QFileInfo fi(fileNow());
+    return fi.exists() ? fi.canonicalPath() : QDir::currentPath();
+}
+
 QString ScriptEditor::contentAsText()
 {
     QString res = ui->codeEdit->toPlainText();
@@ -528,23 +551,6 @@ bool ScriptEditor::hasUnsavedContent()
     return res;
 }
 
-// Imported lisp files are usually loaded with read-eval-program, so their definitions are in scope too
-QStringList ScriptEditor::importedLispFiles()
-{
-    QStringList res;
-    auto imports = QRegularExpression("(?m)^\\s*\\(\\s*import\\s+\"([^\"]+)\"").globalMatch(ui->codeEdit->toPlainText());
-
-    while (imports.hasNext()) {
-        // Only regular lisp files, as reading a device such as /dev/zero would never end
-        QFileInfo fi(QFileInfo(fileNow()).dir(), imports.next().captured(1));
-        if (fi.isFile() && QStringList({"lbm", "lisp"}).contains(fi.suffix(), Qt::CaseInsensitive)) {
-            res.append(fi.absoluteFilePath());
-        }
-    }
-
-    return res;
-}
-
 // The settings that the markers depend on
 QString ScriptEditor::markerSettings()
 {
@@ -556,7 +562,9 @@ void ScriptEditor::updateMarkers()
 {
     mMarkers.clear();
     mMarkerSettings = markerSettings();
-    auto expanded = CToLisp::expandBlocks(ui->codeEdit->toPlainText());
+    const QString code = ui->codeEdit->toPlainText();
+    mProgram = program(code, fileNow());
+    auto expanded = CToLisp::expandBlocks(code);
     mCBlocks = expanded.blocks;
     for (const auto &b: mCBlocks) {
         auto block = ui->codeEdit->document()->findBlockByNumber(b.beginLine - 1);
@@ -610,49 +618,26 @@ void ScriptEditor::addCheckMarkers(const QString &code, QList<QTextEdit::ExtraSe
         return;
     }
 
-    bool missing = false;
-    const QString context = LispCheck::importedCode(code, QFileInfo(fileNow()).path(), 3, &missing) +
-            LispCheck::loadingCode(fileNow());
-    const auto issues = LispCheck::check(code, context, mPlatform, mFirmware);
-    // Many names that are not found, or an import, mean that the file needs something that is not known here, such as the
-    // rest of a program or the functions of a certain hardware. Then only those are shown that look misspelled.
-    const auto unknown = std::count_if(issues.begin(), issues.end(), [](const LispCheck::Issue &i) { return i.unknown; });
-    const bool isPart = missing || unknown > 5 || mPlatform == "BMS";
-    for (const auto &i: issues) {
+    for (const auto &i: issues(code, mProgram)) {
         if (markers.size() >= 200) {
             break;
-        } else if (i.unknown && isPart) {
+        }
+
+        const auto block = ui->codeEdit->document()->findBlockByNumber(i.line - 1);
+        if (i.hidden || !block.isValid()) {
             continue;
         }
 
-        // Without a line it is about something that the code imports, or the file is empty
-        static const QRegularExpression importRx("(?m)^\\s*\\(\\s*import\\b");
-        const int line = i.line > 0 ? i.line : code.left(code.indexOf(importRx)).count('\n') + 1;
-        const auto block = ui->codeEdit->document()->findBlockByNumber(line - 1);
-        if (!block.isValid() || (i.line <= 0 && !code.contains(importRx))) {
-            continue;
-        }
-
-        static const QRegularExpression lineRx("^(Syntax error: )?Line \\d+(, column (\\d+))?: ");
         static const QRegularExpression nameRx("`([^`]+)`");
         const QString text = block.text();
-        const auto place = lineRx.match(i.text);
-        QString tip = i.text.mid(place.capturedLength());
         int start = text.size() - QString(text).replace(QRegularExpression("^\\s+"), "").size();
         int end = text.size();
-        const QString name = nameRx.match(tip).captured(1);
-        if (!place.captured(3).isEmpty()) {
-            start = qBound(0, place.captured(3).toInt() - 1, qMax(0, int(text.size()) - 1));
+        const QString name = nameRx.match(i.text).captured(1);
+        if (i.column > 0) {
+            start = qBound(0, i.column - 1, qMax(0, int(text.size()) - 1));
         } else if (!name.isEmpty() && text.contains(name)) {
             start = text.indexOf(name);
             end = start + name.size();
-        }
-
-        tip = tip.left(1).toUpper() + tip.mid(1);
-        tip = tip.toHtmlEscaped().replace('\n', "<br>").replace(nameRx, "<code>\\1</code>");
-        if (i.device && !mSimulated.isEmpty()) {
-            tip += "</p><p>" + tr("The code is checked for the simulated %1, as the Upload button is set to it. If the "
-                                  "code is for something else, change that in the menu of the button.").arg(mSimulated);
         }
 
         QTextEdit::ExtraSelection m;
@@ -661,7 +646,7 @@ void ScriptEditor::addCheckMarkers(const QString &code, QList<QTextEdit::ExtraSe
         m.cursor.setPosition(block.position() + end, QTextCursor::KeepAnchor);
         m.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
         m.format.setUnderlineColor(i.error && !i.unknown ? QColor(230, 50, 50) : QColor(230, 150, 0));
-        m.format.setToolTip("<p>" + tip + "</p>");
+        m.format.setToolTip("<p>" + i.text.toHtmlEscaped().replace('\n', "<br>").replace(nameRx, "<code>\\1</code>") + "</p>");
         markers.append(m);
     }
 }

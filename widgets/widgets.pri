@@ -57,6 +57,7 @@ HEADERS += \
     $$PWD/nrfpair.h \
     $$PWD/scripteditor.h \
     $$PWD/unsavedcode.h \
+    $$PWD/lispprogramdialog.h \
     $$PWD/vtextbrowser.h \
     $$PWD/parameditstring.h \
     $$PWD/paramdialog.h \
@@ -105,6 +106,7 @@ SOURCES += \
     $$PWD/nrfpair.cpp \
     $$PWD/scripteditor.cpp \
     $$PWD/unsavedcode.cpp \
+    $$PWD/lispprogramdialog.cpp \
     $$PWD/vtextbrowser.cpp \
     $$PWD/parameditstring.cpp \
     $$PWD/paramdialog.cpp \

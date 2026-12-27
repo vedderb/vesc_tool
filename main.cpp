@@ -320,7 +320,7 @@ static void showHelp()
     qDebug() << "--offscreen : Use offscreen QPA so that X is not required for the CLI-mode.";
     qDebug() << "--downloadPackageArchive : Download package archive to application data directory.";
     qDebug() << "--installPackageArchive [path] : Use a locally built package archive (vesc_pkg_all.rcc) in place of the downloaded one, to test it. --downloadPackageArchive gets the published one back.";
-    qDebug() << "--lispAiCheck [file:optPlatform:optFirmware] : Check a LispBM file as the Lisp assistant checks the code of the model, one line per problem. The platform is ESC or Express.";
+    qDebug() << "--lispAiCheck [file:optPlatform:optFirmware] : Check a LispBM file as the Lisp assistant checks the code of the model, one line per problem. The platform is ESC or Express, and without it the one that a comment such as ; @hw Express in the code names.";
     qDebug() << "--lispAiPrompt [task:requestFile:optCodeFile] : Print the chat messages of the Lisp assistant for a task and request as JSON.";
     qDebug() << "--lispAiSearch [query] : Print the documentation and code that the Lisp assistant finds for a query, with scores.";
     qDebug() << "--lispAiLog [on|off|status|clear|code:file|help:file|all:file] : Turn the log of what the language model is asked and answers on or off, print how many log files there are, remove them, or export them: code those of the Lisp assistant as a zip file, help the questions to the help with their answers and the feedback on the help as a text file, and all everything as a zip file.";

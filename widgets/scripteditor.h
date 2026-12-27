@@ -28,7 +28,9 @@
 #include <QLabel>
 #include <QLispCompleter>
 #include <QToolButton>
+#include <functional>
 #include "ctolisp.h"
+#include "lisptools/lispcheck.h"
 #include "lisptools/lisppart.h"
 
 namespace Ui {
@@ -56,6 +58,13 @@ public:
     // ESC or Express and the firmware version for the check of the code, empty without a connected device. simulated is
     // the name of the simulated display when the Upload button is set to one, which is then what the code is checked for.
     void setLispTarget(const QString &platform, const QString &firmware, const QString &simulated);
+    // The other files that are open or were opened before, among which the check looks for the programs of this one
+    void setOtherFiles(std::function<QStringList()> files) { mOtherFiles = files; }
+    // The programs that code in a file is part of, and what the check finds in it, for the device of this editor
+    LispCheck::Program program(const QString &code, const QString &fileName);
+    QList<LispCheck::Issue> issues(const QString &code, const LispCheck::Program &program);
+    // The folder that the imports are relative to
+    QString importDir();
 
     bool isDirty = false;
 
@@ -103,6 +112,8 @@ private:
     QString mPlatform;
     QString mFirmware;
     QString mSimulated;
+    std::function<QStringList()> mOtherFiles;
+    LispCheck::Program mProgram; // Of the code when the typing stopped the last time
     QList<QTextEdit::ExtraSelection> mMarkers;
     QToolButton *mRunButton = nullptr;
     QTimer mRunTimer;
@@ -114,7 +125,6 @@ private:
     QTimer mCPopupTimer;
     QString mCPopupLisp;
 
-    QStringList importedLispFiles();
     QString localScopeCode(int *start);
     static QString markerSettings();
     void updateMarkers();

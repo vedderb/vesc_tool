@@ -192,7 +192,8 @@ bool CodeLoader::lispCompileOnUpload()
     return lispBytecodeSupported() && mVesc->compileLisp();
 }
 
-QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool reduceLisp)
+QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool reduceLisp,
+                                       QHash<QString, QString> *importFiles)
 {
     auto dbg = [this](QString title, QString msg, bool isGood) {
         if (mVesc) {
@@ -298,6 +299,9 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
                                 }
                             }
                         } else {
+                            if (importFiles) {
+                                importFiles->insert(tag, fi.canonicalFilePath());
+                            }
                             bool hasExtension = fi.absoluteFilePath().endsWith(".lbm", Qt::CaseInsensitive)
                                 || fi.absoluteFilePath().endsWith(".lisp", Qt::CaseInsensitive);
                             if (hasExtension) {

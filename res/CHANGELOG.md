@@ -41,8 +41,8 @@
 * LispBM autocompletion shows the documentation of VESC and VESC Express extensions next to the list, and the highlighter knows all documented names.
 * LispBM documentation window with links between documents, back and forward, a searchable outline, pinning and a toolbar button for the symbol at the cursor.
 * LispBM documentation is downloaded together with the package archive.
-* LispBM editor: go to definition with F2 or Ctrl+click, also into imported files, back and forward with Alt+Left/Right, documentation for the symbol at the cursor with F1, rename with Shift+F2 and highlighting of all occurrences of the symbol at the cursor.
-* LispBM autocompletion includes definitions from the file and its imports, with the comments above them as documentation. Local vars are only offered and found with F2 where they are in scope.
+* LispBM editor: go to definition with F2 or Ctrl+click, also into the other files of the program, back and forward with Alt+Left/Right, documentation for the symbol at the cursor with F1, rename with Shift+F2 and highlighting of all occurrences of the symbol at the cursor.
+* LispBM autocompletion includes definitions from the file and the other files of the program, with the comments above them as documentation. Local vars are only offered and found with F2 where they are in scope.
 * LispBM auto-indentation (Ctrl+I) ignores brackets in strings, comments and character literals, is a single undo step and is much faster.
 * LispBM auto-brackets only insert the closing bracket when it is missing.
 * LispBM highlighting and bracket matching handle escaped quotes, multi-line strings and character literals.
@@ -51,7 +51,8 @@
 * C blocks get C highlighting and comments in the editor, a hover popup with the generated LispBM and underlined errors. C code can also be pasted as LispBM from the right-click menu.
 * LispBM editor help as a document with an introduction, the keyboard commands and the C block documentation, and new C block examples.
 * LispBM editor: a run button and Ctrl + Enter run the expression, function or selection at the cursor in a simulation, without a device. With Simulate checked the REPL uses the simulation too.
-* LispBM editor: mistakes are underlined while typing, such as functions that do not exist or that the connected device does not have, missing arguments and code that never runs.
+* LispBM editor: mistakes are underlined while typing, such as functions that do not exist or that the connected device does not have, missing arguments and code that never runs. A file is checked together with the files that it imports and the scripts that import it, and a comment such as ; @hw Express or ; @hw ../conf/hw_conf.c tells what it runs on.
+* LispBM page: the check button lists the mistakes and warnings in all files of a program, and shows the bytecode of its functions.
 * LispBM editor: code that was not saved can be opened again after VESC Tool crashed or was killed.
 * Exit in the File menu asks about scripts that are not saved, as closing the window does.
 * Fixed that scripts with Windows line endings always counted as not saved.

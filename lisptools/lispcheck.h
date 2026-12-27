@@ -37,6 +37,9 @@ public:
         // is not known here.
         bool unknown = false;
         bool device = false; // It is only wrong on the platform or the firmware that the check was asked for
+        // Set by checkFile
+        int column = 0;
+        bool hidden = false; // The name can be in a part of the program that is not known here, so it is not marked
     };
     // If the code could not be read, which is then the only issue, and if anything in the list is an error
     static bool isSyntaxError(const QList<Issue> &issues);
@@ -53,11 +56,28 @@ public:
     // The code of the LispBM files and packages that code imports, and of their imports, with dir as the
     // directory of relative paths. A comment with fileMark and the name is above the code of each file.
     static QString fileMark() { return ";;; File: "; }
-    // missing gets if there is an import that was not found.
-    static QString importedCode(const QString &code, const QString &dir, int depth = 3, bool *missing = nullptr);
-    // The code of the files in the folder of a file and the one above it that load the file, and of what those import,
-    // as the file can use what they define. depth is for files that load one that loads the file.
-    static QString loadingCode(const QString &fileName, int depth = 3);
+    // missing gets if there is an import that was not found, and seen has the files that are left out and gets the others.
+    static QString importedCode(const QString &code, const QString &dir, int depth = 3, bool *missing = nullptr,
+                                QStringList *seen = nullptr);
+
+    // The programs that a file is part of, as far as they are known
+    struct Program {
+        QString extensions; // Those of the hardware, as definitions
+        QString code; // The extensions and the other files, each of them once
+        // ESC or Express, when the comments that name the hardware have it
+        QString platform;
+        bool missing = false; // If there is a file that was not found
+        QList<Issue> issues; // About the comment in the file itself
+        QStringList files; // The other files, first what the file imports
+    };
+    // What code, which is in fileName, imports, and the files that load it with what those import. They are looked for in
+    // the folder of the file, in the one above it and among others. A comment such as ; @hw ../conf/hw_conf.c in one of
+    // them names the C file with the extensions of the hardware.
+    static Program program(const QString &code, const QString &fileName, const QStringList &others = QStringList());
+    // The issues of a file as they are shown to the user: each has a line of the file, and its text is without the line.
+    // Without a platform the one of the program is used.
+    static QList<Issue> checkFile(const QString &code, const Program &program, const QString &platform,
+                                  const QString &firmware);
     // If code needs something that only context defines
     static bool needsContext(const QString &code, const QString &context);
 };

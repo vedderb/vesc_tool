@@ -27,15 +27,16 @@ class QLabel;
 class QPlainTextEdit;
 class QPushButton;
 
-// Asks for feedback on a text of the help: what is wrong or could be better, and what it should say. That is kept on this computer, see LlmHelpLog,
-// until the user exports it.
+// Asks for feedback on a text of the help: what is wrong or could be better, and what it should say. Or for what the
+// user did not find in the help. That is kept on this computer, see LlmHelpLog, until the user exports it.
 class HelpReport : public QDialog
 {
     Q_OBJECT
 
 public:
     // report has what is known already: the page with its title, place and link, the selected text, and for an answer
-    // of the language model the question and the answer
+    // of the language model the question and the answer. With missing, which can be empty, it is about something that
+    // was not found, and has what was searched for.
     explicit HelpReport(const QJsonObject &report, QWidget *parent = nullptr);
     void reject() override;
 
@@ -51,7 +52,7 @@ private:
     QPushButton *mExport;
     bool mSaved = false;
 
-    bool isEmpty() const;
+    QString written() const;
     void save();
 };
 

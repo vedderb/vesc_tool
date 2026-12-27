@@ -154,8 +154,6 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mForward->setToolTip(tr("Forward"));
     home->setIcon(QIcon(Utility::getIcon("icons/Home-96.png")));
     home->setToolTip(tr("Documentation, glossary and FAQ"));
-    mIncorrect->setToolTip(tr("Write down what is wrong or missing in this text and what it should say. Select the part "
-                              "that it is about first when the text is long."));
     mSearch->setToolTip(tr("Searches the documentation, the glossary, the FAQ, the help texts of the settings and the "
                            "fault codes. Shift+Enter makes a new line and Esc clears it."));
     mModelLabel->setProperty("muted", true);
@@ -577,7 +575,11 @@ void HelpPanel::render(bool keepScroll)
     mBack->setEnabled(mPos > 0);
     mForward->setEnabled(mPos < mHistory.size() - 1);
     // Each answer of a conversation has a link for it
-    mIncorrect->setVisible(!p.generated && !p.question);
+    mIncorrect->setVisible(!p.question);
+    mIncorrect->setText(p.generated ? tr("I Cannot Find It") : tr("Feedback"));
+    mIncorrect->setToolTip(p.generated ? tr("Write down what you are looking for, so that it can be added") :
+                                         tr("Write down what is wrong or missing in this text and what it should say. "
+                                            "Select the part that it is about first when the text is long."));
 
     if (p.generated) {
         setSearch(p.text);
@@ -968,10 +970,10 @@ HelpSearch::Item HelpPanel::pageItem(const Page &page) const
     return res;
 }
 
-// Asks for feedback on the page on screen, or on an answer of the conversation on it
+// Asks for feedback on the page on screen or on an answer of the conversation on it, or for what the user did not find
 void HelpPanel::report(int answer)
 {
-    if (mPos < 0 || mHistory.at(mPos).generated || answer >= mHistory.at(mPos).answers.size()) {
+    if (mPos < 0 || answer >= mHistory.at(mPos).answers.size()) {
         return;
     }
 
@@ -980,7 +982,22 @@ void HelpPanel::report(int answer)
     auto addPage = [this, &res](const HelpSearch::Item &item) {
         res.insert("page", QJsonObject({{"title", item.title}, {"place", item.place}, {"link", index().linkOf(item)}}));
     };
-    if (answer < 0) {
+    QJsonArray found;
+    auto addFound = [&found](const HelpSearch::Item &item) {
+        found.append(QJsonObject({{"title", item.title}, {"link", item.link}}));
+    };
+    if (p.generated) {
+        const QString words = p.text.trimmed();
+        res.insert("missing", words);
+        if (!words.isEmpty()) {
+            // Tells if it is missing or only hard to find
+            for (const auto &hit: index().search(words, 10, true)) {
+                addFound(*hit.item);
+            }
+            res.insert("words", words);
+            res.insert("found", found);
+        }
+    } else if (answer < 0) {
         const auto item = pageItem(p);
         addPage(item);
         res.insert("selected", mBrowser->textCursor().selectedText().replace(QChar::ParagraphSeparator, '\n'));
@@ -996,9 +1013,8 @@ void HelpPanel::report(int answer)
         if (!p.about.isEmpty()) {
             addPage(pageItem(p.about.first()));
         }
-        QJsonArray found;
         for (const auto &item: a.sources) {
-            found.append(QJsonObject({{"title", item.title}, {"link", item.link}}));
+            addFound(item);
         }
         res.insert("found", found);
     }

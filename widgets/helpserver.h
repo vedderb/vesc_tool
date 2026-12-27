@@ -66,6 +66,8 @@ private:
     QHash<QString, QByteArray> mImages;
     // Where the help texts of the settings are, by their link in the search
     QHash<QString, QString> mSettings;
+    // The short texts below the hits, by the text that they are from, as making them takes longer than the search
+    mutable QHash<QString, QString> mExcerpts;
     // The same for the pages of vesclabs.com
     QHash<QString, QString> mOnline;
     int mConnections = 0;

@@ -225,6 +225,7 @@ void HelpServer::build()
     mSearch.build(*mKb, &vesc);
     mSettings.clear();
     mImages.clear();
+    mExcerpts.clear();
 
     // The settings and the online pages first, as pages can link to them
     const QJsonArray motor = settingPages(vesc.mcConfig(), "motor", tr("Motor"));
@@ -292,11 +293,15 @@ QByteArray HelpServer::get(const QUrl &url) const
     static const QRegularExpression rxPlatforms("^\\| *Platforms.*\n.*\n.*\n+");
     QJsonArray hits;
     for (const auto &item: found.first(qMin(kMaxHits, int(found.size())))) {
+        auto text = mExcerpts.constFind(item.text);
+        if (text == mExcerpts.constEnd()) {
+            text = mExcerpts.insert(item.text, excerpt(QString(item.text).remove(rxPlatforms), 220));
+        }
         hits.append(QJsonObject({{"title", item.title},
                                  {"place", item.place.isEmpty() ? item.section : item.place},
                                  {"address", address(item.link)},
                                  {"link", item.link},
-                                 {"text", excerpt(QString(item.text).remove(rxPlatforms), 220)}}));
+                                 {"text", *text}}));
     }
     return QJsonDocument(QJsonObject({{"hits", hits}})).toJson(QJsonDocument::Compact);
 }

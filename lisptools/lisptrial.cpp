@@ -67,7 +67,13 @@ const QSet<QString> &LispTrial::functions()
     return names;
 }
 
-QJsonObject LispTrial::defaultScenario(const QString &code, const QString &taskId)
+static bool readsThrottle(const QString &code)
+{
+    static const QRegularExpression throttleRx("\\(get-(adc|adc-decoded|ppm)\\b");
+    return code.contains(throttleRx);
+}
+
+QJsonObject LispTrial::defaultScenario(const QString &code, const QString &taskId, bool limits)
 {
     auto points = [](std::initializer_list<double> v) {
         QJsonArray res;
@@ -93,6 +99,12 @@ QJsonObject LispTrial::defaultScenario(const QString &code, const QString &taskI
         {"current", points({0.0, 0.0, 0.4, 0.0, 1.0, 40.0, 1.6, -10.0, 2.2, 0.0})},
         {"current-in", points({0.0, 0.0, 0.4, 0.0, 1.0, 15.0, 1.6, -5.0, 2.2, 0.0})}};
 
+    limits = limits && readsThrottle(code) && code.contains("(gpio-read");
+    if (limits) {
+        signal["gpio"] = points({0.0, 1.0, 0.08, 1.0, 0.09, 0.0, 0.24, 0.0, 0.25, 1.0, 0.5, 1.0, 0.51, 0.0, 0.7, 0.0,
+                                 0.71, 1.0});
+    }
+
     // Frames with the IDs that are written in hexadecimal, as IDs of CAN usually are
     // The value is 50 as a byte, and 257 in both byte orders for code that reads larger numbers, as those often come
     // in small steps.
@@ -110,7 +122,7 @@ QJsonObject LispTrial::defaultScenario(const QString &code, const QString &taskI
     }
 
     // The vehicle stops after 2.2 seconds, and holding can start some time after that
-    return {{"seconds", taskId == "hillhold" ? 4.0 : 2.5}, {"signals", signal}, {"frames", frames}};
+    return {{"seconds", taskId == "hillhold" ? 4.0 : 2.5}, {"signals", signal}, {"frames", frames}, {"limits", limits}};
 }
 
 // The frequency that a servo is used with
@@ -205,6 +217,12 @@ QStringList LispTrial::problems(const Result &r, const QString &taskId, bool ser
     double pwmMax = 0.0;
     QString pwmMaxFrom;
     QSet<int> pwmChannels;
+    QString lastMotor; // The last command to the motor, with its value, time and controller
+    double lastValue = 0.0;
+    double lastTime = 0.0;
+    int lastId = 0;
+    int drives = 0;
+    QHash<QPair<QString, QString>, int> replaced;
 
     for (const auto &e: r.events) {
         auto ev = e.toArray();
@@ -245,6 +263,12 @@ QStringList LispTrial::problems(const Result &r, const QString &taskId, bool ser
             }
         }
 
+        if (what == "set-servo" && (arg(0) > 1.05 || arg(0) < -0.05) && !seen.contains(what)) {
+            seen.insert(what);
+            res.append(QObject::tr("`set-servo` got %1, but it goes from 0.0 at one end to 1.0 at the other.")
+                       .arg(arg(0), 0, 'f', 2));
+        }
+
         // The simulation gives the names of parameters as they are in C
         bool scale = what.startsWith("conf-set ") && what.endsWith("_scale");
         // A little more than 1 is from a ramp or a filter that goes past its end, which does no harm
@@ -257,6 +281,18 @@ QStringList LispTrial::problems(const Result &r, const QString &taskId, bool ser
         }
         static const QSet<QString> motor = {"current-rel", "current", "duty", "rpm", "brake", "brake-rel",
                                             "set-handbrake", "set-handbrake-rel"};
+        if (motor.contains(what)) {
+            const int id = ev.at(2).toInt();
+            if (fabs(value) > 1e-6) {
+                drives++;
+            } else if (what != lastMotor && fabs(lastValue) > 1e-6 && id == lastId && last - lastTime < 0.003) {
+                replaced[{lastMotor, what}]++;
+            }
+            lastMotor = what;
+            lastValue = value;
+            lastTime = last;
+            lastId = id;
+        }
         if (motor.contains(what) && fabs(value) > 1e-6) {
             drove = true;
             // The vehicle has stopped after driving
@@ -266,6 +302,17 @@ QStringList LispTrial::problems(const Result &r, const QString &taskId, bool ser
 
         if (what == "eeprom-store") {
             stores[ev.at(2).toInt()]++;
+        }
+    }
+
+    for (auto it = replaced.constBegin(); it != replaced.constEnd(); ++it) {
+        if (it.value() >= 5 && it.value() * 4 > drives) {
+            auto name = [](QString motor) { return "set-" + motor.remove("set-"); };
+            res.append(QObject::tr("`%1` got 0 right after `%2` had a value, which ends what `%2` does, as only the "
+                                   "last command counts. Send one of them in each round of the loop, as in "
+                                   "`(if (> brake 0.0) (set-brake-rel brake) (set-current-rel throttle))`.")
+                       .arg(name(it.key().second), name(it.key().first)));
+            break;
         }
     }
 
@@ -348,8 +395,7 @@ bool LispTrial::start(const QString &code, const QJsonObject &scenario, const QS
         return false;
     }
 
-    static const QRegularExpression throttleRx("\\(get-(adc|adc-decoded|ppm)\\b");
-    mReadsThrottle = code.contains(throttleRx);
+    mReadsThrottle = readsThrottle(code);
     // C blocks run as the LispBM that the upload makes of them, which is on the same lines
     auto expanded = CToLisp::expandBlocks(code);
     mCode = (expanded.error.isEmpty() ? expanded.lisp : code).toUtf8();
@@ -463,6 +509,8 @@ void LispTrial::end()
         }
     }
 
+    double pressed = 0.0; // The largest commands while the throttle is released, as parts of the limit below
+    double released = 0.0;
     for (const auto &e: mResult.events) {
         auto ev = e.toArray();
         QString what = ev.at(1).toString();
@@ -470,9 +518,16 @@ void LispTrial::end()
         // A third of what the motor can do, or 3 A and 300 ERPM for the commands in those units
         const double limit = what == "current-rel" || what == "duty" ? 0.3 : (what == "current" ? 3.0 :
                                                                              (what == "rpm" ? 300.0 : -1.0));
-        mResult.drivesAtRest = mResult.drivesAtRest || (mReadsThrottle && t > 0.05 && t < 0.28 && limit > 0.0 &&
-                                                        fabs(ev.at(3).toDouble()) > limit);
+        const double part = limit > 0.0 && mReadsThrottle ? fabs(ev.at(3).toDouble()) / limit : 0.0;
+        mResult.drivesAtRest = mResult.drivesAtRest || (t > 0.05 && t < 0.28 && part > 1.0);
+        if (t < 0.08 || (t > 0.26 && t < 0.3)) {
+            released = qMax(released, part);
+        } else if (t > 0.1 && t < 0.24) {
+            pressed = qMax(pressed, part);
+        }
     }
+    // A limit never makes the command larger
+    mResult.drivesAtRest = mResult.drivesAtRest || (mScenario.value("limits").toBool() && pressed > released + 0.15);
 
     emit finished(mResult);
 }

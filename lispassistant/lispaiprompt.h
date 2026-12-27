@@ -79,6 +79,8 @@ public:
     static bool drivesAmps(const QString &request, const QString &platform);
     // If it has the speed in RPM or ERPM that the motor should run at, which is for set-rpm
     static bool setsRpm(const QString &request, const QString &platform);
+    // The CAN ID of another controller whose motor the request drives, which is for the functions with canset-
+    static QString otherMotor(const QString &request, const QString &platform);
     // What the prompt says about such a platform
     static QString namedTarget(const QString &platform);
     // The functions that code calls and that the request says to do without, as in "it does not have set-servo", or

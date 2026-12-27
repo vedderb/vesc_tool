@@ -644,10 +644,36 @@ QString dutyOf(const QString &request, const QString &platform)
                 "which is (abs (get-duty)) from 0.0 to 1.0" : QString();
 }
 
+// The motor has an angle in degrees too, which models take for "when the motor is over 90 degrees". Not for another
+// controller, which has other functions for its temperatures.
+QString degreesOf(const QString &request, const QString &platform)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression rx("\\b(motor|controller|esc|vesc|mosfets?|fets?)\\b[^.,]*\\b(above|over|below|"
+                                       "under|than|reach(es)?|at (least|most))\\b[^.,\\d]*\\d+ ?deg(rees)?\\b", opt);
+    static const QRegularExpression otherRx("\\b(angle|position|encoder|phase|turn(s|ed)?|lean\\w*|tilt\\w*|pitch|roll|"
+                                            "yaw|imu|hot(ter)?|warm(er)?|cool\\w*|cold(er)?|temp\\w*|can[- ]?id)\\b",
+                                            opt);
+    return platform != "Express" && rx.match(request).hasMatch() && !request.contains(otherRx) ?
+                "the degrees in the request are a temperature, which is (get-temp-mot) for the motor and "
+                "(get-temp-fet) for the controller" : QString();
+}
+
+// Models drive the motor of this controller instead, as the system prompt only has the commands for that
+QString otherMotorOf(const QString &request, const QString &platform)
+{
+    const QString id = LispAiPrompt::otherMotor(request, platform);
+    return id.isEmpty() ? QString() :
+           QString("the motor on CAN ID %1 is only driven by the functions that have that ID first: "
+                   "(canset-current %1 x) and (canset-brake %1 x) in A, (canset-current-rel %1 x), "
+                   "(canset-brake-rel %1 x), (canset-duty %1 x) and (canset-rpm %1 x), while set-current, set-duty and "
+                   "the others drive the motor of this controller").arg(id);
+}
+
 // The system prompt says that set-current-rel drives and takes percent, so models give it 0.1 for 10 A
 QString currentOf(const QString &request, const QString &platform)
 {
-    return LispAiPrompt::drivesAmps(request, platform) ?
+    return LispAiPrompt::drivesAmps(request, platform) && LispAiPrompt::otherMotor(request, platform).isEmpty() ?
                 "(set-current x) drives with a current in A, so x is the number of A" : QString();
 }
 
@@ -659,13 +685,25 @@ QString rpmOf(const QString &request, const QString &platform)
     }
     static const auto opt = QRegularExpression::CaseInsensitiveOption;
     static const QRegularExpression erpmRx("\\berpm\\b", opt);
-    static const QRegularExpression canRx("\\bcan[- ]?id (\\d+)\\b", opt);
-    const auto can = canRx.match(request);
-    return (can.hasMatch() ? "(canset-rpm " + can.captured(1) + " x) runs the motor on CAN ID " + can.captured(1) :
-                             QString("(set-rpm x) runs the motor")) +
-            " at a speed of x ERPM, while get-rpm and get-rpm-set only read" +
-            (request.contains(erpmRx) ? "" : ". The request has RPM, and ERPM is the RPM times half the number of "
-                                             "poles, so multiply it by (conf-get 'si-motor-poles) and divide it by 2");
+    static const QRegularExpression polesRx("\\b(\\d+) (?:(pole[- ]?pairs?)|(?:poles?|magnets?))\\b", opt);
+    const QString id = LispAiPrompt::otherMotor(request, platform);
+    QString res = (id.isEmpty() ? "(set-rpm x) runs the motor" :
+                                  "(canset-rpm " + id + " x) runs the motor on CAN ID " + id) +
+            " at a speed of x ERPM, while get-rpm and get-rpm-set only read";
+    if (!request.contains(erpmRx)) {
+        const auto poles = polesRx.match(request);
+        res += ". The request has RPM, and ERPM is the RPM times half the number of poles, so multiply it by " +
+                (poles.hasMatch() ? poles.captured(1) : "(conf-get 'si-motor-poles)") +
+                (poles.captured(2).isEmpty() ? " and divide it by 2" : "");
+    }
+    return res;
+}
+
+// What models get wrong about the commands and values of the request, each of which can be empty
+QStringList commandNotes(const QString &request, const QString &platform)
+{
+    return {degreesOf(request, platform), dutyOf(request, platform), otherMotorOf(request, platform),
+                currentOf(request, platform), rpmOf(request, platform), servoOf(request, platform)};
 }
 
 // Speeds in a request in the unit of get-speed, percent, what a curve is and the sizes of values in buffers, for the
@@ -721,8 +759,7 @@ QString unitsOf(const QString &request, const QString &code, const QString &plat
     if (platform != "Express" && ppmPin.match(request).hasMatch()) {
         res.append("the PPM pin is 'pin-ppm for the gpio functions");
     }
-    res += QStringList({dutyOf(request, platform), currentOf(request, platform), rpmOf(request, platform),
-                        servoOf(request, platform)});
+    res += commandNotes(request, platform);
     res.removeAll(QString());
     return res.isEmpty() ? QString() : "Note: " + res.join("; ") + ".";
 }
@@ -1195,12 +1232,13 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
 
     // Only when the request is to drive the motor, as small models otherwise add it to code that only reads
     // values. The recipes of the throttle and hill hold tasks have it already. And only for input that arrives and
-    // can stop to do so, as models make up a time for a voltage on a pin too, which is there all the time.
+    // can stop to do so, as models make up a time for a voltage on a pin too, which is there all the time. A CAN ID is
+    // also that of the controller to drive, for which models make up an input.
     static const QRegularExpression drivesRe("\\b(throttle|brak\\w*|driv\\w*|spin|set-(current|duty|rpm|brake|handbrake)"
                                              "\\S*|(use|take|as) .*\\b(current|duty|speed|rpm))\\b",
                                              QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression arrivesRe("\\b(can|uart|serial|frames?|messages?|receiv\\w*|arriv\\w*|remote|ble|"
-                                              "bluetooth|esp-?now|wifi|app|qml|phone|ppm)\\b",
+    static const QRegularExpression arrivesRe("\\b(can(?![- ]?id\\b)|uart|serial|frames?|messages?|receiv\\w*|"
+                                              "arriv\\w*|remote|ble|bluetooth|esp-?now|wifi|app|qml|phone|ppm)\\b",
                                               QRegularExpression::CaseInsensitiveOption);
     if (task.id == "ask" && !editing && drivesRe.match(request).hasMatch() && arrivesRe.match(request).hasMatch() &&
             !drawsOnDisplay(request)) {
@@ -1300,6 +1338,20 @@ bool LispAiPrompt::setsRpm(const QString &request, const QString &platform)
     return platform != "Express" && !drawsOnDisplay(request) &&
             (runsRx.match(request).hasMatch() ||
              (speedRx.match(request).hasMatch() && !readsRx.match(request).hasMatch()));
+}
+
+QString LispAiPrompt::otherMotor(const QString &request, const QString &platform)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QString drives = "\\b(?:runs?|spins?|drives?|brakes?|turns?|gives?|releases?|stops?|keeps?|holds?)\\b";
+    // Not in a condition, as in "when the motor on CAN ID 9 is hot", and not the ID of a frame
+    static const QString clause = "(?:(?!\\b(?:when|if|while|until|as long as|than|unless|frames?|messages?|from|"
+                                  "bytes?)\\b)[^.\\n])*?";
+    static const QString id = "\\b(?:can[- ]?id|id(?= \\d+ on (?:the )?can\\b)) (\\d+)\\b";
+    static const QRegularExpression rx(drives + clause + id + "|" +
+                                       id + "[\\s\\S]*" + drives + " (?:its|that|the other|the second) motor\\b", opt);
+    const auto m = rx.match(request);
+    return platform == "Express" || drawsOnDisplay(request) ? QString() : m.captured(1) + m.captured(2);
 }
 
 QString LispAiPrompt::toldNumbers(const QString &request, const QString &code)
@@ -1539,8 +1591,7 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
     if (!target.isEmpty()) {
         msg += "Target from here on: " + target + ".\n\n";
     }
-    QStringList notes({dutyOf(request, platform), currentOf(request, platform), rpmOf(request, platform),
-                       servoOf(request, platform)});
+    QStringList notes = commandNotes(request, platform);
     notes.removeAll(QString());
     const QString note = task.writesCode && !notes.isEmpty() ? "\nNote: " + notes.join("; ") + "." : QString();
     msg += importedDefinitions(LispIndex::symbols(request + " " + (withFile ? edit.selection() : QString())), context,

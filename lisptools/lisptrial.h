@@ -67,8 +67,9 @@ public:
     // The names of all functions of the firmware that the simulation knows, also those without documentation. Empty
     // while a trial runs, when it was not asked for before.
     static const QSet<QString> &functions();
-    // The throttle goes up and down, the vehicle starts and stops and frames with the CAN IDs in the code arrive
-    static QJsonObject defaultScenario(const QString &code, const QString &taskId = QString());
+    // The throttle goes up and down, the vehicle starts and stops and frames with the CAN IDs in the code arrive.
+    // limits is when a button only limits the throttle, so that it is pressed while the throttle is released too.
+    static QJsonObject defaultScenario(const QString &code, const QString &taskId = QString(), bool limits = false);
 
     // What ran without errors, but is not right on a motor controller, such as 50 as a relative current
     // or not what the task is about, such as a throttle that never drives in the default scenario. servo is when the

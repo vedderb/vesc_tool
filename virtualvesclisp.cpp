@@ -125,7 +125,12 @@ void VirtualVesc::lispStop()
 {
     if (mLbmThread) {
         mLbm->kill();
-        mLbmThread->wait();
+        // As the firmware does it when a function runs without an end
+        if (!mLbmThread->wait(2000)) {
+            mLbmThread->terminate();
+            mLbmThread->wait();
+            lispOut("Killed LispBM as it didn't stop when asked to");
+        }
         delete mLbmThread;
         mLbmThread = nullptr;
     }

@@ -102,6 +102,7 @@ void QCodeEditor::setHighlighter(QStyleSyntaxHighlighter* highlighter)
     if (m_highlighter) {
         m_highlighter->setSyntaxStyle(m_syntaxStyle);
         m_highlighter->setDocument(document());
+        m_highlighter->setParent(this); // To be deleted with the editor
     }
 }
 
@@ -248,16 +249,22 @@ void QCodeEditor::highlightParenthesis(
     enum class Kind { Code, String, Comment };
     auto string = m_syntaxStyle->getFormat("String");
     auto comment = m_syntaxStyle->getFormat("Comment");
+    // Lines can have thousands of brackets, so the formats of a line are only asked for once and not searched one by one
+    QTextBlock block;
+    QList<QTextLayout::FormatRange> formats;
     auto kindAt = [&](int position) {
-        auto block = document()->findBlock(position);
-        for (auto& range : block.layout()->formats()) {
-            if (position - block.position() >= range.start &&
-                position - block.position() < range.start + range.length) {
-                return range.format == string ? Kind::String :
-                       range.format == comment ? Kind::Comment : Kind::Code;
-            }
+        if (!block.isValid() || !block.contains(position)) {
+            block = document()->findBlock(position);
+            formats = block.layout()->formats();
         }
-        return Kind::Code;
+        position -= block.position();
+        auto range = std::upper_bound(formats.constBegin(), formats.constEnd(), position,
+                                      [](int pos, const QTextLayout::FormatRange& r) { return pos < r.start; });
+        if (range == formats.constBegin() || position >= (--range)->start + range->length) {
+            return Kind::Code;
+        }
+        return range->format == string ? Kind::String :
+               range->format == comment ? Kind::Comment : Kind::Code;
     };
 
     for (auto& pair : parentheses) {
@@ -319,12 +326,7 @@ void QCodeEditor::highlightParenthesis(
 
             selection.format = format;
             selection.cursor = textCursor();
-            selection.cursor.clearSelection();
-            selection.cursor.movePosition(
-                directionEnum,
-                QTextCursor::MoveMode::MoveAnchor,
-                std::abs(textCursor().position() - position)
-            );
+            selection.cursor.setPosition(position);
 
             selection.cursor.movePosition(
                 QTextCursor::MoveOperation::Right,
@@ -371,11 +373,7 @@ void QCodeEditor::highlightParenthesis(
 
             auto tc = textCursor();
             tc.setPosition(first);
-            tc.movePosition(
-                        QTextCursor::MoveOperation::Right,
-                        QTextCursor::MoveMode::KeepAnchor,
-                        second - first
-                        );
+            tc.setPosition(second, QTextCursor::MoveMode::KeepAnchor);
 
             if (selectBlock) {
                 QTextEdit::ExtraSelection selection{};
@@ -404,23 +402,23 @@ void QCodeEditor::highlightOccurrences(QList<QTextEdit::ExtraSelection> &extraSe
     }
 
     // Thousands of extra selections make every cursor movement freeze the editor
-    QList<QTextEdit::ExtraSelection> occurrences;
+    QList<QRegularExpressionMatch> found;
     auto matches = symbolRegex(symbol).globalMatch(toPlainText());
     while (matches.hasNext()) {
-        if (occurrences.size() >= 1000) {
+        if (found.size() >= 1000) {
             return;
         }
+        found.append(matches.next());
+    }
 
-        auto match = matches.next();
+    for (const auto& match : std::as_const(found)) {
         QTextEdit::ExtraSelection sel;
         sel.cursor = textCursor();
         sel.cursor.setPosition(match.capturedStart());
         sel.cursor.setPosition(match.capturedEnd(), QTextCursor::KeepAnchor);
         sel.format = m_syntaxStyle->getFormat("Occurrences");
-        occurrences.append(sel);
+        extraSelection.append(sel);
     }
-
-    extraSelection.append(occurrences);
 }
 
 void QCodeEditor::highlightSearch(QList<QTextEdit::ExtraSelection> &extraSelection)
@@ -1076,6 +1074,7 @@ void QCodeEditor::setCompleter(QCompleter *completer)
     }
 
     m_completer->setWidget(this);
+    m_completer->setParent(this); // To be deleted with the editor
     m_completer->setCompletionMode(QCompleter::CompletionMode::PopupCompletion);
 
     connect(

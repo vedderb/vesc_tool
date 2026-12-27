@@ -631,7 +631,7 @@ void PageLisp::navigate(NavHistory &from, NavHistory &to)
     while (!from.isEmpty()) {
         auto entry = from.takeLast();
 
-        // Closed tabs are removed from the tab widget without being deleted
+        // The tab can be closed since then
         if (!entry.first || ui->fileTabs->indexOf(entry.first) < 0) {
             continue;
         }
@@ -676,6 +676,7 @@ void PageLisp::removeEditor(ScriptEditor *editor)
             editor->setFileNow("");
         } else {
             ui->fileTabs->removeTab(ui->fileTabs->indexOf(editor));
+            editor->deleteLater();
         }
     }
 }
@@ -1153,7 +1154,12 @@ void PageLisp::showSimulated(const LispTrial::Result &res)
         // Each picture needs a name of its own, as the console keeps the earlier ones
         static int num = 0;
         const QString name = "simulation:" + QString::number(num++);
-        ui->debugEdit->document()->addResource(QTextDocument::ImageResource, QUrl(name), res.screen);
+        auto doc = ui->debugEdit->document();
+        doc->addResource(QTextDocument::ImageResource, QUrl(name), res.screen);
+        // All of them would take a lot of memory after some hundred runs, so older ones become empty
+        QImage empty(1, 1, QImage::Format_ARGB32);
+        empty.fill(Qt::transparent);
+        doc->addResource(QTextDocument::ImageResource, QUrl("simulation:" + QString::number(num - 51)), empty);
         ui->debugEdit->queueConsoleText("<img src=\"" + name + "\"><br>", true);
     }
 

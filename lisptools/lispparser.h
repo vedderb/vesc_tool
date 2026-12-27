@@ -49,6 +49,7 @@ private:
     const QString &s;
     int i = 0;
     int line = 1;
+    int depth = 0;
 
     void skip();
     bool next(Node &n);

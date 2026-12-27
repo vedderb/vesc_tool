@@ -52,6 +52,7 @@
 #include <setjmp.h>
 #ifndef _WIN32
 #include <locale.h>
+#include <pthread.h>
 #ifdef __APPLE__
 #include <xlocale.h>
 #endif
@@ -243,19 +244,21 @@ static lbm_value vx_print(lbm_value *args, lbm_uint argn) {
 
 static lbm_value vx_puts(lbm_value *args, lbm_uint argn) {
     LBM_CHECK_ARGN(1);
-    if (!lbm_is_array_r(args[0])) {
+    char *str = lbm_dec_str(args[0]); // Also NULL for an empty array
+    if (!str) {
         return ENC_SYM_TERROR;
     }
-    print_cb("%s", lbm_dec_str(args[0]));
+    print_cb("%s", str);
     return ENC_SYM_TRUE;
 }
 
 static lbm_value vx_set_print_prefix(lbm_value *args, lbm_uint argn) {
     LBM_CHECK_ARGN(1);
-    if (!lbm_is_array_r(args[0])) {
+    char *str = lbm_dec_str(args[0]);
+    if (!str) {
         return ENC_SYM_TERROR;
     }
-    strncpy(print_prefix, lbm_dec_str(args[0]), sizeof(print_prefix) - 1);
+    strncpy(print_prefix, str, sizeof(print_prefix) - 1);
     return ENC_SYM_TRUE;
 }
 
@@ -848,6 +851,9 @@ static bool vl_init(const vl_host_t *f, void *h) {
     lbm_set_printf_callback(print_cb);
     lbm_set_ctx_done_callback(done_cb);
     lbm_set_dynamic_load_callback(dyn_load);
+    // What the code before this one can have changed
+    lbm_set_eval_time_quota(EVAL_TIME_QUOTA);
+    lbm_set_hide_trapped_error(false);
 
     memset(vl_image, 0xFF, sizeof(vl_image));
     lbm_image_init(vl_image, IMAGE_WORDS, vl_image_write);
@@ -960,6 +966,10 @@ static void vl_run(void) {
         c_locale = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
     }
     uselocale(c_locale);
+#endif
+#if !defined(_WIN32) && !defined(__ANDROID__)
+    // For QThread::terminate, also in a loop that calls nothing
+    pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
 #endif
     lbm_run_eval();
 }

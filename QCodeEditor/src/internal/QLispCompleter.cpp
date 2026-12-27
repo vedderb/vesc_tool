@@ -620,6 +620,13 @@ void QLispCompleter::updateDoc()
 
 void QLispCompleter::setDefinitions(const QList<LispDoc> &definitions)
 {
+    // Nothing changes when a tab is shown again, or with an edit that does not move or change a definition
+    if (std::equal(definitions.begin(), definitions.end(), m_definitions.begin(), m_definitions.end(),
+                   [](const LispDoc &a, const LispDoc &b) { return a.name == b.name && a.doc == b.doc; })) {
+        return;
+    }
+    m_definitions = definitions;
+
     // Definitions are marked so that they can be replaced, and go first as they are what the user is working on
     auto items = static_cast<QStandardItemModel*>(model());
     for (int i = items->rowCount() - 1; i >= 0; i--) {

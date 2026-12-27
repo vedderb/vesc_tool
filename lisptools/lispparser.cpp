@@ -58,7 +58,9 @@ void Reader::skip()
 
 bool Reader::next(Node &n)
 {
+    depth++;
     bool res = read(n);
+    depth--;
     n.end = qMin(i, int(s.size()));
     return res;
 }
@@ -67,7 +69,8 @@ bool Reader::read(Node &n)
 {
     forever {
         skip();
-        if (i >= s.size()) {
+        // The compiler does not take code that is nested deeper either
+        if (i >= s.size() || depth > 500) {
             return false;
         }
 

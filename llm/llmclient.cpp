@@ -250,8 +250,11 @@ bool LlmLog::exportZip(const QString &path, const QStringList &names)
 // Client
 // ---------------------------------------------------------------------------------------------------------------
 
+QList<LlmClient*> LlmClient::mClients;
+
 LlmClient::LlmClient(QObject *parent) : QObject(parent)
 {
+    mClients.append(this);
     mHealthTimer.setInterval(500);
     connect(&mHealthTimer, &QTimer::timeout, this, &LlmClient::checkHealth);
     connect(LlmLocal::instance(), &LlmLocal::changed, this, [this]() {
@@ -307,7 +310,9 @@ void LlmClient::checkHealth()
         } else if (!reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid()) {
             // Nothing answers there. A server that is loading its model answers with an error, and is waited for.
 #ifndef Q_OS_IOS
-            if (!mServer || mServer->state() == QProcess::NotRunning) {
+            if (!mStartsServer) {
+                fail(tr("The language model is not running."));
+            } else if (!mServer || mServer->state() == QProcess::NotRunning) {
                 startServerAndSend();
             }
 #endif
@@ -317,6 +322,7 @@ void LlmClient::checkHealth()
 
 LlmClient::~LlmClient()
 {
+    mClients.removeOne(this);
     stopServer();
 }
 
@@ -397,9 +403,21 @@ void LlmClient::checkAvailable()
     });
 }
 
+bool LlmClient::isAnyBusy()
+{
+    return std::any_of(mClients.begin(), mClients.end(), [](const LlmClient *c) { return c->isBusy(); });
+}
+
 void LlmClient::chat(const QJsonArray &messages, double temperature, double frequencyPenalty)
 {
     abort();
+    const auto clients = mClients;
+    for (auto c: clients) {
+        if (c != this && c->mGivesWay && c->isBusy()) {
+            c->abort();
+            emit c->gaveWay();
+        }
+    }
     mPending = messages;
     mTemperature = temperature;
     mFrequencyPenalty = frequencyPenalty;
@@ -628,7 +646,7 @@ void LlmClient::send()
 
 void LlmClient::log(const QString &error) const
 {
-    if (!LlmLog::enabled()) {
+    if (!LlmLog::enabled() || mGivesWay) {
         return;
     }
     const QString local = LlmLocal::used().id;

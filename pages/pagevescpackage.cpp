@@ -20,7 +20,9 @@
 #include "pagevescpackage.h"
 #include "ui_pagevescpackage.h"
 #include "utility.h"
+#include "widgets/spellcheck.h"
 #include <QMessageBox>
+#include <QMenu>
 #include <QFileDialog>
 #include <QProgressDialog>
 #include <QDirIterator>
@@ -74,6 +76,20 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
     mDescriptionUpdated = true;
     connect(ui->descriptionEdit, &QMarkdownTextEdit::textChanged, [this]() {
         mDescriptionUpdated = true;
+    });
+
+    mSpellCheck = new SpellCheck(ui->descriptionEdit, LlmSpelling::Markdown);
+    connect(mSpellCheck, &SpellCheck::markersChanged, this, [this]() {
+        ui->descriptionEdit->setExtraSelections(mSpellCheck->markers());
+    });
+    ui->descriptionEdit->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(ui->descriptionEdit, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        QMenu *menu = ui->descriptionEdit->createStandardContextMenu(pos);
+        if (LlmSpelling::isEnabled()) {
+            mSpellCheck->addToMenu(menu, pos);
+        }
+        menu->exec(ui->descriptionEdit->viewport()->mapToGlobal(pos));
+        delete menu;
     });
 
     connect(ui->tabWidget, &QTabWidget::currentChanged, [this](int index) {

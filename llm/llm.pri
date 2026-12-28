@@ -6,10 +6,12 @@ HEADERS += \
     $$PWD/llmclient.h \
     $$PWD/llmhelplog.h \
     $$PWD/llmlocal.h \
-    $$PWD/llmmodels.h
+    $$PWD/llmmodels.h \
+    $$PWD/llmspelling.h
 
 SOURCES += \
     $$PWD/llmclient.cpp \
     $$PWD/llmhelplog.cpp \
     $$PWD/llmlocal.cpp \
-    $$PWD/llmmodels.cpp
+    $$PWD/llmmodels.cpp \
+    $$PWD/llmspelling.cpp

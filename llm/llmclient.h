@@ -94,6 +94,13 @@ public:
     // If the last answer ended at the longest answer of the settings or at the end of the context
     bool cutOff() const { return mCutOff; }
     void stopServer();
+    // For what can wait: a request of this client is stopped when another one asks something, and gaveWay is emitted. It
+    // is not written to the log either, which is about the questions of the user.
+    void setGivesWay(bool on) { mGivesWay = on; }
+    // Without this a request fails when the model on this computer does not run already
+    void setStartsServer(bool on) { mStartsServer = on; }
+    // If any client waits for an answer
+    static bool isAnyBusy();
     // Which files of the log the requests are in
     void setLogType(LlmLog::Type type) { mLogType = type; }
 
@@ -109,6 +116,7 @@ signals:
     void status(QString text);
     void token(QString text);
     void finished(QString text, QString error);
+    void gaveWay();
 
 private:
     QNetworkAccessManager mNet;
@@ -135,6 +143,9 @@ private:
     QElapsedTimer mRequestTime;
     QString mStats;
     LlmLog::Type mLogType = LlmLog::Code;
+    bool mGivesWay = false;
+    bool mStartsServer = true;
+    static QList<LlmClient*> mClients;
 
     void send();
     void checkHealth();

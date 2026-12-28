@@ -33,6 +33,8 @@
 #include "lisptools/lispcheck.h"
 #include "lisptools/lisppart.h"
 
+class SpellCheck;
+
 namespace Ui {
 class ScriptEditor;
 }
@@ -124,6 +126,7 @@ private:
     QLabel *mCPopup = nullptr;
     QTimer mCPopupTimer;
     QString mCPopupLisp;
+    SpellCheck *mSpellCheck;
 
     QString localScopeCode(int *start);
     static QString markerSettings();

@@ -39,6 +39,7 @@
 #include "ctolisp.h"
 #include "lisptools/lispdefinition.h"
 #include "lisptools/lisptrial.h"
+#include "spellcheck.h"
 #include <QMenu>
 #include <QDialog>
 #include <QLabel>
@@ -299,6 +300,8 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
         }
     });
 
+    mSpellCheck = new SpellCheck(ui->codeEdit, LlmSpelling::LispBM);
+    connect(mSpellCheck, &SpellCheck::markersChanged, this, &ScriptEditor::showMarkers);
     ui->codeEdit->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->codeEdit, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
         QMenu *menu = ui->codeEdit->createStandardContextMenu(pos);
@@ -313,6 +316,9 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
                 }
                 ui->codeEdit->insertPlainText(res.lisp);
             });
+        }
+        if (LlmSpelling::isEnabled()) {
+            mSpellCheck->addToMenu(menu, pos);
         }
         menu->exec(ui->codeEdit->viewport()->mapToGlobal(pos));
         delete menu;
@@ -398,6 +404,7 @@ void ScriptEditor::setModeQml()
     ui->codeEdit->setHighlighter(new QmlHighlighter);
     ui->codeEdit->setCompleter(new QVescCompleter);
     ui->codeEdit->setHighlightBlocks(false);
+    mSpellCheck->setType(LlmSpelling::Qml);
     mIsModeLisp = false;
 }
 
@@ -565,7 +572,7 @@ void ScriptEditor::updateMarkers()
 
 void ScriptEditor::showMarkers()
 {
-    auto markers = mMarkers;
+    auto markers = mMarkers + mSpellCheck->markers();
     if (mRunButton->isVisible() && mRunButton->underMouse()) {
         // What the button runs
         QTextEdit::ExtraSelection m;

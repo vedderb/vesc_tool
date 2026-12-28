@@ -74,6 +74,9 @@ public:
     Q_INVOKABLE bool getMaxPowerLossBug() const;
     void setMaxPowerLossBug(bool maxPowerLossBug);
 
+    // How much of a file can be on the way at once, 1 to wait for the reply to each chunk
+    void setFileWindow(int bytes);
+
     Q_INVOKABLE QVariantList fileBlockList(QString path);
     Q_INVOKABLE QByteArray fileBlockRead(QString path);
     Q_INVOKABLE bool fileBlockWrite(QString path, QByteArray data);
@@ -335,6 +338,7 @@ private:
     double mFilePercentage;
     double mFileSpeed;
     bool mFileShouldCancel;
+    int mFileWindow;
 
 };
 

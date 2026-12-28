@@ -59,6 +59,7 @@ Commands::Commands(QObject *parent) : QObject(parent)
 
     mFilePercentage = 0.0;
     mFileSpeed = 0.0;
+    mFileWindow = 1;
 
     connect(mTimer, SIGNAL(timeout()), this, SLOT(timerSlot()));
 }
@@ -2410,6 +2411,11 @@ void Commands::setMaxPowerLossBug(bool maxPowerLossBug)
     mMaxPowerLossBug = maxPowerLossBug;
 }
 
+void Commands::setFileWindow(int bytes)
+{
+    mFileWindow = bytes;
+}
+
 QVariantList Commands::fileBlockList(QString path)
 {
     mFileShouldCancel = false;
@@ -2488,63 +2494,78 @@ QByteArray Commands::fileBlockRead(QString path)
     emit longTransferStarted();
     auto finishedGuard = qScopeGuard([this] { emit longTransferFinished(); });
 
-    auto waitRes = [this](QByteArray &dataNow, qint32 offsetNow) {
-        qint32 sizeRet = -1.0;
+    QByteArray data;
+    qint32 size = 0;
+    qint32 requested = 0;
+    int chunkSize = 1; // The device decides the size, so it is not known before the first reply
+    int window = mSendCan ? 1 : mFileWindow;
+    int retries = 3;
+    bool res = false;
 
-        QEventLoop loop;
-        QTimer timeoutTimer;
-        timeoutTimer.setSingleShot(true);
-        timeoutTimer.start(1500);
-        auto conn = connect(this, &Commands::fileReadRx,
-                            [&sizeRet,&loop,&dataNow,&offsetNow]
-                            (qint32 offset, qint32 size, QByteArray data) {
-            if (offset == offsetNow) {
-                sizeRet = size;
-                dataNow.append(data);
-            } else {
-                qWarning() << "Wrong offset";
-            }
-            loop.quit();
-        });
-
-        connect(&timeoutTimer, SIGNAL(timeout()), &loop, SLOT(quit()));
-        loop.exec();
-
-        disconnect(conn);
-        return sizeRet;
-    };
-
-    auto waitResRetry = [waitRes,path,this](QByteArray &dataNow, qint32 offsetNow) {
-        fileRead(path, offsetNow);
-        auto res = waitRes(dataNow, offsetNow);
-        int retries = 3;
-        while (res < 0 && retries > 0) {
-            fileRead(path, offsetNow);
-            res = waitRes(dataNow, offsetNow);
-            retries--;
-        }
-        return res;
-    };
-
+    QEventLoop loop;
+    QTimer timeoutTimer;
     QElapsedTimer t;
     t.start();
 
-    QByteArray data;
-    auto res = waitResRetry(data, 0);
-
-    while (res >= 0 && data.size() < res) {
-        mFilePercentage = (double(data.size()) / double(res)) * 100.0;
-        mFileSpeed = (double(data.size()) / double(t.elapsed())) * 1000.0;
-        emit fileProgress(data.size(), res, mFilePercentage, mFileSpeed);
-        res = waitResRetry(data, data.size());
-
-        if (mFileShouldCancel) {
-            return QByteArray();
-            break;
+    auto requestChunks = [&]() {
+        const qint32 end = data.isEmpty() ? 1 : qMin(qint32(data.size()) + window, size);
+        while (requested < end) {
+            fileRead(path, requested);
+            requested += chunkSize;
         }
+        timeoutTimer.start(1500);
+    };
+
+    auto retry = [&]() {
+        if (retries == 0 || mFileShouldCancel) {
+            loop.quit();
+            return;
+        }
+
+        retries--;
+        window = qMax(window / 2, 1);
+        requested = data.size();
+        requestChunks();
+    };
+
+    connect(&timeoutTimer, &QTimer::timeout, &loop, retry);
+    connect(this, &Commands::fileReadRx, &loop, [&](qint32 offset, qint32 sizeNow, QByteArray dataNow) {
+        const bool atEnd = offset + dataNow.size() == sizeNow;
+
+        if (offset == data.size() && offset + dataNow.size() <= sizeNow && (atEnd || !dataNow.isEmpty())) {
+            if (data.isEmpty()) {
+                chunkSize = dataNow.size();
+                requested = chunkSize;
+            }
+
+            data.append(dataNow);
+            size = sizeNow;
+            retries = 3;
+            res = atEnd;
+
+            if (res || mFileShouldCancel) {
+                loop.quit();
+                return;
+            }
+
+            mFilePercentage = (double(data.size()) / double(size)) * 100.0;
+            mFileSpeed = (double(data.size()) / double(t.elapsed())) * 1000.0;
+            emit fileProgress(data.size(), size, mFilePercentage, mFileSpeed);
+            requestChunks();
+        } else if (offset + chunkSize == requested) {
+            // Replies come in order, so the missing one is lost when the last one is here
+            retry();
+        }
+    });
+
+    requestChunks();
+    loop.exec();
+
+    if (mFileShouldCancel) {
+        return QByteArray();
     }
 
-    if (res < 0) {
+    if (!res) {
         qWarning() << "Could not read file";
         return QByteArray();
     }
@@ -2559,68 +2580,70 @@ bool Commands::fileBlockWrite(QString path, QByteArray data)
     emit longTransferStarted();
     auto finishedGuard = qScopeGuard([this] { emit longTransferFinished(); });
 
-    auto waitRes = [this]() {
-        bool res = false;
-
-        QEventLoop loop;
-        QTimer timeoutTimer;
-        timeoutTimer.setSingleShot(true);
-        timeoutTimer.start(1500);
-        auto conn = connect(this, &Commands::fileWriteRx,
-                            [&res,&loop]
-                            (qint32 offset, bool ok) {
-            (void)offset;
-            res = ok;
-            loop.quit();
-        });
-
-        connect(&timeoutTimer, SIGNAL(timeout()), &loop, SLOT(quit()));
-        loop.exec();
-        disconnect(conn);
-
-        return res;
-    };
-
-    auto waitResRetry = [waitRes,path,this](qint32 offsetNow, qint32 size, QByteArray dataNow) {
-        fileWrite(path, offsetNow, size, dataNow);
-        auto res = waitRes();
-        int retries = 3;
-        while (!res && retries > 0) {
-            fileWrite(path, offsetNow, size, dataNow);
-            res = waitRes();
-            retries--;
-        }
-        return res;
-    };
-
     const int chunkSize = 384;
-    qint32 size = data.size();
-    int sz = data.size() > chunkSize ? chunkSize : data.size();
+    const qint32 size = data.size();
+    qint32 written = 0;
+    qint32 sent = 0;
+    int window = mSendCan ? 1 : mFileWindow;
+    int retries = 3;
+    bool res = false;
 
+    QEventLoop loop;
+    QTimer timeoutTimer;
     QElapsedTimer t;
     t.start();
 
-    qint32 offset = 0;
-    auto res = waitResRetry(offset, size, data.mid(0, sz));
-    offset += sz;
-    data.remove(0, sz);
-
-    while (res && data.size() > 0) {
-        mFilePercentage = (double(size - data.size()) / double(size)) * 100.0;
-        mFileSpeed = (double(size - data.size()) / double(t.elapsed())) * 1000.0;
-        emit fileProgress(size - data.size(), size, mFilePercentage, mFileSpeed);
-
-        sz = data.size() > chunkSize ? chunkSize : data.size();
-        res = waitResRetry(offset, size, data.mid(0, sz));
-        offset += sz;
-        data.remove(0, sz);
-
-        if (mFileShouldCancel) {
-            return false;
+    auto sendChunks = [&]() {
+        // The first chunk creates the file, so nothing can follow before that has worked
+        const qint32 end = written == 0 ? 1 : qMin(written + window, size);
+        while (sent < end) {
+            fileWrite(path, sent, size, data.mid(sent, chunkSize));
+            sent += chunkSize;
         }
-    }
+        timeoutTimer.start(1500);
+    };
 
-    return res;
+    auto retry = [&]() {
+        if (retries == 0 || mFileShouldCancel) {
+            loop.quit();
+            return;
+        }
+
+        retries--;
+        window = qMax(window / 2, 1);
+        sent = written;
+        sendChunks();
+    };
+
+    connect(&timeoutTimer, &QTimer::timeout, &loop, retry);
+    connect(this, &Commands::fileWriteRx, &loop, [&](qint32 offset, bool ok) {
+        const qint32 end = offset + chunkSize;
+
+        if (ok && end > written && end <= sent) {
+            // The device only takes chunks in order, so everything before this one is written too
+            written = end;
+            retries = 3;
+            res = written >= size;
+
+            if (res || mFileShouldCancel) {
+                loop.quit();
+                return;
+            }
+
+            mFilePercentage = (double(written) / double(size)) * 100.0;
+            mFileSpeed = (double(written) / double(t.elapsed())) * 1000.0;
+            emit fileProgress(written, size, mFilePercentage, mFileSpeed);
+            sendChunks();
+        } else if (!ok && end == sent) {
+            // A lost chunk makes the device refuse all that follow, so wait for the last of them
+            retry();
+        }
+    });
+
+    sendChunks();
+    loop.exec();
+
+    return res && !mFileShouldCancel;
 }
 
 bool Commands::fileBlockMkdir(QString path)

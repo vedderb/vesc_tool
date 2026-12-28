@@ -3282,12 +3282,15 @@ void VescInterface::tcpInputConnected()
     }
 
     mTcpConnected = true;
+    // Only TCP slows down the sender when the device is busy. The buffers of the other links would overflow.
+    mCommands->setFileWindow(24000);
     updateFwRx(false);
 }
 
 void VescInterface::tcpInputDisconnected()
 {
     mTcpConnected = false;
+    mCommands->setFileWindow(1);
     updateFwRx(false);
 }
 

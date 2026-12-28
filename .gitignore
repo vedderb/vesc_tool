@@ -50,6 +50,8 @@ build_android_signed
 *.DS_Store
 
 res/firmwares/*/
+# From update_android_openssl.sh
+/android_openssl
 /build
 
 # Nix output

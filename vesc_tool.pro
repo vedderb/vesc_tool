@@ -164,6 +164,15 @@ android: {
     QMAKE_SUBSTITUTES += manifest
 
     SOURCES += android/ridebridge.cpp
+
+    # Qt does not come with the OpenSSL libraries that HTTPS needs on Android
+    exists($$PWD/android_openssl/version) {
+        for(abi, $$list(arm64-v8a armeabi-v7a)) {
+            ANDROID_EXTRA_LIBS += $$PWD/android_openssl/$$abi/libcrypto_3.so $$PWD/android_openssl/$$abi/libssl_3.so
+        }
+    } else {
+        warning("Run update_android_openssl.sh first, as HTTPS does not work in this build without it")
+    }
 }
 
 TEMPLATE = app

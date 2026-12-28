@@ -8,6 +8,17 @@ set -e
 rm -rf vesc_tool_appdir
 
 python linuxdeployqt6.py/linuxdeployqt6.py -force -qtdir /opt/Qt/6.12.0/gcc_64 -out-dir vesc_tool_appdir $BUILD_DIR -qmlscandir ../
+
+# Libraries that not every distribution has: OpenSSL 3 for HTTPS, and what Qt needs to start on X11. The ones that graphics
+# drivers use too are not here, as the drivers need the ones of the system.
+for lib in libssl.so.3 libcrypto.so.3 libxcb-cursor.so.0 libxcb-icccm.so.4 libxcb-image.so.0 libxcb-keysyms.so.1 \
+           libxcb-render-util.so.0 libxcb-shape.so.0 libxcb-util.so.1 libxcb-xkb.so.1 libxkbcommon.so.0 libxkbcommon-x11.so.0; do
+    path=$(ldconfig -p | awk -v lib=$lib '$1 == lib && /x86-64/ { print $NF; exit }')
+    [ -n "$path" ] || { echo "$lib is not installed"; exit 1; }
+    cp -L "$path" vesc_tool_appdir/$lib
+    patchelf --set-rpath '$ORIGIN' vesc_tool_appdir/$lib
+done
+
 cp original_v.svg vesc_tool_appdir
 cp vesc_tool.desktop vesc_tool_appdir
 cd vesc_tool_appdir

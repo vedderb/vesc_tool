@@ -21,6 +21,7 @@
 #include "lispindex.h"
 #include "lispparser.h"
 #include <QHash>
+#include <QMap>
 #include <QRegularExpression>
 #include <QSet>
 #include <QVector>
@@ -100,6 +101,34 @@ double similarity(const QString &code, const QString &old)
     return both > 0.75 || (numOld >= 10 && same > 0.85 * numOld) ? both : 0.0;
 }
 
+// The start of the line, or of the comment above it that belongs to it
+int withComment(const QString &file, int pos)
+{
+    pos = lineStart(file, pos);
+    while (pos > 0) {
+        const int prev = lineStart(file, pos - 1);
+        if (!file.mid(prev, pos - prev).trimmed().startsWith(';')) {
+            break;
+        }
+        pos = prev;
+    }
+    return pos;
+}
+
+// The text of the line, without the spaces around it
+QString lineAt(const QString &file, int pos)
+{
+    const int start = lineStart(file, pos);
+    return file.mid(start, lineEnd(file, pos) - start).trimmed();
+}
+
+// If there is a comment after the last expression
+bool endsWithComment(const QString &code)
+{
+    const auto forms = formsOf(code);
+    return code.mid(forms.isEmpty() ? 0 : forms.last().end).trimmed().startsWith(';');
+}
+
 // Code with more spaces at the start of its lines, except of the first when that is in a line already
 QString indented(const QString &code, int spaces, bool first = true)
 {
@@ -146,7 +175,7 @@ LispAiEdit LispAiEdit::fromMarked(const QString &text)
     return LispAiEdit(t, 0, 0);
 }
 
-LispAiEdit::Place LispAiEdit::place() const
+LispAiEdit::Place LispAiEdit::place(const QString &code) const
 {
     Place res;
     int pos = qBound(0, from, int(file.size()));
@@ -163,20 +192,51 @@ LispAiEdit::Place LispAiEdit::place() const
 
     for (const auto &f: forms) {
         if (isEndless(f) && pos >= f.end) {
-            res.pos = lineStart(file, f.start);
-            // The comment above the loop belongs to it
-            while (res.pos > 0) {
-                int start = lineStart(file, res.pos - 1);
-                if (!file.mid(start, res.pos - start).trimmed().startsWith(';')) {
-                    break;
-                }
-                res.pos = start;
-            }
-            res.to = res.pos;
+            res.pos = res.to = withComment(file, f.start);
             res.where = Place::Above;
             res.note = QObject::tr("above the main loop at line %1, as code below it never runs").arg(f.line);
             return res;
         }
+    }
+
+    // Code at the top level that uses something further down when it runs goes below that
+    const bool inside = std::any_of(forms.begin(), forms.end(), [&](const Node &f) {
+        return f.start < pos && pos < f.end;
+    });
+    const auto codeForms = formsOf(code);
+    if (!inside && std::any_of(codeForms.begin(), codeForms.end(), [](const Node &c) {
+                                   return symbolAt(c, 0) != "defun"; })) {
+        const QStringList used = LispIndex::symbols(code);
+        for (const auto &f: forms) {
+            if (isEndless(f)) {
+                break;
+            }
+            const QString name = definedName(f);
+            if (f.start >= pos && !name.isEmpty() && used.contains(name.toLower())) {
+                res.where = Place::Below;
+                res.pos = res.to = lineEnd(file, f.end);
+                res.note = QObject::tr("below %1 at line %2, which it uses").arg(name).arg(f.line);
+            }
+        }
+        if (res.where == Place::Below) {
+            return res;
+        }
+    }
+
+    // A comment of several lines at the top level is not split. One with code right below it belongs to that.
+    const auto isComment = [this](int pos) { return pos < file.size() && lineAt(file, pos).startsWith(';'); };
+    int below = lineEnd(file, pos) + 1;
+    if (!inside && isComment(pos) && isComment(below)) {
+        const int line = file.left(withComment(file, pos)).count('\n') + 1;
+        while (isComment(below)) {
+            below = lineEnd(file, below) + 1;
+        }
+        const bool alone = below >= file.size() || lineAt(file, below).isEmpty();
+        res.where = alone ? Place::Below : Place::Above;
+        res.pos = res.to = alone ? qMin(lineEnd(file, qMin(below, int(file.size()))), int(file.size())) : withComment(file, pos);
+        res.note = alone ? QObject::tr("below the comment at line %1").arg(line) :
+                           QObject::tr("above the comment at line %1").arg(line);
+        return res;
     }
 
     // A line is not split, so the code goes below the one with the cursor when there is something before that
@@ -267,6 +327,7 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
         bool drop = false;
         bool above = false;
         bool aboveConst = false;
+        int before = -1; // An expression of the file whose new version uses it, so it has to be above that
     };
     QVector<Piece> pieces;
     int start = 0;
@@ -326,6 +387,24 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
         }
     }
 
+    // The place can be further down than what is replaced. A new definition that the new version of an expression or
+    // another definition above that uses goes above it then, as it would come too late at the place.
+    for (int i = pieces.size() - 1; i >= 0; i--) {
+        const QString name = definedName(codeForms.at(i));
+        if (pieces.at(i).replaces >= 0 || name.isEmpty()) {
+            continue;
+        }
+        const int goesTo = pieces.at(i).aboveConst ? constStart : codePos;
+        for (int k = 0; k < pieces.size(); k++) {
+            const int form = pieces.at(k).drop ? -1 : qMax(pieces.at(k).replaces, pieces.at(k).before);
+            if (k != i && form >= 0 && forms.at(form).start < goesTo &&
+                    (pieces.at(i).before < 0 || form < pieces.at(i).before) &&
+                    LispIndex::symbols(pieces.at(k).text).contains(name.toLower())) {
+                pieces[i].before = form;
+            }
+        }
+    }
+
     // What goes to the place, all of the code when nothing goes to another place
     QString rest;
     int restLine = 1;
@@ -335,6 +414,7 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
     int belowLine = 1;
     QString aboveConst;
     int aboveConstLine = 1;
+    QMap<int, Part> before; // For the expressions that it goes above
     bool split = false;
     // The piece that is a new version of the expression around the place. The rest of the code then goes above and
     // below that as it is in the code, so that a call of a function stays below it.
@@ -355,15 +435,10 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
             const Node &f = forms.at(p.replaces);
             Part part{f.start, f.end, p.text, p.line};
             // The comments above it and in its line are in the new one again
-            int s = lineStart(file, f.start);
+            const int s = lineStart(file, f.start);
             if (p.text.startsWith(';') && file.mid(s, f.start - s).trimmed().isEmpty()) {
-                while (s > 0) {
-                    int prev = lineStart(file, s - 1);
-                    if (!file.mid(prev, s - prev).trimmed().startsWith(';')) {
-                        break;
-                    }
-                    part.from = s = prev;
-                }
+                const int first = withComment(file, f.start);
+                part.from = first < s ? first : f.start;
             }
             if (!p.text.endsWith(')') && file.mid(f.end, lineEnd(file, f.end) - f.end).trimmed().startsWith(';')) {
                 part.to = lineEnd(file, f.end);
@@ -372,6 +447,13 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
             QString name = definedName(f);
             notes.append(name.isEmpty() ? QObject::tr("replaces the %1 at line %2").arg(symbolAt(f, 0)).arg(f.line) :
                                           QObject::tr("replaces %1 at line %2").arg(name).arg(f.line));
+        } else if (p.before >= 0) {
+            const int pos = withComment(file, forms.at(p.before).start);
+            if (!before.contains(p.before)) {
+                before.insert(p.before, {pos, pos, QString(), p.line});
+                notes.append(QObject::tr("new definitions above line %1, which uses them").arg(file.left(pos).count('\n') + 1));
+            }
+            before[p.before].text += p.text + (p.text.contains('\n') ? "\n\n" : "\n");
         } else if (split && p.replaces < 0) {
             const bool isBelow = aroundNew >= 0 && i > aroundNew && !p.aboveConst;
             const bool isAbove = !isBelow && !p.aboveConst && (p.above || aroundNew >= 0);
@@ -387,15 +469,10 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
         }
     }
 
+    res.append(before.values());
+
     if (!above.isEmpty()) {
-        int pos = lineStart(file, forms.at(around).start);
-        while (pos > 0) {
-            int prev = lineStart(file, pos - 1);
-            if (!file.mid(prev, pos - prev).trimmed().startsWith(';')) {
-                break;
-            }
-            pos = prev;
-        }
+        int pos = withComment(file, forms.at(around).start);
         // Parts are not in each other
         for (const auto &p: res) {
             if (p.from < pos && pos < p.to) {
@@ -421,11 +498,18 @@ QList<LispAiEdit::Part> LispAiEdit::parts(const QString &codeIn, QString *where)
 
     if (!rest.isEmpty()) {
         if (hasSelection()) {
-            // The indentation of the line stays before the first line
-            res.append({from, to, indented(rest, indentOf(file, from), false), restLine});
+            // The indentation of the line stays before the first line. A comment at the end takes the place of the one
+            // in the line, and other code after it goes on a line of its own.
+            QString text = indented(rest, indentOf(file, from), false);
+            const QString after = file.mid(to, lineEnd(file, to) - to).trimmed();
+            const bool comment = !after.isEmpty() && endsWithComment(rest);
+            if (comment && !after.startsWith(';')) {
+                text += "\n" + QString(indentOf(file, from), ' ');
+            }
+            res.append({from, comment && after.startsWith(';') ? lineEnd(file, to) : to, text, restLine});
             notes.append(QObject::tr("replaces the selected code"));
         } else {
-            auto p = place();
+            auto p = place(rest);
             QString text = indented(rest, p.indent);
             if (p.where == Place::Below) {
                 text.prepend('\n');

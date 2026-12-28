@@ -92,7 +92,8 @@ private:
         int indent = 0;
         QString note;
     };
-    Place place() const;
+    // code is what goes there, when it is known
+    Place place(const QString &code = QString()) const;
 };
 
 #endif // LISPAIEDIT_H

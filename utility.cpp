@@ -1841,19 +1841,22 @@ QString Utility::strCrc32(QString str)
     return QString::number(crc);
 }
 
-QString Utility::makeDir(QString path)
+QString Utility::makeDir(QString path, bool create)
 {
     // A relative path is from the folder the tool was started in. That can be one that cannot
     // be written, such as / when it is opened from Finder, then it goes in Documents/VESC Tool.
-    // An Android content:// folder is not relative, even if Qt says so.
+    // An Android content:// folder is not relative, even if Qt says so. Without create it only gives
+    // the folder, for listing what is in it.
     QDir dir(path);
-    if (dir.exists() || dir.mkpath(".") || !dir.isRelative() || path.contains("://")) {
+    if (dir.exists() || (create && dir.mkpath(".")) || !dir.isRelative() || path.contains("://")) {
         return path;
     }
 
     path = QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) +
                            "/VESC Tool/" + path);
-    QDir().mkpath(path);
+    if (create) {
+        QDir().mkpath(path);
+    }
     return path;
 }
 

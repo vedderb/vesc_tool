@@ -4676,7 +4676,7 @@ void VescInterface::searchConfig(bool isMc, quint32 signature)
 void VescInterface::downloadConfigs()
 {
     auto manager = new QNetworkAccessManager(this);
-    QNetworkRequest request(QUrl(Urls::configs));
+    QNetworkRequest request{QUrl(Urls::configs)};
     request.setTransferTimeout(10000);
     QNetworkReply *reply = manager->get(request);
     connect(reply, &QNetworkReply::finished, this, [this, manager, reply]() {

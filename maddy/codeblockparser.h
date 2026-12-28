@@ -6,6 +6,7 @@
 
 // -----------------------------------------------------------------------------
 
+#include <algorithm>
 #include <functional>
 #include <string>
 #include <regex>
@@ -78,7 +79,7 @@ public:
     static bool
     IsStartingLine(const std::string& line)
     {
-        static std::regex re("^(?:`){3}(.*)$");
+        static std::regex re("^[ \\t]*(?:`){3}[^`]*$");
         return std::regex_match(line, re);
     }
 
@@ -92,6 +93,12 @@ public:
     IsFinished() const override
     {
         return this->isFinished;
+    }
+
+    bool
+    IsInCode() const override
+    {
+        return this->isStarted && !this->isFinished;
     }
 
 protected:
@@ -111,14 +118,16 @@ protected:
     parseBlock(std::string& line) override
     {
         if (!this->isStarted) {
-            this->language = QString::fromStdString(line.substr(3)).trimmed();
+            this->indentation = getIndentationWidth(line);
+            this->language = QString::fromStdString(line.substr(this->indentation + 3)).trimmed();
             this->isStarted = true;
             line = "";
             return;
         }
 
         if (QString::fromStdString(line).trimmed() != "```") {
-            this->code.append(QString::fromStdString(line));
+            // Without the spaces that the start of the block has too
+            this->code.append(QString::fromStdString(line.substr(std::min(this->indentation, getIndentationWidth(line)))));
             line = "";
             return;
         }
@@ -136,6 +145,7 @@ protected:
 private:
     bool isStarted;
     bool isFinished;
+    uint32_t indentation = 0;
     QString language;
     QStringList code;
 
@@ -143,7 +153,11 @@ private:
     QString
     codeToHtml() const
     {
-        bool isLisp = this->language == "lisp" || this->language == "clj";
+        // Language models use other names too, or leave it out
+        static const QStringList lisp = {"clj", "lisp", "lispbm", "lbm", "clojure", "scheme"};
+        const QString first = this->code.value(0);
+        const bool isLisp = lisp.contains(this->language.toLower()) ||
+                (this->language.isEmpty() && (first.startsWith('(') || first.startsWith(';')));
         QSyntaxStyle *syntaxStyle = Utility::isDarkMode() ?
                     QSyntaxStyle::darkStyle() : QSyntaxStyle::defaultStyle();
         QString html;

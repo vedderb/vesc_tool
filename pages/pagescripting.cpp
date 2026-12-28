@@ -785,6 +785,7 @@ void PageScripting::on_openQmluiHwButton_clicked()
     if (mVesc && mVesc->isPortConnected() && mVesc->qmlHwLoaded()) {
         if (ui->mainEdit->codeEditor()->toPlainText().isEmpty()) {
             ui->mainEdit->codeEditor()->setPlainText(mVesc->qmlHw());
+            ui->mainEdit->setFileNow("");
             ui->fileTabs->setTabText(ui->fileTabs->indexOf(ui->mainEdit), "VESC Hw");
         } else {
             createEditorTab("VESC Hw", mVesc->qmlHw());
@@ -800,6 +801,7 @@ void PageScripting::on_openQmluiAppButton_clicked()
     if (mVesc && mVesc->isPortConnected() && mVesc->qmlAppLoaded()) {
         if (ui->mainEdit->codeEditor()->toPlainText().isEmpty()) {
             ui->mainEdit->codeEditor()->setPlainText(mVesc->qmlApp());
+            ui->mainEdit->setFileNow("");
             ui->fileTabs->setTabText(ui->fileTabs->indexOf(ui->mainEdit), "VESC App");
         } else {
             createEditorTab("VESC App", mVesc->qmlApp());

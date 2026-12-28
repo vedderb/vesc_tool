@@ -19,6 +19,7 @@
 
 #include "lispprogramdialog.h"
 #include "lisptools/lispindex.h"
+#include "llm/llm.h"
 #include "utility.h"
 #include <QDialogButtonBox>
 #include <QFile>
@@ -183,7 +184,7 @@ struct LispProgramDialog::Check {
 };
 
 LispProgramDialog::LispProgramDialog(ScriptEditor *editor, CodeLoader *loader, QWidget *parent) :
-    QDialog(parent), mEditor(editor), mLoader(loader), mSpelling(new Spelling(this))
+    QDialog(parent), mEditor(editor), mLoader(loader), mSpelling(Llm::newSpelling(this))
 {
     const QString file = QFileInfo(editor->fileNow()).fileName();
     setWindowTitle(file.isEmpty() ? tr("Check Program") : tr("Check Program: %1").arg(file));

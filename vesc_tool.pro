@@ -301,6 +301,10 @@ ios: !lispbm: CONFIG += no_lispbm
 }
 include(lispBM/lbmc.pri)
 include(lisptools/lisptools.pri)
+# The language model that answers questions about the help, writes LispBM code and checks spelling. CONFIG += no_llm leaves
+# it out with all that is only there for it, which is always so in the mobile builds, as their interface does not use it.
+build_mobile: CONFIG += no_llm
+include(llm/llm.pri)
 include(QCodeEditor/qcodeeditor.pri)
 include(esp32/esp32.pri)
 include(display_tool/display_tool.pri)

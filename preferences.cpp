@@ -26,6 +26,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include "lisptools/lisptrial.h"
+#include "llm/llm.h"
 #include "utility.h"
 #include "widgets/cachemanager.h"
 #include "widgets/helplog.h"
@@ -83,6 +84,12 @@ Preferences::Preferences(QWidget *parent) :
 
     ui->spellingBox->addItem(tr("Off"), Spelling::NoCheck);
     ui->spellingBox->addItem(tr("Dictionary"), Spelling::WithDictionary);
+    if (Llm::isBuilt()) {
+        ui->spellingBox->addItem(tr("Dictionary and Language Model"), Spelling::WithModel);
+        ui->spellingHint->setText(ui->spellingHint->text() + " " +
+                                  tr("The language model finds mistakes in the grammar too. It is only used while it runs, "
+                                     "and when it is on a server the comments are sent there."));
+    }
     // Without the model its choice is the dictionary
     ui->spellingBox->setCurrentIndex(qMin(int(Spelling::mode()), ui->spellingBox->count() - 1));
     connect(ui->spellingBox, QOverload<int>::of(&QComboBox::activated), this, [this]() {
@@ -93,6 +100,10 @@ Preferences::Preferences(QWidget *parent) :
                                                tr("Export as Text..."),
                                                QOverload<QWidget*, QString*>::of(&HelpLog::exportText)));
 
+    if (auto log = Llm::newLogGroup()) {
+        ui->feedbackPageLayout->insertWidget(1, log);
+    }
+
     connect(ui->sectionList, &QListWidget::currentRowChanged, this, &Preferences::showPage);
     connect(ui->closeButton, &QPushButton::clicked, this, &Preferences::close);
     // The pages from the layout file leave the stack for one of these, so that the rows of both are the same
@@ -100,6 +111,9 @@ Preferences::Preferences(QWidget *parent) :
     setPage(addPage(Connection, tr("Connection"), "icons/Connected-96.png"), ui->connectionPage);
     setPage(addPage(Folders, tr("Folders"), "icons/Open Folder-96.png"), ui->foldersPage);
     setPage(addPage(Scripting, tr("Scripting"), "icons/Console-96.png"), ui->scriptingPage);
+    if (Llm::isBuilt()) {
+        addPage(LanguageModel, tr("Language Model"), "icons/Electronics-96.png", &Llm::newModelPage);
+    }
     setPage(addPage(Feedback, tr("Feedback and Logs"), "icons/icons8-edit-96.png"), ui->feedbackPage);
     addPage(CachedFiles, tr("Cached Files"), "icons/Download-96.png", [this]() { return new CacheManager(mVesc); });
     ui->sectionList->setFixedWidth(ui->sectionList->sizeHintForColumn(0) + 2 * ui->sectionList->frameWidth());

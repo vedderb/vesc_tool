@@ -169,6 +169,7 @@ private slots:
     void on_canList_currentRowChanged(int currentRow);
     void on_actionPreferences_triggered();
     void on_actionMotorCalculator_triggered();
+    void on_actionLanguageModel_triggered();
     void on_actionRestartLispBM_triggered();
     void on_actionCachedFiles_triggered();
     void on_actionUpdateDocumentation_triggered();

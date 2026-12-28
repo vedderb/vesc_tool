@@ -38,6 +38,7 @@
 #endif
 #include "lisptools/lispcli.h"
 #include "lisptools/lispserver.h"
+#include "llm/llm.h"
 #include "widgets/helpcli.h"
 #include "widgets/helpserver.h"
 
@@ -321,6 +322,9 @@ static void showHelp()
     qDebug() << "--lispRun [file or optFile:code] : Run a LispBM file for a moment in a simulation, or code after what the file defines, and print what it prints, gives and sends.";
     qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
     qDebug() << "--helpServer [port] : Serve the documentation, the glossary, the help texts of the settings, the FAQ of VESC Labs, and the search of the help panel as JSON over HTTP on [port], for a website.";
+    for (const auto &o: Llm::options()) {
+        qDebug().noquote() << QString("%1 [%2] : %3").arg(o.name, o.argument, o.help);
+    }
 }
 
 #ifdef Q_OS_LINUX
@@ -665,6 +669,8 @@ int main(int argc, char *argv[])
     QString lispRunCode = "";
     QString helpSearchQuery = "";
     QString helpServerPort = "";
+    const auto llmHelp = Llm::options();
+    QMap<QString, QString> llmOptions;
     // The options that only set a text
     const QMap<QString, QString*> textOptions = {{"--lispCheck", &lispCheckPath},
                                                  {"--lispDoc", &lispDocNames},
@@ -1139,13 +1145,18 @@ int main(int argc, char *argv[])
             found = true;
         }
 
-        if (textOptions.contains(str)) {
+        const bool isLlm = std::any_of(llmHelp.begin(), llmHelp.end(), [&str](const auto &o) { return o.name == str; });
+        if (isLlm || textOptions.contains(str)) {
             i++;
             if (i >= args.size()) {
                 qCritical() << "No argument specified";
                 return 1;
             }
-            *textOptions.value(str) = args.at(i);
+            if (isLlm) {
+                llmOptions.insert(str, args.at(i));
+            } else {
+                *textOptions.value(str) = args.at(i);
+            }
             found = true;
         }
 
@@ -1199,6 +1210,10 @@ int main(int argc, char *argv[])
 
     if (!helpSearchQuery.isEmpty()) {
         return HelpCli::run(argc, argv, helpSearchQuery);
+    }
+
+    if (!llmOptions.isEmpty()) {
+        return Llm::run(argc, argv, llmOptions);
     }
 
     if (lispServer) {

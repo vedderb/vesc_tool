@@ -18,6 +18,7 @@
     */
 
 #include "spellcheck.h"
+#include "llm/llm.h"
 #include "lisptools/lispindex.h"
 #include "utility.h"
 #include <QHelpEvent>
@@ -33,7 +34,7 @@ static const int kMaxFound = 100;
 static const int kTypedTime = 1500;
 
 SpellCheck::SpellCheck(QPlainTextEdit *edit, Spelling::Type type) :
-    QObject(edit), mEdit(edit), mType(type), mSpelling(new Spelling(this))
+    QObject(edit), mEdit(edit), mType(type), mSpelling(Llm::newSpelling(this))
 {
     edit->installEventFilter(this);
     edit->viewport()->installEventFilter(this);

@@ -55,6 +55,11 @@ inline constexpr char mapTilesHiRes[] = "http://c.osm.rrze.fau.de/osmhd"; // Als
 // Connects to devices that are somewhere else, only when that is chosen. Another server can be set.
 inline constexpr char tcpHub[] = "veschub.vedder.se";
 
+// The language model and the program that runs it, when they are downloaded in the preferences. All else works without
+// them, and a server or a file from the computer can be used instead.
+inline constexpr char languageModels[] = "https://huggingface.co/unsloth/";
+inline constexpr char languageModelServer[] = "https://github.com/ggml-org/llama.cpp/releases/download/";
+
 }
 
 #endif // URLS_H

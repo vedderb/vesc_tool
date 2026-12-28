@@ -37,6 +37,7 @@
 #include "widgets/experimentplot.h"
 #include "widgets/helpdialog.h"
 #include "widgets/motorcalculator.h"
+#include "llm/llm.h"
 #include "widgets/helppanel.h"
 #include "widgets/scripteditor.h"
 #include "utility.h"
@@ -305,7 +306,9 @@ MainWindow::MainWindow(QWidget *parent) :
     alignNumbers(ui->dutyBox, ui->currentBox);
     alignNumbers(ui->posBox, ui->speedBox);
 
-    auto helpPanel = new HelpPanel(this);
+    ui->actionLanguageModel->setVisible(Llm::isBuilt());
+
+    auto helpPanel = Llm::newHelpPanel(this);
     helpPanel->setVesc(mVesc);
     connect(helpPanel, &HelpPanel::updateRequested, ui->actionUpdateDocumentation, &QAction::trigger);
     addDockWidget(Qt::RightDockWidgetArea, helpPanel);
@@ -2600,6 +2603,11 @@ void MainWindow::on_actionPreferences_triggered()
 void MainWindow::on_actionMotorCalculator_triggered()
 {
     (new MotorCalculator(mVesc->mcConfig(), this))->show();
+}
+
+void MainWindow::on_actionLanguageModel_triggered()
+{
+    Preferences::showSection(Preferences::LanguageModel);
 }
 
 void MainWindow::on_actionParameterEditorInfo_triggered()

@@ -39,6 +39,7 @@
 #include <cmath>
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
+#include "llm/llm.h"
 #include "fwarchive.h"
 #include "utility.h"
 #include "urls.h"
@@ -4767,6 +4768,7 @@ static QString cachedFileDescription(const QString &name)
         {"conf_cache", QObject::tr("Motor and app configurations of devices")},
         {"osm_tiles", QObject::tr("Map tiles")},
         {"img", QObject::tr("Images in package descriptions")},
+        {"llm", QObject::tr("Language model")},
     };
 
     if (names.contains(name)) {
@@ -4789,6 +4791,11 @@ QVariantList VescInterface::cachedFiles()
     QFileInfo img(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/img");
     if (img.exists()) {
         files.append(img);
+    }
+    // In another place than the rest on Windows
+    QFileInfo llm(Llm::dataDir());
+    if (llm.exists() && llm.absolutePath() != QFileInfo(dataDir).absoluteFilePath()) {
+        files.append(llm);
     }
 
     QVariantList res;
@@ -4830,7 +4837,9 @@ bool VescInterface::removeCachedFile(QString path)
         FwArchive::instance()->unload();
     }
 
-    bool res = fi.isDir() ? QDir(path).removeRecursively() : QFile::remove(path);
+    // The server that runs the language model has to stop first
+    bool res = fi.fileName() == "llm" ? Llm::removeData(path) :
+                                        fi.isDir() ? QDir(path).removeRecursively() : QFile::remove(path);
 
     if (fi.fileName() == "firmware") {
         emit FwArchive::instance()->changed();

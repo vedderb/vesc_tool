@@ -509,8 +509,9 @@ QWidget *LlmModels::moreSettings()
     connect(mCFunctions, &QCheckBox::clicked, this, &LlmModels::save);
 
     mSpelling = new QCheckBox(tr("Check the spelling of comments and package descriptions"));
-    mSpelling->setToolTip(tr("Adds Check Spelling to the right-click menu of the editors. The Lisp Assistant and the help "
-                             "have priority, and stop a check."));
+    mSpelling->setToolTip(tr("What you type is checked after a short pause when the model is running. Check Spelling in the "
+                             "right-click menu checks everything, and Check Program checks all files of a program. The Lisp "
+                             "Assistant and the help go first."));
     mSpelling->setChecked(s.value("lispAi/spelling", true).toBool());
     connect(mSpelling, &QCheckBox::clicked, this, &LlmModels::save);
 

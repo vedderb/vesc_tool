@@ -300,6 +300,8 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
         }
     });
 
+    mSpellCheck = new SpellCheck(ui->codeEdit, LlmSpelling::LispBM);
+    connect(mSpellCheck, &SpellCheck::markersChanged, this, &ScriptEditor::showMarkers);
     ui->codeEdit->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->codeEdit, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
         QMenu *menu = ui->codeEdit->createStandardContextMenu(pos);
@@ -315,11 +317,7 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
                 ui->codeEdit->insertPlainText(res.lisp);
             });
         }
-        if (SpellCheck::isEnabled()) {
-            if (!mSpellCheck) {
-                mSpellCheck = new SpellCheck(ui->codeEdit, mIsModeLisp ? SpellCheck::LispBM : SpellCheck::Qml);
-                connect(mSpellCheck, &SpellCheck::markersChanged, this, &ScriptEditor::showMarkers);
-            }
+        if (LlmSpelling::isEnabled()) {
             mSpellCheck->addToMenu(menu, pos);
         }
         menu->exec(ui->codeEdit->viewport()->mapToGlobal(pos));
@@ -406,6 +404,7 @@ void ScriptEditor::setModeQml()
     ui->codeEdit->setHighlighter(new QmlHighlighter);
     ui->codeEdit->setCompleter(new QVescCompleter);
     ui->codeEdit->setHighlightBlocks(false);
+    mSpellCheck->setType(LlmSpelling::Qml);
     mIsModeLisp = false;
 }
 
@@ -573,10 +572,7 @@ void ScriptEditor::updateMarkers()
 
 void ScriptEditor::showMarkers()
 {
-    auto markers = mMarkers;
-    if (mSpellCheck) {
-        markers += mSpellCheck->markers();
-    }
+    auto markers = mMarkers + mSpellCheck->markers();
     if (mRunButton->isVisible() && mRunButton->underMouse()) {
         // What the button runs
         QTextEdit::ExtraSelection m;

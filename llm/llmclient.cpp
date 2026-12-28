@@ -310,7 +310,9 @@ void LlmClient::checkHealth()
         } else if (!reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid()) {
             // Nothing answers there. A server that is loading its model answers with an error, and is waited for.
 #ifndef Q_OS_IOS
-            if (!mServer || mServer->state() == QProcess::NotRunning) {
+            if (!mStartsServer) {
+                fail(tr("The language model is not running."));
+            } else if (!mServer || mServer->state() == QProcess::NotRunning) {
                 startServerAndSend();
             }
 #endif
@@ -644,7 +646,7 @@ void LlmClient::send()
 
 void LlmClient::log(const QString &error) const
 {
-    if (!LlmLog::enabled()) {
+    if (!LlmLog::enabled() || mGivesWay) {
         return;
     }
     const QString local = LlmLocal::used().id;

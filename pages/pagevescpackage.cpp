@@ -78,16 +78,14 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
         mDescriptionUpdated = true;
     });
 
+    mSpellCheck = new SpellCheck(ui->descriptionEdit, LlmSpelling::Markdown);
+    connect(mSpellCheck, &SpellCheck::markersChanged, this, [this]() {
+        ui->descriptionEdit->setExtraSelections(mSpellCheck->markers());
+    });
     ui->descriptionEdit->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->descriptionEdit, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
         QMenu *menu = ui->descriptionEdit->createStandardContextMenu(pos);
-        if (SpellCheck::isEnabled()) {
-            if (!mSpellCheck) {
-                mSpellCheck = new SpellCheck(ui->descriptionEdit, SpellCheck::Markdown);
-                connect(mSpellCheck, &SpellCheck::markersChanged, this, [this]() {
-                    ui->descriptionEdit->setExtraSelections(mSpellCheck->markers());
-                });
-            }
+        if (LlmSpelling::isEnabled()) {
             mSpellCheck->addToMenu(menu, pos);
         }
         menu->exec(ui->descriptionEdit->viewport()->mapToGlobal(pos));

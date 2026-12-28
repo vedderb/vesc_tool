@@ -23,59 +23,32 @@
 #include <QObject>
 #include <QSet>
 #include <QTextEdit>
+#include <QTimer>
 #include <QVector>
+#include "llm/llmspelling.h"
 
-class LlmClient;
 class QLabel;
 class QMenu;
 class QPlainTextEdit;
 
-// Checks the spelling and grammar of the comments in code, or of a text in Markdown, with the language model. It is only
-// done when it is asked for, and it changes nothing by itself: what it finds is underlined, with the suggestion in the
-// tooltip and in the menu.
+// The spelling check in an editor. A comment that was typed is checked after a pause when there is a model that answers,
+// and the whole text or a selection when it is asked for. It changes nothing by itself: what it finds is underlined, with
+// the suggestion in the tooltip and in the menu, and the message in the corner goes from one to the next.
 class SpellCheck : public QObject
 {
     Q_OBJECT
 
 public:
-    enum Type { LispBM, Qml, Markdown };
+    SpellCheck(QPlainTextEdit *edit, LlmSpelling::Type type);
 
-    // A comment or a paragraph in one line, and where each character of it is in the document, or -1 for what stays as it
-    // is, such as code
-    struct Text {
-        QString text;
-        QVector<int> pos;
-        // Its place while it is checked, and where it started and what was there before
-        QTextCursor place;
-        int start = 0;
-        QString before;
-    };
-
-    struct Suggestion {
-        int start = 0;
-        int end = 0;
-        QString right;
-    };
-
-    SpellCheck(QPlainTextEdit *edit, Type type);
-    ~SpellCheck();
-
-    // The setting in the window of the language model
-    static bool isEnabled();
-
+    void setType(LlmSpelling::Type type) { mType = type; }
     // For the menu of the editor: what can be done with the suggestion at pos, and starting or stopping the check
     void addToMenu(QMenu *menu, const QPoint &pos);
     // The underlines, for the extra selections of the editor
     QList<QTextEdit::ExtraSelection> markers() const;
 
-    // What there is to check in a document, what the model is asked about it, and what it suggests. Names are the words
-    // that are used in the code, which are not spelled wrong.
-    static QVector<Text> texts(const QString &doc, Type type, QSet<QString> *names);
-    static QString systemMessage();
-    static QString userMessage(const QVector<Text> &texts);
-    static QVector<Suggestion> suggestions(const QString &answer, const QVector<Text> &texts, const QSet<QString> &names);
-
 public slots:
+    // Checks the selection, or everything when nothing is selected
     void start();
     void stop();
 
@@ -93,23 +66,44 @@ private:
         QString right;
     };
 
-    QPlainTextEdit *mEdit;
-    Type mType;
-    QLabel *mLabel = nullptr;
-    QVector<Found> mFound;
-    // What is left to check of the document as it was at the start, and what the model has now
-    QVector<Text> mTexts;
-    QVector<Text> mAsked;
-    QSet<QString> mNames;
-    QString mAnswer;
-    int mTotal = 0;
+    // Where a text is while it is checked, and where it started and what was there before
+    struct Place {
+        QTextCursor cursor;
+        int start = 0;
+        QString before;
+    };
 
-    static LlmClient *client();
-    void next();
-    bool isEnough() const;
-    void answered(const QString &text);
-    void done(const QString &text);
-    void showLabel(const QString &text);
+    QPlainTextEdit *mEdit;
+    LlmSpelling::Type mType;
+    LlmSpelling mSpelling;
+    QVector<Place> mPlaces;
+    QVector<Found> mFound;
+    // What is not suggested again: the words and what they should be
+    QSet<QPair<QString, QString>> mIgnored;
+
+    // The lines that were typed in since the last check, and if it runs because of them
+    QTextCursor mTyped;
+    QTimer mTypedTimer;
+    QStringList mLastTyped;
+    bool mIsTyped = false;
+
+    QLabel *mLabel = nullptr;
+    // If the message is the one with the suggestions
+    bool mShowsFound = false;
+
+    void changed();
+    void addTyped(int from, int to);
+    void checkTyped();
+    void check(int from, int to, bool typed);
+    void answered(int first, int num, const QVector<LlmSpelling::Suggestion> &found);
+    void done(LlmSpelling::Result result, const QString &error);
+    void replace(int i);
+    void ignore(int i);
+    void goToNext();
+    int selected() const;
+    void updateFound();
+    void updateMessage();
+    void showLabel(const QString &text, int time = 0);
     void placeLabel();
     int foundAt(const QPoint &pos) const;
 };

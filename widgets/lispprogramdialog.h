@@ -26,11 +26,12 @@
 #include <QTabWidget>
 #include <QTimer>
 #include "codeloader.h"
+#include "llm/llmspelling.h"
 #include "scripteditor.h"
 
 class LispRowView;
 
-// What is wrong in the files of a LispBM program, and what its functions compile to
+// What is wrong in the files of a LispBM program, what its functions compile to, and the spelling in its comments
 class LispProgramDialog : public QDialog
 {
     Q_OBJECT
@@ -51,15 +52,25 @@ private:
     QLabel *mBytecodeInfo;
     LispRowView *mBytecode;
     bool mBytecodeDone = false;
+    QLabel *mSpellingInfo = nullptr; // Only when the spelling check is on
+    LispRowView *mSpellings = nullptr;
+    bool mSpellingDone = false;
 
     // The files are checked one by one, so that a large program does not block the window
     struct Check;
     QSharedPointer<Check> mCheck;
     QTimer mCheckTimer;
 
+    LlmSpelling mSpelling;
+
     void refresh();
     void checkNext();
     void showBytecode();
+    void checkSpelling();
+    void spellingAnswered(const QVector<LlmSpelling::Suggestion> &found);
+    void spellingDone(LlmSpelling::Result result, const QString &error);
+    QString codeOf(int file) const;
+    QString nameOf(int file) const;
 };
 
 #endif // LISPPROGRAMDIALOG_H

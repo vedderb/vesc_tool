@@ -70,7 +70,7 @@ private:
     VescPackage mCurrentPkg;
     bool mDescriptionUpdated;
     QTimer *mPreviewTimer;
-    SpellCheck *mSpellCheck = nullptr; // Made when the menu of the description is opened the first time
+    SpellCheck *mSpellCheck;
 
     void packageSelected(VescPackage pkg);
 

@@ -18,6 +18,8 @@
     */
 
 #include "lispprogramdialog.h"
+#include "lisptools/lispindex.h"
+#include "llm/llmmodels.h"
 #include "utility.h"
 #include <QDialogButtonBox>
 #include <QFile>
@@ -60,6 +62,16 @@ public:
 QString count(int num, const QString &what)
 {
     return QString("%1 %2%3").arg(num).arg(what, num == 1 ? "" : "s");
+}
+
+// A line with those before and after it
+QString around(const QStringList &lines, int line)
+{
+    QString res;
+    for (int n = qMax(1, line - 3);n <= qMin(int(lines.size()), line + 3);n++) {
+        res += QString("\n%1 %2  %3").arg(n == line ? ">" : " ").arg(n, 5).arg(lines.at(n - 1));
+    }
+    return res;
 }
 
 } // namespace
@@ -159,10 +171,20 @@ struct LispProgramDialog::Check {
     int errors = 0;
     int warnings = 0;
     QList<Row> groups;
+
+    // The comments of all files are checked in one go, and this is where they are from
+    struct SpellingFile {
+        QStringList lines;
+        QVector<int> lineStarts;
+        int firstText = 0;
+        Row group;
+    };
+    QList<SpellingFile> spellingFiles;
+    int spellings = 0;
 };
 
 LispProgramDialog::LispProgramDialog(ScriptEditor *editor, CodeLoader *loader, QWidget *parent) :
-    QDialog(parent), mEditor(editor), mLoader(loader)
+    QDialog(parent), mEditor(editor), mLoader(loader), mSpelling(nullptr)
 {
     const QString file = QFileInfo(editor->fileNow()).fileName();
     setWindowTitle(file.isEmpty() ? tr("Check Program") : tr("Check Program: %1").arg(file));
@@ -188,6 +210,19 @@ LispProgramDialog::LispProgramDialog(ScriptEditor *editor, CodeLoader *loader, Q
     mProblemInfo = addTab(tr("Problems"), mProblems);
     mBytecode = new LispRowView(Qt::Horizontal, {tr("Function"), tr("Line"), tr("Result")}, 2, goTo);
     mBytecodeInfo = addTab(tr("Bytecode"), mBytecode);
+    if (LlmSpelling::isEnabled()) {
+        mSpellings = new LispRowView(Qt::Vertical, {tr("Suggestion"), tr("Line"), tr("Comment")}, 2, goTo);
+        mSpellingInfo = addTab(tr("Spelling"), mSpellings);
+        connect(mSpellingInfo, &QLabel::linkActivated, this, [this]() { LlmModels::open(this); });
+        connect(&mSpelling, &LlmSpelling::progress, this, [this](int percent) {
+            mSpellingInfo->setText(tr("Checking the spelling in the comments of %1, %2 %...").
+                                   arg(count(mCheck->spellingFiles.size(), "file")).arg(percent));
+        });
+        connect(&mSpelling, &LlmSpelling::answered, this, [this](int, int, const QVector<LlmSpelling::Suggestion> &found) {
+            spellingAnswered(found);
+        });
+        connect(&mSpelling, &LlmSpelling::done, this, &LispProgramDialog::spellingDone);
+    }
 
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
     auto refreshButton = buttons->addButton(tr("Refresh"), QDialogButtonBox::ActionRole);
@@ -195,6 +230,7 @@ LispProgramDialog::LispProgramDialog(ScriptEditor *editor, CodeLoader *loader, Q
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(refreshButton, &QPushButton::clicked, this, &LispProgramDialog::refresh);
     connect(mTabs, &QTabWidget::currentChanged, this, &LispProgramDialog::showBytecode);
+    connect(mTabs, &QTabWidget::currentChanged, this, &LispProgramDialog::checkSpelling);
     connect(&mCheckTimer, &QTimer::timeout, this, &LispProgramDialog::checkNext);
 
     auto layout = new QVBoxLayout(this);
@@ -208,11 +244,36 @@ void LispProgramDialog::refresh()
     if (!mEditor) {
         return;
     }
+    mSpelling.stop();
     mCheck.reset(new Check);
     mCheck->files = QStringList(mEditor->fileNow()) + mEditor->program(mEditor->contentAsText(), mEditor->fileNow()).files;
     mCheckTimer.start(0);
     mBytecodeDone = false;
     showBytecode();
+    mSpellingDone = false;
+    checkSpelling();
+}
+
+// The code of one of the files, where another tab can have changes that are not saved
+QString LispProgramDialog::codeOf(int file) const
+{
+    if (file == 0) {
+        return mEditor->contentAsText();
+    }
+    const QFileInfo info(mCheck->files.at(file));
+    for (auto e: parentWidget()->findChildren<ScriptEditor*>()) {
+        if (QFileInfo(e->fileNow()) == info) {
+            return e->contentAsText();
+        }
+    }
+    QFile f(info.filePath());
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+}
+
+QString LispProgramDialog::nameOf(int file) const
+{
+    const QString name = mCheck->files.at(file);
+    return name.isEmpty() ? tr("Program") : QDir(mEditor->importDir()).relativeFilePath(name);
 }
 
 // Finds the problems in the next file, and shows all of them after the last one
@@ -234,17 +295,7 @@ void LispProgramDialog::checkNext()
     mProblemInfo->setText(tr("Checking file %1 of %2...").arg(mCheck->next + 1).arg(mCheck->files.size()));
     const bool isTab = mCheck->next == 0;
     const QString file = mCheck->files.at(mCheck->next++);
-    QString code;
-    if (isTab) {
-        code = mEditor->contentAsText();
-    } else {
-        QFile f(file);
-        code = f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
-        // Another tab can have changes that are not saved
-        for (auto e: parentWidget()->findChildren<ScriptEditor*>()) {
-            code = QFileInfo(e->fileNow()) == QFileInfo(file) ? e->contentAsText() : code;
-        }
-    }
+    const QString code = codeOf(mCheck->next - 1);
 
     Row group;
     QStringList hidden;
@@ -262,11 +313,8 @@ void LispProgramDialog::checkNext()
         if (group.rows.size() >= 200) {
             continue; // Each row has a button, which takes too long for thousands of them
         }
-        QString detail = i.text + "\n";
-        for (int n = qMax(1, i.line - 3);n <= qMin(int(lines.size()), i.line + 3);n++) {
-            detail += QString("\n%1 %2  %3").arg(n == i.line ? ">" : " ").arg(n, 5).arg(lines.at(n - 1));
-        }
-        group.rows.append({{i.text.section('\n', 0, 0), QString::number(i.line), isError ? tr("Error") : tr("Warning")}, detail,
+        group.rows.append({{i.text.section('\n', 0, 0), QString::number(i.line), isError ? tr("Error") : tr("Warning")},
+                           i.text + "\n" + around(lines, i.line),
                            isError ? "red" : "orange", isTab ? QString() : file, i.line, {}});
     }
     if (errors + warnings > group.rows.size()) {
@@ -282,7 +330,7 @@ void LispProgramDialog::checkNext()
                            hidden.join('\n'), "", isTab ? QString() : file, hiddenLine, {}});
     }
     if (!group.rows.isEmpty()) {
-        group.cells = QStringList({file.isEmpty() ? tr("Program") : QDir(mEditor->importDir()).relativeFilePath(file), "", ""});
+        group.cells = QStringList({nameOf(mCheck->next - 1), "", ""});
         mCheck->groups.append(group);
         mCheck->errors += errors;
         mCheck->warnings += warnings;
@@ -337,4 +385,88 @@ void LispProgramDialog::showBytecode()
                            arg(mLoader->lispBytecodeSupported() ?
                                    tr("The firmware supports this bytecode version.") :
                                    tr("The firmware does not support this bytecode version, so the code is uploaded uncompiled.")));
+}
+
+// Only when it is looked at, as it takes some time and needs the language model
+void LispProgramDialog::checkSpelling()
+{
+    if (!mSpellings || mTabs->currentWidget() != mSpellings->parentWidget() || mSpellingDone || !mEditor) {
+        return;
+    }
+    mSpellingDone = true;
+
+    mSpellings->setRows({});
+    mTabs->setTabText(mTabs->currentIndex(), tr("Spelling"));
+    QVector<LlmSpelling::Text> texts;
+    QSet<QString> names;
+    LispIndex::instance().update();
+    for (const auto &n: LispIndex::instance().names()) {
+        names.insert(n);
+    }
+    for (int i = 0;i < mCheck->files.size();i++) {
+        const QString code = codeOf(i);
+        Check::SpellingFile f;
+        f.lines = code.split('\n');
+        int start = 0;
+        for (const auto &line: std::as_const(f.lines)) {
+            f.lineStarts.append(start);
+            start += line.size() + 1;
+        }
+        f.firstText = texts.size();
+        f.group.cells = QStringList({nameOf(i), "", ""});
+        f.group.fileName = i == 0 ? QString() : mCheck->files.at(i);
+        mCheck->spellingFiles.append(f);
+        texts += LlmSpelling::texts(code, LlmSpelling::LispBM, &names);
+    }
+    mSpelling.start(texts, names, false);
+}
+
+void LispProgramDialog::spellingAnswered(const QVector<LlmSpelling::Suggestion> &found)
+{
+    for (const auto &s: found) {
+        int i = mCheck->spellingFiles.size() - 1;
+        while (mCheck->spellingFiles[i].firstText > s.text) {
+            i--;
+        }
+        auto &f = mCheck->spellingFiles[i];
+        const int line = std::upper_bound(f.lineStarts.begin(), f.lineStarts.end(), s.start) - f.lineStarts.begin();
+        const QString text = f.lines.at(line - 1);
+        const QString change = text.mid(s.start - f.lineStarts.at(line - 1), s.end - s.start) + QString(" \u2192 ") + s.right;
+        f.group.rows.append({{change, QString::number(line), text.trimmed()}, change + "\n" + around(f.lines, line), "",
+                             f.group.fileName, line, {}});
+        mCheck->spellings++;
+    }
+    if (found.isEmpty()) {
+        return;
+    }
+
+    QList<Row> groups;
+    for (const auto &f: std::as_const(mCheck->spellingFiles)) {
+        if (!f.group.rows.isEmpty()) {
+            groups.append(f.group);
+        }
+    }
+    mSpellings->setRows(groups);
+    mTabs->setTabText(mTabs->indexOf(mSpellings->parentWidget()), tr("Spelling (%1)").arg(mCheck->spellings));
+    if (mCheck->spellings >= 200) {
+        mSpelling.stop();
+        spellingDone(LlmSpelling::Finished, QString());
+    }
+}
+
+void LispProgramDialog::spellingDone(LlmSpelling::Result result, const QString &error)
+{
+    if (result == LlmSpelling::Finished) {
+        mSpellingInfo->setText(tr("Checked the comments of %1: %2. The language model can be wrong, and nothing is changed "
+                                  "by itself.").
+                               arg(count(mCheck->spellingFiles.size(), "file"), count(mCheck->spellings, "suggestion")));
+    } else if (result == LlmSpelling::Failed) {
+        mSpellingInfo->setText(error.toHtmlEscaped().replace('\n', "<br>") + QString(" <a href=\"settings\">%1</a>").
+                               arg(tr("Settings")));
+    } else {
+        mSpellingInfo->setText(result == LlmSpelling::Busy ?
+                                   tr("The language model is busy. Press Refresh when it is done.") :
+                                   tr("The spelling check was stopped, as the language model was asked something else. "
+                                      "Press Refresh to start it again."));
+    }
 }

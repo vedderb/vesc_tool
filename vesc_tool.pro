@@ -212,7 +212,6 @@ SOURCES += main.cpp\
     vescinterface.cpp \
     parametereditor.cpp \
     digitalfiltering.cpp \
-    setupwizardapp.cpp \
     setupwizardmotor.cpp \
     startupwizard.cpp \
     utility.cpp \
@@ -243,7 +242,6 @@ HEADERS  += mainwindow.h \
     vescinterface.h \
     parametereditor.h \
     digitalfiltering.h \
-    setupwizardapp.h \
     setupwizardmotor.h \
     startupwizard.h \
     utility.h \

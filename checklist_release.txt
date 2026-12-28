@@ -11,6 +11,7 @@
  * Create release branch and switch to it
  * Set test version to 0
  * Update changelog release date
+ * Copy the changelog of BLDC to res/firmwares
  * Update android version numbers
  * Update target api in build scripts
  * Update target api in manifest

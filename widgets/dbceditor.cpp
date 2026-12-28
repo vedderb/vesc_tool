@@ -323,7 +323,7 @@ DbcEditor::DbcEditor(QWidget *parent) :
     ui->sigTable->setColumnWidth(SigValue, 110);
     ui->sigTable->horizontalHeaderItem(SigValue)->setToolTip(tr("The value in the frame that came last. A value can be typed to send it."));
     ui->sigTable->horizontalHeaderItem(SigOrder)->setToolTip(tr("Double click to change"));
-    ui->sigTable->horizontalHeaderItem(SigSign)->setToolTip(tr("Double click to change"));
+    ui->sigTable->horizontalHeaderItem(SigSign)->setToolTip(tr("Double click to change. A float has 32 or 64 bits."));
     connect(ui->textFontBox, &QSpinBox::valueChanged, [this](int size) {
         QFont f = ui->textEdit->font();
         f.setPointSize(size);
@@ -649,8 +649,8 @@ void DbcEditor::updateSignalRow(int row)
     setRow(ui->sigTable, row,
            {sig.name, msg->valueText(row, mFrames.value(msg->rawId())),
             QString::number(sig.startBit), QString::number(sig.length), sig.bigEndian ? tr("Big") : tr("Little"),
-            sig.isSigned ? tr("Signed") : tr("Unsigned"), number(sig.factor), number(sig.offset), sig.unit,
-            number(sig.min), number(sig.max), sig.mux, sig.receivers},
+            sig.isFloat() ? tr("Float") : sig.isSigned ? tr("Signed") : tr("Unsigned"),
+            number(sig.factor), number(sig.offset), sig.unit, number(sig.min), number(sig.max), sig.mux, sig.receivers},
            {SigOrder, SigSign});
 }
 
@@ -934,7 +934,7 @@ void DbcEditor::on_sigTable_itemChanged(QTableWidgetItem *item)
         double value = number(text.section(' ', 0, 0), qQNaN());
         if (!qIsNaN(value)) {
             QByteArray frame = mTxFrames.value(msg->rawId(), mFrames.value(msg->rawId())).leftJustified(msg->dlc, 0);
-            sig.setRaw(frame, qRound64((value - sig.offset) / (sig.factor != 0.0 ? sig.factor : 1.0)));
+            sig.setRaw(frame, sig.numberToRaw((value - sig.offset) / (sig.factor != 0.0 ? sig.factor : 1.0)));
             for (int i = 0;i < msg->sigs.size();i++) {
                 // The multiplexor is set to the group of the signal, so that the value is the one that is sent
                 if (sig.mux.startsWith('m') && msg->sigs.at(i).mux == "M") {
@@ -963,7 +963,13 @@ void DbcEditor::on_sigTable_itemChanged(QTableWidgetItem *item)
         }
     } break;
     case SigStart: sig.startBit = qBound(0, text.toInt(), 511); break;
-    case SigBits: sig.length = qBound(1, text.toInt(), 64); break;
+    case SigBits: {
+        bool isFloat = sig.isFloat();
+        sig.length = qBound(1, text.toInt(), 64);
+        if (isFloat) {
+            sig.setFloat(true);
+        }
+    } break;
     case SigFactor: sig.factor = number(text, sig.factor); break;
     case SigOffset: sig.offset = number(text, sig.offset); break;
     case SigUnit: sig.unit = text; break;
@@ -976,6 +982,7 @@ void DbcEditor::on_sigTable_itemChanged(QTableWidgetItem *item)
 
     setChanged(true);
     updateSignalRow(item->row());
+    ui->sigTable->resizeColumnToContents(SigSign);
     updateDetails();
 }
 
@@ -989,7 +996,7 @@ void DbcEditor::on_sigTable_currentCellChanged(int row, int column, int previous
     }
 }
 
-// The byte order and the sign have two values each: a double click changes to the other one
+// A double click changes the byte order, or goes from unsigned to signed and, with 32 or 64 bits, to float
 void DbcEditor::on_sigTable_cellDoubleClicked(int row, int column)
 {
     DbcSignal &sig = currentMessage()->sigs[row];
@@ -997,13 +1004,15 @@ void DbcEditor::on_sigTable_cellDoubleClicked(int row, int column)
     if (column == SigOrder) {
         sig.bigEndian = !sig.bigEndian;
     } else if (column == SigSign) {
-        sig.isSigned = !sig.isSigned;
+        sig.setFloat(sig.isSigned && !sig.isFloat());
+        sig.isSigned = sig.isFloat() || !sig.isSigned;
     } else {
         return;
     }
 
     setChanged(true);
     updateSignalRow(row);
+    ui->sigTable->resizeColumnToContents(column);
     updateDetails();
 }
 

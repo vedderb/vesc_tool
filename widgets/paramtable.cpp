@@ -164,7 +164,8 @@ void ParamTable::layoutRows()
             item->setFlags(Qt::ItemIsEnabled);
             setItem(cell.y(), cell.x(), item);
             mNameWidth = qMax(mNameWidth, fontMetrics().horizontalAdvance(item->text()) + 34);
-            QWidget *editor = mRows.at(i).first->getEditor(mRows.at(i).second);
+            // Made in the table, as moving it there would style all of its widgets again
+            QWidget *editor = mRows.at(i).first->getEditor(mRows.at(i).second, viewport());
             editor->installEventFilter(this);
             setCellWidget(cell.y(), cell.x() + 1, editor);
             mCells[i] = cell;

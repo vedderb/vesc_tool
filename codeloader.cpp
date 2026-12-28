@@ -190,7 +190,8 @@ bool CodeLoader::lispCompileOnUpload()
     return lispBytecodeSupported() && mVesc->compileLisp();
 }
 
-QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool reduceLisp)
+QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool reduceLisp,
+                                       QHash<QString, QString> *importFiles)
 {
     auto dbg = [this](QString title, QString msg, bool isGood) {
         if (mVesc) {
@@ -296,6 +297,9 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
                                 }
                             }
                         } else {
+                            if (importFiles) {
+                                importFiles->insert(tag, fi.canonicalFilePath());
+                            }
                             bool hasExtension = fi.absoluteFilePath().endsWith(".lbm", Qt::CaseInsensitive)
                                 || fi.absoluteFilePath().endsWith(".lisp", Qt::CaseInsensitive);
                             if (hasExtension) {
@@ -1268,6 +1272,8 @@ bool CodeLoader::installVescPackageFromPath(QString path)
     return installVescPackage(f.readAll());
 }
 
+int CodeLoader::mPackageArchiveLoads = 0;
+
 bool CodeLoader::loadPackageArchiveResource()
 {
     bool res = false;
@@ -1283,6 +1289,7 @@ bool CodeLoader::loadPackageArchiveResource()
     if (file.exists()) {
         QResource::unregisterResource(path);
         res = QResource::registerResource(path);
+        mPackageArchiveLoads++;
     }
 
     return res;

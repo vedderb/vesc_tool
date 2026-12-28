@@ -300,6 +300,7 @@ ios: !lispbm: CONFIG += no_lispbm
     include(dashsim/dashsim.pri)
 }
 include(lispBM/lbmc.pri)
+include(lisptools/lisptools.pri)
 include(QCodeEditor/qcodeeditor.pri)
 include(esp32/esp32.pri)
 include(display_tool/display_tool.pri)

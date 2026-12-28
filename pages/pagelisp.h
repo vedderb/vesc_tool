@@ -46,6 +46,8 @@ public:
     void disablePolling();
     bool openFileTab(QString fileName);
     void loadExamples();
+    // The files that were opened in the page before and that still exist, the last one first
+    static QStringList recentFiles();
 
 private slots:
     void on_openRecentButton_clicked();

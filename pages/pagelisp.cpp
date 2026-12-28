@@ -230,6 +230,22 @@ void PageLisp::saveStateToSettings()
     }
 }
 
+QStringList PageLisp::recentFiles()
+{
+    QStringList res;
+    QSettings set;
+    int size = set.beginReadArray("pagelisp/recentfiles");
+    for (int i = 0; i < size; ++i) {
+        set.setArrayIndex(i);
+        QString path = set.value("path").toString();
+        if (QFileInfo::exists(path)) {
+            res.append(path);
+        }
+    }
+    set.endArray();
+    return res;
+}
+
 VescInterface *PageLisp::vesc() const
 {
     return mVesc;

@@ -36,6 +36,8 @@
 #if defined(HAS_LISPBM) && !defined(USE_MOBILE)
 #include "dashsim/dashcli.h"
 #endif
+#include "lisptools/lispcli.h"
+#include "lisptools/lispserver.h"
 #include "widgets/helpcli.h"
 #include "widgets/helpserver.h"
 
@@ -313,6 +315,10 @@ static void showHelp()
     qDebug() << "--offscreen : Use offscreen QPA so that X is not required for the CLI-mode.";
     qDebug() << "--downloadPackageArchive : Download package archive to application data directory.";
     qDebug() << "--installPackageArchive [path] : Use a locally built package archive (vesc_pkg_all.rcc) in place of the downloaded one, to test it. --downloadPackageArchive gets the published one back.";
+    qDebug() << "--lispServer : Run a language server for LispBM on stdin and stdout, for the check, documentation and completion of the LispBM editor in other editors. It speaks the Language Server Protocol.";
+    qDebug() << "--lispCheck [file:optPlatform:optFirmware] : Check a LispBM file and the other files of its program as the LispBM editor does, one line per problem. The platform is ESC or Express, and without it the one of the comment ; @hw in the code. The exit code is 1 when there is an error.";
+    qDebug() << "--lispDoc [names] : Print the documentation of LispBM functions, with spaces between their names, or similar names for one that does not exist.";
+    qDebug() << "--lispRun [file or optFile:code] : Run a LispBM file for a moment in a simulation, or code after what the file defines, and print what it prints, gives and sends.";
     qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
     qDebug() << "--helpServer [port] : Serve the documentation, the glossary, the help texts of the settings, the FAQ of VESC Labs, and the search of the help panel as JSON over HTTP on [port], for a website.";
 }
@@ -653,10 +659,17 @@ int main(int argc, char *argv[])
     bool offscreen = false;
     bool downloadPackageArchive = false;
     QString packageArchivePath = "";
+    bool lispServer = false;
+    QString lispCheckPath = "";
+    QString lispDocNames = "";
+    QString lispRunCode = "";
     QString helpSearchQuery = "";
     QString helpServerPort = "";
     // The options that only set a text
-    const QMap<QString, QString*> textOptions = {{"--helpSearch", &helpSearchQuery},
+    const QMap<QString, QString*> textOptions = {{"--lispCheck", &lispCheckPath},
+                                                 {"--lispDoc", &lispDocNames},
+                                                 {"--lispRun", &lispRunCode},
+                                                 {"--helpSearch", &helpSearchQuery},
                                                  {"--helpServer", &helpServerPort}};
 #ifdef HAS_LISPBM
     DashCli dashCli;
@@ -1120,6 +1133,12 @@ int main(int argc, char *argv[])
             }
         }
 
+        // Some editors add --stdio, which is what the server uses
+        if (str == "--lispServer" || (str == "--stdio" && lispServer)) {
+            lispServer = true;
+            found = true;
+        }
+
         if (textOptions.contains(str)) {
             i++;
             if (i >= args.size()) {
@@ -1180,6 +1199,14 @@ int main(int argc, char *argv[])
 
     if (!helpSearchQuery.isEmpty()) {
         return HelpCli::run(argc, argv, helpSearchQuery);
+    }
+
+    if (lispServer) {
+        return LispServer::run(argc, argv);
+    }
+
+    if (!lispCheckPath.isEmpty() || !lispDocNames.isEmpty() || !lispRunCode.isEmpty()) {
+        return LispCli::run(argc, argv, lispCheckPath, lispDocNames, lispRunCode);
     }
 
     if (!xmlCodePath.isEmpty()) {

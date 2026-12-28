@@ -146,9 +146,10 @@ Make sure that the required dependencies are installed. The [Dockerfile](./docke
 The first command gets the [documentation](https://github.com/vedderb/vesc_documentation) and the examples, so that they are built in. It can be left out, as **Help > Update Documentation** in VESC Tool downloads them too.
 
 ```shell
-qmake -config release "CONFIG += release_lin build_original exclude_fw"
+./update_documentation.sh
+qmake -config release "CONFIG += build_original"
 make -j8
-./build/lin/vesc_tool_6.06
+./vesc_tool_8.00
 ```
 
 ### Nix

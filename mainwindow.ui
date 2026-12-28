@@ -1018,6 +1018,7 @@
     <addaction name="separator"/>
     <addaction name="actionVESCToolChangelog"/>
     <addaction name="actionFirmwareChangelog"/>
+    <addaction name="actionUpdateDocumentation"/>
     <addaction name="separator"/>
     <addaction name="actionAbout"/>
     <addaction name="actionLibrariesUsed"/>

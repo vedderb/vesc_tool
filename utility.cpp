@@ -3538,6 +3538,66 @@ QVariantList Utility::parseHexFile(QString path)
     return res;
 }
 
+/**
+ * @brief Utility::listExamples
+ * The entries of a folder with examples: the one that goes up, the folders and then the files.
+ *
+ * @param root
+ * The folder with all examples.
+ *
+ * @param folder
+ * The folder in root to list, or an empty string for root.
+ *
+ * @param filter
+ * If this is not empty, all files in root with it in their name or folder are listed instead.
+ *
+ * @return
+ * Each entry has a name, the path in root and isDir.
+ */
+QVariantList Utility::listExamples(const QString &root, const QString &folder, const QString &filter)
+{
+    QVariantList res;
+    auto add = [&res](const QString &name, const QString &path, bool isDir) {
+        res.append(QVariantMap{{"name", name}, {"path", path}, {"isDir", isDir}});
+    };
+
+    const QDir dir(root);
+    if (!filter.isEmpty()) {
+        QStringList files;
+        QDirIterator it(dir.absolutePath(), QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            files.append(dir.relativeFilePath(it.next()));
+        }
+        files.sort();
+        for (const auto &path: files) {
+            if (path.contains(filter, Qt::CaseInsensitive)) {
+                add(path, path, false);
+            }
+        }
+        return res;
+    }
+
+    const QString prefix = folder.isEmpty() ? "" : folder + "/";
+    if (!folder.isEmpty()) {
+        add(".. (" + folder + ")", folder.contains('/') ? folder.section('/', 0, -2) : "", true);
+    }
+    const QDir now(root + "/" + folder);
+    for (const auto &name: now.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+        add(name, prefix + name, true);
+    }
+    for (const auto &name: now.entryList(QDir::Files, QDir::Name)) {
+        add(name, prefix + name, false);
+    }
+    return res;
+}
+
+// For pictures in HTML, which do not know paths that start with documentation: or glossary:
+QUrl Utility::fileUrl(const QString &path)
+{
+    const QString file = QFileInfo(path).absoluteFilePath();
+    return file.startsWith(':') ? QUrl("qrc" + file) : QUrl::fromLocalFile(file);
+}
+
 QByteArray Utility::readAllFromFile(const QString &filePath)
 {
     QFile file(filePath);

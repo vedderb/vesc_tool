@@ -28,7 +28,6 @@
 #include <QDateTime>
 #include <QFileDialog>
 #include <QMessageBox>
-#include <QDir>
 #include <QVescCompleter>
 
 PageScripting::PageScripting(QWidget *parent) :
@@ -130,13 +129,9 @@ PageScripting::PageScripting(QWidget *parent) :
 
     updateRecentList();
 
-    // Load examples
-    for (auto fi: QDir("://res/qml/Examples/").entryInfoList(QDir::NoFilter, QDir::Name)) {
-        QListWidgetItem *item = new QListWidgetItem;
-        item->setText(fi.fileName());
-        item->setData(Qt::UserRole, fi.filePath());
-        ui->exampleList->addItem(item);
-    }
+    loadExamples();
+    connect(ui->exampleList, &ExampleList::fileOpened, this, &PageScripting::openExample);
+    connect(ui->exampleFilterEdit, &QLineEdit::textChanged, ui->exampleList, &ExampleList::setFilter);
 
     // Add close button that clears the main editor
     QPushButton *closeButton = new QPushButton();
@@ -393,42 +388,40 @@ void PageScripting::on_clearRecentButton_clicked()
 
 
 
-void PageScripting::openExample()
+void PageScripting::loadExamples()
 {
-    QListWidgetItem *item = ui->exampleList->currentItem();
+    ui->exampleList->load("documentation:examples/qml");
+}
 
-    if (item) {
-        QFile file(item->data(Qt::UserRole).toString());
-
-        if (!file.open(QIODevice::ReadOnly)) {
-            QMessageBox::critical(this, "Open QML File",
-                                  "Could not open example for reading");
-            return;
-        }
-
-        if (ui->mainEdit->codeEditor()->toPlainText().isEmpty()) {
-            ui->mainEdit->codeEditor()->setPlainText(file.readAll());
-            ui->mainEdit->setFileNow("");
-
-            setEditorClean(ui->mainEdit);
-        } else {
-            createEditorTab("", file.readAll());
-        }
-
-        file.close();
-    } else {
-        QMessageBox::critical(this, "Open Example",
-                              "Please select one example.");
+void PageScripting::openExample(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        QMessageBox::critical(this, "Open QML File",
+                              "Could not open example for reading");
+        return;
     }
+
+    if (ui->mainEdit->codeEditor()->toPlainText().isEmpty()) {
+        ui->mainEdit->codeEditor()->setPlainText(file.readAll());
+        ui->mainEdit->setFileNow("");
+
+        setEditorClean(ui->mainEdit);
+    } else {
+        createEditorTab("", file.readAll());
+    }
+
+    file.close();
 }
 
 void PageScripting::on_openExampleButton_clicked()
 {
-    openExample();
-}
-void PageScripting::on_exampleList_doubleClicked()
-{
-    openExample();
+    if (ui->exampleList->currentItem()) {
+        ui->exampleList->openCurrent();
+    } else {
+        QMessageBox::critical(this, "Open Example",
+                              "Please select one example.");
+    }
 }
 
 void PageScripting::updateRecentList()
@@ -868,18 +861,6 @@ void PageScripting::on_recentFilterEdit_textChanged(const QString &filter)
             ui->recentList->item(row)->setHidden(false);
         } else {
             ui->recentList->item(row)->setHidden(!ui->recentList->item(row)->text().
-                                                 contains(filter, Qt::CaseInsensitive));
-        }
-    }
-}
-
-void PageScripting::on_exampleFilterEdit_textChanged(const QString &filter)
-{
-    for (int row = 0; row < ui->exampleList->count(); ++row) {
-        if (filter.isEmpty()) {
-            ui->exampleList->item(row)->setHidden(false);
-        } else {
-            ui->exampleList->item(row)->setHidden(!ui->exampleList->item(row)->text().
                                                  contains(filter, Qt::CaseInsensitive));
         }
     }

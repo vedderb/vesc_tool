@@ -41,6 +41,8 @@
 #include "widgets/cachemanager.h"
 #include "widgets/scripteditor.h"
 #include "utility.h"
+#include "docarchive.h"
+#include <QLocale>
 #include "widgets/paramdialog.h"
 #include "widgets/paramtable.h"
 #include "widgets/searchbox.h"
@@ -200,6 +202,7 @@ MainWindow::MainWindow(QWidget *parent) :
     ui->actionLaunchBoardConfigurator->setIcon(Utility::getIcon("icons/v_icon-96.png"));
     ui->actionRestartLispBM->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->actionCachedFiles->setIcon(Utility::getIcon("icons/Download-96.png"));
+    ui->actionUpdateDocumentation->setIcon(Utility::getIcon("icons/Download-96.png"));
 
     QIcon mycon = QIcon(Utility::getIcon("icons/keys_off.png"));
     mycon.addPixmap(Utility::getIcon("icons/keys_on.png"), QIcon::Normal, QIcon::On);
@@ -2935,6 +2938,67 @@ void MainWindow::on_canList_currentRowChanged(int currentRow)
 void MainWindow::on_actionRestartLispBM_triggered()
 {
     mVesc->commands()->lispSetRunning(1);
+}
+
+// Everything that is shown from the documentation
+void MainWindow::reloadDocumentation()
+{
+    mPageLisp->loadExamples();
+    mPageScripting->loadExamples();
+
+    // Reloading deletes the completer popups, which are top level widgets too, so collect the editors first
+    QList<ScriptEditor*> editors;
+    for (auto w: QApplication::topLevelWidgets()) {
+        editors.append(w->findChildren<ScriptEditor*>());
+    }
+    for (auto editor: editors) {
+        editor->reloadLispDocs();
+    }
+}
+
+void MainWindow::on_actionUpdateDocumentation_triggered()
+{
+    // GitHub does not always say how much there is to download
+    QProgressDialog dialog(tr("Downloading documentation..."), tr("Cancel"), 0, 0, this);
+    dialog.setWindowModality(Qt::WindowModal);
+    dialog.setAutoReset(false);
+    dialog.show();
+    auto progress = [&dialog](qint64 received, qint64 size) {
+        if (received > 100000 && !dialog.wasCanceled()) {
+            dialog.setMaximum(size > 0 ? int(size / 1000) : 0);
+            dialog.setValue(int(received / 1000));
+            dialog.setLabelText(tr("Downloading documentation: %1 MB").arg(double(received) / 1e6, 0, 'f', 1));
+        }
+        return !dialog.wasCanceled();
+    };
+
+    ui->actionUpdateDocumentation->setEnabled(false);
+    const QString before = DocArchive::version().commit;
+    const QString error = DocArchive::download(progress);
+    const bool isCanceled = dialog.wasCanceled();
+    dialog.hide();
+    ui->actionUpdateDocumentation->setEnabled(true);
+
+    const auto now = DocArchive::version();
+    if (now.commit != before) {
+        reloadDocumentation();
+    }
+    if (isCanceled) {
+        return;
+    }
+
+    const QString date = QLocale().toString(now.date.toLocalTime().date(), QLocale::ShortFormat);
+    QStringList text;
+    if (!error.isEmpty() && !now.isValid()) {
+        text.append(tr("The documentation could not be downloaded: %1.").arg(error));
+    } else if (!error.isEmpty()) {
+        text.append(tr("The documentation could not be updated: %1. It is still the one from %2.").arg(error, date));
+    } else if (now.commit != before) {
+        text.append(tr("The documentation is updated to the one from %1.").arg(date));
+    } else {
+        text.append(tr("The documentation is up to date. It is from %1.").arg(date));
+    }
+    mVesc->emitMessageDialog(tr("Update Documentation"), text.join("<br><br>"), error.isEmpty());
 }
 
 void MainWindow::on_actionCachedFiles_triggered()

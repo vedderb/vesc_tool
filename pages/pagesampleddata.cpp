@@ -661,7 +661,7 @@ bool PageSampledData::samplePkgReady()
 
     // The archive can be from before the package
     auto pkg = find();
-    if (!pkg.loadOk && loader.downloadPackageArchive(false)) {
+    if (!pkg.loadOk && loader.downloadPackageArchive()) {
         pkg = find();
     }
 

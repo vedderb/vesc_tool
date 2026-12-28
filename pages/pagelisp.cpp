@@ -143,13 +143,9 @@ PageLisp::PageLisp(QWidget *parent) :
     ui->fileTabs->setCurrentIndex(0);
     updateRecentList();
 
-    // Load examples
-    foreach (auto &fi, QDir("://res/LispBM/Examples/").entryInfoList(QDir::NoFilter, QDir::Name)) {
-        QListWidgetItem *item = new QListWidgetItem;
-        item->setText(fi.fileName());
-        item->setData(Qt::UserRole, fi.filePath());
-        ui->exampleList->addItem(item);
-    }
+    loadExamples();
+    connect(ui->exampleList, &ExampleList::fileOpened, this, &PageLisp::openExample);
+    connect(ui->exampleFilterEdit, &QLineEdit::textChanged, ui->exampleList, &ExampleList::setFilter);
 
     // The side panel scrolls only up and down: it keeps the width of its content
     ui->sideScroll->setMinimumWidth(ui->layoutWidget2->minimumSizeHint().width() +
@@ -629,26 +625,23 @@ void PageLisp::setEditorClean(ScriptEditor *editor)
     }
 }
 
-void PageLisp::openExample()
+void PageLisp::loadExamples()
 {
-    QListWidgetItem *item = ui->exampleList->currentItem();
+    ui->exampleList->load("documentation:examples/lispbm");
+}
 
-    if (item) {
-        QFile file(item->data(Qt::UserRole).toString());
-
-        if (!file.open(QIODevice::ReadOnly)) {
-            QMessageBox::critical(this, "Open LispBM File",
-                                  "Could not open example for reading");
-            return;
-        }
-
-        createEditorTab("", file.readAll());
-
-        file.close();
-    } else {
-        QMessageBox::critical(this, "Open Example",
-                              "Please select one example.");
+void PageLisp::openExample(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        QMessageBox::critical(this, "Open LispBM File",
+                              "Could not open example for reading");
+        return;
     }
+
+    createEditorTab("", file.readAll());
+
+    file.close();
 }
 
 void PageLisp::openRecentList()
@@ -735,12 +728,12 @@ void PageLisp::on_recentList_doubleClicked()
 
 void PageLisp::on_openExampleButton_clicked()
 {
-    openExample();
-}
-
-void PageLisp::on_exampleList_doubleClicked()
-{
-    openExample();
+    if (ui->exampleList->currentItem()) {
+        ui->exampleList->openCurrent();
+    } else {
+        QMessageBox::critical(this, "Open Example",
+                              "Please select one example.");
+    }
 }
 
 void PageLisp::on_runButton_clicked()
@@ -924,18 +917,6 @@ void PageLisp::on_recentFilterEdit_textChanged(const QString &filter)
             ui->recentList->item(row)->setHidden(false);
         } else {
             ui->recentList->item(row)->setHidden(!ui->recentList->item(row)->text().
-                                                 contains(filter, Qt::CaseInsensitive));
-        }
-    }
-}
-
-void PageLisp::on_exampleFilterEdit_textChanged(const QString &filter)
-{
-    for (int row = 0; row < ui->exampleList->count(); ++row) {
-        if (filter.isEmpty()) {
-            ui->exampleList->item(row)->setHidden(false);
-        } else {
-            ui->exampleList->item(row)->setHidden(!ui->exampleList->item(row)->text().
                                                  contains(filter, Qt::CaseInsensitive));
         }
     }

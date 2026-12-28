@@ -37,6 +37,13 @@ inline constexpr char configs[] = "https://vesc-project.com/vesc_fw_archive/res_
 // The VESC Packages, with Update Archive. Without it packages can still be installed from files.
 inline constexpr char packages[] = "https://vesc-project.com/vesc_pkg/vesc_pkg_all.rcc";
 
+// The documentation, the examples and the LispBM reference, with Update Documentation. A version of them is built in.
+// The first one has the number of the newest commit, so that they are only downloaded when they are new.
+// update_documentation.sh has the address of the repository too.
+inline constexpr char documentationCommit[] =
+        "https://github.com/vedderb/vesc_documentation/info/refs?service=git-upload-pack";
+inline constexpr char documentation[] = "https://github.com/vedderb/vesc_documentation/archive/refs/heads/main.zip";
+
 // The maps under logs, while they are shown. Without them the track is shown without a map.
 inline constexpr char mapTiles[] = "http://tiles.vedder.se";
 inline constexpr char mapTilesHiRes[] = "http://c.osm.rrze.fau.de/osmhd"; // Also https

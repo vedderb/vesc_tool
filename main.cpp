@@ -57,6 +57,8 @@
 
 #ifdef Q_OS_LINUX
 #include <signal.h>
+#include <unistd.h>
+#include <QSocketNotifier>
 #include <systemcommandexecutor.h>
 #endif
 
@@ -295,11 +297,26 @@ static void showHelp()
 }
 
 #ifdef Q_OS_LINUX
-static void m_cleanup(int sig)
+static int sSignalPipe[2];
+
+// A signal can come in any thread, and only the main thread can end the application
+static void catchSignals()
 {
-    (void)sig;
-    qApp->quit();
+    if (!sSignalPipe[1] && pipe(sSignalPipe) != 0) {
+        return;
+    }
+    auto notifier = new QSocketNotifier(sSignalPipe[0], QSocketNotifier::Read, qApp);
+    QObject::connect(notifier, &QSocketNotifier::activated, qApp, []() {
+        char c;
+        if (read(sSignalPipe[0], &c, 1) == 1) {
+            qApp->quit();
+        }
+    });
+    for (int sig: {SIGINT, SIGTERM}) {
+        signal(sig, [](int) { [[maybe_unused]] auto res = write(sSignalPipe[1], "", 1); });
+    }
 }
+Q_COREAPP_STARTUP_FUNCTION(catchSignals)
 #endif
 #endif
 
@@ -567,11 +584,6 @@ int main(int argc, char *argv[])
 #ifdef USE_MOBILE
     QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
 #else
-#ifdef Q_OS_LINUX
-    signal(SIGINT, m_cleanup);
-    signal(SIGTERM, m_cleanup);
-#endif
-
     // Parse command line arguments
     QStringList args;
     for (int i = 0;i < argc;i++) {

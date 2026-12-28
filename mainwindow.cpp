@@ -38,7 +38,6 @@
 #include "widgets/helpdialog.h"
 #include "widgets/motorcalculator.h"
 #include "widgets/helppanel.h"
-#include "widgets/cachemanager.h"
 #include "widgets/scripteditor.h"
 #include "utility.h"
 #include "docarchive.h"
@@ -242,6 +241,7 @@ MainWindow::MainWindow(QWidget *parent) :
     mVesc = new VescInterface(this);
     mPreferences = new Preferences(this);
     mPreferences->setVesc(mVesc);
+    connect(mVesc, &VescInterface::cachedFileRemoved, this, &MainWindow::cachedFileRemoved);
     mPollManager.setVesc(mVesc);
 
     mStatusInfoTime = 0;
@@ -2349,6 +2349,7 @@ void MainWindow::reloadPages()
 
     mPageLisp = new PageLisp(ui->pageWidget);
     mPageLisp->setVesc(mVesc);
+    connect(mPreferences, &Preferences::settingsSaved, mPageLisp, [this]() { mPageLisp->updateLispServer(true); });
     ui->pageWidget->addWidget(mPageLisp);
     addPageItem("LispBM Scripting",  theme + "icons_textedit/Outdent-96.png", "", false, true);
 
@@ -2593,7 +2594,7 @@ void MainWindow::on_actionParameterEditorAppconf_triggered()
 
 void MainWindow::on_actionPreferences_triggered()
 {
-    mPreferences->show();
+    Preferences::showWindow();
 }
 
 void MainWindow::on_actionMotorCalculator_triggered()
@@ -3018,23 +3019,19 @@ void MainWindow::on_actionUpdateDocumentation_triggered()
 
 void MainWindow::on_actionCachedFiles_triggered()
 {
-    CacheManager dialog(mVesc, this);
-    auto conn = connect(mVesc, &VescInterface::cachedFileRemoved, this, [this](const QString &name) {
-        if (name == "vesc_pkg_all.rcc") {
-            mPagePackage->reloadArchive();
-        } else if (name == "knowledge_base") {
-            findChild<HelpPanel*>()->knowledgeBase()->reload();
-        } else if (name == "lispbm_doc") {
-            // Reloading deletes the completer popups, which are top level widgets too, so collect the editors first
-            QList<ScriptEditor*> editors;
-            for (auto w: QApplication::topLevelWidgets()) {
-                editors.append(w->findChildren<ScriptEditor*>());
-            }
-            for (auto editor: editors) {
-                editor->reloadLispDocs();
-            }
-        }
-    });
-    dialog.exec();
-    disconnect(conn);
+    Preferences::showSection(Preferences::CachedFiles);
+}
+
+// What uses a file has to do without it
+void MainWindow::cachedFileRemoved(const QString &name)
+{
+    if (name == "vesc_pkg_all.rcc") {
+        mPagePackage->reloadArchive();
+    } else if (name == "knowledge_base") {
+        DocArchive::init();
+        findChild<HelpPanel*>()->knowledgeBase()->reload();
+    } else if (name == "documentation") {
+        DocArchive::init();
+        reloadDocumentation();
+    }
 }

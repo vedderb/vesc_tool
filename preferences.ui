@@ -6,52 +6,87 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>760</width>
-    <height>420</height>
+    <width>900</width>
+    <height>620</height>
    </rect>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>760</width>
+    <height>400</height>
+   </size>
   </property>
   <property name="windowTitle">
    <string>Preferences</string>
   </property>
-  <layout class="QVBoxLayout" name="verticalLayout_2">
+  <layout class="QHBoxLayout" name="mainLayout" stretch="0,1">
+   <property name="spacing">
+    <number>16</number>
+   </property>
+   <property name="leftMargin">
+    <number>12</number>
+   </property>
+   <property name="topMargin">
+    <number>14</number>
+   </property>
+   <property name="rightMargin">
+    <number>16</number>
+   </property>
+   <property name="bottomMargin">
+    <number>14</number>
+   </property>
    <item>
-    <widget class="QTabWidget" name="tabWidget">
-     <property name="tabPosition">
-      <enum>QTabWidget::TabPosition::North</enum>
+    <widget class="QListWidget" name="sectionList">
+     <property name="horizontalScrollBarPolicy">
+      <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
      </property>
-     <property name="currentIndex">
-      <number>0</number>
+    </widget>
+   </item>
+   <item>
+    <layout class="QVBoxLayout" name="pageLayout" stretch="0,1,0">
+     <property name="spacing">
+      <number>10</number>
      </property>
-     <widget class="QWidget" name="tab">
-      <attribute name="title">
-       <string>UI</string>
-      </attribute>
-      <layout class="QVBoxLayout" name="verticalLayout" stretch="0,0,0,1">
-       <item>
-        <widget class="QGroupBox" name="groupBox">
-         <property name="title">
-          <string>Display</string>
+     <item>
+      <widget class="QLabel" name="titleLabel">
+       <property name="dialogTitle" stdset="0">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QStackedWidget" name="pages">
+       <widget class="QWidget" name="interfacePage">
+        <layout class="QVBoxLayout" name="interfacePageLayout">
+         <property name="leftMargin">
+          <number>0</number>
          </property>
-         <layout class="QGridLayout" name="gridLayout_41" columnstretch="1,1">
-          <property name="horizontalSpacing">
-           <number>24</number>
-          </property>
-          <item row="0" column="0">
-           <layout class="QHBoxLayout" name="horizontalLayout" stretch="1,0">
-            <item>
-             <widget class="QLabel" name="label">
-              <property name="maximumSize">
-               <size>
-                <width>16777215</width>
-                <height>16777215</height>
-               </size>
-              </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="QGroupBox" name="displayGroup">
+           <property name="title">
+            <string>Display</string>
+           </property>
+           <layout class="QGridLayout" name="displayLayout" columnstretch="1,0">
+            <property name="verticalSpacing">
+             <number>4</number>
+            </property>
+            <item row="0" column="0">
+             <widget class="QLabel" name="uiScaleLabel">
               <property name="text">
-               <string>UI Scale Factor (restart required)</string>
+               <string>UI Scale Factor</string>
               </property>
              </widget>
             </item>
-            <item>
+            <item row="0" column="1">
              <widget class="QDoubleSpinBox" name="uiScaleBox">
               <property name="minimumSize">
                <size>
@@ -73,18 +108,30 @@
               </property>
              </widget>
             </item>
-           </layout>
-          </item>
-          <item row="0" column="1">
-           <layout class="QHBoxLayout" name="horizontalLayout_theme" stretch="1,0">
-            <item>
-             <widget class="QLabel" name="themeLabel">
+            <item row="1" column="0" colspan="2">
+             <widget class="QLabel" name="uiScaleHint">
               <property name="text">
-               <string>Theme (restart required)</string>
+               <string>Makes everything larger or smaller, for example on high resolution monitors. Used when VESC Tool is started the next time.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>0</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
               </property>
              </widget>
             </item>
-            <item>
+            <item row="2" column="0">
+             <widget class="QLabel" name="themeLabel">
+              <property name="text">
+               <string>Theme</string>
+              </property>
+             </widget>
+            </item>
+            <item row="2" column="1">
              <widget class="QComboBox" name="themeBox">
               <property name="minimumSize">
                <size>
@@ -117,24 +164,30 @@
               </item>
              </widget>
             </item>
-           </layout>
-          </item>
-          <item row="1" column="0">
-           <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="1,0">
-            <item>
-             <widget class="QLabel" name="label_61">
-              <property name="maximumSize">
-               <size>
-                <width>16777215</width>
-                <height>16777215</height>
-               </size>
+            <item row="3" column="0" colspan="2">
+             <widget class="QLabel" name="themeHint">
+              <property name="text">
+               <string>Classic has the grey and blue colors of earlier versions of VESC Tool. Used when VESC Tool is started the next time.</string>
               </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>0</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item row="4" column="0">
+             <widget class="QLabel" name="uiPlotWidthLabel">
               <property name="text">
                <string>Plot Line Width</string>
               </property>
              </widget>
             </item>
-            <item>
+            <item row="4" column="1">
              <widget class="QDoubleSpinBox" name="uiPlotWidthBox">
               <property name="minimumSize">
                <size>
@@ -156,93 +209,33 @@
               </property>
              </widget>
             </item>
+            <item row="6" column="0">
+             <widget class="QCheckBox" name="useImperialBox">
+              <property name="text">
+               <string>Use Imperial Units</string>
+              </property>
+             </widget>
+            </item>
            </layout>
-          </item>
-          <item row="1" column="1">
-           <widget class="QCheckBox" name="useImperialBox">
-            <property name="text">
-             <string>Use Imperial Units</string>
+          </widget>
+         </item>
+         <item>
+          <widget class="QGroupBox" name="stopGroup">
+           <property name="title">
+            <string>Stop Button</string>
+           </property>
+           <layout class="QGridLayout" name="stopLayout" columnstretch="1,0">
+            <property name="verticalSpacing">
+             <number>4</number>
             </property>
-           </widget>
-          </item>
-         </layout>
-        </widget>
-       </item>
-       <item>
-        <widget class="QGroupBox" name="groupBox_2">
-         <property name="title">
-          <string>Connection</string>
-         </property>
-         <layout class="QGridLayout" name="gridLayout" rowminimumheight="28,28,28" columnstretch="1,1">
-          <property name="horizontalSpacing">
-           <number>24</number>
-          </property>
-          <item row="0" column="0">
-           <widget class="QCheckBox" name="loadQmlUiConnectBox">
-            <property name="text">
-             <string>Load Hardware Qml UI on Connect</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item row="0" column="1">
-           <widget class="QCheckBox" name="reconnectCanBox">
-            <property name="text">
-             <string>Reconnect Last CAN UUID</string>
-            </property>
-           </widget>
-          </item>
-          <item row="1" column="0">
-           <widget class="QCheckBox" name="qmlUiAskBox">
-            <property name="text">
-             <string>Ask before loading QML UI</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item row="1" column="1">
-           <widget class="QCheckBox" name="showFwUpdateBox">
-            <property name="text">
-             <string>Show firmware update message</string>
-            </property>
-           </widget>
-          </item>
-          <item row="2" column="0">
-           <widget class="QCheckBox" name="qmlUiShowBox">
-            <property name="text">
-             <string>Switch to QML UI on Connect</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-         </layout>
-        </widget>
-       </item>
-       <item>
-        <widget class="QGroupBox" name="groupBox_5">
-         <property name="title">
-          <string>Stop Button</string>
-         </property>
-         <layout class="QGridLayout" name="gridLayout_2" columnstretch="1,1">
-          <property name="horizontalSpacing">
-           <number>24</number>
-          </property>
-          <item row="0" column="0">
-           <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="1,0">
-            <item>
-             <widget class="QLabel" name="label_13">
+            <item row="0" column="0">
+             <widget class="QLabel" name="estopTimeLabel">
               <property name="text">
                <string>Emergency Stop Time</string>
               </property>
              </widget>
             </item>
-            <item>
+            <item row="0" column="1">
              <widget class="QSpinBox" name="estopTimeBox">
               <property name="minimumSize">
                <size>
@@ -267,39 +260,16 @@
               </property>
              </widget>
             </item>
-           </layout>
-          </item>
-          <item row="0" column="1">
-           <layout class="QHBoxLayout" name="estopNoteLayout" stretch="0,1">
-            <property name="spacing">
-             <number>9</number>
-            </property>
-            <item>
-             <widget class="QLabel" name="estopNoteIcon">
-              <property name="minimumSize">
-               <size>
-                <width>14</width>
-                <height>14</height>
-               </size>
-              </property>
-              <property name="maximumSize">
-               <size>
-                <width>14</width>
-                <height>14</height>
-               </size>
-              </property>
-              <property name="scaledContents">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QLabel" name="label_2">
+            <item row="1" column="0" colspan="2">
+             <widget class="QLabel" name="estopTimeHint">
               <property name="text">
                <string>Time to disable all motor commands after using the stop button or the ESC key.</string>
               </property>
               <property name="wordWrap">
                <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>0</number>
               </property>
               <property name="hint" stdset="0">
                <bool>true</bool>
@@ -307,49 +277,101 @@
              </widget>
             </item>
            </layout>
-          </item>
-         </layout>
-        </widget>
-       </item>
-       <item>
-        <spacer name="verticalSpacer">
-         <property name="orientation">
-          <enum>Qt::Orientation::Vertical</enum>
+          </widget>
+         </item>
+         <item>
+          <spacer name="interfaceSpacer">
+           <property name="orientation">
+            <enum>Qt::Orientation::Vertical</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>20</width>
+             <height>0</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </widget>
+       <widget class="QWidget" name="connectionPage">
+        <layout class="QVBoxLayout" name="connectionPageLayout">
+         <property name="leftMargin">
+          <number>0</number>
          </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>20</width>
-           <height>0</height>
-          </size>
+         <property name="topMargin">
+          <number>0</number>
          </property>
-        </spacer>
-       </item>
-      </layout>
-     </widget>
-     <widget class="QWidget" name="tab_4">
-      <attribute name="title">
-       <string>Data Polling</string>
-      </attribute>
-      <layout class="QVBoxLayout" name="verticalLayout_4" stretch="0,0,1">
-       <item>
-        <widget class="QGroupBox" name="groupBox_6">
-         <property name="title">
-          <string>Poll Rates</string>
+         <property name="rightMargin">
+          <number>0</number>
          </property>
-         <layout class="QGridLayout" name="gridLayout_5" columnstretch="1,1">
-          <property name="horizontalSpacing">
-           <number>24</number>
-          </property>
-          <item row="0" column="0">
-           <layout class="QHBoxLayout" name="horizontalLayout_4" stretch="1,0">
-            <item>
-             <widget class="QLabel" name="label_9">
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="QGroupBox" name="connectGroup">
+           <property name="title">
+            <string>On Connect</string>
+           </property>
+           <layout class="QGridLayout" name="connectLayout" columnstretch="1,0">
+            <property name="verticalSpacing">
+             <number>4</number>
+            </property>
+            <item row="0" column="0">
+             <widget class="QCheckBox" name="reconnectCanBox">
               <property name="text">
-               <string>RT Data Poll Rate</string>
+               <string>Reconnect Last CAN Device</string>
               </property>
              </widget>
             </item>
-            <item>
+            <item row="2" column="0">
+             <widget class="QCheckBox" name="showFwUpdateBox">
+              <property name="text">
+               <string>Show Firmware Update Message</string>
+              </property>
+             </widget>
+            </item>
+            <item row="4" column="0">
+             <widget class="QCheckBox" name="loadQmlUiConnectBox">
+              <property name="text">
+               <string>Load QML UI of the Hardware</string>
+              </property>
+             </widget>
+            </item>
+            <item row="6" column="0">
+             <widget class="QCheckBox" name="qmlUiAskBox">
+              <property name="text">
+               <string>Ask before Loading QML UI</string>
+              </property>
+             </widget>
+            </item>
+            <item row="8" column="0">
+             <widget class="QCheckBox" name="qmlUiShowBox">
+              <property name="text">
+               <string>Switch to QML UI</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QGroupBox" name="pollGroup">
+           <property name="title">
+            <string>Poll Rates</string>
+           </property>
+           <layout class="QGridLayout" name="pollLayout" columnstretch="1,0">
+            <property name="verticalSpacing">
+             <number>4</number>
+            </property>
+            <item row="0" column="0">
+             <widget class="QLabel" name="pollRtDataLabel">
+              <property name="text">
+               <string>RT Data</string>
+              </property>
+             </widget>
+            </item>
+            <item row="0" column="1">
              <widget class="QDoubleSpinBox" name="pollRtDataBox">
               <property name="minimumSize">
                <size>
@@ -374,18 +396,14 @@
               </property>
              </widget>
             </item>
-           </layout>
-          </item>
-          <item row="1" column="0">
-           <layout class="QHBoxLayout" name="horizontalLayout_5" stretch="1,0">
-            <item>
-             <widget class="QLabel" name="label_10">
+            <item row="2" column="0">
+             <widget class="QLabel" name="pollAppDataLabel">
               <property name="text">
-               <string>App Data Poll Rate</string>
+               <string>App Data</string>
               </property>
              </widget>
             </item>
-            <item>
+            <item row="2" column="1">
              <widget class="QDoubleSpinBox" name="pollAppDataBox">
               <property name="minimumSize">
                <size>
@@ -410,18 +428,14 @@
               </property>
              </widget>
             </item>
-           </layout>
-          </item>
-          <item row="0" column="1">
-           <layout class="QHBoxLayout" name="horizontalLayout_6" stretch="1,0">
-            <item>
-             <widget class="QLabel" name="label_11">
+            <item row="4" column="0">
+             <widget class="QLabel" name="pollImuDataLabel">
               <property name="text">
-               <string>IMU Data Poll Rate</string>
+               <string>IMU Data</string>
               </property>
              </widget>
             </item>
-            <item>
+            <item row="4" column="1">
              <widget class="QDoubleSpinBox" name="pollImuDataBox">
               <property name="minimumSize">
                <size>
@@ -446,18 +460,14 @@
               </property>
              </widget>
             </item>
-           </layout>
-          </item>
-          <item row="1" column="1">
-           <layout class="QHBoxLayout" name="horizontalLayout_7" stretch="1,0">
-            <item>
-             <widget class="QLabel" name="label_12">
+            <item row="6" column="0">
+             <widget class="QLabel" name="pollBmsDataLabel">
               <property name="text">
-               <string>BMS Data Poll Rate</string>
+               <string>BMS Data</string>
               </property>
              </widget>
             </item>
-            <item>
+            <item row="6" column="1">
              <widget class="QDoubleSpinBox" name="pollBmsDataBox">
               <property name="minimumSize">
                <size>
@@ -482,473 +492,644 @@
               </property>
              </widget>
             </item>
+            <item row="8" column="0">
+             <widget class="QLabel" name="pollHint">
+              <property name="text">
+               <string>How often VESC Tool asks for the data. Higher rates need a faster connection.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>0</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item row="8" column="1">
+             <widget class="QPushButton" name="pollRestoreButton">
+              <property name="text">
+               <string>Restore Defaults</string>
+              </property>
+              <property name="icon">
+               <iconset resource="res.qrc">
+                <normaloff>:/res/icons/Restart-96.png</normaloff>:/res/icons/Restart-96.png</iconset>
+              </property>
+             </widget>
+            </item>
            </layout>
-          </item>
-         </layout>
-        </widget>
-       </item>
-       <item>
-        <layout class="QHBoxLayout" name="horizontalLayout_8" stretch="0,0,0,1,0">
-         <property name="spacing">
-          <number>9</number>
-         </property>
-         <item>
-          <widget class="QPushButton" name="pollRestoreButton">
-           <property name="text">
-            <string>Restore Defaults</string>
-           </property>
-           <property name="icon">
-            <iconset resource="res.qrc">
-             <normaloff>:/res/icons/Restart-96.png</normaloff>:/res/icons/Restart-96.png</iconset>
-           </property>
           </widget>
          </item>
          <item>
-          <spacer name="pollNoteSpacer">
+          <spacer name="connectionSpacer">
            <property name="orientation">
-            <enum>Qt::Orientation::Horizontal</enum>
-           </property>
-           <property name="sizeType">
-            <enum>QSizePolicy::Policy::Fixed</enum>
+            <enum>Qt::Orientation::Vertical</enum>
            </property>
            <property name="sizeHint" stdset="0">
             <size>
-             <width>6</width>
-             <height>20</height>
-            </size>
-           </property>
-          </spacer>
-         </item>
-         <item>
-          <widget class="QLabel" name="pollNoteIcon">
-           <property name="minimumSize">
-            <size>
-             <width>14</width>
-             <height>14</height>
-            </size>
-           </property>
-           <property name="maximumSize">
-            <size>
-             <width>14</width>
-             <height>14</height>
-            </size>
-           </property>
-           <property name="scaledContents">
-            <bool>true</bool>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QLabel" name="pollNoteLabel">
-           <property name="hint" stdset="0">
-            <bool>true</bool>
-           </property>
-           <property name="wordWrap">
-            <bool>true</bool>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <spacer name="horizontalSpacer">
-           <property name="orientation">
-            <enum>Qt::Orientation::Horizontal</enum>
-           </property>
-           <property name="sizeHint" stdset="0">
-            <size>
-             <width>0</width>
-             <height>20</height>
+             <width>20</width>
+             <height>0</height>
             </size>
            </property>
           </spacer>
          </item>
         </layout>
-       </item>
-       <item>
-        <spacer name="verticalSpacer_5">
-         <property name="orientation">
-          <enum>Qt::Orientation::Vertical</enum>
+       </widget>
+       <widget class="QWidget" name="foldersPage">
+        <layout class="QVBoxLayout" name="foldersPageLayout">
+         <property name="leftMargin">
+          <number>0</number>
          </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>20</width>
-           <height>0</height>
-          </size>
+         <property name="topMargin">
+          <number>0</number>
          </property>
-        </spacer>
-       </item>
-      </layout>
-     </widget>
-     <widget class="QWidget" name="tab_3">
-      <attribute name="title">
-       <string>Paths</string>
-      </attribute>
-      <layout class="QVBoxLayout" name="verticalLayout_3" stretch="0,1">
-       <item>
-        <widget class="QGroupBox" name="groupBox_7">
-         <property name="title">
-          <string>Log and Script Folders</string>
+         <property name="rightMargin">
+          <number>0</number>
          </property>
-         <layout class="QGridLayout" name="gridLayout_4">
-          <item row="0" column="0">
-           <widget class="QLabel" name="label_6">
-            <property name="minimumSize">
-             <size>
-              <width>150</width>
-              <height>0</height>
-             </size>
-            </property>
-            <property name="text">
-             <string>RT Data Log</string>
-            </property>
-           </widget>
-          </item>
-          <item row="0" column="1">
-           <widget class="QLineEdit" name="pathRtLogEdit">
-            <property name="text">
-             <string/>
-            </property>
-           </widget>
-          </item>
-          <item row="0" column="2">
-           <widget class="QPushButton" name="pathRtLogChooseButton">
-            <property name="toolTip">
-             <string>Choose output directory</string>
-            </property>
-            <property name="text">
-             <string/>
-            </property>
-            <property name="icon">
-             <iconset resource="res.qrc">
-              <normaloff>:/res/icons/Open Folder-96.png</normaloff>:/res/icons/Open Folder-96.png</iconset>
-            </property>
-           </widget>
-          </item>
-          <item row="1" column="0">
-           <widget class="QLabel" name="label_7">
-            <property name="minimumSize">
-             <size>
-              <width>150</width>
-              <height>0</height>
-             </size>
-            </property>
-            <property name="text">
-             <string>Script Input Files</string>
-            </property>
-           </widget>
-          </item>
-          <item row="1" column="1">
-           <widget class="QLineEdit" name="pathScriptInputEdit">
-            <property name="text">
-             <string/>
-            </property>
-           </widget>
-          </item>
-          <item row="1" column="2">
-           <widget class="QPushButton" name="pathScriptInputChooseButton">
-            <property name="toolTip">
-             <string>Choose output directory</string>
-            </property>
-            <property name="text">
-             <string/>
-            </property>
-            <property name="icon">
-             <iconset resource="res.qrc">
-              <normaloff>:/res/icons/Open Folder-96.png</normaloff>:/res/icons/Open Folder-96.png</iconset>
-            </property>
-           </widget>
-          </item>
-          <item row="2" column="0">
-           <widget class="QLabel" name="label_8">
-            <property name="minimumSize">
-             <size>
-              <width>150</width>
-              <height>0</height>
-             </size>
-            </property>
-            <property name="text">
-             <string>Script Output Files</string>
-            </property>
-           </widget>
-          </item>
-          <item row="2" column="1">
-           <widget class="QLineEdit" name="pathScriptOutputEdit">
-            <property name="text">
-             <string/>
-            </property>
-           </widget>
-          </item>
-          <item row="2" column="2">
-           <widget class="QPushButton" name="pathScriptOutputChooseButton">
-            <property name="toolTip">
-             <string>Choose output directory</string>
-            </property>
-            <property name="text">
-             <string/>
-            </property>
-            <property name="icon">
-             <iconset resource="res.qrc">
-              <normaloff>:/res/icons/Open Folder-96.png</normaloff>:/res/icons/Open Folder-96.png</iconset>
-            </property>
-           </widget>
-          </item>
-          <item row="3" column="0">
-           <widget class="QLabel" name="label_15">
-            <property name="minimumSize">
-             <size>
-              <width>150</width>
-              <height>0</height>
-             </size>
-            </property>
-            <property name="text">
-             <string>Local Logs</string>
-            </property>
-           </widget>
-          </item>
-          <item row="3" column="1">
-           <widget class="QLineEdit" name="pathLocalLogEdit"/>
-          </item>
-          <item row="3" column="2">
-           <widget class="QPushButton" name="pathLocalLogChooseButton">
-            <property name="text">
-             <string/>
-            </property>
-            <property name="icon">
-             <iconset resource="res.qrc">
-              <normaloff>:/res/icons/Open Folder-96.png</normaloff>:/res/icons/Open Folder-96.png</iconset>
-            </property>
-           </widget>
-          </item>
-         </layout>
-        </widget>
-       </item>
-       <item>
-        <spacer name="verticalSpacer_4">
-         <property name="orientation">
-          <enum>Qt::Orientation::Vertical</enum>
+         <property name="bottomMargin">
+          <number>0</number>
          </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>20</width>
-           <height>0</height>
-          </size>
+         <item>
+          <widget class="QGroupBox" name="folderGroup">
+           <property name="title">
+            <string>Log and Script Folders</string>
+           </property>
+           <layout class="QGridLayout" name="gridLayout_4">
+            <item row="0" column="0">
+             <widget class="QLabel" name="label_6">
+              <property name="minimumSize">
+               <size>
+                <width>150</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="text">
+               <string>RT Data Log</string>
+              </property>
+             </widget>
+            </item>
+            <item row="0" column="1">
+             <widget class="QLineEdit" name="pathRtLogEdit">
+              <property name="text">
+               <string/>
+              </property>
+             </widget>
+            </item>
+            <item row="0" column="2">
+             <widget class="QPushButton" name="pathRtLogChooseButton">
+              <property name="toolTip">
+               <string>Choose output directory</string>
+              </property>
+              <property name="text">
+               <string/>
+              </property>
+              <property name="icon">
+               <iconset resource="res.qrc">
+                <normaloff>:/res/icons/Open Folder-96.png</normaloff>:/res/icons/Open Folder-96.png</iconset>
+              </property>
+             </widget>
+            </item>
+            <item row="1" column="0">
+             <widget class="QLabel" name="label_7">
+              <property name="minimumSize">
+               <size>
+                <width>150</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="text">
+               <string>Script Input Files</string>
+              </property>
+             </widget>
+            </item>
+            <item row="1" column="1">
+             <widget class="QLineEdit" name="pathScriptInputEdit">
+              <property name="text">
+               <string/>
+              </property>
+             </widget>
+            </item>
+            <item row="1" column="2">
+             <widget class="QPushButton" name="pathScriptInputChooseButton">
+              <property name="toolTip">
+               <string>Choose output directory</string>
+              </property>
+              <property name="text">
+               <string/>
+              </property>
+              <property name="icon">
+               <iconset resource="res.qrc">
+                <normaloff>:/res/icons/Open Folder-96.png</normaloff>:/res/icons/Open Folder-96.png</iconset>
+              </property>
+             </widget>
+            </item>
+            <item row="2" column="0">
+             <widget class="QLabel" name="label_8">
+              <property name="minimumSize">
+               <size>
+                <width>150</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="text">
+               <string>Script Output Files</string>
+              </property>
+             </widget>
+            </item>
+            <item row="2" column="1">
+             <widget class="QLineEdit" name="pathScriptOutputEdit">
+              <property name="text">
+               <string/>
+              </property>
+             </widget>
+            </item>
+            <item row="2" column="2">
+             <widget class="QPushButton" name="pathScriptOutputChooseButton">
+              <property name="toolTip">
+               <string>Choose output directory</string>
+              </property>
+              <property name="text">
+               <string/>
+              </property>
+              <property name="icon">
+               <iconset resource="res.qrc">
+                <normaloff>:/res/icons/Open Folder-96.png</normaloff>:/res/icons/Open Folder-96.png</iconset>
+              </property>
+             </widget>
+            </item>
+            <item row="3" column="0">
+             <widget class="QLabel" name="label_15">
+              <property name="minimumSize">
+               <size>
+                <width>150</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="text">
+               <string>Local Logs</string>
+              </property>
+             </widget>
+            </item>
+            <item row="3" column="1">
+             <widget class="QLineEdit" name="pathLocalLogEdit"/>
+            </item>
+            <item row="3" column="2">
+             <widget class="QPushButton" name="pathLocalLogChooseButton">
+              <property name="text">
+               <string/>
+              </property>
+              <property name="icon">
+               <iconset resource="res.qrc">
+                <normaloff>:/res/icons/Open Folder-96.png</normaloff>:/res/icons/Open Folder-96.png</iconset>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <spacer name="foldersSpacer">
+           <property name="orientation">
+            <enum>Qt::Orientation::Vertical</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>20</width>
+             <height>0</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </widget>
+       <widget class="QWidget" name="scriptingPage">
+        <layout class="QVBoxLayout" name="scriptingPageLayout">
+         <property name="leftMargin">
+          <number>0</number>
          </property>
-        </spacer>
-       </item>
-      </layout>
-     </widget>
-     <widget class="QWidget" name="tab_5">
-      <attribute name="title">
-       <string>Scripting</string>
-      </attribute>
-      <layout class="QVBoxLayout" name="verticalLayout_6" stretch="0,0,1">
-       <item>
-        <widget class="QGroupBox" name="groupBox_3">
-         <property name="title">
-          <string>Upload/Stream/Run</string>
+         <property name="topMargin">
+          <number>0</number>
          </property>
-         <layout class="QVBoxLayout" name="verticalLayout_5">
-          <property name="spacing">
-           <number>4</number>
-          </property>
-          <item>
-           <widget class="QRadioButton" name="uploadContentEditorButton">
-            <property name="toolTip">
-             <string>Use editor content when uploading/streaming/running code.</string>
-            </property>
-            <property name="text">
-             <string>Use Editor Content</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QLabel" name="label_3">
-            <property name="text">
-             <string>Use editor content when uploading/streaming/running code.</string>
-            </property>
-            <property name="wordWrap">
-             <bool>true</bool>
-            </property>
-            <property name="indent">
-             <number>24</number>
-            </property>
-            <property name="hint" stdset="0">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QRadioButton" name="uploadContentFileButton">
-            <property name="toolTip">
-             <string>Use file content when uploading/streaming/running code. If the content is not saved and a file path does not exist the editor content will be used instead.</string>
-            </property>
-            <property name="text">
-             <string>Use File Content</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QLabel" name="label_4">
-            <property name="text">
-             <string>Use file content when uploading/streaming/running code. If the content is not saved and a file path does not exist the editor content will be used instead.</string>
-            </property>
-            <property name="wordWrap">
-             <bool>true</bool>
-            </property>
-            <property name="indent">
-             <number>24</number>
-            </property>
-            <property name="hint" stdset="0">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-         </layout>
-        </widget>
-       </item>
-       <item>
-        <widget class="QGroupBox" name="groupBox_4">
-         <property name="title">
-          <string>LispBM Editor</string>
+         <property name="rightMargin">
+          <number>0</number>
          </property>
-         <layout class="QGridLayout" name="gridLayout_6" columnstretch="1,0">
-          <property name="verticalSpacing">
-           <number>4</number>
-          </property>
-          <item row="0" column="0">
-           <widget class="QLabel" name="label_14">
-            <property name="text">
-             <string>REPL Max Line Count</string>
-            </property>
-           </widget>
-          </item>
-          <item row="0" column="1" rowspan="2" alignment="Qt::AlignmentFlag::AlignTop">
-           <widget class="QSpinBox" name="replMaxLineBox">
-            <property name="minimumSize">
-             <size>
-              <width>120</width>
-              <height>0</height>
-             </size>
-            </property>
-            <property name="toolTip">
-             <string>Maximum number of lines to show in REPL. Reducing this number improves performance when printing things fast.</string>
-            </property>
-            <property name="minimum">
-             <number>20</number>
-            </property>
-            <property name="maximum">
-             <number>20000</number>
-            </property>
-            <property name="value">
-             <number>5000</number>
-            </property>
-           </widget>
-          </item>
-          <item row="1" column="0">
-           <widget class="QLabel" name="label_5">
-            <property name="text">
-             <string>Maximum number of lines to show in REPL. Reducing this number improves performance when printing things fast.</string>
-            </property>
-            <property name="wordWrap">
-             <bool>true</bool>
-            </property>
-            <property name="hint" stdset="0">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item row="2" column="0">
-           <widget class="QCheckBox" name="reduceLispBox">
-            <property name="text">
-             <string>Reduce Code on Upload</string>
-            </property>
-           </widget>
-          </item>
-          <item row="3" column="0" colspan="2">
-           <widget class="QLabel" name="label_16">
-            <property name="text">
-             <string>Remove comments, spaces and imports on upload. This saves space, but makes the code less readable when reading it back.</string>
-            </property>
-            <property name="wordWrap">
-             <bool>true</bool>
-            </property>
-            <property name="indent">
-             <number>24</number>
-            </property>
-            <property name="hint" stdset="0">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item row="4" column="0">
-           <widget class="QCheckBox" name="compileLispBox">
-            <property name="text">
-             <string>Compile to Bytecode on Upload</string>
-            </property>
-           </widget>
-          </item>
-          <item row="5" column="0" colspan="2">
-           <widget class="QLabel" name="label_compileLisp">
-            <property name="text">
-             <string>Compile the functions of the code, its imports and installed packages to LispBM bytecode, which runs faster. Firmware that does not support this bytecode version always gets the code uncompiled.</string>
-            </property>
-            <property name="wordWrap">
-             <bool>true</bool>
-            </property>
-            <property name="indent">
-             <number>24</number>
-            </property>
-            <property name="hint" stdset="0">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-         </layout>
-        </widget>
-       </item>
-       <item>
-        <spacer name="verticalSpacer_6">
-         <property name="orientation">
-          <enum>Qt::Orientation::Vertical</enum>
+         <property name="bottomMargin">
+          <number>0</number>
          </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>20</width>
-           <height>0</height>
-          </size>
+         <item>
+          <widget class="QGroupBox" name="uploadGroup">
+           <property name="title">
+            <string>Upload, Stream and Run</string>
+           </property>
+           <layout class="QVBoxLayout" name="verticalLayout_5">
+            <property name="spacing">
+             <number>4</number>
+            </property>
+            <item>
+             <widget class="QRadioButton" name="uploadContentEditorButton">
+              <property name="toolTip">
+               <string>Use editor content when uploading/streaming/running code.</string>
+              </property>
+              <property name="text">
+               <string>Use Editor Content</string>
+              </property>
+              <property name="checked">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="label_3">
+              <property name="text">
+               <string>Use editor content when uploading/streaming/running code.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>24</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QRadioButton" name="uploadContentFileButton">
+              <property name="toolTip">
+               <string>Use file content when uploading/streaming/running code. If the content is not saved and a file path does not exist the editor content will be used instead.</string>
+              </property>
+              <property name="text">
+               <string>Use File Content</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="label_4">
+              <property name="text">
+               <string>Use file content when uploading/streaming/running code. If the content is not saved and a file path does not exist the editor content will be used instead.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>24</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QGroupBox" name="lispUploadGroup">
+           <property name="title">
+            <string>LispBM Upload</string>
+           </property>
+           <layout class="QGridLayout" name="lispUploadLayout" columnstretch="1,0">
+            <property name="verticalSpacing">
+             <number>4</number>
+            </property>
+            <item row="0" column="0">
+             <widget class="QCheckBox" name="reduceLispBox">
+              <property name="text">
+               <string>Reduce Code on Upload</string>
+              </property>
+             </widget>
+            </item>
+            <item row="1" column="0" colspan="2">
+             <widget class="QLabel" name="reduceLispHint">
+              <property name="text">
+               <string>Remove comments, spaces and imports on upload. This saves space, but makes the code less readable when reading it back.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>24</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item row="2" column="0">
+             <widget class="QCheckBox" name="compileLispBox">
+              <property name="text">
+               <string>Compile to Bytecode on Upload</string>
+              </property>
+             </widget>
+            </item>
+            <item row="3" column="0" colspan="2">
+             <widget class="QLabel" name="compileLispHint">
+              <property name="text">
+               <string>Compile the functions of the code, its imports and installed packages to LispBM bytecode, which runs faster. Firmware that does not support this bytecode version always gets the code uncompiled.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>24</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QGroupBox" name="editorGroup">
+           <property name="title">
+            <string>Editor</string>
+           </property>
+           <layout class="QGridLayout" name="editorLayout" columnstretch="1,0">
+            <property name="verticalSpacing">
+             <number>4</number>
+            </property>
+            <item row="0" column="0">
+             <widget class="QCheckBox" name="checkLispBox">
+              <property name="text">
+               <string>Check LispBM while Typing</string>
+              </property>
+             </widget>
+            </item>
+            <item row="1" column="0" colspan="2">
+             <widget class="QLabel" name="checkLispHint">
+              <property name="text">
+               <string>Underline mistakes that can be found without running the code, such as functions that do not exist and brackets that do not match. The explanation is shown when hovering over them.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>24</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item row="2" column="0">
+             <widget class="QCheckBox" name="runButtonBox">
+              <property name="text">
+               <string>Show Run Button in the LispBM Editor</string>
+              </property>
+             </widget>
+            </item>
+            <item row="3" column="0" colspan="2">
+             <widget class="QLabel" name="runButtonHint">
+              <property name="text">
+               <string>Show a button next to the expression or function at the cursor that runs it in a simulation. Ctrl + Enter does the same.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>24</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item row="4" column="0">
+             <widget class="QLabel" name="spellingLabel">
+              <property name="text">
+               <string>Check Spelling</string>
+              </property>
+             </widget>
+            </item>
+            <item row="4" column="1">
+             <widget class="QComboBox" name="spellingBox">
+              <property name="minimumSize">
+               <size>
+                <width>120</width>
+                <height>0</height>
+               </size>
+              </property>
+             </widget>
+            </item>
+            <item row="5" column="0" colspan="2">
+             <widget class="QLabel" name="spellingHint">
+              <property name="text">
+               <string>Underline mistakes in the comments of LispBM and QML and in package descriptions, a moment after they were typed. Check Spelling in the right-click menu checks everything.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>0</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item row="6" column="0">
+             <widget class="QLabel" name="replMaxLineLabel">
+              <property name="text">
+               <string>REPL Max Line Count</string>
+              </property>
+             </widget>
+            </item>
+            <item row="6" column="1">
+             <widget class="QSpinBox" name="replMaxLineBox">
+              <property name="minimumSize">
+               <size>
+                <width>120</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="toolTip">
+               <string>Maximum number of lines to show in REPL. Reducing this number improves performance when printing things fast.</string>
+              </property>
+              <property name="minimum">
+               <number>20</number>
+              </property>
+              <property name="maximum">
+               <number>20000</number>
+              </property>
+              <property name="value">
+               <number>5000</number>
+              </property>
+             </widget>
+            </item>
+            <item row="7" column="0" colspan="2">
+             <widget class="QLabel" name="replMaxLineHint">
+              <property name="text">
+               <string>Maximum number of lines to show in REPL. Reducing this number improves performance when printing things fast.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>0</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QGroupBox" name="lispServerGroup">
+           <property name="title">
+            <string>Other Editors</string>
+           </property>
+           <layout class="QGridLayout" name="lispServerLayout" columnstretch="1,0">
+            <property name="verticalSpacing">
+             <number>4</number>
+            </property>
+            <item row="0" column="0">
+             <widget class="QCheckBox" name="lispServerBox">
+              <property name="text">
+               <string>Language Server on Port</string>
+              </property>
+             </widget>
+            </item>
+            <item row="0" column="1">
+             <widget class="QSpinBox" name="lispServerPortBox">
+              <property name="minimumSize">
+               <size>
+                <width>120</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="minimum">
+               <number>1024</number>
+              </property>
+              <property name="maximum">
+               <number>65535</number>
+              </property>
+              <property name="value">
+               <number>65103</number>
+              </property>
+             </widget>
+            </item>
+            <item row="1" column="0" colspan="2">
+             <widget class="QLabel" name="lispServerHint">
+              <property name="text">
+               <string>Editors on this computer that support the Language Server Protocol can connect to this port while VESC Tool is running, for the check, documentation and completion of the LispBM editor. The documentation tells how, under LispBM in other editors.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>24</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <spacer name="scriptingSpacer">
+           <property name="orientation">
+            <enum>Qt::Orientation::Vertical</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>20</width>
+             <height>0</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </widget>
+       <widget class="QWidget" name="feedbackPage">
+        <layout class="QVBoxLayout" name="feedbackPageLayout">
+         <property name="leftMargin">
+          <number>0</number>
          </property>
-        </spacer>
-       </item>
-      </layout>
-     </widget>
-    </widget>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="horizontalLayout_9">
-     <item>
-      <spacer name="horizontalSpacer_2">
-       <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>0</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="QGroupBox" name="feedbackGroup">
+           <property name="title">
+            <string>Feedback on the Help</string>
+           </property>
+           <layout class="QVBoxLayout" name="feedbackLayout">
+            <item>
+             <widget class="QLabel" name="feedbackHint">
+              <property name="text">
+               <string>What you write with Feedback in the help is saved on this computer until you export it. The file can be sent to VESC Labs, to improve the documentation.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="indent">
+               <number>0</number>
+              </property>
+              <property name="hint" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <spacer name="feedbackSpacer">
+           <property name="orientation">
+            <enum>Qt::Orientation::Vertical</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>20</width>
+             <height>0</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </widget>
+      </widget>
      </item>
      <item>
-      <widget class="QPushButton" name="okButton">
-       <property name="text">
-        <string>OK</string>
-       </property>
-       <property name="default">
-        <bool>true</bool>
-       </property>
-      </widget>
+      <layout class="QHBoxLayout" name="buttonLayout">
+       <item>
+        <spacer name="buttonSpacer">
+         <property name="orientation">
+          <enum>Qt::Orientation::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>0</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+       <item>
+        <widget class="QPushButton" name="closeButton">
+         <property name="text">
+          <string>Close</string>
+         </property>
+         <property name="autoDefault">
+          <bool>false</bool>
+         </property>
+        </widget>
+       </item>
+      </layout>
      </item>
     </layout>
    </item>

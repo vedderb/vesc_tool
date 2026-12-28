@@ -91,7 +91,7 @@
 * Right-click menu on plots.
 * DBC viewer and editor on the CAN Tools page with frame layout, live values, sending of frames, generated LispBM code and PDF export. DBC files can be dropped on the window.
 * CAN analyzer lists the frames on the bus by ID with count, rate and the bytes that change, and decodes them live with the open DBC file.
-* CAN analyzer plots decoded signals, saves and opens candump logs and can show only the frames with new changes. The DBC editor marks the bits that change, and a drag over free bits adds a signal.
+* CAN analyzer plots decoded signals, saves and opens candump logs and can show only the frames with new changes. The DBC editor shows the bits that change, and free bits can be marked to add a signal with them.
 * CAN analyzer asks a VESC Express for the frames that it receives, which needs VESC Express firmware that forwards them.
 * Modern layout for the RT data dashboard as an alternative to the classic one, with a wide version for tablets and desktop.
 * Reconnect after a lost BLE connection for a time set in the settings, up to 60 minutes. The ride display and the RT log carry on after the reconnect.

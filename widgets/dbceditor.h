@@ -31,7 +31,7 @@ namespace Ui {
 class DbcEditor;
 }
 
-// The first eight bytes of a message with the bits of its signals
+// The first eight bytes of a message with the bits of its signals. Free bits can be marked for a new signal.
 class DbcBitView : public QWidget
 {
     Q_OBJECT
@@ -40,12 +40,14 @@ public:
     explicit DbcBitView(QWidget *parent = nullptr);
     void setMessage(const DbcMessage &msg, int selected);
     void setVaried(quint64 varied);
+    int markedStart() const;
+    int markedLength() const;
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
 signals:
     void signalClicked(int ind);
-    void bitsDragged(int start, int length);
+    void addRequested();
 
 protected:
     bool event(QEvent *event) override;
@@ -55,12 +57,13 @@ private:
     DbcMessage mMessage;
     int mSelected;
     quint64 mVaried; // The bits that were seen to change, as the bytes of a frame
-    int mDragFrom;
-    int mDragTo;
+    int mMarkFrom; // The marked bits, or -1 when there are none
+    int mMarkTo;
 
     QRectF cellRect(int byte, int bit) const;
     QVector<int> owners(QVector<bool> *clash = nullptr) const;
     int bitAt(const QPoint &pos) const;
+    void mark(int from, int to);
 
 };
 

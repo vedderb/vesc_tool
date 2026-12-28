@@ -94,8 +94,8 @@ DbcBitView::DbcBitView(QWidget *parent) : QWidget(parent)
 {
     mSelected = -1;
     mVaried = 0;
-    mDragFrom = -1;
-    mDragTo = -1;
+    mMarkFrom = -1;
+    mMarkTo = -1;
 }
 
 void DbcBitView::setVaried(quint64 varied)
@@ -110,7 +110,7 @@ void DbcBitView::setMessage(const DbcMessage &msg, int selected)
 {
     mMessage = msg;
     mSelected = selected;
-    update();
+    mark(-1, -1);
 }
 
 QSize DbcBitView::sizeHint() const
@@ -175,7 +175,25 @@ int DbcBitView::bitAt(const QPoint &pos) const
     return -1;
 }
 
-// A click on a signal selects it. A click or a drag over free bits is a new signal with those bits.
+int DbcBitView::markedStart() const
+{
+    return qMin(mMarkFrom, mMarkTo);
+}
+
+int DbcBitView::markedLength() const
+{
+    return mMarkFrom >= 0 ? qAbs(mMarkFrom - mMarkTo) + 1 : 0;
+}
+
+void DbcBitView::mark(int from, int to)
+{
+    mMarkFrom = from;
+    mMarkTo = to;
+    update();
+}
+
+// A click on a signal selects it. A click or a drag over free bits marks them, and the menu of the right button adds
+// a signal with them.
 bool DbcBitView::event(QEvent *event)
 {
     if (event->type() == QEvent::StyleChange) {
@@ -183,33 +201,37 @@ bool DbcBitView::event(QEvent *event)
     } else if (event->type() == QEvent::ToolTip) {
         int bit = bitAt(static_cast<QHelpEvent*>(event)->pos());
         int ind = bit >= 0 ? owners().at(bit) : -1;
-        QString tip = ind >= 0 ? mMessage.sigs.at(ind).name : tr("Click or drag over free bits to add a signal");
+        QString tip = ind >= 0 ? mMessage.sigs.at(ind).name :
+                                 tr("Click or drag to mark free bits. Right click or Add makes a signal of them.");
         QToolTip::showText(static_cast<QHelpEvent*>(event)->globalPos(), bit >= 0 ? tip : QString(), this);
         return true;
-    } else if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove) {
-        bool isPress = event->type() == QEvent::MouseButtonPress;
+    } else if (event->type() == QEvent::MouseButtonPress) {
         int bit = bitAt(static_cast<QMouseEvent*>(event)->pos());
         int ind = bit >= 0 ? owners().at(bit) : -1;
-        if (isPress && ind >= 0) {
+        bool isMarked = bit >= markedStart() && bit < markedStart() + markedLength();
+        if (ind >= 0) {
+            mark(-1, -1);
             emit signalClicked(ind);
-        } else if (bit >= 0 && ind < 0 && static_cast<QMouseEvent*>(event)->buttons() == Qt::LeftButton &&
-                   (mDragFrom >= 0 || isPress)) {
-            mDragFrom = mDragFrom >= 0 ? mDragFrom : bit;
-            mDragTo = bit;
-            update();
+        } else if (static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton || !isMarked) {
+            mark(bit, bit);
         }
-    } else if (event->type() == QEvent::MouseButtonRelease && mDragFrom >= 0) {
-        int start = qMin(mDragFrom, mDragTo);
-        int length = qAbs(mDragFrom - mDragTo) + 1;
-        bool isFree = true;
-        for (int i = start;i < start + length;i++) {
-            isFree = isFree && owners().at(i) < 0;
+    } else if (event->type() == QEvent::MouseMove && mMarkFrom >= 0 &&
+               static_cast<QMouseEvent*>(event)->buttons() == Qt::LeftButton) {
+        // The marked bits end before the first one that a signal has
+        int bit = bitAt(static_cast<QMouseEvent*>(event)->pos());
+        const QVector<int> own = owners();
+        int to = mMarkFrom;
+        while (bit >= 0 && to != bit && own.at(to + (bit > to ? 1 : -1)) < 0) {
+            to += bit > to ? 1 : -1;
         }
-        mDragFrom = -1;
-        update();
-        if (isFree) {
-            emit bitsDragged(start, length);
+        if (bit >= 0) {
+            mark(mMarkFrom, to);
         }
+    } else if (event->type() == QEvent::ContextMenu && mMarkFrom >= 0) {
+        QMenu menu(this);
+        menu.addAction(tr("Add Signal"), this, &DbcBitView::addRequested);
+        menu.exec(static_cast<QContextMenuEvent*>(event)->globalPos());
+        return true;
     }
 
     return QWidget::event(event);
@@ -250,13 +272,13 @@ void DbcBitView::paintEvent(QPaintEvent *event)
             QColor color = Utility::getAppQColor("line");
             painter.setPen(Qt::NoPen);
 
-            // Free bits that were seen to change have a tint, and the ones of a drag an outline
+            // Free bits that were seen to change have a tint, and the ones that are marked an outline
             bool varied = (mVaried >> pos) & 1;
             if (ind < 0 && varied) {
                 color = Utility::getAppQColor("accent");
                 color.setAlpha(70);
             }
-            if (mDragFrom >= 0 && pos >= qMin(mDragFrom, mDragTo) && pos <= qMax(mDragFrom, mDragTo)) {
+            if (pos >= markedStart() && pos < markedStart() + markedLength()) {
                 painter.setPen(QPen(Utility::getAppQColor("accent"), 1));
             }
 
@@ -365,7 +387,7 @@ DbcEditor::DbcEditor(QWidget *parent) :
     ui->lispEdit->codeEditor()->setReadOnly(true);
 
     connect(ui->bitView, &DbcBitView::signalClicked, ui->sigTable, &QTableWidget::selectRow);
-    connect(ui->bitView, &DbcBitView::bitsDragged, this, &DbcEditor::addSignal);
+    connect(ui->bitView, &DbcBitView::addRequested, this, &DbcEditor::on_sigAddButton_clicked);
     connect(&mRepeatTimer, &QTimer::timeout, this, &DbcEditor::on_sigSendButton_clicked);
 
     QList<QAbstractButton*> views = {ui->tableButton, ui->textButton, ui->lispButton};
@@ -797,9 +819,14 @@ void DbcEditor::on_msgRemoveButton_clicked()
     }
 }
 
-// A new signal starts after the last bit that is in use and has a name that is not there yet
+// A new signal has the free bits that are marked in the frame, or starts after the last bit that is in use
 void DbcEditor::on_sigAddButton_clicked()
 {
+    if (ui->bitView->markedLength() > 0) {
+        addSignal(ui->bitView->markedStart(), ui->bitView->markedLength());
+        return;
+    }
+
     int start = 0;
     for (int i = 0;currentMessage() && i < currentMessage()->sigs.size();i++) {
         const DbcSignal &s = currentMessage()->sigs.at(i);
@@ -810,6 +837,7 @@ void DbcEditor::on_sigAddButton_clicked()
     addSignal(start, 8);
 }
 
+// The name is one that is not there yet
 void DbcEditor::addSignal(int start, int length)
 {
     DbcMessage *msg = currentMessage();

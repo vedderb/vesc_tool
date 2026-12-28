@@ -34,12 +34,15 @@ def signature(xml):
     """As ConfigParams::getSignature"""
     root = ET.fromstring(xml)
     params = {p.tag: p for p in root.find("Params")}
+    scales = root.find("SerOrder").get("signature") == "2"
     text = ""
     for name in (s.text for s in root.find("SerOrder")):
         text += name
         if name in params:
             p = params[name]
             text += str(int(p.findtext("type"))) + str(int(p.findtext("vTx") or 0))
+            if scales and p.findtext("vTx") in ("7", "8"):
+                text += f"{float(p.findtext('vTxDoubleScale')):g}"
             text += "".join(e.text or "" for e in p.findall("enumNames"))
     return crc32c(text.encode())
 

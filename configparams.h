@@ -96,6 +96,11 @@ public:
     QStringList getSerializeOrder() const;
     void setSerializeOrder(const QStringList &serializeOrder);
     void clearSerializeOrder();
+    // The XML file has <SerOrder signature="2"> then. The configurations of the motor controllers have it from firmware 8.00
+    // on. Custom configurations can not have it as long as they are used with VESC Tool 7.00 or older, which makes the
+    // signature without the scales.
+    bool getScalesInSignature() const;
+    void setScalesInSignature(bool scalesInSignature);
 
     Q_INVOKABLE void serialize(VByteArray &vb);
     Q_INVOKABLE bool deSerialize(VByteArray &vb);
@@ -190,6 +195,7 @@ private:
     QString mUpdateOnlyName;
     bool mUpdatesEnabled;
     QStringList mSerializeOrder;
+    bool mScalesInSignature;
     QString mXmlStatus;
     QList<QPair<QString, QList<QPair<QString, QStringList>>>> mParamGrouping;
     int mConfigVersion;

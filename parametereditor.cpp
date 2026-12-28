@@ -150,6 +150,7 @@ void ParameterEditor::setParams(const ConfigParams *params)
     QStringList paramList = params->getParamOrder();
     mParams.clearParams();
     mParams.setSerializeOrder(params->getSerializeOrder());
+    mParams.setScalesInSignature(params->getScalesInSignature());
     mParams.setGrouping(params->getGrouping());
 
     for (int i = 0;i < paramList.size();i++) {

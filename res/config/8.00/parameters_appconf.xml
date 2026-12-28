@@ -2867,7 +2867,7 @@ p, li { white-space: pre-wrap; }
             <vTx>9</vTx>
         </imu_conf.gyro_offsets__2>
     </Params>
-    <SerOrder>
+    <SerOrder signature="2">
         <ser>controller_id</ser>
         <ser>timeout_msec</ser>
         <ser>timeout_brake_current</ser>

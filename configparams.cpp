@@ -55,6 +55,7 @@ ConfigParams::ConfigParams(QObject *parent) : QObject(parent)
     mUpdateOnlyName.clear();
     mXmlStatus = tr("OK");
     mUpdatesEnabled = true;
+    mScalesInSignature = false;
     mConfigVersion = VT_CONFIG_VERSION;
     mUpdateCnt = 0;
     mReference = nullptr;
@@ -1152,6 +1153,17 @@ void ConfigParams::setSerializeOrder(const QStringList &serializeOrder)
 void ConfigParams::clearSerializeOrder()
 {
     mSerializeOrder.clear();
+    mScalesInSignature = false;
+}
+
+bool ConfigParams::getScalesInSignature() const
+{
+    return mScalesInSignature;
+}
+
+void ConfigParams::setScalesInSignature(bool scalesInSignature)
+{
+    mScalesInSignature = scalesInSignature;
 }
 
 void ConfigParams::serialize(VByteArray &vb)
@@ -1517,6 +1529,9 @@ void ConfigParams::getParamsXML(QXmlStreamWriter &stream)
     stream.writeEndElement();
 
     stream.writeStartElement("SerOrder");
+    if (mScalesInSignature) {
+        stream.writeAttribute("signature", "2");
+    }
     for (int i = 0;i < mSerializeOrder.size();i++) {
         stream.writeTextElement("ser", mSerializeOrder.at(i));
     }
@@ -1632,6 +1647,7 @@ bool ConfigParams::setParamsXML(QXmlStreamReader &stream)
                 }
             } else if (nameFirst == "SerOrder") {
                 mSerializeOrder.clear();
+                mScalesInSignature = stream.attributes().value("signature").toInt() == 2;
                 while (stream.readNextStartElement()) {
                     QString name = stream.name().toString();
 
@@ -1922,6 +1938,9 @@ quint32 ConfigParams::getSignature()
         if (p) {
             sigStr.append(QString("%1").arg(int(p->type)));
             sigStr.append(QString("%1").arg(int(p->vTx)));
+            if (mScalesInSignature && (p->vTx == VESC_TX_DOUBLE16 || p->vTx == VESC_TX_DOUBLE32)) {
+                sigStr.append(QString::number(p->vTxDoubleScale));
+            }
             for (auto n: p->enumNames) {
                 sigStr.append(n);
             }
@@ -2266,6 +2285,7 @@ ConfigParams &ConfigParams::operator=(const ConfigParams &other)
     this->mUpdateOnlyName = other.mUpdateOnlyName;
     this->mUpdatesEnabled = other.mUpdatesEnabled;
     this->mSerializeOrder = other.mSerializeOrder;
+    this->mScalesInSignature = other.mScalesInSignature;
     this->mXmlStatus = other.mXmlStatus;
 
     return *this;

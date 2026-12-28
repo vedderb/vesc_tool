@@ -4786,7 +4786,7 @@ p, li { white-space: pre-wrap; }
             <enumNames>Any Interface</enumNames>
         </bms.fwd_can_mode>
     </Params>
-    <SerOrder>
+    <SerOrder signature="2">
         <ser>motor_type</ser>
         <ser>l_current_max</ser>
         <ser>l_current_min</ser>

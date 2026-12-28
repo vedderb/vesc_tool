@@ -25,6 +25,7 @@
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <cmath>
 
 PageSampledData::PageSampledData(QWidget *parent) :
     QWidget(parent),
@@ -122,6 +123,7 @@ PageSampledData::PageSampledData(QWidget *parent) :
     connect(ui->filterBox, SIGNAL(currentIndexChanged(int)), this, SLOT(replotAll()));
     connect(ui->filterScatterBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
     connect(ui->hammingBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
+    connect(ui->fftFreqBox, SIGNAL(valueChanged(int)), this, SLOT(replotAll()));
     connect(ui->truncateBox, SIGNAL(toggled(bool)), this, SLOT(replotAll()));
 
     replotAll();
@@ -255,7 +257,7 @@ void PageSampledData::timerSlot()
     }
 
     if (mDoReplot) {
-        const double f_samp = (ui->fftFreqBox->value() / ui->decimationBox->value());
+        const double f_samp = ui->fftFreqBox->value();
         int size = curr1Vector.size();
 
         if(size > 0) {
@@ -591,6 +593,7 @@ void PageSampledData::samplesReceived(QByteArray bytes)
         statusArray = tmpStatusArray;
         phaseArray = tmpPhaseArray;
 
+        updateSampleFreq();
         mDoReplot = true;
         mDoFilterReplot = true;
         mDoRescale = true;
@@ -603,7 +606,7 @@ void PageSampledData::replotAll()
     mDoFilterReplot = true;
 }
 
-// From firmware 8 the Sampled Data package takes the samples, so it is offered when the code on the device
+// The Sampled Data package takes the samples from firmware 8 with bytecode, so it is offered when the code on the device
 // does not import its native lib
 bool PageSampledData::samplePkgReady()
 {
@@ -611,7 +614,8 @@ bool PageSampledData::samplePkgReady()
         return false;
     }
 
-    if (!mVesc->isPortConnected() || mVesc->getLastFwRxParams().major < 8) {
+    const auto fw = mVesc->getLastFwRxParams();
+    if (!mVesc->isPortConnected() || fw.major < 8 || fw.lbmBcVersion == 0) {
         return true;
     }
 
@@ -657,7 +661,7 @@ bool PageSampledData::samplePkgReady()
 
     // The archive can be from before the package
     auto pkg = find();
-    if (!pkg.loadOk && loader.downloadPackageArchive(false)) {
+    if (!pkg.loadOk && loader.downloadPackageArchive()) {
         pkg = find();
     }
 
@@ -806,6 +810,20 @@ void PageSampledData::clearBuffers()
     tmpFSwVector.clear();
     tmpStatusArray.clear();
     tmpPhaseArray.clear();
+}
+
+// The samples have the rate that they were taken with, with the decimation, which the frequency axes need
+void PageSampledData::updateSampleFreq()
+{
+    double time = 0.0;
+    for (double f: fSwVector) {
+        time += 1.0 / f;
+    }
+
+    double freq = double(fSwVector.size()) / time;
+    if (std::isfinite(freq) && freq >= 1.0) {
+        ui->fftFreqBox->setValue(qRound(freq));
+    }
 }
 
 void PageSampledData::updateZoom()
@@ -1003,6 +1021,7 @@ void PageSampledData::on_loadDataButton_clicked()
                 fSwVector.append(last);
             }
 
+            updateSampleFreq();
             mDoReplot = true;
             mDoFilterReplot = true;
             mDoRescale = true;

@@ -21,10 +21,13 @@
 #define UTILITY_H
 
 #include <QObject>
+#include <QRegularExpression>
 #include <QMetaEnum>
 #include <cstdint>
 #include <functional>
+#include <QSaveFile>
 #include <QQuickWindow>
+#include <QQuickItem>
 #include <QtGui/qpa/qplatformwindow.h>
 #include "vescinterface.h"
 #include "widgets/qcustomplot.h"
@@ -70,6 +73,7 @@ public:
     Q_INVOKABLE static QString fwChangeLog();
     Q_INVOKABLE static QString vescToolChangeLog();
     Q_INVOKABLE static QString aboutText();
+    Q_INVOKABLE static QString librariesText();
     Q_INVOKABLE static QString versionText();
     Q_INVOKABLE static QString uuid2Str(QByteArray uuid, bool space);
     Q_INVOKABLE static bool requestFilePermission();
@@ -92,6 +96,7 @@ public:
                                                              double resistance, double inductance);
     Q_INVOKABLE static QVector<int> measureHallFocBlocking(VescInterface *vesc, double current);
     Q_INVOKABLE static ENCODER_DETECT_RES measureEncoderBlocking(VescInterface *vesc, double current);
+    Q_INVOKABLE static QString encoderDetectError(double offset);
     Q_INVOKABLE static bool waitMotorStop(VescInterface *vesc, double erpmTres, int timeoutMs);
     Q_INVOKABLE static bool resetInputCan(VescInterface *vesc, QVector<int> canIds);
     Q_INVOKABLE static bool setBatteryCutCan(VescInterface *vesc, QVector<int> canIds, double cutStart, double cutEnd);
@@ -121,7 +126,7 @@ public:
     Q_INVOKABLE static bool isBleScanEnabled();
     Q_INVOKABLE static QString strCrc32(QString str);
     Q_INVOKABLE static QString readInternalImuType(VescInterface *vesc);
-    static QString makeDir(QString path);
+    static QString makeDir(QString path, bool create = true);
 
     static void llhToXyz(double lat, double lon, double height, double *x, double *y, double *z);
     static void xyzToLlh(double x, double y, double z, double *lat, double *lon, double *height);
@@ -189,11 +194,24 @@ public:
     static QPixmap getChangedDot();
 
     Q_INVOKABLE static bool downloadUrlEventloop(QString path, QString dest);
+    // The text with each match replaced by what the function gives for it
+    static QString replaceEach(const QString &text, const QRegularExpression &rx,
+                               const std::function<QString(const QRegularExpressionMatch&)> &with);
+    static QByteArray downloadUrl(const QString &url, const QString &dest = QString());
+    static QString downloadResource(QString url, QString path, std::function<void(qint64, qint64)> progress);
+    static QString replaceResource(QSaveFile &file);
+    Q_INVOKABLE static QString mapTilesUrl();
+    Q_INVOKABLE static QString tcpHubServer();
     static void logDownload(QNetworkReply *reply, QString dest = QString());
 
     Q_INVOKABLE static QString md2html(QString md);
+    Q_INVOKABLE static QString drawings(QString html, int maxWidth, double pixelRatio);
+    static QString prepareDescription(QTextDocument *doc, VescPackage pkg, int maxWidth, double pixelRatio, bool drawSvg);
+    Q_INVOKABLE static bool showDescription(QQuickItem *textEdit, VescPackage pkg, double pixelRatio);
 
     Q_INVOKABLE static QByteArray readAllFromFile(const QString &filePath);
+    Q_INVOKABLE static QVariantList listExamples(const QString &root, const QString &folder, const QString &filter);
+    static QUrl fileUrl(const QString &path);
     Q_INVOKABLE static QVariantList parseHexFile(QString path);
 
     static QByteArray removeFirmwareHeader(QByteArray in);

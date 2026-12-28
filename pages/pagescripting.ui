@@ -456,7 +456,7 @@
               </layout>
              </item>
              <item>
-              <widget class="QListWidget" name="exampleList"/>
+              <widget class="ExampleList" name="exampleList"/>
              </item>
             </layout>
            </item>
@@ -706,6 +706,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>ExampleList</class>
+   <extends>QListWidget</extends>
+   <header>widgets/examplelist.h</header>
+  </customwidget>
   <customwidget>
    <class>QQuickWidget</class>
    <extends>QWidget</extends>

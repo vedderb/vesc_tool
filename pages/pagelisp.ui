@@ -49,23 +49,40 @@
       </widget>
      </item>
      <item>
-      <widget class="QPushButton" name="uploadButton">
-       <property name="small" stdset="0">
-        <bool>true</bool>
+      <layout class="QHBoxLayout" name="uploadLayout">
+       <property name="spacing">
+        <number>1</number>
        </property>
-       <property name="primary" stdset="0">
-        <bool>true</bool>
-       </property>
-       <property name="toolTip">
-        <string>Upload code to flash. This is persistent and starts the code on every boot.</string>
-       </property>
-       <property name="text">
-        <string>Upload</string>
-       </property>
-       <property name="flat">
-        <bool>true</bool>
-       </property>
-      </widget>
+       <item>
+        <widget class="QPushButton" name="uploadButton">
+         <property name="small" stdset="0">
+          <bool>true</bool>
+         </property>
+         <property name="primary" stdset="0">
+          <bool>true</bool>
+         </property>
+         <property name="flat">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="uploadMenuButton">
+         <property name="small" stdset="0">
+          <bool>true</bool>
+         </property>
+         <property name="primary" stdset="0">
+          <bool>true</bool>
+         </property>
+         <property name="toolTip">
+          <string>Choose where the button next to this one runs the code</string>
+         </property>
+         <property name="flat">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+      </layout>
      </item>
      <item>
       <widget class="QPushButton" name="streamButton">
@@ -126,15 +143,34 @@
       </widget>
      </item>
      <item>
-      <widget class="QPushButton" name="bytecodeButton">
+      <widget class="QPushButton" name="checkButton">
        <property name="small" stdset="0">
         <bool>true</bool>
        </property>
        <property name="toolTip">
-        <string>Show the bytecode that the functions compile to</string>
+        <string>Check the program for mistakes, and show the bytecode of its functions</string>
        </property>
        <property name="text">
         <string/>
+       </property>
+       <property name="flat">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="assistantButton">
+       <property name="small" stdset="0">
+        <bool>true</bool>
+       </property>
+       <property name="toolTip">
+        <string>Show the assistant, which writes and explains code with a language model</string>
+       </property>
+       <property name="text">
+        <string/>
+       </property>
+       <property name="checkable">
+        <bool>true</bool>
        </property>
        <property name="flat">
         <bool>true</bool>
@@ -309,6 +345,16 @@
                   </property>
                   <property name="placeholderText">
                    <string>Type an expression · ↑ ↓ history</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QCheckBox" name="simulateBox">
+                  <property name="toolTip">
+                   <string>Run what is typed here in a simulation, with what the file in the editor defines, and not on the connected device</string>
+                  </property>
+                  <property name="text">
+                   <string>Simulate</string>
                   </property>
                  </widget>
                 </item>
@@ -513,7 +559,7 @@
                </layout>
               </item>
               <item>
-               <widget class="QListWidget" name="exampleList"/>
+               <widget class="ExampleList" name="exampleList"/>
               </item>
              </layout>
             </item>
@@ -1115,6 +1161,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>ExampleList</class>
+   <extends>QListWidget</extends>
+   <header>widgets/examplelist.h</header>
+  </customwidget>
   <customwidget>
    <class>QCustomPlot</class>
    <extends>QWidget</extends>

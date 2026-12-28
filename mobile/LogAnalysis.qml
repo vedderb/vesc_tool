@@ -1956,7 +1956,7 @@ Item {
         name: "osm"
         PluginParameter {
             name: "osm.mapping.custom.host"
-            value: "http://tiles.vedder.se/"
+            value: Utility.mapTilesUrl() + "/"
         }
         PluginParameter {
             name: "osm.useragent"

@@ -40,8 +40,8 @@ public:
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
     void reloadParams();
-    void reloadArchive(bool download);
-    void reloadLatest(bool download);
+    void reloadArchive();
+    void reloadLatest();
 
 protected:
     void changeEvent(QEvent *event) override;
@@ -65,8 +65,7 @@ private slots:
     void on_cancelButton_clicked();
     void on_changelogButton_clicked();
     void on_uploadAllButton_clicked();
-    void on_dlArchiveButton_clicked();
-    void on_dlFwButton_clicked();
+    void on_dlButton_clicked();
     void on_showAllHwBox_checkStateChanged(const Qt::CheckState &arg1);
     void on_showAllHwArchBox_checkStateChanged(const Qt::CheckState &arg1);
 

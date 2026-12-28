@@ -27,7 +27,13 @@
 #include <QTimer>
 #include <QLabel>
 #include <QLispCompleter>
+#include <QToolButton>
+#include <functional>
 #include "ctolisp.h"
+#include "lisptools/lispcheck.h"
+#include "lisptools/lisppart.h"
+
+class SpellCheck;
 
 namespace Ui {
 class ScriptEditor;
@@ -51,6 +57,16 @@ public:
     bool hasUnsavedContent();
     bool gotoDefinition(QString symbol);
     void jumpTo(int start, int end);
+    // ESC or Express and the firmware version for the check of the code, empty without a connected device. simulated is
+    // the name of the simulated display when the Upload button is set to one, which is then what the code is checked for.
+    void setLispTarget(const QString &platform, const QString &firmware, const QString &simulated);
+    // The other files that are open or were opened before, among which the check looks for the programs of this one
+    void setOtherFiles(std::function<QStringList()> files) { mOtherFiles = files; }
+    // The programs that code in a file is part of, and what the check finds in it, for the device of this editor
+    LispCheck::Program program(const QString &code, const QString &fileName);
+    QList<LispCheck::Issue> issues(const QString &code, const LispCheck::Program &program);
+    // The folder that the imports are relative to
+    QString importDir();
 
     bool isDirty = false;
 
@@ -64,6 +80,7 @@ public slots:
 
 protected:
     void keyPressEvent(QKeyEvent *event);
+    void showEvent(QShowEvent *event) override;
     bool eventFilter(QObject *obj, QEvent *event) override;
 
 signals:
@@ -73,6 +90,7 @@ signals:
     void fileNameChanged(QString newName);
     void gotoDefinitionInFile(QString fileName, QString symbol);
     void navigatedFrom(int position);
+    void runPartTriggered(const LispPart &part);
 
 private slots:
     void on_searchEdit_textChanged(const QString &arg1);
@@ -92,17 +110,31 @@ private:
     QFileSystemWatcher mFsWatcher;
     QTimer mDefinitionTimer;
     QTimer mCompileLispTimer;
-    bool mCompileLisp = true;
+    QString mMarkerSettings;
+    QString mPlatform;
+    QString mFirmware;
+    QString mSimulated;
+    std::function<QStringList()> mOtherFiles;
+    LispCheck::Program mProgram; // Of the code when the typing stopped the last time
+    QList<QTextEdit::ExtraSelection> mMarkers;
+    QToolButton *mRunButton = nullptr;
+    QTimer mRunTimer;
+    LispPart mRunPart;
     QList<LispDoc> mFileDefinitions;
     QList<LispDoc> mLocalDefinitions;
     QList<CToLisp::Block> mCBlocks;
     QLabel *mCPopup = nullptr;
     QTimer mCPopupTimer;
     QString mCPopupLisp;
+    SpellCheck *mSpellCheck;
 
-    QStringList importedLispFiles();
     QString localScopeCode(int *start);
-    void updateBytecodeMarkers();
+    static QString markerSettings();
+    void updateMarkers();
+    void addMarkers(const QList<LispCheck::Issue> &issues);
+    void showMarkers();
+    void updateRunButton();
+    void placeRunButton();
     void showCBlockLisp(const QString &lisp);
     int cBlockAt(const QPoint &pos);
 

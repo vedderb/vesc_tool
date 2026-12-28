@@ -77,12 +77,26 @@ public:
 
     if (this->childParser)
     {
-      this->childParser->AddLine(line);
-
-      if (this->childParser->IsFinished())
+      // A child that ends on a line it does not own hands it back for the next child
+      std::string childLine = line;
+      while (this->childParser)
       {
+        this->childParser->AddLine(childLine);
+
+        if (!this->childParser->IsFinished())
+        {
+          return;
+        }
+
         this->result << this->childParser->GetResult().str();
-        this->childParser = nullptr;
+        childLine = this->childParser->GetReparseLine();
+        this->childParser = childLine.empty() ? nullptr : this->getBlockParserForLine(childLine);
+      }
+
+      if (!childLine.empty())
+      {
+        this->parseLine(childLine);
+        this->result << childLine;
       }
 
       return;
@@ -118,6 +132,13 @@ public:
   GetResult()
   {
     return this->result;
+  }
+
+  // Code goes on after an empty line, also in a list
+  virtual bool
+  IsInCode() const
+  {
+    return this->childParser && this->childParser->IsInCode();
   }
 
   std::string

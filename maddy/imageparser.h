@@ -46,43 +46,38 @@ public:
     void
     Parse(std::string& line) override
     {
-        static QRegularExpression req(R"(\!\[([^\]]*)\]\(([^\]]*)\))");
-        QRegularExpressionMatch match = req.match(QString::fromStdString(line));
+        static QRegularExpression req(R"(\!\[([^\]]*)\]\(([^()]*(?:\([^()]*\)[^()]*)*)\))");
+        const QString in = QString::fromStdString(line);
+        QString out;
+        qsizetype last = 0;
 
-        if (match.hasMatch()) {
-            QString txt = match.captured(1);
+        // A line can have several images
+        for (const auto &match: req.globalMatch(in)) {
             QString imgPath = match.captured(2);
 
-            if (!QFileInfo::exists(imgPath)) {
-                if (QUrl(imgPath).isValid()) {
-                    QString cacheLoc = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-                    QString cachePath = imgPath;
+            if (!QFileInfo::exists(imgPath) && QUrl(imgPath).scheme().startsWith("http")) {
+                QByteArray address = imgPath.toUtf8();
+                const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/img/";
+                const QString cached = dir + QString::number(Utility::crc32c((uint8_t*)address.data(), address.size())) +
+                        "." + QFileInfo(QUrl(imgPath).path()).suffix();
 
-                    int indLastDot = cachePath.lastIndexOf(".");
-                    if (indLastDot > 0) {
-                        QString beginning = cachePath.mid(0, indLastDot);
-                        QString ending = cachePath.mid(indLastDot);
-                        QByteArray bytes = beginning.toUtf8();
-                        beginning = QString::number(Utility::crc32c((uint8_t*)bytes.data(), bytes.size()));
-                        cachePath = beginning + ending;
-                    }
+                if (!QFileInfo::exists(cached)) {
+                    QDir().mkpath(dir);
+                    Utility::downloadUrlEventloop(imgPath, cached);
+                }
 
-                    cachePath = cacheLoc + "/img/" + cachePath;
-
-                    if (!QFileInfo::exists(cachePath)) {
-                        QDir().mkpath(cacheLoc + "/img/");
-                        Utility::downloadUrlEventloop(imgPath, cachePath);
-                    }
-
-                    if (QFileInfo::exists(cachePath)) {
-                        imgPath = cachePath;
-                    }
+                if (QFileInfo::exists(cached)) {
+                    imgPath = cached;
                 }
             }
 
-            QString update = QString::fromStdString(line).
-                    replace(req, QString("<img src=\"%1\" alt=\"%2\"/>").arg(imgPath, txt));
-            line = update.toStdString();
+            out += in.mid(last, match.capturedStart() - last) +
+                    QString("<img src=\"%1\" alt=\"%2\"/>").arg(imgPath, match.captured(1));
+            last = match.capturedEnd();
+        }
+
+        if (last > 0) {
+            line = (out + in.mid(last)).toStdString();
         }
     }
 }; // class ImageParser

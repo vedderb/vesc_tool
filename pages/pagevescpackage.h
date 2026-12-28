@@ -26,6 +26,9 @@
 #include "vescinterface.h"
 #include "codeloader.h"
 
+class VTextBrowser;
+class SpellCheck;
+
 namespace Ui {
 class PageVescPackage;
 }
@@ -54,6 +57,7 @@ private slots:
     void on_writeButton_clicked();
     void on_outputRefreshButton_clicked();
     void on_dlArchiveButton_clicked();
+    void on_refreshArchiveButton_clicked();
     void on_uninstallButton_clicked();
     void on_installButton_clicked();
     void on_applicationList_currentItemChanged(QListWidgetItem *current, QListWidgetItem *previous);
@@ -65,10 +69,16 @@ private:
     VescInterface *mVesc;
     CodeLoader mLoader;
     VescPackage mCurrentPkg;
+    // What is written on the page, with its images
+    VescPackage mPreview;
     bool mDescriptionUpdated;
     QTimer *mPreviewTimer;
+    SpellCheck *mSpellCheck;
 
     void packageSelected(VescPackage pkg);
+    void showDescription(VTextBrowser *browser, VescPackage pkg);
+    // Images in the description are looked for next to the package that is saved
+    QString imageDir() const;
 
 };
 

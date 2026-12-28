@@ -24,12 +24,11 @@
 #include <QNetworkAccessManager>
 #include <QJsonObject>
 #include <QVector>
-#include <QSet>
-#include <QHash>
 #include <QUrl>
+#include <functional>
 
-// The FAQ and glossary of the VESC Labs knowledge base, read from the WordPress REST API of vesclabs.com and kept
-// on disk so that they work offline
+// The documentation of VESC Tool with its glossary, and the FAQ of the VESC Labs knowledge base, read from the WordPress
+// REST API of vesclabs.com and kept on disk so that it works offline
 class KnowledgeBase : public QObject
 {
     Q_OBJECT
@@ -41,40 +40,73 @@ public:
         QString title;
         QString link;
         QString html;
+        // Pages of the documentation are markdown, in text, and have a link that starts with doc:
+        bool markdown = false;
+        // The chapters of a long text are not in the list of all pages, as its first page has a list of them
+        bool isChapter = false;
+        // What people search for that is not in the text
+        QString keywords;
         QString text;
-        QSet<QString> titleWords;
-        QSet<QString> words;
+    };
+
+    struct Heading {
+        int line;
+        int level;
+        QString title;
     };
 
     explicit KnowledgeBase(QObject *parent = nullptr);
+    // The links of the changelogs start with it
+    static QString changelogs() { return "doc:/changelog/"; }
+    // Those of the terms in the glossary
+    static QString glossary() { return "doc:/glossary/"; }
+    // Those of the LispBM reference
+    static QString lispReference() { return "doc:/lispbm-reference/"; }
     const QVector<Entry> &entries() const { return mEntries; }
     const Entry *entryByLink(const QUrl &url) const;
-    QVector<const Entry*> related(const QString &title, const QString &text) const;
-    QString localImages(const QString &html, int maxWidth);
+    QString localImages(const QString &html, int maxWidth, qreal pixelRatio);
+    // Only the drawings that are built in, and those in the help texts of the settings
+    static QString drawings(const QString &html, int maxWidth, qreal pixelRatio);
+    // A picture as it is, or on white when it is transparent, as black text can't be read on a dark background
+    static QByteArray onWhite(const QString &path);
+    // The drawing in the data URI of an image in a help text, or nothing when it is something else
+    static QByteArray svgFromUri(const QString &uri);
+    // The pictures of a page have the path to its folder after this
+    static QString resolveImages(const QString &markdown, const QString &folder);
+    // Without the lines with # in code
+    static QVector<Heading> headings(const QStringList &lines);
+    void read();
     void refresh();
-    void clear();
+    void reload();
+    void reloadDocs();
+    bool update(const std::function<bool()> &keepOn);
+    void updateFwChangelog();
 
 signals:
     void updated();
+    void refreshed(bool ok);
     void imageReady(const QUrl &url);
 
 private:
+    static Entry readPage(const QString &path, const QString &link);
+    void readDocs();
+    void readGlossary();
+    void readLispReference();
+    void addChangelog(const QString &product, const QString &name, const QString &text);
     void load(const QJsonObject &data);
-    void fetch(const QString &type, int page);
-    void fetchImage(const QUrl &url);
-    QString imagePath(const QUrl &url) const;
+    void fetch(int page);
+    void fetchImages();
+    static QString imageName(const QUrl &url);
 
     QNetworkAccessManager mNet;
+    QVector<Entry> mDocs;
     QVector<Entry> mEntries;
-    QHash<QString, int> mWordCount;
     QJsonObject mData;
     QJsonObject mFetched;
-    QSet<QUrl> mImageFetches;
     QString mDir;
     int mPending = 0;
     bool mFailed = false;
     bool mLoaded = false;
-    bool mUpToDate = false;
 };
 
 #endif // KNOWLEDGEBASE_H

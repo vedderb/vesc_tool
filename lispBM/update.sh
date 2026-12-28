@@ -1,13 +1,13 @@
 #!/bin/bash
 # Copies the parts of LispBM that the Virtual VESC builds into lispBM/ and the color extensions of the Express
 # into express/, and regenerates lbm_rename.h. Takes a LispBM branch, tag or commit, master by default, of the
-# repository in LBM_REPO, svenssonjoel/lispBM by default.
+# repository in LBM_REPO, by default vedderb/lispBM, which has the fixes that svenssonjoel/lispBM does not have yet.
 # Needs git, a C compiler and nm. On Windows run it in Git Bash with a compiler in the PATH, such as the
 # MinGW of Qt (C:/Qt/Tools/mingw*/bin). Commit the result after checking it with git status.
 set -e
 cd "$(dirname "$0")"
 ref=${1:-master}
-repo=${LBM_REPO:-https://github.com/svenssonjoel/lispBM.git}
+repo=${LBM_REPO:-https://github.com/vedderb/lispBM.git}
 keep="LICENSE README.md include src utils platform/qt5 repl/vesc_extension_stubs.c repl/vesc_mock.h"
 
 # A relative folder, which Git Bash and native Windows compilers see the same
@@ -32,7 +32,7 @@ cp $tmp/express/main/lbm_color_extensions.c express/
     echo "lispBM/ has the parts of ${repo%.git} that the Virtual VESC builds, commit $(git -C $tmp/lispbm log -1 --format='%h (%cs)')."
     echo "express/lbm_color_extensions.c from https://github.com/vedderb/vesc_express, commit $(git -C $tmp/express log -1 --format='%h (%cs)')."
     echo
-    echo "Run update.sh to update them. vl_node.c is the Virtual VESC runtime, compiled once per simulated device."
+    echo "Run update.sh to update them, and then dashsim/guest/build.sh for the simulated displays. vl_node.c is the Virtual VESC runtime, compiled once per simulated device."
 } > README.md
 
 # Every runtime is a separate copy with prefixed symbols, see vl_node.c

@@ -18,17 +18,17 @@
     */
 
 #include "fwhelper.h"
+#include "fwarchive.h"
 #include "hexfile.h"
 
 #include <QDirIterator>
 #include <QPointer>
-#include <QStandardPaths>
-#include <QResource>
 
 FwHelper::FwHelper(QObject *parent) : QObject(parent)
 {
     mFwDlStatus = FwDlNotDownloaded;
-    reloadLatest();
+    connect(FwArchive::instance(), &FwArchive::changed, this, &FwHelper::firmwareChanged);
+    connect(FwArchive::instance(), &FwArchive::unpackFailed, this, &FwHelper::unpackFailed);
 }
 
 QVariantMap FwHelper::getHardwares(FW_RX_PARAMS params, QString hw)
@@ -274,36 +274,20 @@ bool FwHelper::uploadFirmwareSingleShotTimer(QString filename, VescInterface *ve
     return true;
 }
 
-QVariantMap FwHelper::getArchiveDirs()
+QStringList FwHelper::getOldVersions()
 {
-    QVariantMap fws;
-    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if(!QDir(appDataLoc).exists()) {
-        QDir().mkpath(appDataLoc);
-    }
-    QString path = appDataLoc + "/res_fw.rcc";
-    QFile file(path);
-    if (file.exists()) {
-        QResource::unregisterResource(path);
-        QResource::registerResource(path);
-
-        QString fwDir = "://fw_archive";
-
-        QDirIterator it(fwDir);
-        while (it.hasNext()) {
-            QFileInfo fi(it.next());
-            fws.insert(fi.fileName(), fi.absoluteFilePath());
-        }
-    }
-
-    return fws;
+    return FwArchive::instance()->oldVersions();
 }
 
-QVariantMap FwHelper::getArchiveFirmwares(QString fwPath, FW_RX_PARAMS params)
+// Empty when the version has to be unpacked first. firmwareChanged is emitted after that.
+QVariantMap FwHelper::getOldFirmwares(QString version, FW_RX_PARAMS params)
 {
     QVariantMap fws;
+    if (!FwArchive::instance()->loadOld(version)) {
+        return fws;
+    }
 
-    QDirIterator it(fwPath);
+    QDirIterator it("://fw_archive/" + version);
     while (it.hasNext()) {
         QFileInfo fi(it.next());
 
@@ -327,23 +311,6 @@ QVariantMap FwHelper::getArchiveFirmwares(QString fwPath, FW_RX_PARAMS params)
     }
 
     return fws;
-}
-
-void FwHelper::reloadLatest()
-{
-    QString fwStr = QString::number(VT_VERSION, 'f', 2);
-
-    QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/res_fw_" + fwStr + ".rcc";
-    if (QFileInfo::exists(path)) {
-        QResource::unregisterResource(path);
-        QResource::registerResource(path);
-    }
-
-    path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/res_fw_esp32.rcc";
-    if (QFileInfo::exists(path)) {
-        QResource::unregisterResource(path);
-        QResource::registerResource(path);
-    }
 }
 
 QString FwHelper::fwDlText(VescInterface *vesc)

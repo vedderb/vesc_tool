@@ -35,30 +35,49 @@
 * Redesigned PPM and ADC mapping in the mobile UI with a live input bar, the captured range and the mapped output.
 * IMU view in VESC Tool and the mobile UI uses the VESC Maxim 3D model.
 * Virtual VESC to try VESC Tool without hardware. It simulates a full vehicle with CAN devices, BMS and LispBM, adjustable on a Sim page. Connect to it from the Virtual VESC tab of the Connection page, or with Connect Virtual VESC in the menu of the mobile connect screen.
+* Simulated Dash35B, Dash35S and Dash16 in the Virtual VESC, which run their packages without changes, with the buttons and the picture on the Sim page or in a window. They have the memory of the real displays and about their speed, and tell when code uses too much memory or is too slow. With the arrow at the Upload button of the LispBM page the open file runs on one of them with one click, also without a connection, and the REPL is for that display then. With --simDash they run on the command line, to develop and test packages without a display.
 * More reliable config reads and writes when switching CAN devices.
 * Markdown text supports tables and LispBM highlighting in code blocks.
 * LispBM autocompletion shows the documentation of VESC and VESC Express extensions next to the list, and the highlighter knows all documented names.
 * LispBM documentation window with links between documents, back and forward, a searchable outline, pinning and a toolbar button for the symbol at the cursor.
-* LispBM documentation is downloaded together with the package archive.
-* LispBM editor: go to definition with F2 or Ctrl+click, also into imported files, back and forward with Alt+Left/Right, documentation for the symbol at the cursor with F1, rename with Shift+F2 and highlighting of all occurrences of the symbol at the cursor.
-* LispBM autocompletion includes definitions from the file and its imports, with the comments above them as documentation. Local vars are only offered and found with F2 where they are in scope.
+* Update Documentation in the Help menu downloads the newest pages, examples, LispBM reference, glossary and FAQ. All of them are also built in, and nothing is downloaded before that.
+* The examples of the LispBM and QML pages are in folders, also in the mobile version. New examples for Bluetooth, such as driving a vehicle with two motors with an Xbox controller.
+* LispBM editor: go to definition with F2 or Ctrl+click, also into the other files of the program, back and forward with Alt+Left/Right, documentation for the symbol at the cursor with F1, rename with Shift+F2 and highlighting of all occurrences of the symbol at the cursor.
+* LispBM autocompletion includes definitions from the file and the other files of the program, with the comments above them as documentation. Local vars are only offered and found with F2 where they are in scope.
 * LispBM auto-indentation (Ctrl+I) ignores brackets in strings, comments and character literals, is a single undo step and is much faster.
 * LispBM auto-brackets only insert the closing bracket when it is missing.
 * LispBM highlighting and bracket matching handle escaped quotes, multi-line strings and character literals.
 * Much faster script editor in large files when opening, typing and scrolling, and faster opening of large documentation.
 * C code blocks in LispBM files between @VESC_C_BEGIN and @VESC_C_END, translated to LispBM on upload and stream. Supports functions, scalar types with C arithmetic, arrays, pointer parameters, switch and preprocessor conditionals, and calls to VESC extensions and LispBM functions.
 * C blocks get C highlighting and comments in the editor, a hover popup with the generated LispBM and underlined errors. C code can also be pasted as LispBM from the right-click menu.
-* LispBM editor help as a document with an introduction, the keyboard commands and the C block documentation, and new C block examples.
-* Help panel on the right side instead of help popups, with back and forward, and the VESC Labs glossary and FAQ: searchable, proposed below related help texts and available offline.
+* The help of the LispBM page is a part of the documentation, with pages about the editor and its keyboard commands, the simulation, the check, bytecode and C blocks. New C block examples.
+* LispBM editor: a run button and Ctrl + Enter run the expression, function or selection at the cursor in a simulation, without a device. With Simulate checked the REPL uses the simulation too.
+* LispBM editor: mistakes are underlined while typing, such as functions that do not exist or that the connected device does not have, missing arguments and code that never runs. A file is checked together with the files that it imports and the scripts that import it, and a comment such as ; @hw Express, ; @hw ESC Express or ; @hw ../conf/hw_conf.c tells what it runs on.
+* LispBM page: the REPL suggests symbols and shows their documentation as the editor does, with what the open file defines.
+* LispBM page: the check button lists the mistakes and warnings in all files of a program, and shows the bytecode of its functions.
+* The check, the documentation and the completion of the LispBM editor work in other editors, such as VS Code and Neovim. They start vesc_tool --lispServer, or connect to the port that can be turned on in the preferences.
+* The command line options --lispCheck, --lispDoc and --lispRun check the files of a LispBM program, print the documentation of functions and run code in a simulation.
+* LispBM editor: code that was not saved can be opened again after VESC Tool crashed or was killed.
+* Exit in the File menu asks about scripts that are not saved, as closing the window does.
+* Fixed that scripts with Windows line endings always counted as not saved.
+* Lisp Assistant next to the LispBM editor, which writes, changes and explains code with a language model. The code is checked and tried in a simulation, and the model is asked to fix what is found.
+* Language models for the Lisp Assistant and the help panel can be downloaded and run on the computer, also without internet, or used from a server. They are set up in the preferences, only in the desktop version.
+* The spelling of comments in the LispBM and QML editors and of the package description is checked with a dictionary, and with a language model the grammar too. What was typed is checked after a short pause, and Check Spelling in the right-click menu checks everything. Suggestions are underlined, the message in the corner goes from one to the next, and nothing is changed by itself.
+* Check Program has a tab with the spelling suggestions of all files of the program.
+* Help panel on the right side instead of help popups, with back and forward, documentation about faults, encoders, the VESC Labs controllers, the CAN-bus and the Data Analysis pages, a glossary and the VESC Labs FAQ, proposed below related help texts and available offline.
+* The help panel can show a list of what is in the glossary, the LispBM reference and the other pages, with a filter, for moving between terms, functions and headings. The line between the list and the text can be dragged.
+* Pictures in the documentation, such as the bytes of the CAN messages, and in the help texts of some settings.
+* The search of the help panel covers the documentation, glossary, FAQ, help texts of the settings, fault codes and the changes of each version in the changelogs, with the best results first, and also finds words with typos. With a language model it also answers questions, about the page that is open too, and follow-up questions, with links to the parts of the help that the answer is from. When the log of the language model is on, an answer that did not help can be marked.
+* Everything in the help panel has a Feedback button for writing down what is wrong or missing and what it should say, also without a language model. The first page and the search have I Cannot Find It instead, for what is not in the help and for feature requests. The feedback and the help questions in the log can be exported as text, to improve the documentation. The window for feedback has a link to the form on vesc-project.com, which sends it to us.
 * Cleaner markdown styling of inline code, code blocks, tables, quotes and GitHub-style callouts.
 * Only scan CAN once per connection in the mobile UI.
 * Fixed the Roboto Bold font not loading.
 * Fixed the BLE scan on Windows listing every device instead of only VESC devices.
 * Added filter box to package store.
-* Poll manager for more stable comminucation while polling.
+* Poll manager for more stable communication while polling.
 * Improved motor and app config write reliability.
 * Less UI reloads when working with old firmware.
-* Config caching to reduce the probability of accidently writing the default config.
+* Config caching to reduce the probability of accidentally writing the default config.
 * Validate Qml cache on connect and update if needed, see https://github.com/vedderb/vesc_tool/pull/475
 * Support more ESP32 targets, see https://github.com/vedderb/vesc_tool/pull/477
 * Moved to Qt 6.12.
@@ -72,17 +91,32 @@
 * Right-click menu on plots.
 * DBC viewer and editor on the CAN Tools page with frame layout, live values, sending of frames, generated LispBM code and PDF export. DBC files can be dropped on the window.
 * CAN analyzer lists the frames on the bus by ID with count, rate and the bytes that change, and decodes them live with the open DBC file.
-* CAN analyzer plots decoded signals, saves and opens candump logs and can show only the frames with new changes. The DBC editor marks the bits that change, and a drag over free bits adds a signal.
+* CAN analyzer plots decoded signals, saves and opens candump logs and can show only the frames with new changes. The DBC editor shows the bits that change, and free bits can be marked to add a signal with them.
 * CAN analyzer asks a VESC Express for the frames that it receives, which needs VESC Express firmware that forwards them.
 * Modern layout for the RT data dashboard as an alternative to the classic one, with a wide version for tablets and desktop.
 * Reconnect after a lost BLE connection for a time set in the settings, up to 60 minutes. The ride display and the RT log carry on after the reconnect.
 * Faster BLE transfers with larger writes when the MTU allows it. On Android the connection priority is raised during transfers, with an option to keep it raised.
 * Faster QML loading on connect and when switching CAN device.
 * Mobile FOC detection shows Lq - Ld and the encoder result, and applies the encoder settings.
+* The encoder detection says which fault stopped it, with firmware 8.00.
 * IMU detection and direction setup work across firmware versions.
 * Fixed profiles being sent to the VESC Express instead of the motor controller.
 * Fixed LispBM upload in the mobile UI not erasing the old code first.
-* Cached files manager in the Developer menu and the mobile settings, listing downloaded firmware, configurations, packages, documentation and device caches with size and date. Deleting them reloads what was loaded from them.
+* The preferences have a list of sections in place of tabs, with the language model, the logs and the cached files among them.
+* One download has the firmware of all versions and VESC Express, with 40 MB instead of 850 MB. An older version is unpacked when it is chosen.
+* Firmware, configurations and packages are downloaded over HTTPS from vesc-project.com.
+* Cached files manager in the preferences and the mobile settings, listing downloaded firmware, configurations, packages, documentation and device caches with size and date. Deleting them reloads what was loaded from them.
+* Images that are next to a package description are stored in the package, so that they work without internet.
+* Sampled Data: the frequency axes use the rate that the samples were taken with.
+* Motor Analysis: fixed the gearing losses with several motors and when braking.
+* Log Analysis: the folder for local logs is made when it is missing.
+* A failed download of firmware, configurations or packages keeps the files from before.
+* The configuration of firmware with other parameters than this VESC Tool has for its version, such as a test version, can be read and written. The parameters are found by the signature that the firmware sends, or downloaded when needed and kept for later.
+* Sampled Data does not ask for its package on firmware 8.00 that takes the samples itself.
+* Android: HTTPS works, with OpenSSL in the app.
+* The AppImage for Linux has OpenSSL and the X11 libraries that Qt needs, so that they do not have to be installed.
+* VESC Tool can be built without everything for language models with CONFIG += no_llm.
+* Added the command line option --installPackageArchive to test a locally built package archive, and a Refresh button on the VESC Packages page that loads it without a restart.
 
 ---
 

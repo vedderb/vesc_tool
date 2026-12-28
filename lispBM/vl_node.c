@@ -25,6 +25,9 @@
  * LispBM keeps its state in globals, so this file is compiled once per
  * simulated device (vl_node0.c, ...) with all global symbols prefixed by
  * lbm_rename.h. The only symbol left is VL_PFX_api.
+ *
+ * The display simulators in dashsim include it with VL_GUEST in a program for
+ * the chip of the display, which has its own memory, start and driver.
  */
 
 #include <stdint.h>
@@ -49,6 +52,7 @@
 #include <setjmp.h>
 #ifndef _WIN32
 #include <locale.h>
+#include <pthread.h>
 #ifdef __APPLE__
 #include <xlocale.h>
 #endif
@@ -63,6 +67,8 @@
 
 
 // isnanf is missing on some platforms
+#undef isnanf
+#undef isinff
 #define isnanf(x) isnan(x)
 #define isinff(x) isinf(x)
 
@@ -118,7 +124,9 @@
 #define MEM_BLOCKS 8192
 #define IMAGE_WORDS 65536
 #define EXT_MAX 700
+#ifndef RMSG_SLOTS
 #define RMSG_SLOTS 5
+#endif
 
 // Shared by all runtimes
 extern void vl_sleep_us(uint32_t us);
@@ -127,17 +135,19 @@ extern uint64_t vl_time_us(void);
 static const vl_host_t *fns;
 static void *host;
 
+#ifndef VL_GUEST
 static lbm_cons_t vl_heap[HEAP_CELLS];
 static lbm_uint vl_memory[LBM_MEMORY_SIZE_BLOCKS_TO_WORDS(MEM_BLOCKS)];
 static lbm_uint vl_bitmap[LBM_MEMORY_BITMAP_SIZE(MEM_BLOCKS)];
 static uint32_t vl_image[IMAGE_WORDS];
 static lbm_extension_t vl_extensions[EXT_MAX];
+#endif
 
 // The code, the REPL and streamed code each have their own reader, like in the firmware
 static lbm_string_channel_state_t tok_state, repl_state, stream_state;
 static lbm_char_channel_t tok, repl_tok, stream_tok;
 static char *repl_buf, *stream_buf;
-static volatile lbm_cid repl_cid = -1;
+static volatile lbm_cid repl_cid = -1, main_cid = -1;
 
 // canmsg-recv, the start and timeout tell late replies apart
 static lbm_mutex_t rmsg_mutex;
@@ -149,6 +159,12 @@ static volatile lbm_uint sym_can_sid, sym_can_eid, sym_data_rx;
 
 static char print_prefix[50];
 static int ads_channel;
+static bool uart_started;
+
+// What the script gave with set-bms-val, which get-bms-val then reads
+#define BMS_VALS 100
+static struct { lbm_uint sym; int ind; float val; } bms_vals[BMS_VALS];
+static int bms_val_num;
 static uint32_t systime_hz;
 static uint64_t boot_us;
 
@@ -165,13 +181,16 @@ static int print_cb(const char *fmt, ...) {
 
 static void done_cb(eval_context_t *ctx) {
     if (ctx->id == repl_cid) {
-        char out[128];
+        char out[380];
         lbm_print_value(out, sizeof(out), ctx->r);
         print_cb("> %s", out);
         repl_cid = -1;
+    } else if (ctx->id == main_cid) {
+        main_cid = -1;
     }
 }
 
+#ifndef VL_GUEST
 static bool vl_image_write(uint32_t w, int32_t ix, bool const_heap) {
     (void)const_heap;
     if (vl_image[ix] != 0xFFFFFFFF && vl_image[ix] != w) {
@@ -180,6 +199,7 @@ static bool vl_image_write(uint32_t w, int32_t ix, bool const_heap) {
     vl_image[ix] = w;
     return true;
 }
+#endif
 
 static bool pause_eval(void) {
     lbm_pause_eval();
@@ -190,10 +210,12 @@ static bool pause_eval(void) {
     return lbm_get_eval_state() == EVAL_CPS_STATE_PAUSED;
 }
 
+#ifndef VL_GUEST
 // The evaluator sleeps 200 us when idle, which wakes the phone too often
 static void eval_sleep(uint32_t us) {
     vl_sleep_us(us < 1000 ? 1000 : us);
 }
+#endif
 
 // Byte arrays and lists of numbers
 static int to_bytes(lbm_value v, uint8_t *buf, int max) {
@@ -222,19 +244,21 @@ static lbm_value vx_print(lbm_value *args, lbm_uint argn) {
 
 static lbm_value vx_puts(lbm_value *args, lbm_uint argn) {
     LBM_CHECK_ARGN(1);
-    if (!lbm_is_array_r(args[0])) {
+    char *str = lbm_dec_str(args[0]); // Also NULL for an empty array
+    if (!str) {
         return ENC_SYM_TERROR;
     }
-    print_cb("%s", lbm_dec_str(args[0]));
+    print_cb("%s", str);
     return ENC_SYM_TRUE;
 }
 
 static lbm_value vx_set_print_prefix(lbm_value *args, lbm_uint argn) {
     LBM_CHECK_ARGN(1);
-    if (!lbm_is_array_r(args[0])) {
+    char *str = lbm_dec_str(args[0]);
+    if (!str) {
         return ENC_SYM_TERROR;
     }
-    strncpy(print_prefix, lbm_dec_str(args[0]), sizeof(print_prefix) - 1);
+    strncpy(print_prefix, str, sizeof(print_prefix) - 1);
     return ENC_SYM_TRUE;
 }
 
@@ -367,17 +391,122 @@ static lbm_value vl_get(const char *what, int id) {
 CANGET_LIST
 #undef X
 
+// msg is the number of the status message, 1 to 6
 static lbm_value vx_can_msg_age(lbm_value *args, lbm_uint argn) {
     LBM_CHECK_ARGN_NUMBER(2);
+    if (lbm_dec_as_i32(args[0]) < 0 || lbm_dec_as_i32(args[0]) > 253 ||
+            lbm_dec_as_i32(args[1]) < 1 || lbm_dec_as_i32(args[1]) > 6) {
+        return ENC_SYM_EERROR;
+    }
     double age = fns->get(host, "can-msg-age", lbm_dec_as_i32(args[0]));
     return isnan(age) ? ENC_SYM_NIL : lbm_enc_float((float)age);
+}
+
+static int bms_val_find(lbm_uint sym, int ind) {
+    for (int i = 0;i < bms_val_num;i++) {
+        if (bms_vals[i].sym == sym && bms_vals[i].ind == ind) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 static lbm_value vx_get_bms_val(lbm_value *args, lbm_uint argn) {
     if (argn < 1 || !lbm_is_symbol(args[0])) {
         return ENC_SYM_TERROR;
     }
-    return vl_get(lbm_get_name_by_symbol(lbm_dec_sym(args[0])), argn > 1 ? lbm_dec_as_i32(args[1]) : 0);
+    int ind = argn > 1 ? lbm_dec_as_i32(args[1]) : 0;
+    int own = bms_val_find(lbm_dec_sym(args[0]), ind);
+    return own >= 0 ? lbm_enc_float(bms_vals[own].val) : vl_get(lbm_get_name_by_symbol(lbm_dec_sym(args[0])), ind);
+}
+
+// (set-bms-val 'bms-v-tot 50.4) and (set-bms-val 'bms-v-cell 2 3.9), for scripts that are the BMS
+static lbm_value vx_set_bms_val(lbm_value *args, lbm_uint argn) {
+    if ((argn != 2 && argn != 3) || !lbm_is_symbol(args[0])) {
+        return ENC_SYM_EERROR;
+    }
+    if (!lbm_is_number(args[argn - 1]) || (argn == 3 && !lbm_is_number(args[1]))) {
+        return ENC_SYM_TERROR;
+    }
+    int ind = argn == 3 ? lbm_dec_as_i32(args[1]) : 0;
+    int own = bms_val_find(lbm_dec_sym(args[0]), ind);
+    if (own < 0 && bms_val_num < BMS_VALS) {
+        own = bms_val_num++;
+        bms_vals[own].sym = lbm_dec_sym(args[0]);
+        bms_vals[own].ind = ind;
+    }
+    if (own >= 0) {
+        bms_vals[own].val = lbm_dec_as_float(args[argn - 1]);
+    }
+    return ENC_SYM_TRUE;
+}
+
+// (crc16 array optLen) and (crc32 array init optLen), which give the same sums as the firmware
+static lbm_value vl_crc(lbm_value *args, lbm_uint argn, bool is32) {
+    lbm_uint first = is32 ? 2 : 1;
+    if ((argn != first && argn != first + 1) || !lbm_is_array_r(args[0]) || (is32 && !lbm_is_number(args[1])) ||
+            (argn == first + 1 && !lbm_is_number(args[first]))) {
+        return ENC_SYM_TERROR;
+    }
+
+    lbm_array_header_t *array = (lbm_array_header_t*)lbm_car(args[0]);
+    const uint8_t *data = (const uint8_t*)array->data;
+    lbm_uint len = array->size;
+    if (argn == first + 1 && lbm_dec_as_u32(args[first]) < len) {
+        len = lbm_dec_as_u32(args[first]);
+    }
+
+    if (is32) {
+        uint32_t sum = ~lbm_dec_as_u32(args[1]);
+        for (lbm_uint i = 0;i < len;i++) {
+            sum ^= data[i];
+            for (int j = 0;j < 8;j++) {
+                sum = (sum >> 1) ^ (0xEDB88320 & -(sum & 1));
+            }
+        }
+        return lbm_enc_u32(~sum);
+    }
+
+    uint16_t sum = 0;
+    for (lbm_uint i = 0;i < len;i++) {
+        sum ^= (uint16_t)(data[i] << 8);
+        for (int j = 0;j < 8;j++) {
+            sum = (uint16_t)((sum & 0x8000) ? (sum << 1) ^ 0x1021 : sum << 1);
+        }
+    }
+    return lbm_enc_i(sum);
+}
+
+static lbm_value vx_crc16(lbm_value *args, lbm_uint argn) { return vl_crc(args, argn, false); }
+static lbm_value vx_crc32(lbm_value *args, lbm_uint argn) { return vl_crc(args, argn, true); }
+
+// The UART has nothing on its pins: writing needs it started as in the firmware, and nothing arrives
+static lbm_value vx_uart_start(lbm_value *args, lbm_uint argn) {
+    if (argn < 1 || !lbm_is_number(args[0])) {
+        return ENC_SYM_TERROR;
+    }
+    uart_started = true;
+    return ENC_SYM_TRUE;
+}
+
+static lbm_value vx_uart_stop(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    uart_started = false;
+    return ENC_SYM_TRUE;
+}
+
+static lbm_value vx_uart_write(lbm_value *args, lbm_uint argn) {
+    if (argn != 1 || (!lbm_is_cons(args[0]) && !lbm_is_array_r(args[0])) || !uart_started) {
+        return ENC_SYM_EERROR;
+    }
+    return vl_send("uart-write", 0, 0, args[0], 500);
+}
+
+static lbm_value vx_uart_read(lbm_value *args, lbm_uint argn) {
+    if (argn < 2 || argn > 5 || !lbm_is_array_r(args[0]) || !lbm_is_number(args[1])) {
+        return ENC_SYM_TERROR;
+    }
+    return lbm_dec_as_u32(args[1]) > 512 ? ENC_SYM_EERROR : lbm_enc_i(0);
 }
 
 // (set-current val) and (canset-current id val), the rest of the motor commands
@@ -487,10 +616,11 @@ static lbm_value vx_eeprom_store_i(lbm_value *args, lbm_uint argn) { return vl_e
 static lbm_value vx_eeprom_read_i(lbm_value *args, lbm_uint argn) { return vl_eeprom(args, argn, false, false); }
 
 // The ADS1115 that the Dash reads its buttons with. Config writes select the
-// channel, reads return its voltage.
+// channel, reads return its voltage. As on the Express 0 is success, and other
+// addresses do not answer.
 static lbm_value vx_i2c_tx_rx(lbm_value *args, lbm_uint argn) {
     if (argn < 2 || lbm_dec_as_i32(args[0]) != 0x48) {
-        return ENC_SYM_NIL;
+        return lbm_enc_i(-1);
     }
 
     uint8_t tx[8];
@@ -507,12 +637,13 @@ static lbm_value vx_i2c_tx_rx(lbm_value *args, lbm_uint argn) {
             ((uint8_t*)rx->data)[1] = (uint8_t)raw;
         }
     }
-    return ENC_SYM_TRUE;
+    return lbm_enc_i(0);
 }
 
 static lbm_value vx_load_native_lib(lbm_value *args, lbm_uint argn) {
     (void)args; (void)argn;
     print_cb("load-native-lib: native code does not run in the Virtual VESC");
+    fns->set(host, "stub", -1, 0.0); // What a trial run says after this is not about the code
     return ENC_SYM_NIL;
 }
 
@@ -521,7 +652,145 @@ static lbm_value vx_true(lbm_value *args, lbm_uint argn) {
     return ENC_SYM_TRUE;
 }
 
+// Same as utils_throttle_curve in the firmware
+static lbm_value vx_throttle_curve(lbm_value *args, lbm_uint argn) {
+    LBM_CHECK_ARGN_NUMBER(4);
+    float val = lbm_dec_as_float(args[0]);
+    float curve = val >= 0.0f ? lbm_dec_as_float(args[1]) : lbm_dec_as_float(args[2]);
+    float a = fminf(fabsf(val), 1.0f);
+    float res = a;
+
+    switch (lbm_dec_as_i32(args[3])) {
+    case 0: // Exponential
+        res = curve >= 0.0f ? 1.0f - powf(1.0f - a, 1.0f + curve) : powf(a, 1.0f - curve);
+        break;
+    case 1: // Natural
+        if (fabsf(curve) >= 1e-10f) {
+            res = curve >= 0.0f ? 1.0f - (expf(curve * (1.0f - a)) - 1.0f) / (expf(curve) - 1.0f) :
+                                  (expf(-curve * a) - 1.0f) / (expf(-curve) - 1.0f);
+        }
+        break;
+    case 2: // Polynomial
+        res = curve >= 0.0f ? 1.0f - (1.0f - a) / (1.0f + curve * a) : a / (1.0f - curve * (1.0f - a));
+        break;
+    default:
+        break;
+    }
+
+    return lbm_enc_float(val < 0.0f ? -res : res);
+}
+
+#ifdef VL_TRACE
+// LispTrial also sees the calls that the simulation only accepts, and if something
+// was called that it does not have
+#define TRACE_LIST \
+    X(0, "gpio-configure") X(1, "gpio-write") X(2, "plot-init") X(3, "plot-add-graph") X(4, "plot-set-graph") \
+    X(5, "plot-send-points") X(6, "app-disable-output") X(7, "foc-beep") X(8, "app-adc-override") \
+    X(9, "set-handbrake") X(10, "set-handbrake-rel") X(11, "set-servo") X(12, "app-ppm-override") \
+    X(13, "set-aux") X(14, "pwm-start") X(15, "pwm-stop") X(16, "pwm-set-duty") X(17, "foc-play-tone") \
+    X(18, "foc-play-stop") X(19, "log-config-field") X(20, "log-start") X(21, "log-stop") X(22, "log-send-f32") \
+    X(23, "log-send-f64") X(24, "app-adc-detach") X(25, "app-ppm-detach") X(26, "set-remote-state") \
+    X(27, "set-odometer") X(28, "override-speed") X(29, "override-temp-motor") X(30, "can-cmd") \
+    X(31, "icu-start") X(32, "esp-now-start") X(33, "esp-now-add-peer") X(34, "esp-now-send") \
+    X(35, "rgbled-init") X(36, "rgbled-deinit") X(37, "rgbled-color") X(38, "rgbled-update") \
+    X(39, "set-bms-chg-allowed") X(40, "send-bms-can") X(41, "stats-reset") X(42, "shutdown-hold") \
+    X(43, "hw-reg5-en")
+
+static void vl_trace(const char *name, lbm_value *args, lbm_uint argn) {
+    char buf[300];
+    int n = 0;
+    for (lbm_uint i = 0;i < argn && n < 200;i++) {
+        char val[100];
+        lbm_print_value(val, sizeof(val), args[i]);
+        n += snprintf(buf + n, sizeof(buf) - n, "%s%s", i > 0 ? " " : "", val);
+    }
+    fns->send(host, name, -1, 0, (const uint8_t*)buf, n);
+}
+
+#define X(n, name) \
+    static lbm_value vx_trace_##n(lbm_value *args, lbm_uint argn) { vl_trace(name, args, argn); return ENC_SYM_TRUE; }
+TRACE_LIST
+#undef X
+
+static lbm_value vx_trace_gpio_read(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    return lbm_enc_i((lbm_int)fns->get(host, "gpio", 0));
+}
+
+// Values that are read and have no signal in the trial runs, as numbers that code can calculate with
+static lbm_value vx_trace_stats(lbm_value *args, lbm_uint argn) {
+    if (argn != 1 || !lbm_is_symbol(args[0])) {
+        return ENC_SYM_EERROR;
+    }
+    double v = fns->get(host, lbm_get_name_by_symbol(lbm_dec_sym(args[0])), 0);
+    return isnan(v) ? ENC_SYM_EERROR : lbm_enc_float((float)v);
+}
+
+static lbm_value vx_trace_raw_adc(lbm_value *args, lbm_uint argn) {
+    LBM_CHECK_NUMBER_ALL();
+    return argn == 2 || argn == 3 ? lbm_enc_float(0.0f) : ENC_SYM_EERROR;
+}
+
+static lbm_value vx_trace_remote_state(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    lbm_value res = lbm_cons(lbm_enc_float(0.0f), ENC_SYM_NIL);
+    for (int i = 0;i < 3;i++) {
+        res = lbm_cons(lbm_enc_i(0), res);
+    }
+    return lbm_cons(lbm_enc_float(0.0f), lbm_cons(lbm_enc_float(0.0f), res));
+}
+
+// A strip of LEDs is a buffer, here with four bytes for each
+static lbm_value vx_trace_rgbled_buffer(lbm_value *args, lbm_uint argn) {
+    if (argn < 1 || !lbm_is_number(args[0])) {
+        return ENC_SYM_TERROR;
+    }
+    lbm_value res;
+    return lbm_create_array(&res, 4 * lbm_dec_as_u32(args[0]) + 4) ? res : ENC_SYM_MERROR;
+}
+
+// The outputs of the VESC Minim take numbers only, as in its firmware
+static lbm_value vx_trace_hw_set_out(lbm_value *args, lbm_uint argn) {
+    LBM_CHECK_ARGN_NUMBER(2);
+    int output = lbm_dec_as_i32(args[0]);
+    if (output < 1 || output > 3) {
+        return ENC_SYM_TERROR;
+    }
+    vl_trace("hw-set-out", args, argn);
+    return ENC_SYM_TRUE;
+}
+
+// The wheel speed sensor of the VESC Minim
+static lbm_value vx_trace_speed_last_time(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    return lbm_enc_float((float)fns->get(host, "speed-last-time", 0));
+}
+
+static lbm_value vx_trace_speed_age(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    return lbm_enc_float((float)fns->get(host, "speed-age", 0));
+}
+
+// The supplies for accessories of VESC Maxim, Maxim+ and Pronto
+#define SUPPLY_LIST X(v, "hw-reg-v") X(i, "hw-reg-i") X(t, "hw-reg-t") X(v5, "hw-reg5-v")
+#define X(n, name) static lbm_value vx_trace_supply_##n(lbm_value *args, lbm_uint argn) { \
+    (void)args; (void)argn; return vl_get(name, 0); }
+SUPPLY_LIST
+#undef X
+
+static lbm_value vx_trace_stub(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    fns->set(host, "stub", -1, 0.0);
+    return ENC_SYM_NIL;
+}
+#endif
+
+#ifndef VL_GUEST
 static bool render_image(image_buffer_t *img, uint16_t x, uint16_t y, color_t *colors) {
+    if (!fns->display) {
+        return true;
+    }
+
     uint32_t *rgb = malloc(sizeof(uint32_t) * img->width * img->height);
     if (!rgb) {
         return false;
@@ -544,24 +813,30 @@ static bool render_image(image_buffer_t *img, uint16_t x, uint16_t y, color_t *c
 }
 
 static void clear_display(uint32_t color) {
-    fns->display(host, 0, 0, 0, 0, NULL, color);
+    if (fns->display) {
+        fns->display(host, 0, 0, 0, 0, NULL, color);
+    }
 }
 
 static void reset_display(void) {
     clear_display(0);
 }
+#endif
 
 static bool dyn_load(const char *str, const char **code) {
     return lbm_dyn_lib_find(str, code);
 }
 
+#ifndef VL_GUEST
 static bool vl_init(const vl_host_t *f, void *h) {
     fns = f;
     host = h;
     free(repl_buf);
     free(stream_buf);
     repl_buf = stream_buf = NULL;
-    repl_cid = -1;
+    repl_cid = main_cid = -1;
+    uart_started = false;
+    bms_val_num = 0;
     sym_can_sid = sym_can_eid = sym_data_rx = 0;
     print_prefix[0] = 0;
     boot_us = vl_time_us();
@@ -582,6 +857,9 @@ static bool vl_init(const vl_host_t *f, void *h) {
     lbm_set_printf_callback(print_cb);
     lbm_set_ctx_done_callback(done_cb);
     lbm_set_dynamic_load_callback(dyn_load);
+    // What the code before this one can have changed
+    lbm_set_eval_time_quota(EVAL_TIME_QUOTA);
+    lbm_set_hide_trapped_error(false);
 
     memset(vl_image, 0xFF, sizeof(vl_image));
     lbm_image_init(vl_image, IMAGE_WORDS, vl_image_write);
@@ -621,6 +899,14 @@ static bool vl_init(const vl_host_t *f, void *h) {
     lbm_add_extension("can-list-devs", vx_can_list_devs);
     lbm_add_extension("can-msg-age", vx_can_msg_age);
     lbm_add_extension("get-bms-val", vx_get_bms_val);
+    lbm_add_extension("set-bms-val", vx_set_bms_val);
+    lbm_add_extension("crc16", vx_crc16);
+    lbm_add_extension("crc32", vx_crc32);
+    lbm_add_extension("uart-start", vx_uart_start);
+    lbm_add_extension("uart-stop", vx_uart_stop);
+    lbm_add_extension("uart-write", vx_uart_write);
+    lbm_add_extension("uart-read", vx_uart_read);
+    lbm_add_extension("reset-timeout", vx_timeout_reset);
     lbm_add_extension("get-fault", vx_get_fault);
     lbm_add_extension("sysinfo", vx_sysinfo);
     lbm_add_extension("timeout-reset", vx_timeout_reset);
@@ -647,6 +933,31 @@ static bool vl_init(const vl_host_t *f, void *h) {
         lbm_add_extension(ok[i], vx_true);
     }
 
+    lbm_add_extension("throttle-curve", vx_throttle_curve);
+
+#ifdef VL_TRACE
+#define X(n, name) lbm_add_extension(name, vx_trace_##n);
+    TRACE_LIST
+#undef X
+    lbm_add_extension("gpio-read", vx_trace_gpio_read);
+    lbm_add_extension("stats", vx_trace_stats);
+    lbm_add_extension("raw-adc-current", vx_trace_raw_adc);
+    lbm_add_extension("raw-adc-voltage", vx_trace_raw_adc);
+    lbm_add_extension("get-remote-state", vx_trace_remote_state);
+    lbm_add_extension("rgbled-buffer", vx_trace_rgbled_buffer);
+    lbm_add_extension("hw-set-out", vx_trace_hw_set_out);
+    lbm_add_extension("speed-last-time", vx_trace_speed_last_time);
+    lbm_add_extension("speed-age", vx_trace_speed_age);
+#define X(n, name) lbm_add_extension(name, vx_trace_supply_##n);
+    SUPPLY_LIST
+#undef X
+    for (int i = 0;i < EXT_MAX;i++) {
+        if (vl_extensions[i].fptr == ext_stub) {
+            vl_extensions[i].fptr = vx_trace_stub;
+        }
+    }
+#endif
+
     return true;
 }
 
@@ -661,6 +972,10 @@ static void vl_run(void) {
         c_locale = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
     }
     uselocale(c_locale);
+#endif
+#if !defined(_WIN32) && !defined(__ANDROID__)
+    // For QThread::terminate, also in a loop that calls nothing
+    pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
 #endif
     lbm_run_eval();
 }
@@ -693,7 +1008,8 @@ static bool vl_load(const char *code, int len) {
     }
 
     lbm_create_string_char_channel(&tok_state, &tok, (char*)code);
-    bool ok = lbm_load_and_eval_program_incremental(&tok, "main-u") > 0;
+    main_cid = lbm_load_and_eval_program_incremental(&tok, "main-u");
+    bool ok = main_cid > 0;
     lbm_continue_eval();
     return ok;
 }
@@ -744,6 +1060,24 @@ static void vl_stats(float *heapUse, float *memUse, void *h, void (*global)(void
         }
     }
     lbm_continue_eval();
+}
+
+static void count_ctx(eval_context_t *ctx, void *num, void *unused) {
+    (void)ctx; (void)unused;
+    (*(int*)num)++;
+}
+
+static void vl_names(void *h, void (*name)(void *h, const char *name)) {
+    for (lbm_uint i = 0;i < lbm_get_num_extensions();i++) {
+        name(h, vl_extensions[i].name);
+    }
+}
+
+static int vl_threads(bool *done) {
+    int num = 0;
+    *done = main_cid < 0 && repl_cid < 0;
+    lbm_all_ctxs_iterator(count_ctx, &num, NULL);
+    return num;
 }
 
 static void vl_mock(const vesc_mock_state_t *state) {
@@ -797,4 +1131,5 @@ static void vl_event(const char *what, int id, int arg, const uint8_t *data, int
     }
 }
 
-const vl_api_t VL_NAME(api) = {vl_init, vl_run, vl_kill, vl_load, vl_eval, vl_stats, vl_mock, vl_event};
+const vl_api_t VL_NAME(api) = {vl_init, vl_run, vl_kill, vl_load, vl_eval, vl_stats, vl_mock, vl_event, vl_threads, vl_names};
+#endif

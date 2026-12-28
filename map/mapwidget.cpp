@@ -28,6 +28,7 @@
 
 #include "mapwidget.h"
 #include "utility.h"
+#include "urls.h"
 
 namespace
 {
@@ -205,10 +206,7 @@ MapWidget::MapWidget(QWidget *parent) : QWidget(parent)
 
     // Hardcoded for now
     //mOsm->setCacheDir("osm_tiles");
-    //    mOsm->setTileServerUrl("http://tile.openstreetmap.org");
-    mOsm->setTileServerUrl("http://c.osm.rrze.fau.de/osmhd"); // Also https
-    //    mOsm->setTileServerUrl("http://tiles.vedder.se/osm_tiles");
-    //mOsm->setTileServerUrl("http://tiles.vedder.se/osm_tiles_hd");
+    mOsm->setTileServerUrl(Urls::mapTilesHiRes);
 
     connect(mOsm, SIGNAL(tileReady(OsmTile)), this, SLOT(tileReady(OsmTile)));
     connect(mOsm, SIGNAL(errorGetTile(QString)), this, SLOT(errorGetTile(QString)));

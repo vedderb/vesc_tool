@@ -1146,6 +1146,11 @@ QLabel[muted="true"], QLabel[hint="true"] {
     color: @mutedText;
 }
 
+/* The name of a choice that can not be made yet is still there to read, on the cards of the language models */
+QLabel[cardTitle="true"], QRadioButton[cardTitle="true"], QRadioButton[cardTitle="true"]:disabled {
+    color: @titleText;
+}
+
 QLabel[headline="true"] {
     color: @titleText;
     font-size: 18pt;
@@ -1411,6 +1416,26 @@ QPushButton[small="true"] {
     font-size: 12pt;
 }
 
+/* A button and the arrow with its menu, together as one */
+QPushButton[split="true"] {
+    border-top-right-radius: 0px;
+    border-bottom-right-radius: 0px;
+}
+
+QPushButton[splitMenu="true"], MainWindow[compact="true"] PageLisp QPushButton[splitMenu="true"] {
+    border-top-left-radius: 0px;
+    border-bottom-left-radius: 0px;
+    padding-left: 0px;
+    padding-right: 0px;
+    min-width: 18px;
+    max-width: 18px;
+}
+
+QPushButton[splitMenu="true"]::menu-indicator {
+    subcontrol-position: center;
+    right: 0px;
+}
+
 QFrame[well="true"] QLineEdit[frame="false"] {
     background: transparent;
     border: none;
@@ -1486,6 +1511,26 @@ QLabel[steps="true"] {
     border-right: 1px solid @line;
 }
 
+/* The sections of the preferences, which open a page to the right of them */
+QListWidget[sections="true"] {
+    background: transparent;
+}
+
+QListWidget[sections="true"]::item {
+    border-radius: 7px;
+    margin-bottom: 2px;
+    padding: 8px 18px 8px 10px;
+}
+
+QListWidget[sections="true"]::item:hover {
+    background: @cardBackground;
+}
+
+QListWidget[sections="true"]::item:selected {
+    background: @accentDim;
+    color: @titleText;
+}
+
 QListWidget[choices="true"] {
     background: transparent;
 }
@@ -1539,7 +1584,7 @@ HelpDialog QPushButton {
 }
 
 Preferences QLabel[hint="true"] {
-    font-size: 9pt;
+    padding-bottom: 5px;
 }
 
 /* data 2: thin dividers between groups of readings, a reading that is fine shows in the positive colour */

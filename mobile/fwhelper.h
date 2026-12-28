@@ -38,13 +38,14 @@ public:
                                     bool isBootloader, bool checkName, bool fwdCan);
     Q_INVOKABLE bool uploadFirmwareSingleShotTimer(QString filename, VescInterface *vesc,
                                                  bool isBootloader, bool isIncluded, bool fwdCan, QString BLfilename);
-    Q_INVOKABLE QVariantMap getArchiveDirs();
-    Q_INVOKABLE QVariantMap getArchiveFirmwares(QString fwPath, FW_RX_PARAMS params);
-    Q_INVOKABLE void reloadLatest();
+    Q_INVOKABLE QStringList getOldVersions();
+    Q_INVOKABLE QVariantMap getOldFirmwares(QString version, FW_RX_PARAMS params);
     Q_INVOKABLE QString fwDlText(VescInterface *vesc);
 
 signals:
     void fwUploadRes(bool res, bool isBootloader);
+    void firmwareChanged();
+    void unpackFailed(QString name);
 
 public slots:
 

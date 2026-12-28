@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""build_configs [file]: Makes res_config_all.rcc.zst with the motor and app parameters of every firmware since 3.55, from
+the history of this repository. It needs rcc of Qt and zstd.
+
+VESC Tool downloads it from https://vesc-project.com/vesc_fw_archive/ when a device has parameters that it does not have
+itself, such as another test version. They are named by the signature that the firmware sends with its configuration, in a
+folder for each version, such as 8.00/mcconf_1164521914.xml. The newest file is used when several in a version have the
+same signature, as they only differ in their texts then. Versions that are not built into VESC Tool also have what it
+loads for a version, with the help texts.
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", Path(__file__).resolve().parent, *args], check=True, capture_output=True).stdout
+
+
+def crc32c(data):
+    crc = 0xFFFFFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0x82F63B78 if crc & 1 else 0)
+    return crc ^ 0xFFFFFFFF
+
+
+def signature(xml):
+    """As ConfigParams::getSignature"""
+    root = ET.fromstring(xml)
+    params = {p.tag: p for p in root.find("Params")}
+    scales = root.find("SerOrder").get("signature") == "2"
+    text = ""
+    for name in (s.text for s in root.find("SerOrder")):
+        text += name
+        if name in params:
+            p = params[name]
+            text += str(int(p.findtext("type"))) + str(int(p.findtext("vTx") or 0))
+            if scales and p.findtext("vTx") in ("7", "8"):
+                text += f"{float(p.findtext('vTxDoubleScale')):g}"
+            text += "".join(e.text or "" for e in p.findall("enumNames"))
+    return crc32c(text.encode())
+
+
+def pack(folder, target):
+    """All files in one resource file, compressed as a whole because they are nearly the same. Unpacking needs 32 MB of
+    memory with this window. The output is the same as long as the files are."""
+    files = sorted(f.relative_to(folder).as_posix() for f in folder.rglob("*.xml"))
+    qrc = folder / "all.qrc"
+    qrc.write_text('<RCC><qresource prefix="/">' + "".join(f"<file>{f}</file>" for f in files) + "</qresource></RCC>")
+    subprocess.run(["rcc", "-binary", "--no-compress", str(qrc), "-o", str(folder / "all.rcc")], check=True,
+                   env=os.environ | {"QT_RCC_SOURCE_DATE_OVERRIDE": "1"})
+    subprocess.run(["zstd", "-q", "-f", "--ultra", "-22", "--long=25", str(folder / "all.rcc"), "-o", str(target)], check=True)
+
+
+if len(sys.argv) > 2 or sys.argv[1:] in (["-h"], ["--help"]):
+    sys.exit(__doc__)
+
+target = Path(sys.argv[1] if len(sys.argv) > 1 else "res_config_all.rcc.zst")
+built_in = {name for d in (Path(__file__).resolve().parent / "res/config").iterdir() if d.is_dir() for name in d.name.split("_o_")}
+files = {}
+
+# The changes of the last commit first
+for line in git("log", "--format=", "--raw", "--no-abbrev", "--no-renames", "-m", "HEAD", "--", "res/config").decode().splitlines():
+    info, _, path = line.partition("\t")
+    blob = info.split()[3]
+    folder, _, file = path.removeprefix("res/config/").partition("/")
+    if file not in ("parameters_mcconf.xml", "parameters_appconf.xml", "info.xml") or not blob.strip("0"):
+        continue
+
+    # Folders such as 5.00_o_5.01 are for several versions
+    for version in folder.split("_o_"):
+        if version not in built_in:
+            files.setdefault(f"{version}/{file}", blob)
+        if file != "info.xml":
+            files.setdefault((version, file, blob), blob)
+
+xml = {blob: git("cat-file", "blob", blob) for blob in set(files.values())}
+signatures = {}
+with tempfile.TemporaryDirectory() as tmp:
+    done = set()
+    for name, blob in files.items():
+        if not isinstance(name, str):
+            version, file, _ = name
+            if blob not in signatures:
+                signatures[blob] = signature(xml[blob])
+            name = f"{version}/{file.split('_')[1].removesuffix('.xml')}_{signatures[blob]}.xml"
+        if name not in done:
+            done.add(name)
+            path = Path(tmp) / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(xml[blob])
+    pack(Path(tmp), target)
+
+print(f"{len(done)} files for {len({n.split('/')[0] for n in done})} versions in {target}, {target.stat().st_size / 1000:.0f} kB")

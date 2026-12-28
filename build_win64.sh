@@ -96,6 +96,9 @@ EOF
   fi
 }
 
+# Newest documentation and examples
+"$REPO_DIR/update_documentation.sh"
+
 echo "=== 1. Verifying Toolchain & Directories ==="
 for dir in "$QT_HOST" "$QT_WIN" "$XWIN_DIR" "$LLVM_BIN" "$CLANG_INC"; do
   if [ ! -d "$dir" ]; then

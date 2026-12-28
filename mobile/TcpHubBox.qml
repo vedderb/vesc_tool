@@ -74,7 +74,7 @@ Item {
             id: serverText
             Layout.fillWidth: true
             placeholderText: "Server"
-            text: "veschub.vedder.se"
+            text: Utility.tcpHubServer()
             clip: true
             Settings {
                 property alias tcp_hub_server: serverText.text
@@ -145,7 +145,7 @@ Item {
                 focusPolicy: Qt.NoFocus
 
                 onClicked: {
-                    serverText.text = "veschub.vedder.se"
+                    serverText.text = Utility.tcpHubServer()
                     portBox.value = 65101
                     idText.text = Utility.strCrc32(VescIf.getConnectedUuid())
                 }

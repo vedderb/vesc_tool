@@ -3,7 +3,6 @@ import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.3
 import QtQuick.Window
 import QtQuick.Dialogs
-import Qt.labs.folderlistmodel 2.1
 import QtCore
 
 import Vedder.vesc.vescinterface 1.0
@@ -522,8 +521,8 @@ Item {
                                     VescIf.emitMessageDialog(
                                                 "VESC LispBM Editor",
                                                 "For documentation, see:<br>" +
-                                                "<a href=\"https://github.com/vedderb/bldc/blob/master/lispBM/README.md\">" +
-                                                "https://github.com/vedderb/bldc/blob/master/lispBM/README.md</a>",
+                                                "<a href=\"https://vesc-project.com/docs/lispbm-reference/\">" +
+                                                "https://vesc-project.com/docs/lispbm-reference/</a>",
                                                 true,
                                                 true)
                                 }
@@ -864,6 +863,9 @@ Item {
         title: "Examples"
         fullHeight: true
 
+        readonly property string root: "documentation:examples/lispbm"
+        property string folder: ""
+
         ColumnLayout {
             anchors.fill: parent
 
@@ -877,23 +879,22 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                model: FolderListModel {
-                    id: exampleModel
-                    folder: "qrc:/res/LispBM/Examples"
-                    nameFilters: ["*.lbm", "*.lisp"]
-                    showDirs: false
-                    sortField: FolderListModel.Name
-                }
+                model: Utility.listExamples(exampleDialog.root, exampleDialog.folder, exampleFilter.displayText)
 
                 delegate: ItemDelegate {
-                    visible: exampleFilter.displayText.length === 0 ||
-                             fileName.toLowerCase().indexOf(exampleFilter.displayText.toLowerCase()) >= 0
-                    height: visible ? implicitHeight : 0
-                    text: fileName
+                    width: ListView.view.width
+                    text: modelData.name
+                    icon.source: "qrc" + Utility.getThemePath() + (modelData.isDir ?
+                                     "icons/Open Folder-96.png" : "icons/ic_insert_drive_file_black_48dp.png")
                     onClicked: {
-                        editorText.text = Utility.arr2str(Utility.readAllFromFile(filePath))
-                        currentFilePath = ""
-                        exampleDialog.close()
+                        if (modelData.isDir) {
+                            exampleDialog.folder = modelData.path
+                        } else {
+                            editorText.text = Utility.arr2str(
+                                        Utility.readAllFromFile(exampleDialog.root + "/" + modelData.path))
+                            currentFilePath = ""
+                            exampleDialog.close()
+                        }
                     }
                 }
             }

@@ -19,9 +19,12 @@
 
 #include <QDebug>
 #include <QHostInfo>
+#include <QNetworkAccessManager>
 #include <QNetworkDatagram>
+#include <QNetworkReply>
 #include <QFileInfo>
 #include <QThread>
+#include <QThreadPool>
 #include <QEventLoop>
 #include <cmath>
 #include <QRegularExpression>
@@ -32,20 +35,22 @@
 #include <QSaveFile>
 #include <QScopeGuard>
 #include <QDirIterator>
+#include <QTemporaryDir>
 #include <cmath>
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
+#include "llm/llm.h"
+#include "fwarchive.h"
 #include "utility.h"
+#include "urls.h"
 #include "heatshrink/heatshrinkif.h"
+#include "zstd/zstdif.h"
 
 #ifdef HAS_SERIALPORT
 #include <QSerialPortInfo>
 #endif
 
-#include <QNetworkAccessManager>
 #include <QUrl>
-#include <QNetworkRequest>
-#include <QNetworkReply>
 #include <QEventLoop>
 
 #ifdef HAS_CANBUS
@@ -120,7 +125,7 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mLastConnType = static_cast<conn_t>(mSettings.value("connection_type", CONN_NONE).toInt());
     mLastTcpServer = mSettings.value("tcp_server", "127.0.0.1").toString();
     mLastTcpPort = mSettings.value("tcp_port", 65102).toInt();
-    mLastTcpHubServer = mSettings.value("tcp_hub_server", "veschub.vedder.se").toString();
+    mLastTcpHubServer = mSettings.value("tcp_hub_server", Urls::tcpHub).toString();
     mLastTcpHubPort = mSettings.value("tcp_hub_port", 65101).toInt();
     mLastTcpHubVescID = mSettings.value("tcp_hub_vesc_id", "").toString();
     mLastTcpHubVescPass = mSettings.value("tcp_hub_vesc_pass", "").toString();
@@ -640,30 +645,9 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     });
 
     mDeserialFailedMessageShown = false;
-    connect(mCommands, &Commands::deserializeConfigFailed, [this](bool isMc, bool isApp) {
-        if (!mDeserialFailedMessageShown) {
-            mDeserialFailedMessageShown = true;
-            QString configName = "unknown";
-            if (isMc) {
-                configName = "motor";
-            } else if (isApp) {
-                configName = "app";
-            }
-
-#if VT_IS_TEST_VERSION
-            emitMessageDialog("Deserializing " + configName + " configuration failed",
-                              "Could not deserialize " + configName +
-                              " configuration. You probably need to update the VESC firmware, as "
-                              "a new iteration of the test version has been made.",
-                              false, false);
-#else
-            emitMessageDialog("Deserializing " + configName + " configuration failed",
-                              "Could not deserialize " + configName +
-                              " configuration. This probably means "
-                              "that something is wrong with your firmware, or this VESC Tool version.",
-                              false, false);
-#endif
-        }
+    connect(mCommands, &Commands::configSignatureReceived, this, &VescInterface::findConfig);
+    connect(mCommands, &Commands::deserializeConfigFailed, this, [this](bool isMc, bool, quint32 signature) {
+        searchConfig(isMc, signature);
     });
 
     connect(mCommands, &Commands::customConfigRx, this, &VescInterface::customConfigRx);
@@ -2837,16 +2821,21 @@ void VescInterface::connectVirtual()
         disconnectPort();
     }
 
+    virtualVesc();
+    mVirtualConnected = true;
+    setLastConnectionType(CONN_VIRTUAL);
+    updateFwRx(false);
+}
+
+VirtualVesc *VescInterface::virtualVesc()
+{
     if (!mVirtualVesc) {
         mVirtualVesc = new VirtualVesc(this);
         // Queued to not re-enter the packet handling from the send path
         connect(mVirtualVesc, &VirtualVesc::dataToSend,
                 mPacket, &Packet::processData, Qt::QueuedConnection);
     }
-
-    mVirtualConnected = true;
-    setLastConnectionType(CONN_VIRTUAL);
-    updateFwRx(false);
+    return mVirtualVesc;
 }
 
 bool VescInterface::isVirtualConnected() const
@@ -3447,6 +3436,7 @@ void VescInterface::timerSlot()
 
         if (!isPortConnected()) {
             mDeserialFailedMessageShown = false;
+            mConfigsAsked.clear();
             mPacket->resetState();
             mFwSwapDone = false;
             mCanDevsLast.clear();
@@ -4593,211 +4583,199 @@ bool VescInterface::connectTcpHubUuid(QString uuid)
     return false;
 }
 
-bool VescInterface::downloadFwArchive()
+bool VescInterface::downloadFirmware()
 {
-    bool res = false;
+    const QString error = FwArchive::instance()->download([this](const QString &text, double progress) {
+        emit fwArchiveDlProgress(text, progress);
+    });
+    downloadConfigs();
+    emit fwArchiveDlProgress(error.isEmpty() ? tr("Download Done") : error, error.isEmpty() ? 1.0 : 0.0);
+    return error.isEmpty();
+}
 
-    QUrl url("http://home.vedder.se/vesc_fw_archive/res_fw.rcc");
-    QNetworkAccessManager manager;
-    QNetworkRequest request(url);
-    QNetworkReply *reply = manager.get(request);
-    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (!QDir(appDataLoc).exists()) {
-        QDir().mkpath(appDataLoc);
+// Has the parameters of the firmwares that were connected, named by the signature of their configuration, the file with
+// all of them from the server, which build_configs makes, and a folder for each version that is not built in
+QString VescInterface::configsPath(const QString &file)
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/configs/" + file;
+}
+
+static QString configSignatureFile(bool isMc, quint32 signature)
+{
+    return QString("%1_%2.xml").arg(isMc ? "mcconf" : "appconf").arg(signature);
+}
+
+static bool saveFile(const QString &path, const QByteArray &data)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(data) == data.size() && f.commit();
+}
+
+static QByteArray readFile(const QString &path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+// Loads the parameters for what the device sends, as firmwares with the same version can have different ones, such as test
+// versions. The ones that were used are kept, for devices that are connected again without internet or after an update of
+// VESC Tool.
+void VescInterface::findConfig(bool isMc, quint32 signature)
+{
+    ConfigParams *conf = isMc ? mMcConfig : mAppConfig;
+    const QString kept = configsPath(configSignatureFile(isMc, signature));
+    const bool isLoaded = conf->getSignature() == signature;
+    if (isLoaded && QFile::exists(kept)) {
+        return;
     }
-    QString path = appDataLoc + "/res_fw.rcc";
-    QFile file(path);
-    QResource::unregisterResource(path);
-    if (file.open(QIODevice::WriteOnly)) {
-        auto conn = connect(reply, &QNetworkReply::downloadProgress, [&file, reply, this]
-                            (qint64 bytesReceived, qint64 bytesTotal) {
-            emit fwArchiveDlProgress("Downloading " + QFileInfo(file).fileName(), (double)bytesReceived / (double)bytesTotal);
-            file.write(reply->read(reply->size()));
+
+    const auto latest = Utility::configLatestSupported();
+    QStringList paths;
+    for (const auto &fw: {qMakePair(mLastFwParams.major, mLastFwParams.minor), latest}) {
+        paths << Utility::configDir(fw.first, fw.second) + (isMc ? "/parameters_mcconf.xml" : "/parameters_appconf.xml");
+    }
+    paths << kept;
+    paths.removeDuplicates();
+
+    for (const QString &path: std::as_const(paths)) {
+        ConfigParams found;
+        if (!QFile::exists(path) || !found.loadParamsXml(path) || found.getSignature() != signature) {
+            continue;
+        }
+
+        if (path != kept) {
+            saveFile(kept, readFile(path));
+        }
+
+        if (!isLoaded) {
+            conf->loadParamsXml(path);
+            emitConfigurationChanged();
+        }
+        return;
+    }
+}
+
+// Looks for what findConfig did not find in the file with all configurations
+void VescInterface::searchConfig(bool isMc, quint32 signature)
+{
+    if (mConfigsAsked.contains(signature)) {
+        return;
+    }
+    mConfigsAsked.insert(signature);
+
+    const QString version = QString("%1.%2").arg(mLastFwParams.major).arg(mLastFwParams.minor, 2, 10, QChar('0'));
+    mConfigsMissing.append({isMc, version, signature});
+    // Otherwise it is looked for together with the first one
+    if (mConfigsMissing.size() == 1) {
+        unpackConfigs(false);
+    }
+}
+
+// Gets the newest file with all configurations, for when a device is connected without internet later
+void VescInterface::downloadConfigs()
+{
+    auto manager = new QNetworkAccessManager(this);
+    QNetworkRequest request(QUrl(Urls::configs));
+    request.setTransferTimeout(10000);
+    QNetworkReply *reply = manager->get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, manager, reply]() {
+        const QString path = configsPath("res_config_all.rcc.zst");
+        Utility::logDownload(reply, path);
+        const QByteArray data = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
+        manager->deleteLater();
+        // The login page of a WiFi does not start like this
+        if (data.startsWith("\x28\xb5\x2f\xfd")) {
+            saveFile(path, data);
+        }
+        unpackConfigs(true);
+    });
+}
+
+// Takes what is needed from the file with all configurations. It is downloaded when something is missing in the one from
+// before.
+void VescInterface::unpackConfigs(bool isNew)
+{
+    const QString packed = configsPath("res_config_all.rcc.zst");
+    if (!isNew && !QFile::exists(packed)) {
+        downloadConfigs();
+        return;
+    }
+
+    // It is much larger when it is unpacked, so that is only done for a moment
+    auto dir = std::make_shared<QTemporaryDir>();
+    const QString file = dir->filePath("res_config_all.rcc");
+    ZstdIf::unpack(packed, file, this, [this, dir, file, isNew](bool ok) {
+        const QString root = "/config_all";
+        ok = ok && QResource::registerResource(file, root);
+
+        const auto missing = std::exchange(mConfigsMissing, {});
+        for (const auto &m: missing) {
+            const QString name = configSignatureFile(m.isMc, m.signature);
+            const QString path = ":" + root + "/" + m.version + "/" + name;
+            ConfigParams found;
+            if (!QFile::exists(path) || !found.loadParamsXml(path) || found.getSignature() != m.signature ||
+                    !saveFile(configsPath(name), readFile(path))) {
+                mConfigsMissing.append(m);
+            } else if (isPortConnected()) {
+                m.isMc ? mCommands->getMcconf() : mCommands->getAppConf();
+            }
+        }
+
+        // In another thread too, as it takes a while to write that many files safely
+        QThreadPool::globalInstance()->start([dir, file, root, isNew, ok]() {
+            const auto versions = isNew && ok ? QDir(":" + root).entryList(QDir::Dirs | QDir::NoDotAndDotDot) : QStringList();
+            for (const auto &version: versions) {
+                for (const QString name: {"parameters_mcconf.xml", "parameters_appconf.xml", "info.xml"}) {
+                    const QByteArray xml = readFile(":" + root + "/" + version + "/" + name);
+                    if (!xml.isEmpty()) {
+                        saveFile(configsPath(version + "/" + name), xml);
+                    }
+                }
+            }
+            QResource::unregisterResource(file, root);
         });
 
-        QEventLoop loop;
-        connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
-        loop.exec();
-        disconnect(conn);
-        Utility::logDownload(reply, path);
-
-        if (reply->error() == QNetworkReply::NoError) {
-            file.write(reply->readAll());
-            emit fwArchiveDlProgress("Download Done", 1.0);
-        } else {
-            emit fwArchiveDlProgress("Download Failed", 0.0);
+        if (mConfigsMissing.isEmpty()) {
+            return;
         }
-
-        file.close();
-        res = true;
-        QResource::registerResource(path);
-    } else {
-        emit fwArchiveDlProgress("Could not open local file", 0.0);
-    }
-
-    reply->abort();
-    reply->deleteLater();
-
-    return res;
-}
-
-bool VescInterface::downloadFwLatest()
-{
-    auto downloadFws = [this](QUrl url, QString path) {
-        bool res = false;
-
-        QNetworkAccessManager manager;
-        QNetworkRequest request(url);
-        request.setTransferTimeout(30000);
-        QNetworkReply *reply = manager.get(request);
-
-        QFile file(path);
-        QResource::unregisterResource(path);
-        if (file.open(QIODevice::WriteOnly)) {
-            auto conn = connect(reply, &QNetworkReply::downloadProgress, [&file, reply, this]
-                                (qint64 bytesReceived, qint64 bytesTotal) {
-                                    emit fwArchiveDlProgress("Downloading " + QFileInfo(file).fileName(), (double)bytesReceived / (double)bytesTotal);
-                                    file.write(reply->read(reply->size()));
-                                });
-
-            QEventLoop loop;
-            connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
-            loop.exec();
-            disconnect(conn);
-            Utility::logDownload(reply, path);
-
-            if (reply->error() == QNetworkReply::NoError) {
-                file.write(reply->readAll());
-                emit fwArchiveDlProgress("Download Done", 1.0);
-            } else {
-                emit fwArchiveDlProgress("Download Failed", 0.0);
-            }
-
-            file.close();
-            QResource::registerResource(path);
-            res = true;
-        } else {
-            emit fwArchiveDlProgress("Could not open local file", 0.0);
+        if (!isNew) {
+            downloadConfigs();
+            return;
         }
-
-        reply->abort();
-        reply->deleteLater();
-
-        return res;
-    };
-
-    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (!QDir(appDataLoc).exists()) {
-        QDir().mkpath(appDataLoc);
-    }
-
-    QString fwStr = QString::number(VT_VERSION, 'f', 2);
-    QUrl url(QString("http://home.vedder.se/vesc_fw_archive/res_fw_") + fwStr + ".rcc");
-    QString path = appDataLoc + "/res_fw_" + fwStr + ".rcc";
-    bool res1 = downloadFws(url, path);
-
-    url = "http://home.vedder.se/vesc_fw_archive/res_fw_esp32.rcc";
-    path = appDataLoc + "/res_fw_esp32.rcc";
-    bool res2 = downloadFws(url, path);
-
-    return res1 || res2;
-}
-
-bool VescInterface::downloadConfigs()
-{
-    bool res = false;
-    QUrl url("http://home.vedder.se/vesc_fw_archive/res_config.rcc");
-
-    QNetworkAccessManager manager;
-    QNetworkRequest request(url);
-    QNetworkReply *reply = manager.get(request);
-    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if(!QDir(appDataLoc).exists()) {
-        QDir().mkpath(appDataLoc);
-    }
-    QString path = appDataLoc + "/res_config.rcc";
-    QFile file(path);
-    QResource::unregisterResource(path);
-
-    if (file.open(QIODevice::WriteOnly)) {
-        auto conn = connect(reply, &QNetworkReply::downloadProgress, [&file, reply, this]
-                            (qint64 bytesReceived, qint64 bytesTotal) {
-                                emit fwArchiveDlProgress("Downloading...", (double)bytesReceived / (double)bytesTotal);
-                                file.write(reply->read(reply->size()));
-                            });
-
-        QEventLoop loop;
-        connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
-        loop.exec();
-        disconnect(conn);
-        Utility::logDownload(reply, path);
-
-        if (reply->error() == QNetworkReply::NoError) {
-            file.write(reply->readAll());
-            emit fwArchiveDlProgress("Download Done", 1.0);
-            file.close();
-            res = QResource::registerResource(path);
-
-            if (res) {
-                qDebug() << "Reloaded config resource successfully";
-            } else {
-                qWarning() << "Could not reload config resource";
-            }
-        } else {
-            emit fwArchiveDlProgress("Download Failed", 0.0);
-            file.close();
+        mConfigsMissing.clear();
+        if (isPortConnected() && !mDeserialFailedMessageShown) {
+            mDeserialFailedMessageShown = true;
+            emitMessageDialog(tr("Reading Configuration"),
+                              tr("This VESC Tool does not have the parameters of the firmware on the device, and they could not be "
+                                 "downloaded. Connect the device again when there is internet, or update the firmware."),
+                              false, false);
         }
-    } else {
-        emit fwArchiveDlProgress("Could not open local file", 0.0);
-    }
-
-    reply->abort();
-    reply->deleteLater();
-
-    return res;
-}
-
-bool VescInterface::removeDownloadedConfigs()
-{
-    bool res = true;
-
-    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QString path = appDataLoc + "/res_config.rcc";
-    QFile file(path);
-
-    if (file.exists()) {
-        QResource::unregisterResource(path);
-        if (!file.remove()) {
-            res = false;
-        }
-
-        auto fwPair = getSupportedFirmwarePairs().first();
-        Utility::configLoad(this, fwPair.first, fwPair.second);
-    }
-
-    return res;
+    });
 }
 
 static QString cachedFileDescription(const QString &name)
 {
     static const QHash<QString, QString> names = {
-        {"res_fw.rcc", QObject::tr("Firmware archive")},
-        {"res_fw_esp32.rcc", QObject::tr("VESC Express firmware")},
-        {"res_config.rcc", QObject::tr("Configurations")},
+        {"firmware", QObject::tr("Firmware")},
+        {"configs", QObject::tr("Parameters of other firmwares, such as those that were connected")},
+        {"res_config.rcc", QObject::tr("Configurations of earlier versions")},
         {"vesc_pkg_all.rcc", QObject::tr("VESC Packages")},
-        {"lispbm_doc", QObject::tr("LispBM documentation")},
-        {"knowledge_base", QObject::tr("Glossary and FAQ")},
+        {"documentation", QObject::tr("Documentation, examples, LispBM reference and glossary")},
+        {"lispbm_doc", QObject::tr("LispBM reference of earlier versions")},
+        {"knowledge_base", QObject::tr("FAQ of VESC Labs")},
         {"hw_cache", QObject::tr("Package QML UIs and configurations of devices")},
         {"conf_cache", QObject::tr("Motor and app configurations of devices")},
         {"osm_tiles", QObject::tr("Map tiles")},
         {"img", QObject::tr("Images in package descriptions")},
+        {"llm", QObject::tr("Language model")},
     };
 
     if (names.contains(name)) {
         return names.value(name);
     }
-    if (name.startsWith("res_fw_")) {
-        return QObject::tr("Latest firmware");
+    if (name.startsWith("res_fw")) {
+        return QObject::tr("Firmware of earlier versions");
     }
     return name;
 }
@@ -4806,11 +4784,18 @@ QVariantList VescInterface::cachedFiles()
 {
     QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     auto files = QDir(dataDir).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
-    // The code of the virtual VESC is written by the user, not downloaded
-    files.removeIf([](const QFileInfo &fi) { return fi.fileName() == "virtual_vesc"; });
+    // The code of the virtual VESC, the code that is not saved and the feedback on the help are written by the user, not
+    // downloaded
+    static const QStringList written = {"virtual_vesc", "unsaved_code", "lispai_logs"};
+    files.removeIf([](const QFileInfo &fi) { return written.contains(fi.fileName()); });
     QFileInfo img(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/img");
     if (img.exists()) {
         files.append(img);
+    }
+    // In another place than the rest on Windows
+    QFileInfo llm(Llm::dataDir());
+    if (llm.exists() && llm.absolutePath() != QFileInfo(dataDir).absoluteFilePath()) {
+        files.append(llm);
     }
 
     QVariantList res;
@@ -4848,10 +4833,16 @@ bool VescInterface::removeCachedFile(QString path)
         QResource::unregisterResource(path);
     }
 
-    bool res = fi.isDir() ? QDir(path).removeRecursively() : QFile::remove(path);
+    if (fi.fileName() == "firmware") {
+        FwArchive::instance()->unload();
+    }
 
-    if (fi.fileName() == "res_config.rcc") {
-        Utility::configLoadLatest(this);
+    // The server that runs the language model has to stop first
+    bool res = fi.fileName() == "llm" ? Llm::removeData(path) :
+                                        fi.isDir() ? QDir(path).removeRecursively() : QFile::remove(path);
+
+    if (fi.fileName() == "firmware") {
+        emit FwArchive::instance()->changed();
     }
     emit cachedFileRemoved(fi.fileName());
 

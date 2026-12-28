@@ -20,17 +20,21 @@
 #ifndef CACHEMANAGER_H
 #define CACHEMANAGER_H
 
-#include <QDialog>
-#include <QTreeWidget>
 #include <QLabel>
+#include <QTreeWidget>
+#include <QWidget>
 #include "vescinterface.h"
 
-class CacheManager : public QDialog
+// The page of the preferences with the files that VESC Tool downloaded or made, and how to remove them
+class CacheManager : public QWidget
 {
     Q_OBJECT
 
 public:
     explicit CacheManager(VescInterface *vesc, QWidget *parent = nullptr);
+
+protected:
+    void showEvent(QShowEvent *event) override;
 
 private:
     void refresh();

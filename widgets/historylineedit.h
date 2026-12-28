@@ -34,6 +34,9 @@ public:
     void addToHistory(const QString &command);
     bool eventFilter(QObject *object, QEvent *e);
 
+protected:
+    bool event(QEvent *e) override;
+
 private:
     QStringList mHistory;
     int mIndexNow;

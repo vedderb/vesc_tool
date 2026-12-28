@@ -16,6 +16,7 @@ SOURCES += \
     $$PWD/vl_node2.c \
     $$PWD/vl_node3.c \
     $$PWD/vl_node4.c \
+    $$PWD/vl_node5.c \
     $$L/platform/qt5/src/platform_mutex.cpp
 
 HEADERS += $$PWD/vl_api.h

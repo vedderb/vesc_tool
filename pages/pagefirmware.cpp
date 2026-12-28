@@ -19,6 +19,7 @@
 
 #include "pagefirmware.h"
 #include "ui_pagefirmware.h"
+#include "fwarchive.h"
 #include "widgets/helpdialog.h"
 #include "utility.h"
 #include "hexfile.h"
@@ -47,11 +48,9 @@ PageFirmware::PageFirmware(QWidget *parent) :
     ui->uploadButton->setIcon(Utility::getIcon("icons/Download-96.png"));
     ui->uploadAllButton->setIcon(Utility::getIcon("icons/Download-96.png"));
     ui->readVersionButton->setIcon(Utility::getIcon("icons/Upload-96.png"));
-    ui->dlArchiveButton->setIcon(Utility::getIcon("icons/Download-96.png"));
-    ui->dlFwButton->setIcon(Utility::getIcon("icons/Download-96.png"));
+    ui->dlButton->setIcon(Utility::getIcon("icons/Download-96.png"));
 
     // The download progress shows once a download starts
-    ui->displayDlFw->setVisible(false);
     ui->displayDl->setVisible(false);
 
     mTimer = new QTimer(this);
@@ -66,6 +65,20 @@ PageFirmware::PageFirmware(QWidget *parent) :
             this, SLOT(updateArchFwList()));
     connect(ui->showNonDefaultArchBox, SIGNAL(toggled(bool)),
             this, SLOT(updateArchFwList()));
+    connect(ui->fwTabWidget, &QTabWidget::currentChanged, this, [this](int index) {
+        // The other tabs show nothing that is downloaded
+        ui->dlWidget->setVisible(index == 0 || index == 3);
+    });
+    connect(FwArchive::instance(), &FwArchive::changed, this, [this]() {
+        reloadLatest();
+        reloadArchive();
+    });
+    connect(FwArchive::instance(), &FwArchive::unpackFailed, this, [this](const QString &name) {
+        ui->displayDl->setVisible(true);
+        ui->displayDl->setText(tr("Could not unpack firmware %1").arg(name));
+        ui->displayDl->setValue(0.0);
+        reloadLatest();
+    });
 
     QSettings set;
     ui->fwEdit->setText(set.value("pagefirmware/lastcustomfile", "").toString());
@@ -102,8 +115,8 @@ void PageFirmware::setVesc(VescInterface *vesc)
 
     mVesc = vesc;
 
-    reloadLatest(false);
-    reloadArchive(false);
+    reloadLatest();
+    reloadArchive();
 
     if (mVesc) {
         ui->display->setText(mVesc->getFwUploadStatus());
@@ -117,11 +130,8 @@ void PageFirmware::setVesc(VescInterface *vesc)
 
         connect(mVesc, &VescInterface::fwArchiveDlProgress, [this](QString msg, double prog) {
             ui->displayDl->setVisible(true);
-            ui->displayDlFw->setVisible(true);
             ui->displayDl->setText(msg);
             ui->displayDl->setValue(100.0 * prog);
-            ui->displayDlFw->setText(msg);
-            ui->displayDlFw->setValue(100.0 * prog);
         });
     }
 }
@@ -354,10 +364,9 @@ void PageFirmware::updateArchFwList()
 {
     ui->archFwList->clear();
     QListWidgetItem *item = ui->archVersionList->currentItem();
-    if (item != nullptr) {
-        QString hw = item->data(Qt::UserRole).toString();
-
-        QDirIterator it(hw);
+    // Otherwise it is updated when the version is unpacked
+    if (item != nullptr && FwArchive::instance()->loadOld(item->text())) {
+        QDirIterator it("://fw_archive/" + item->text());
         while (it.hasNext()) {
             QFileInfo fi(it.next());
 
@@ -536,7 +545,7 @@ void PageFirmware::on_cancelButton_clicked()
 
 void PageFirmware::on_changelogButton_clicked()
 {
-    HelpDialog::showHelp(this, "Firmware Changelog", Utility::fwChangeLog());
+    HelpDialog::showChangelog(this, true);
 }
 
 void PageFirmware::on_uploadAllButton_clicked()
@@ -772,90 +781,46 @@ void PageFirmware::uploadFw(bool allOverCan)
     }
 }
 
-void PageFirmware::reloadArchive(bool download)
+void PageFirmware::reloadArchive()
 {
-    if (mVesc && download) {
-        mVesc->downloadFwArchive();
-    } else {
-        QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/res_fw.rcc";
-        if (QFileInfo::exists(path)) {
-            QResource::unregisterResource(path);
-            QResource::registerResource(path);
-        }
+    const auto *item = ui->archVersionList->currentItem();
+    const QString last = item ? item->text() : QString();
+    {
+        const QSignalBlocker blocker(ui->archVersionList);
+        ui->archVersionList->clear();
+        ui->archVersionList->addItems(FwArchive::instance()->oldVersions());
+        const auto same = ui->archVersionList->findItems(last, Qt::MatchExactly);
+        ui->archVersionList->setCurrentItem(same.value(0));
     }
-
-    QString fwDir = "://fw_archive";
-    ui->archVersionList->clear();
-    QDirIterator it(fwDir);
-    while (it.hasNext()) {
-        QFileInfo fi(it.next());
-        QListWidgetItem *item = new QListWidgetItem;
-
-        item->setText(fi.fileName());
-        item->setData(Qt::UserRole, fi.absoluteFilePath());
-        ui->archVersionList->insertItem(ui->archVersionList->count(), item);
-    }
+    updateArchFwList();
 }
 
-void PageFirmware::reloadLatest(bool download)
+void PageFirmware::reloadLatest()
 {
-    if (mVesc && download) {
-        mVesc->downloadFwLatest();
-    } else {
-        QString fwStr = QString::number(VT_VERSION, 'f', 2);
-        QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/res_fw_" + fwStr + ".rcc";
-        if (QFileInfo::exists(path)) {
-            QResource::unregisterResource(path);
-            QResource::registerResource(path);
-        }
-    }
-
-    if (mVesc && mVesc->isPortConnected()) {
-        FW_RX_PARAMS params = mVesc->getLastFwRxParams();
-        updateHwList(params);
-        updateBlList(params);
-    } else {
-        updateHwList(FW_RX_PARAMS());
-        updateBlList(FW_RX_PARAMS());
-    }
+    const FW_RX_PARAMS params = mVesc && mVesc->isPortConnected() ? mVesc->getLastFwRxParams() : FW_RX_PARAMS();
+    updateHwList(params);
+    updateBlList(params);
 }
 
-void PageFirmware::on_dlArchiveButton_clicked()
+void PageFirmware::on_dlButton_clicked()
 {
-    ui->dlArchiveButton->setEnabled(false);
-    ui->displayDl->setVisible(true);
-    ui->displayDl->setText("Preparing download...");
-    reloadArchive(true);
-    ui->dlArchiveButton->setEnabled(true);
-}
-
-void PageFirmware::on_dlFwButton_clicked()
-{
-    ui->dlFwButton->setEnabled(false);
-    ui->displayDlFw->setVisible(true);
-    ui->displayDlFw->setText("Preparing download...");
-
-    if (mVesc) {
-        reloadLatest(true);
-
-        if (mVesc->downloadConfigs()) {
-            auto fwPair = mVesc->getSupportedFirmwarePairs().first();
-            Utility::configLoad(mVesc, fwPair.first, fwPair.second);
-        };
+    if (!mVesc) {
+        return;
     }
 
-    ui->dlFwButton->setEnabled(true);
+    ui->dlButton->setEnabled(false);
+    mVesc->downloadFirmware();
+    ui->dlButton->setEnabled(true);
 }
-
 
 void PageFirmware::on_showAllHwBox_checkStateChanged(const Qt::CheckState &arg1)
 {
-    reloadLatest(false);
+    reloadLatest();
 }
 
 
 void PageFirmware::on_showAllHwArchBox_checkStateChanged(const Qt::CheckState &arg1)
 {
-    reloadArchive(false);
+    updateArchFwList();
 }
 

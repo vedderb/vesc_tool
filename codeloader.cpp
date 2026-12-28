@@ -22,13 +22,11 @@
 #include "lispBM/lispBM/include/lbm_bc_format.h"
 #include "qqmlcontext.h"
 #include "utility.h"
+#include "urls.h"
 #include <QEventLoop>
 #include <QFileDialog>
 #include <QMessageBox>
-#include <QNetworkAccessManager>
 #include <QUrl>
-#include <QNetworkRequest>
-#include <QNetworkReply>
 #include <QEventLoop>
 #include <QQmlEngine>
 #include <QQmlComponent>
@@ -192,7 +190,8 @@ bool CodeLoader::lispCompileOnUpload()
     return lispBytecodeSupported() && mVesc->compileLisp();
 }
 
-QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool reduceLisp)
+QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool reduceLisp,
+                                       QHash<QString, QString> *importFiles)
 {
     auto dbg = [this](QString title, QString msg, bool isGood) {
         if (mVesc) {
@@ -298,6 +297,9 @@ QByteArray CodeLoader::lispPackImports(QString codeStr, QString editorPath, bool
                                 }
                             }
                         } else {
+                            if (importFiles) {
+                                importFiles->insert(tag, fi.canonicalFilePath());
+                            }
                             bool hasExtension = fi.absoluteFilePath().endsWith(".lbm", Qt::CaseInsensitive)
                                 || fi.absoluteFilePath().endsWith(".lisp", Qt::CaseInsensitive);
                             if (hasExtension) {
@@ -1015,6 +1017,20 @@ QByteArray CodeLoader::packVescPackage(VescPackage pkg)
         data.append(pkg.iconLight);
     }
 
+    if (!pkg.images.isEmpty()) {
+        VByteArray images;
+        for (auto it = pkg.images.constBegin(); it != pkg.images.constEnd(); ++it) {
+            const auto address = it.key().toUtf8();
+            images.vbAppendInt32(address.size());
+            images.append(address);
+            images.vbAppendInt32(it.value().size());
+            images.append(it.value());
+        }
+        data.vbAppendString("images");
+        data.vbAppendInt32(images.size());
+        data.append(images);
+    }
+
     data.vbAppendString("qmlIsFullscreen");
     data.vbAppendInt32(1);
     data.vbAppendInt8(pkg.qmlIsFullscreen);
@@ -1095,6 +1111,21 @@ VescPackage CodeLoader::unpackVescPackage(QByteArray data)
             auto dataRaw = vb.left(len);
             vb.remove(0, len);
             pkg.iconLight = dataRaw;
+            pkg.loadOk = true;
+        } else if (name == "images") {
+            auto len = vb.vbPopFrontInt32();
+            VByteArray images(vb.left(len));
+            vb.remove(0, len);
+            auto next = [&images]() {
+                const auto size = images.size() < 4 ? 0 : qBound(0, images.vbPopFrontInt32(), int(images.size()));
+                const QByteArray res = images.left(size);
+                images.remove(0, size);
+                return res;
+            };
+            while (images.size() >= 8) {
+                const auto address = QString::fromUtf8(next());
+                pkg.images.insert(address, next());
+            }
             pkg.loadOk = true;
         } else {
             // Unknown identifier, skip
@@ -1241,17 +1272,7 @@ bool CodeLoader::installVescPackageFromPath(QString path)
     return installVescPackage(f.readAll());
 }
 
-// Earlier files take priority when several document the same name
-static const QList<QPair<QString, QString>> lispDocs = {
-    {"README.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/README.md"},
-    {"lbmref.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/lispBM/doc/lbmref.md"},
-    {"dynref.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/lispBM/doc/dynref.md"},
-    {"displayref.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/lispBM/doc/displayref.md"},
-    {"ttfref.md", "https://raw.githubusercontent.com/vedderb/bldc/master/lispBM/lispBM/doc/ttfref.md"},
-    {"express_display.md", "https://raw.githubusercontent.com/vedderb/vesc_express/main/main/display/README.md"},
-    {"express_wifi.md", "https://raw.githubusercontent.com/vedderb/vesc_express/main/main/wifi/README.md"},
-    {"express_ble.md", "https://raw.githubusercontent.com/vedderb/vesc_express/main/main/ble/README.md"},
-};
+int CodeLoader::mPackageArchiveLoads = 0;
 
 bool CodeLoader::loadPackageArchiveResource()
 {
@@ -1268,6 +1289,7 @@ bool CodeLoader::loadPackageArchiveResource()
     if (file.exists()) {
         QResource::unregisterResource(path);
         res = QResource::registerResource(path);
+        mPackageArchiveLoads++;
     }
 
     return res;
@@ -1313,111 +1335,103 @@ QVariantList CodeLoader::reloadPackageArchive()
     return res;
 }
 
-bool CodeLoader::downloadPackageArchive(bool withLispDocs)
+bool CodeLoader::downloadPackageArchive()
 {
-    bool res = false;
-
     QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if(!QDir(appDataLoc).exists()) {
-        QDir().mkpath(appDataLoc);
-    }
-    QString path = appDataLoc + "/vesc_pkg_all.rcc";
-    QSaveFile file(path);
+    QString error = Utility::downloadResource(Urls::packages, appDataLoc + "/vesc_pkg_all.rcc",
+                                              [this](qint64 bytesReceived, qint64 bytesTotal) {
+        emit downloadProgress(bytesReceived, bytesTotal);
+    });
 
-    if (file.open(QIODevice::WriteOnly)) {
-        QUrl url("http://home.vedder.se/vesc_pkg/vesc_pkg_all.rcc");
-        QNetworkAccessManager manager;
-        QNetworkRequest request(url);
-        QNetworkReply *reply = manager.get(request);
-
-        connect(reply, &QNetworkReply::downloadProgress, [&file, reply, this](qint64 bytesReceived, qint64 bytesTotal) {
-            emit downloadProgress(bytesReceived, bytesTotal);
-            file.write(reply->read(reply->size()));
-        });
-
-        QEventLoop loop;
-        connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
-        loop.exec();
-        Utility::logDownload(reply, path);
-
-        if (reply->error() == QNetworkReply::NoError) {
-            file.write(reply->readAll());
-            res = true;
-
-            // Remove image cache
-            // QString cacheLoc = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-            // QDir(cacheLoc + "/img/").removeRecursively();
-        }
-
-        reply->abort();
-        reply->deleteLater();
-
-        if (res) {
-            QResource::unregisterResource(path);
-            res = file.commit();
-            QResource::registerResource(path);
-            if (withLispDocs) {
-                downloadLispDocs(appDataLoc + "/lispbm_doc/");
-            }
-        }
-    }
-
-    return res;
+    return error.isEmpty();
 }
 
-void CodeLoader::downloadLispDocs(QString docDir)
+/**
+ * @brief CodeLoader::installPackageArchive
+ * Use a package archive that was built on this computer, until the archive is downloaded again.
+ *
+ * @param path
+ * The archive. It is only used when all packages in it can be read.
+ *
+ * @param packages
+ * Gets the number of packages in it.
+ *
+ * @return
+ * What went wrong, or an empty string when the archive is installed.
+ */
+QString CodeLoader::installPackageArchive(QString path, int *packages)
 {
-    QDir().mkpath(docDir + "images");
-    QMap<QString, QString> images;
+    QFile archive(path);
+    if (!archive.open(QIODevice::ReadOnly)) {
+        return tr("Could not open %1").arg(path);
+    }
+    const QByteArray data = archive.readAll();
+    archive.close();
 
-    for (const auto &doc: lispDocs) {
-        if (!Utility::downloadUrlEventloop(doc.second, docDir + doc.first)) {
-            continue;
+    // Loaded in a place of its own first, so that the archive from before stays when something is wrong with this one
+    const QString root = "/install_package_archive";
+    if (!QResource::registerResource(path, root)) {
+        return tr("%1 is not a resource file that this VESC Tool can read").arg(path);
+    }
+    int num = 0;
+    QStringList bad;
+    QDirIterator it(":" + root + "/vesc_packages", {"*.vescpkg"}, QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        QFile f(it.next());
+        if (f.open(QIODevice::ReadOnly) && unpackVescPackage(f.readAll()).loadOk) {
+            num++;
+        } else {
+            bad.append(f.fileName().mid(root.size() + 2));
         }
+    }
+    QResource::unregisterResource(path, root);
 
-        QString baseUrl = doc.second.left(doc.second.lastIndexOf('/') + 1);
-        auto it = QRegularExpression(R"((?:src="?|\]\()\.?/?(images/[^\s">)]+))").
-                globalMatch(QString::fromUtf8(Utility::readAllFromFile(docDir + doc.first)));
-        while (it.hasNext()) {
-            QString img = it.next().captured(1);
-            images[img] = baseUrl + img;
-        }
+    if (!bad.isEmpty()) {
+        return tr("Could not read %1").arg(bad.join(", "));
+    }
+    if (num == 0) {
+        return tr("There are no packages in %1").arg(path);
+    }
+    if (packages) {
+        *packages = num;
     }
 
-    // In parallel, as one request at a time takes tens of seconds for all images
-    QNetworkAccessManager manager;
-    QEventLoop loop;
-    int pending = images.size();
-    for (auto it = images.begin(); it != images.end(); ++it) {
-        QNetworkReply *reply = manager.get(QNetworkRequest(QUrl(it.value())));
-        QString dest = docDir + it.key();
-        connect(reply, &QNetworkReply::finished, [&loop, &pending, reply, dest]() {
-            Utility::logDownload(reply, dest);
-            if (reply->error() == QNetworkReply::NoError) {
-                QFile file(dest);
-                if (file.open(QIODevice::WriteOnly)) {
-                    file.write(reply->readAll());
-                }
-            }
-
-            reply->deleteLater();
-            if (--pending == 0) {
-                loop.quit();
-            }
-        });
+    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(appDataLoc);
+    QSaveFile file(appDataLoc + "/vesc_pkg_all.rcc");
+    if (!file.open(QIODevice::WriteOnly)) {
+        return tr("Could not open local file");
     }
-
-    if (pending > 0) {
-        loop.exec();
+    file.write(data);
+    QString error = Utility::replaceResource(file);
+#ifdef Q_OS_WIN
+    if (!error.isEmpty()) {
+        error += ". " + tr("Close VESC Tool first if it is open.");
     }
+#endif
+    return error;
 }
 
 QStringList CodeLoader::lispDocPaths()
 {
+    // Earlier files take priority when several document the same name
+    const QString reference = "documentation:reference/lispbm";
+    QStringList names({"README.md", "lbmref.md", "dynref.md", "displayref.md", "ttfref.md"});
+    names += QDir(reference).entryList({"*.md"}, QDir::Files, QDir::Name);
+    names.removeDuplicates();
+
     QStringList res;
-    QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/lispbm_doc/";
-    for (const auto &doc: lispDocs) {
-        res.append(QFile::exists(dir + doc.first) ? dir + doc.first : ":/res/LispBM/doc/" + doc.first);
+    for (const auto &name: names) {
+        res.append(reference + "/" + name);
+    }
+
+    // The pages about controllers have the functions that only those have, in the same format. The one about the pins of
+    // the VESC Express has none, and is only for the help.
+    const QString pages = "documentation:controllers";
+    for (const auto &name: QDir(pages).entryList({"*.md"}, QDir::Files, QDir::Name)) {
+        if (name != "README.md" && name != "vesc-express-pins.md") {
+            res.append(pages + "/" + name);
+        }
     }
     return res;
 }
@@ -1478,7 +1492,7 @@ bool CodeLoader::createPackageFromDescription(QString path, VescPackage *pkgRes,
 
             qDebug() << "Package description found!";
             pkg.description_md = desc;
-            pkg.description = Utility::md2html(desc);
+            pkg.addImages(QFileInfo(mdPath).absolutePath());
         }
     }
 

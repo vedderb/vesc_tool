@@ -40,9 +40,11 @@ public:
 
     static void showHelp(QWidget *parent, ConfigParams *params, QString name, bool modal = true);
     static void showHelp(QWidget *parent, QString title, QString text);
+    static void showChangelog(QWidget *parent, bool firmware);
     static void showHelpMonospace(QWidget *parent, QString title, QString text);
     static void setReadingSpacing(QTextEdit *edit);
     static QString tableStyle();
+    static QString paramLocation(ConfigParams *params, const QString &name);
 
 private slots:
     void on_okButton_clicked();

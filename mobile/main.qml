@@ -471,6 +471,16 @@ ApplicationWindow {
 
             ItemDelegate {
                 Layout.fillWidth: true
+                text: "Libraries Used"
+                icon.source: "qrc" + Utility.getThemePath() + "icons/About-96.png"
+
+                onClicked: {
+                    VescIf.emitMessageDialog("Libraries Used", Utility.librariesText(), true, true)
+                }
+            }
+
+            ItemDelegate {
+                Layout.fillWidth: true
                 text: "Privacy Policy"
                 icon.source: "qrc" + Utility.getThemePath() + "icons/Globe-96.png"
 

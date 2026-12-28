@@ -18,7 +18,10 @@
     */
 
 #include "utility.h"
+#include "urls.h"
+#include "fwarchive.h"
 #include "widgets/vtextbrowser.h"
+#include "widgets/knowledgebase.h"
 #ifdef Q_OS_IOS
 #include "ios/src/setIosParameters.h"
 #endif
@@ -34,6 +37,8 @@
 #include <QNetworkReply>
 #include <QMessageBox>
 #include <QFile>
+#include <QSaveFile>
+#include <QSslSocket>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QtGlobal>
@@ -58,6 +63,8 @@
 #include <QQmlEngine>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQuickImageProvider>
+#include <QQuickTextDocument>
+#include <QTextDocument>
 #include <QImageReader>
 
 #ifdef Q_OS_ANDROID
@@ -280,7 +287,7 @@ bool Utility::autoconnectBlockingWithProgress(VescInterface *vesc, QWidget *pare
 void Utility::checkVersion(VescInterface *vesc)
 {
     QString version = QString::number(VT_VERSION);
-    QUrl url("https://vesc-project.com/vesctool-version.html");
+    QUrl url(Urls::version);
     QNetworkAccessManager manager;
     QNetworkRequest request(url);
     QNetworkReply *reply = manager.get(request);
@@ -301,7 +308,7 @@ void Utility::checkVersion(VescInterface *vesc)
                 vesc->emitStatusMessage("A new version of VESC Tool is available", true);
                 vesc->emitMessageDialog(QObject::tr("New Software Available"),
                                         QObject::tr("A new version of VESC Tool is available. Go to "
-                                                    "<a href=\"http://vesc-project.com/\">http://vesc-project.com/</a>"
+                                                    "<a href=\"https://vesc-project.com/\">https://vesc-project.com/</a>"
                                                     " to download it and get all the latest features."),
                                         true);
             } else {
@@ -319,13 +326,12 @@ void Utility::checkVersion(VescInterface *vesc)
 
 QString Utility::fwChangeLog()
 {
-    QFile cl_config("://res/config_download/CHANGELOG.md");
-    QFile cl("://res/firmwares/CHANGELOG.md");
-
-    if (cl_config.exists()) {
-        cl.setFileName(cl_config.fileName());
+    const QString downloaded = FwArchive::instance()->changelog();
+    if (!downloaded.isEmpty()) {
+        return downloaded;
     }
 
+    QFile cl("://res/firmware_changelog.md");
     if (cl.open(QIODevice::ReadOnly | QIODevice::Text)) {
         return QString::fromUtf8(cl.readAll());
     } else {
@@ -371,6 +377,54 @@ QString Utility::aboutText()
             .arg(QString::number(VT_IS_TEST_VERSION))
         #endif
             ;
+}
+
+/**
+ * @brief Utility::librariesText
+ * The libraries in this build, with the licenses that have to come with them.
+ */
+QString Utility::librariesText()
+{
+    struct Library {
+        QString name;
+        QString link;
+        QString license;
+    };
+
+    // Without the ones that only the desktop interface uses, the linker leaves them out of the mobile version
+    const QList<Library> libraries = {
+    #ifndef USE_MOBILE
+        {"esp-serial-flasher", "https://github.com/espressif/esp-serial-flasher", "Apache 2.0"},
+    #endif
+        {"heatshrink", "https://github.com/atomicobject/heatshrink", "ISC"},
+        {"LispBM", "https://github.com/svenssonjoel/lispBM", "GPL 3"},
+        {"lzokay", "https://github.com/AxioDL/lzokay", "MIT"},
+        {"maddy", "https://github.com/progsource/maddy", "MIT"},
+        {"minimp3", "https://github.com/lieff/minimp3", "CC0"},
+        {"QCodeEditor", "https://github.com/Megaxela/QCodeEditor", "MIT"},
+    #ifndef USE_MOBILE
+        {"QCustomPlot", "https://www.qcustomplot.com/", "GPL 3"},
+        {"QMarkdownTextEdit", "https://github.com/pbek/qmarkdowntextedit", "MIT"},
+        {"SCOWL", "http://wordlist.aspell.net/", tr("words of the spelling check")},
+    #endif
+        {"zstd", "https://github.com/facebook/zstd", "BSD"},
+    };
+
+    QString list = "<p>" + tr("Icons from %1").arg("<a href=\"https://icons8.com/\">Icons8</a>") + "</p><p>";
+    QString licenses;
+    for (const auto &l: libraries) {
+        list += QString("<a href=\"%1\">%2</a> (%3)<br>").arg(l.link, l.name, l.license);
+
+        // The license of VESC Tool is the GPL 3 too, and CC0 needs no notice
+        QFile f(":/licenses/" + l.name);
+        if (f.open(QIODevice::ReadOnly)) {
+            QString text = QString::fromUtf8(f.readAll()).trimmed().toHtmlEscaped();
+            text.replace(QRegularExpression("\\n\\s*\\n"), "</p><p>");
+            licenses += "<h3>" + l.name + "</h3><p>" + text + "</p>";
+        }
+    }
+
+    return list + "</p>" + licenses;
 }
 
 QString Utility::versionText()
@@ -589,14 +643,14 @@ QString Utility::faultToDescription(mc_fault_code fault)
     switch (fault) {
     case FAULT_CODE_OVER_VOLTAGE: return "Input voltage rose above Maximum Input Voltage. Usually regenerative braking on a full battery, or a BMS that cuts off charging. Reduce Battery Current Max Regen, or brake gently when full.";
     case FAULT_CODE_UNDER_VOLTAGE: return "Input voltage dropped below Minimum Input Voltage. Usually an empty or sagging battery, a BMS cutting out, a loose connection or Minimum Input Voltage set too high. On a power supply, raise its current limit.";
-    case FAULT_CODE_DRV: return "The gate driver detected a problem and shut off the MOSFETs. Check the motor wires and connectors for shorts. If it repeats with the motor unplugged, the controller is likely damaged.";
+    case FAULT_CODE_DRV: return "The gate driver detected a problem and shut off the MOSFETs. Check the motor wires and connectors for shorts. If it repeats with the motor unplugged, the controller is likely damaged. On VESC Maxim and Maxim+ with PH in the hardware name, the current sensors reported the problem instead of the gate driver.";
     case FAULT_CODE_ABS_OVER_CURRENT: return "Motor current spiked above Absolute Maximum Current. Usually motor settings that don't match the motor, Motor Current Max set too close to this limit, or a sensor or wiring problem.";
     case FAULT_CODE_OVER_TEMP_FET: return "The MOSFETs reached MOSFET Temp Cutoff End. Let the controller cool down, improve its cooling or lower the current limits. If the controller is cold, its temperature sensor may be faulty.";
     case FAULT_CODE_OVER_TEMP_MOTOR: return "The motor reached Motor Temp Cutoff End. If the motor isn't actually hot, check Motor Temperature Sensor Type and the sensor wiring, as a wrong type or a faulty wire gives false readings.";
     case FAULT_CODE_GATE_DRIVER_OVER_VOLTAGE: return "The supply voltage of the gate driver is too high. This points to a hardware problem in the controller.";
     case FAULT_CODE_GATE_DRIVER_UNDER_VOLTAGE: return "The supply voltage of the gate driver is too low to switch the MOSFETs safely. This points to a hardware problem in the controller.";
     case FAULT_CODE_MCU_UNDER_VOLTAGE: return "The 3.3 V supply of the processor dropped too low. Check accessories on the 3.3 V and 5 V outputs for shorts or too much load.";
-    case FAULT_CODE_BOOTING_FROM_WATCHDOG_RESET: return "The firmware stopped responding and the watchdog restarted the controller. Normal once after a firmware update. If it repeats, a script may be blocking the firmware. Scripts stay stopped until the next restart.";
+    case FAULT_CODE_BOOTING_FROM_WATCHDOG_RESET: return "The firmware stopped responding and the watchdog restarted the controller. If it repeats, a script may be the reason. From firmware 8.00 scripts start again, unless three starts in a row crashed. Before that they stay stopped until the next restart.";
     case FAULT_CODE_ENCODER_SPI: return "Communication with the encoder failed. Check the encoder wiring and connector, its supply, and that Sensor Port Mode matches the encoder.";
     case FAULT_CODE_ENCODER_SINCOS_BELOW_MIN_AMPLITUDE: return "The sin/cos encoder signal is too weak. Check the encoder wiring, the magnet position, and that Sine Amplitude and Cosine Amplitude match the encoder.";
     case FAULT_CODE_ENCODER_SINCOS_ABOVE_MAX_AMPLITUDE: return "The sin/cos encoder signal is too strong. Check that Sine Amplitude and Cosine Amplitude match the encoder, and that the magnet is not too close.";
@@ -859,6 +913,27 @@ ENCODER_DETECT_RES Utility::measureEncoderBlocking(VescInterface *vesc, double c
     disconnect(conn);
 
     return resDetect;
+}
+
+// Why the encoder detection failed, or an empty string if it did not. The firmware says it with the offset: 1001 when no
+// encoder is configured, and from 8.00 1100 plus the fault code when a fault stopped the detection.
+QString Utility::encoderDetectError(double offset)
+{
+    if (offset <= 1000.0) {
+        return QString();
+    }
+
+    int fault = qRound(offset) - 1100;
+    if (fault <= FAULT_CODE_NONE) {
+        return tr("Encoder support is not enabled. Enable it in the general settings.");
+    }
+
+    QString name = Commands::faultToStr(mc_fault_code(fault));
+    QString description = faultToDescription(mc_fault_code(fault));
+    if (description.isEmpty()) {
+        return tr("A fault stopped the detection: %1 (%2)").arg(name).arg(fault);
+    }
+    return tr("A fault stopped the detection: %1\n\n%2").arg(name, description);
 }
 
 bool Utility::waitMotorStop(VescInterface *vesc, double erpmTres, int timeoutMs)
@@ -1841,19 +1916,22 @@ QString Utility::strCrc32(QString str)
     return QString::number(crc);
 }
 
-QString Utility::makeDir(QString path)
+QString Utility::makeDir(QString path, bool create)
 {
     // A relative path is from the folder the tool was started in. That can be one that cannot
     // be written, such as / when it is opened from Finder, then it goes in Documents/VESC Tool.
-    // An Android content:// folder is not relative, even if Qt says so.
+    // An Android content:// folder is not relative, even if Qt says so. Without create it only gives
+    // the folder, for listing what is in it.
     QDir dir(path);
-    if (dir.exists() || dir.mkpath(".") || !dir.isRelative() || path.contains("://")) {
+    if (dir.exists() || (create && dir.mkpath(".")) || !dir.isRelative() || path.contains("://")) {
         return path;
     }
 
     path = QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) +
                            "/VESC Tool/" + path);
-    QDir().mkpath(path);
+    if (create) {
+        QDir().mkpath(path);
+    }
     return path;
 }
 
@@ -2129,52 +2207,38 @@ QVariantList Utility::motorCalc(ConfigParams *mcConf, double vIn)
     return res;
 }
 
-bool Utility::configCheckCompatibility(int fwMajor, int fwMinor)
+// The folder with the configurations of each firmware version. The versions that are not built in come from the file with
+// the configurations of all firmwares, see VescInterface::downloadConfigs.
+static QMap<QPair<int, int>, QString> configDirs()
 {
-    QDirIterator it(Utility::configPath(""));
-
-    while (it.hasNext()) {
-        QFileInfo fi(it.next());
-        QStringList names = fi.fileName().split("_o_");
-
-        if (fi.isDir()) {
-            foreach (auto name, names) {
-                auto parts = name.split(".");
+    QMap<QPair<int, int>, QString> res;
+    // Those that are built in replace the others
+    for (const auto &root: {VescInterface::configsPath(""), QString("://res/config/")}) {
+        const auto dirs = QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+        for (const auto &fi: dirs) {
+            const auto names = fi.fileName().split("_o_");
+            for (const auto &name: names) {
+                const auto parts = name.split(".");
                 if (parts.size() == 2) {
-                    int major = parts.at(0).toInt();
-                    int minor = parts.at(1).toInt();
-                    if (major == fwMajor && minor == fwMinor) {
-                        return true;
-                    }
+                    res.insert({parts.at(0).toInt(), parts.at(1).toInt()}, fi.absoluteFilePath());
                 }
             }
         }
     }
+    return res;
+}
 
-    return false;
+bool Utility::configCheckCompatibility(int fwMajor, int fwMinor)
+{
+    return configDirs().contains({fwMajor, fwMinor});
 }
 
 /**
- * The configuration directory of a firmware version, for configPath. Empty when there is none.
+ * The configuration directory of a firmware version. Empty when there is none.
  */
 QString Utility::configDir(int fwMajor, int fwMinor)
 {
-    QDirIterator it(Utility::configPath(""));
-
-    while (it.hasNext()) {
-        QFileInfo fi(it.next());
-
-        if (fi.isDir()) {
-            foreach (auto name, fi.fileName().split("_o_")) {
-                auto parts = name.split(".");
-                if (parts.size() == 2 && parts.at(0).toInt() == fwMajor && parts.at(1).toInt() == fwMinor) {
-                    return fi.fileName();
-                }
-            }
-        }
-    }
-
-    return "";
+    return configDirs().value({fwMajor, fwMinor});
 }
 
 bool Utility::configLoad(VescInterface *vesc, int fwMajor, int fwMinor)
@@ -2184,9 +2248,9 @@ bool Utility::configLoad(VescInterface *vesc, int fwMajor, int fwMinor)
         return false;
     }
 
-    QFileInfo fMc(Utility::configPath(dir + "/parameters_mcconf.xml"));
-    QFileInfo fApp(Utility::configPath(dir + "/parameters_appconf.xml"));
-    QFileInfo fInfo(Utility::configPath(dir + "/info.xml"));
+    QFileInfo fMc(dir + "/parameters_mcconf.xml");
+    QFileInfo fApp(dir + "/parameters_appconf.xml");
+    QFileInfo fInfo(dir + "/info.xml");
 
     if (fMc.exists() && fApp.exists() && fInfo.exists()) {
         vesc->mcConfig()->loadParamsXml(fMc.absoluteFilePath());
@@ -2221,26 +2285,7 @@ bool Utility::configLoadLatest(VescInterface *vesc)
 
 QVector<QPair<int, int> > Utility::configSupportedFws()
 {
-    QVector<QPair<int, int>> res;
-    QDirIterator it(Utility::configPath(""));
-
-    while (it.hasNext()) {
-        QFileInfo fi(it.next());
-        QStringList names = fi.fileName().split("_o_");
-
-        if (fi.isDir()) {
-            foreach (auto name, names) {
-                auto parts = name.split(".");
-                if (parts.size() == 2) {
-                    int major = parts.at(0).toInt();
-                    int minor = parts.at(1).toInt();
-                    res.append(qMakePair(major, minor));
-                }
-            }
-        }
-    }
-
-    return res;
+    return configDirs().keys();
 }
 
 bool Utility::configLoadCompatible(VescInterface *vesc, QString &uuidRx)
@@ -3253,38 +3298,133 @@ QPixmap Utility::getIcon(QString path)
     return pm;
 }
 
+QString Utility::replaceEach(const QString &text, const QRegularExpression &rx,
+                             const std::function<QString(const QRegularExpressionMatch&)> &with)
+{
+    QString res;
+    qsizetype last = 0;
+    for (const auto &m: rx.globalMatch(text)) {
+        res += text.mid(last, m.capturedStart() - last) + with(m);
+        last = m.capturedEnd();
+    }
+    return res + text.mid(last);
+}
+
 bool Utility::downloadUrlEventloop(QString path, QString dest)
 {
-    bool res = false;
+    const QByteArray data = downloadUrl(path, dest);
+    QFile file(dest);
+    return !data.isEmpty() && file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
 
-    QUrl url(path);
-
-    if (!url.isValid()) {
-        return res;
+/**
+ * @brief Utility::downloadUrl
+ * Download something to memory.
+ * @param dest
+ * Where the caller puts it, for the log.
+ * @return
+ * The data, which is empty when the download failed.
+ */
+QByteArray Utility::downloadUrl(const QString &url, const QString &dest)
+{
+    if (!QUrl(url).isValid()) {
+        return QByteArray();
     }
 
     QNetworkAccessManager manager;
-    QNetworkRequest request(url);
-    QNetworkReply *reply = manager.get(request);
+    QNetworkReply *reply = manager.get(QNetworkRequest(QUrl(url)));
 
     QEventLoop loop;
     connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
     loop.exec();
     logDownload(reply, dest);
 
-    if (reply->error() == QNetworkReply::NoError) {
-        QFile file(dest);
-        if (file.open(QIODevice::WriteOnly)) {
-            file.write(reply->readAll());
-            file.close();
-            res = true;
-        }
+    const QByteArray res = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
+    reply->deleteLater();
+    return res;
+}
+
+// For QML
+QString Utility::mapTilesUrl()
+{
+    return Urls::mapTiles;
+}
+
+QString Utility::tcpHubServer()
+{
+    return Urls::tcpHub;
+}
+
+/**
+ * @brief Utility::downloadResource
+ * Download a resource file (.rcc) and load it. The file from before is kept, and stays loaded, until all of the new one
+ * is here, so that nothing is lost when the download fails.
+ *
+ * @param progress
+ * Called with the bytes received and the total, as in QNetworkReply::downloadProgress.
+ *
+ * @return
+ * What went wrong, or an empty string when the new file is loaded.
+ */
+QString Utility::downloadResource(QString url, QString path, std::function<void(qint64, qint64)> progress)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        return tr("Could not open local file");
     }
 
+    QNetworkAccessManager manager;
+    QNetworkRequest request((QUrl(url)));
+    // Without any data for this long
+    request.setTransferTimeout(30000);
+    QNetworkReply *reply = manager.get(request);
+
+    QByteArray start;
+    auto save = [&]() {
+        const QByteArray data = reply->readAll();
+        start += data.left(4 - start.size());
+        file.write(data);
+    };
+    auto conn = connect(reply, &QNetworkReply::downloadProgress, [&](qint64 bytesReceived, qint64 bytesTotal) {
+        progress(bytesReceived, bytesTotal);
+        save();
+    });
+
+    QEventLoop loop;
+    connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
+    loop.exec();
+    disconnect(conn);
+    logDownload(reply, path);
+    save();
+
+    // It is not finished when VESC Tool is closed meanwhile, and the login page of a WiFi is not a resource file
+    const bool ok = reply->isFinished() && reply->error() == QNetworkReply::NoError && start == "qres";
     reply->abort();
     reply->deleteLater();
+    if (!ok) {
+        const bool noHttps = url.startsWith("https") && !QSslSocket::supportsSsl();
+        return noHttps ? tr("Download Failed, as this build has no support for HTTPS") : tr("Download Failed");
+    }
 
-    return res;
+    return replaceResource(file);
+}
+
+/**
+ * @brief Utility::replaceResource
+ * Replace a resource file (.rcc) with what was written to file and load it.
+ *
+ * @return
+ * What went wrong, or an empty string when the new file is loaded.
+ */
+QString Utility::replaceResource(QSaveFile &file)
+{
+    const QString path = file.fileName();
+    // Windows cannot replace the file while it is loaded
+    QResource::unregisterResource(path);
+    const bool saved = file.commit();
+    const bool loaded = QResource::registerResource(path);
+    return saved && loaded ? QString() : tr("Could not save the file");
 }
 
 void Utility::logDownload(QNetworkReply *reply, QString dest)
@@ -3299,10 +3439,69 @@ void Utility::logDownload(QNetworkReply *reply, QString dest)
     }
 }
 
+/**
+ * @brief Utility::drawings
+ * Prepare the drawings in a help text for the screen and the theme.
+ */
+QString Utility::drawings(QString html, int maxWidth, double pixelRatio)
+{
+    return KnowledgeBase::drawings(html, maxWidth, pixelRatio);
+}
+
+/**
+ * @brief Utility::prepareDescription
+ * Give the images in the description of a package to the document that will show it. Packing them into the
+ * HTML and unpacking them again would take much longer than drawing them.
+ * @param drawSvg
+ * Widgets draw drawings when they come into view, as sharp as the screen. Qt Quick needs them as images.
+ * @return
+ * The HTML to set.
+ */
+QString Utility::prepareDescription(QTextDocument *doc, VescPackage pkg, int maxWidth, double pixelRatio, bool drawSvg)
+{
+    QMap<QString, QVariant> pictures;
+    const QString html = pkg.descriptionHtml(maxWidth, pixelRatio, drawSvg, pictures);
+
+    // The document keeps the images of the old text otherwise
+    const QStringList old = doc->property("pictures").toStringList();
+    for (const auto &name: old) {
+        doc->addResource(QTextDocument::ImageResource, QUrl(name), QVariant());
+    }
+    for (auto it = pictures.constBegin(); it != pictures.constEnd(); ++it) {
+        doc->addResource(QTextDocument::ImageResource, QUrl(it.key()), it.value());
+    }
+    doc->setProperty("pictures", QStringList(pictures.keys()));
+
+    return html;
+}
+
+/**
+ * @brief Utility::showDescription
+ * Show the description of a package in a TextEdit of Qt Quick.
+ * @return
+ * True if there are images, which are made for the width of the text.
+ */
+bool Utility::showDescription(QQuickItem *textEdit, VescPackage pkg, double pixelRatio)
+{
+    auto quickDoc = textEdit->property("textDocument").value<QQuickTextDocument*>();
+    if (!quickDoc) {
+        return false;
+    }
+
+    QTextDocument *doc = quickDoc->textDocument();
+    textEdit->setProperty("text", prepareDescription(doc, pkg, qRound(textEdit->width()), pixelRatio, true));
+    // Of texts above 10000 characters Qt only draws the visible part and adds to it while scrolling, which
+    // in Qt 6.12 leaves the text blank after long jumps. Setting the text switches that on.
+    textEdit->setFlag(QQuickItem::ItemObservesViewport, false);
+
+    return !doc->property("pictures").toStringList().isEmpty();
+}
+
 QString Utility::md2html(QString md)
 {
     std::shared_ptr<maddy::ParserConfig> config = std::make_shared<maddy::ParserConfig>();
-    config->enabledParsers = maddy::types::DEFAULT;
+    // Lists that start with * are ordinary lists
+    config->enabledParsers = maddy::types::DEFAULT & ~maddy::types::CHECKLIST_PARSER;
     std::shared_ptr<maddy::Parser> parser = std::make_shared<maddy::Parser>(config);
 
     std::stringstream markdownInput(md.toStdString());
@@ -3348,6 +3547,66 @@ QVariantList Utility::parseHexFile(QString path)
         }
     }
     return res;
+}
+
+/**
+ * @brief Utility::listExamples
+ * The entries of a folder with examples: the one that goes up, the folders and then the files.
+ *
+ * @param root
+ * The folder with all examples.
+ *
+ * @param folder
+ * The folder in root to list, or an empty string for root.
+ *
+ * @param filter
+ * If this is not empty, all files in root with it in their name or folder are listed instead.
+ *
+ * @return
+ * Each entry has a name, the path in root and isDir.
+ */
+QVariantList Utility::listExamples(const QString &root, const QString &folder, const QString &filter)
+{
+    QVariantList res;
+    auto add = [&res](const QString &name, const QString &path, bool isDir) {
+        res.append(QVariantMap{{"name", name}, {"path", path}, {"isDir", isDir}});
+    };
+
+    const QDir dir(root);
+    if (!filter.isEmpty()) {
+        QStringList files;
+        QDirIterator it(dir.absolutePath(), QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            files.append(dir.relativeFilePath(it.next()));
+        }
+        files.sort();
+        for (const auto &path: files) {
+            if (path.contains(filter, Qt::CaseInsensitive)) {
+                add(path, path, false);
+            }
+        }
+        return res;
+    }
+
+    const QString prefix = folder.isEmpty() ? "" : folder + "/";
+    if (!folder.isEmpty()) {
+        add(".. (" + folder + ")", folder.contains('/') ? folder.section('/', 0, -2) : "", true);
+    }
+    const QDir now(root + "/" + folder);
+    for (const auto &name: now.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+        add(name, prefix + name, true);
+    }
+    for (const auto &name: now.entryList(QDir::Files, QDir::Name)) {
+        add(name, prefix + name, false);
+    }
+    return res;
+}
+
+// For pictures in HTML, which do not know paths that start with documentation: or glossary:
+QUrl Utility::fileUrl(const QString &path)
+{
+    const QString file = QFileInfo(path).absoluteFilePath();
+    return file.startsWith(':') ? QUrl("qrc" + file) : QUrl::fromLocalFile(file);
 }
 
 QByteArray Utility::readAllFromFile(const QString &filePath)
@@ -3550,52 +3809,10 @@ QByteArray Utility::removeFirmwareHeader(QByteArray in)
     }
 }
 
+// In the configurations that are built in
 QString Utility::configPath(QString subPath)
 {
-    // Only load the resource file on the first call. Reloading the resource
-    // seems to sometimes freeze or crash on windows.
-    static bool resourceLoaded = false;
-    if (!resourceLoaded) {
-        QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/res_config.rcc";
-        QFile file(path);
-
-        if (file.exists()) {
-            QResource::unregisterResource(path);
-            QResource::registerResource(path);
-            qDebug() << "Loaded config resource";
-        }
-
-        resourceLoaded = true;
-    }
-
-    QString path = QString("://res/config/") + subPath;
-    QString pathDl = QString("://res/config_download/") + subPath;
-
-    if (QDir("://res/config_download/").exists()) {
-        QFileInfo file(path);
-        QFileInfo fileDl(pathDl);
-
-        if (!fileDl.exists() ||
-                (subPath.isEmpty() &&
-                 !QFileInfo(pathDl + QString::number(VT_VERSION, 'f', 2) + "/info.xml").exists())) {
-            return path;
-        }
-
-        auto date = file.lastModified();
-        auto dateDl = fileDl.lastModified();
-
-        if (date.isValid() && dateDl.isValid()) {
-            if (date > dateDl) {
-                return path;
-            } else {
-                return pathDl;
-            }
-        } else {
-            return pathDl;
-        }
-    } else {
-        return path;
-    }
+    return "://res/config/" + subPath;
 }
 
 void Utility::setDarkMode(bool isDarkSetting)

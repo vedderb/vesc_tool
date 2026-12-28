@@ -1,0 +1,9 @@
+<RCC>
+    <qresource prefix="/licenses">
+        <file alias="heatshrink">heatshrink/LICENSE</file>
+        <file alias="lzokay">lzokay/LICENSE</file>
+        <file alias="maddy">maddy/LICENSE</file>
+        <file alias="QCodeEditor">QCodeEditor/LICENSE.MIT</file>
+        <file alias="zstd">zstd/LICENSE</file>
+    </qresource>
+</RCC>

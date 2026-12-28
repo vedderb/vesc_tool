@@ -21,6 +21,7 @@
 #include "pageloganalysis.h"
 #include "ui_pageloganalysis.h"
 #include "utility.h"
+#include "urls.h"
 #include <QFileDialog>
 #include <QMessageBox>
 #include <algorithm>
@@ -475,14 +476,17 @@ void PageLogAnalysis::setVesc(VescInterface *vesc)
             updatePlots();
 
             if (mLogRt.size() >= 5) {
-                auto localLogPath = QSettings().value("path_local_log").toString();
-                QDir logDir(localLogPath);
+                QDir logDir(Utility::makeDir(QSettings().value("path_local_log", "./log_local").toString()));
 
                 if (logDir.exists()) {
                     auto dateStr = QDateTime::currentDateTime().toString("yyyy-MM-dd_hh-mm-ss");
                     auto path = logDir.canonicalPath() + "/log_" + dateStr + ".csv";
                     saveCsv(path);
                     on_logLocalRefreshButton_clicked();
+                } else {
+                    mVesc->emitMessageDialog("Save Log", "The log was not saved, as the folder for local logs could not "
+                                                         "be created. Choose another one in Edit > Preferences > Folders.",
+                                             false);
                 }
             }
         });
@@ -1505,11 +1509,11 @@ void PageLogAnalysis::updateTileServers()
     QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 
     if (ui->tilesOsmButton->isChecked()) {
-        ui->map->osmClient()->setTileServerUrl("http://tiles.vedder.se");
+        ui->map->osmClient()->setTileServerUrl(Urls::mapTiles);
         ui->map->osmClient()->setCacheDir(base + "/osm_tiles/osm");
         ui->map->osmClient()->clearCacheMemory();
     } else if (ui->tilesHiResButton->isChecked()) {
-        ui->map->osmClient()->setTileServerUrl("http://c.osm.rrze.fau.de/osmhd");
+        ui->map->osmClient()->setTileServerUrl(Urls::mapTilesHiRes);
         ui->map->osmClient()->setCacheDir(base + "/osm_tiles/hd");
         ui->map->osmClient()->clearCacheMemory();
     }
@@ -2350,7 +2354,7 @@ void PageLogAnalysis::on_logLocalRefreshButton_clicked()
             dirPath.remove(0, 3);
         }
 
-        QDir dir(dirPath);
+        QDir dir(Utility::makeDir(dirPath, false));
         if (dir.exists()) {
             foreach (QFileInfo f, dir.entryInfoList(QStringList() << "*.csv" << "*.Csv" << "*.CSV",
                                                     QDir::Files, QDir::Name)) {

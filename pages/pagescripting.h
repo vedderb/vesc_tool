@@ -45,6 +45,7 @@ public:
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
     void reloadParams();
+    void loadExamples();
     bool hasUnsavedTabs();
     bool openFileTab(QString fileName);
 
@@ -65,7 +66,6 @@ private slots:
     void on_removeSelectedButton_clicked();
     void on_clearRecentButton_clicked();
     void on_openExampleButton_clicked();
-    void on_exampleList_doubleClicked();
     void on_helpButton_clicked();
     void on_exportCArrayHwButton_clicked();
     void on_exportCArrayAppButton_clicked();
@@ -75,7 +75,6 @@ private slots:
     void on_eraseOnlyButton_clicked();
     void on_calcSizeButton_clicked();
     void on_recentFilterEdit_textChanged(const QString &arg1);
-    void on_exampleFilterEdit_textChanged(const QString &arg1);
 
 private:
     Ui::PageScripting *ui;
@@ -95,7 +94,7 @@ private:
     QString qmlToRun(bool importDir = true, bool prependImports = true);
     bool exportCArray(QString name);
     bool eraseQml(int size, bool reload = true);
-    void openExample();
+    void openExample(const QString &path);
     void openRecentList();
 
 };

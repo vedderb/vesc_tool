@@ -11,9 +11,11 @@
  * Create release branch and switch to it
  * Set test version to 0
  * Update changelog release date
+ * Copy the changelog of BLDC to res/firmwares
  * Update android version numbers
  * Update target api in build scripts
  * Update target api in manifest
+ * Run update_documentation.sh before building without the build scripts (iOS)
  * Build STM firmwares in release branch
  * Build ESP firmwares in release branch
  * Build android signed versions and upload to google play
@@ -22,6 +24,7 @@
  
 - Other
  * Update FW archive repo and rebuild archive QRC file
+ * Run publish-files.sh in vesc_project_site, which makes and uploads the firmware, configurations and packages
  
 == Next beta ==
 

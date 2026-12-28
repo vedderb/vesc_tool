@@ -36,51 +36,18 @@
 #include <QRegularExpression>
 #include "utility.h"
 #include "codeloader.h"
-#include "lispbytecode.h"
 #include "ctolisp.h"
+#include "lisptools/lispdefinition.h"
+#include "lisptools/lisptrial.h"
+#include "spellcheck.h"
 #include <QMenu>
 #include <QDialog>
 #include <QLabel>
 #include <QScreen>
+#include <QShortcut>
 #include <QVBoxLayout>
 #include <QClipboard>
 #include <QGuiApplication>
-
-// var is kept apart as it defines a local
-static const QString lispDefinitionForms = "define|def|defun|defunret|defmacro|defstruct";
-
-// Without a symbol every definition matches
-static QRegularExpression lispDefinitionRegex(QString symbol = QString(), QString forms = lispDefinitionForms + "|var")
-{
-    QString name = symbol.isEmpty() ? "[^\\s()\\[\\]{}\"'`,;]+" : QRegularExpression::escape(symbol);
-    return QRegularExpression("(?m)^[^;\\n]*\\((?:" + forms + ")\\s+(" + name + ")(?=[\\s()]|$)");
-}
-
-// The documentation of a definition is its first line and the comment lines right above it
-static void appendLispDefinitions(QList<LispDoc> &defs, const QString &code, const QString &fileName,
-                                  const QRegularExpression &rx, int firstLine = 0)
-{
-    auto lines = code.split('\n');
-    int line = 0;
-    int lastPos = 0;
-    auto matches = rx.globalMatch(code);
-
-    while (matches.hasNext()) {
-        auto match = matches.next();
-        line += QStringView(code).mid(lastPos, match.capturedStart() - lastPos).count('\n');
-        lastPos = match.capturedStart();
-
-        static const QRegularExpression commentStart("^;+ ?");
-        QStringList comment;
-        for (int i = line - 1; i >= 0 && lines.at(i).trimmed().startsWith(';'); i--) {
-            comment.prepend(lines.at(i).trimmed().remove(commentStart));
-        }
-
-        defs.append({match.captured(1), QString("### %1\n\n%2\n\n```clj\n%3\n```\n\n*%4, line %5*").
-                     arg(match.captured(1), comment.join('\n'), lines.at(line).trimmed(),
-                         QFileInfo(fileName).fileName(), QString::number(firstLine + line + 1)), QString()});
-    }
-}
 
 ScriptEditor::ScriptEditor(QWidget *parent) :
     QWidget(parent),
@@ -163,7 +130,7 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
 
         // A var is local, so the closest one above the cursor in the same top-level form is the one in scope
         int scopeStart = 0;
-        auto locals = lispDefinitionRegex(symbol, "var").globalMatch(localScopeCode(&scopeStart));
+        auto locals = LispDefinition::regex(LispDefinition::Local, symbol).globalMatch(localScopeCode(&scopeStart));
         QRegularExpressionMatch local;
         while (locals.hasNext()) {
             local = locals.next();
@@ -180,8 +147,8 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
             return;
         }
 
-        auto definition = lispDefinitionRegex(symbol);
-        for (const auto &fileName: importedLispFiles()) {
+        auto definition = LispDefinition::regex(LispDefinition::Any, symbol);
+        for (const auto &fileName: std::as_const(mProgram.files)) {
             QFile file(fileName);
             if (file.open(QIODevice::ReadOnly) && definition.match(QString::fromUtf8(file.readAll())).hasMatch()) {
                 emit navigatedFrom(from);
@@ -198,16 +165,17 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
     mDefinitionTimer.setSingleShot(true);
     mDefinitionTimer.setInterval(500);
     connect(ui->codeEdit, &QCodeEditor::textChanged, &mDefinitionTimer, qOverload<>(&QTimer::start));
-    // QSettings does not notify about changes, so the setting from the preferences is polled
+    // QSettings does not notify about changes, so the settings from the preferences are polled
     connect(&mCompileLispTimer, &QTimer::timeout, [this]() {
-        if (QSettings().value("compileLisp", true).toBool() != mCompileLisp) {
-            updateBytecodeMarkers();
+        if (isVisible() && markerSettings() != mMarkerSettings) {
+            updateMarkers();
         }
     });
 
     connect(&mDefinitionTimer, &QTimer::timeout, [this]() {
         auto completer = qobject_cast<QLispCompleter*>(ui->codeEdit->completer());
-        if (!mIsModeLisp || !completer) {
+        // A tab that is not visible gets it when it is shown
+        if (!mIsModeLisp || !completer || !isVisible()) {
             return;
         }
 
@@ -217,17 +185,16 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
             return;
         }
 
-        auto forms = lispDefinitionRegex(QString(), lispDefinitionForms);
-        mFileDefinitions.clear();
-        appendLispDefinitions(mFileDefinitions, ui->codeEdit->toPlainText(), fileNow(), forms);
-        for (const auto &fileName: importedLispFiles()) {
+        updateMarkers();
+        mFileDefinitions = LispDefinition::docs(ui->codeEdit->toPlainText(), fileNow(), LispDefinition::Global);
+        for (const auto &fileName: std::as_const(mProgram.files)) {
             QFile file(fileName);
             if (file.open(QIODevice::ReadOnly)) {
-                appendLispDefinitions(mFileDefinitions, QString::fromUtf8(file.readAll()), fileName, forms);
+                mFileDefinitions += LispDefinition::docs(QString::fromUtf8(file.readAll()), fileName, LispDefinition::Global);
             }
         }
+        mFileDefinitions += LispDefinition::extensions(mProgram.extensions);
         completer->setDefinitions(mLocalDefinitions + mFileDefinitions);
-        updateBytecodeMarkers();
     });
 
     // A var is local, so only the ones above the cursor in the same top-level form are offered. They are
@@ -241,9 +208,8 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
         // The cursor line is left out, so that a var that is being typed does not complete itself
         int start = 0;
         auto code = localScopeCode(&start);
-        QList<LispDoc> defs;
-        appendLispDefinitions(defs, code.left(code.lastIndexOf('\n') + 1), fileNow(), lispDefinitionRegex(QString(), "var"),
-                              ui->codeEdit->document()->findBlock(start).blockNumber());
+        const auto defs = LispDefinition::docs(code.left(code.lastIndexOf('\n') + 1), fileNow(), LispDefinition::Local,
+                                               ui->codeEdit->document()->findBlock(start).blockNumber());
 
         auto same = [](const LispDoc &a, const LispDoc &b) { return a.name == b.name && a.doc == b.doc; };
         if (!std::equal(defs.begin(), defs.end(), mLocalDefinitions.begin(), mLocalDefinitions.end(), same)) {
@@ -299,6 +265,43 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
         }
     });
 
+    // The button that runs the part of the code at the cursor in a simulation. It comes after a pause, so that it is not
+    // in the way while typing.
+    mRunButton = new QToolButton(ui->codeEdit->viewport());
+    mRunButton->setIcon(Utility::getIcon("icons/Circled Play-96.png"));
+    mRunButton->setStyleSheet(QString("QToolButton { background: %1; border: none; border-radius: 4px; padding: 0px; }"
+                                      "QToolButton:hover { background: %2; }")
+                              .arg(Utility::getAppHexColor("vescGreenMedium"), Utility::getAppHexColor("positive")));
+    mRunButton->setCursor(Qt::ArrowCursor);
+    mRunButton->setFocusPolicy(Qt::NoFocus);
+    mRunButton->installEventFilter(this);
+    mRunButton->hide();
+    mRunTimer.setSingleShot(true);
+    mRunTimer.setInterval(500);
+    connect(&mRunTimer, &QTimer::timeout, this, &ScriptEditor::updateRunButton);
+    auto moved = [this]() {
+        mRunButton->hide();
+        mRunTimer.start();
+    };
+    connect(ui->codeEdit, &QCodeEditor::cursorPositionChanged, this, moved);
+    connect(ui->codeEdit->document(), &QTextDocument::contentsChange, this, moved);
+    connect(ui->codeEdit, &QCodeEditor::updateRequest, this, [this]() {
+        if (mRunButton->isVisible()) {
+            placeRunButton();
+        }
+    });
+    connect(mRunButton, &QToolButton::clicked, this, [this]() { emit runPartTriggered(mRunPart); });
+    auto runShortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Return), ui->codeEdit);
+    runShortcut->setContext(Qt::WidgetShortcut);
+    connect(runShortcut, &QShortcut::activated, this, [this]() {
+        updateRunButton();
+        if (!mRunPart.code.isEmpty()) {
+            emit runPartTriggered(mRunPart);
+        }
+    });
+
+    mSpellCheck = new SpellCheck(ui->codeEdit, Spelling::LispBM);
+    connect(mSpellCheck, &SpellCheck::markersChanged, this, &ScriptEditor::showMarkers);
     ui->codeEdit->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->codeEdit, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
         QMenu *menu = ui->codeEdit->createStandardContextMenu(pos);
@@ -313,6 +316,9 @@ ScriptEditor::ScriptEditor(QWidget *parent) :
                 }
                 ui->codeEdit->insertPlainText(res.lisp);
             });
+        }
+        if (Spelling::mode() != Spelling::NoCheck) {
+            mSpellCheck->addToMenu(menu, pos);
         }
         menu->exec(ui->codeEdit->viewport()->mapToGlobal(pos));
         delete menu;
@@ -398,6 +404,7 @@ void ScriptEditor::setModeQml()
     ui->codeEdit->setHighlighter(new QmlHighlighter);
     ui->codeEdit->setCompleter(new QVescCompleter);
     ui->codeEdit->setHighlightBlocks(false);
+    mSpellCheck->setType(Spelling::Qml);
     mIsModeLisp = false;
 }
 
@@ -428,6 +435,39 @@ void ScriptEditor::reloadLispDocs()
     setModeLisp();
     delete oldHighlighter;
     delete oldCompleter;
+}
+
+void ScriptEditor::setLispTarget(const QString &platform, const QString &firmware, const QString &simulated)
+{
+    if (platform != mPlatform || firmware != mFirmware || simulated != mSimulated) {
+        mPlatform = platform;
+        mFirmware = firmware;
+        mSimulated = simulated;
+        mDefinitionTimer.start();
+    }
+}
+
+LispCheck::Program ScriptEditor::program(const QString &code, const QString &fileName)
+{
+    return LispCheck::program(code, fileName, mOtherFiles ? mOtherFiles() : QStringList());
+}
+
+QList<LispCheck::Issue> ScriptEditor::issues(const QString &code, const LispCheck::Program &program)
+{
+    auto res = LispCheck::checkFile(code, program, mPlatform, mFirmware);
+    for (auto &i: res) {
+        if (i.device && !mSimulated.isEmpty()) {
+            i.text += "\n\n" + tr("The code is checked for the simulated %1, as the Upload button is set to it. If the "
+                                  "code is for something else, change that in the menu of the button.").arg(mSimulated);
+        }
+    }
+    return res;
+}
+
+QString ScriptEditor::importDir()
+{
+    const QFileInfo fi(fileNow());
+    return fi.exists() ? fi.canonicalPath() : QDir::currentPath();
 }
 
 QString ScriptEditor::contentAsText()
@@ -469,7 +509,8 @@ bool ScriptEditor::hasUnsavedContent()
     } else {
         QFile file(fileName);
         if (file.open(QIODevice::ReadOnly)) {
-            if (QString::fromUtf8(file.readAll()) !=
+            // The editor has \n at the end of all lines, whatever the file has
+            if (QString::fromUtf8(file.readAll()).replace("\r\n", "\n").replace('\r', '\n') !=
                     ui->codeEdit->toPlainText().toUtf8()) {
                 res = true;
             }
@@ -479,29 +520,20 @@ bool ScriptEditor::hasUnsavedContent()
     return res;
 }
 
-// Imported lisp files are usually loaded with read-eval-program, so their definitions are in scope too
-QStringList ScriptEditor::importedLispFiles()
+// The settings that the markers depend on
+QString ScriptEditor::markerSettings()
 {
-    QStringList res;
-    auto imports = QRegularExpression("(?m)^\\s*\\(\\s*import\\s+\"([^\"]+)\"").globalMatch(ui->codeEdit->toPlainText());
-
-    while (imports.hasNext()) {
-        // Only regular lisp files, as reading a device such as /dev/zero would never end
-        QFileInfo fi(QFileInfo(fileNow()).dir(), imports.next().captured(1));
-        if (fi.isFile() && QStringList({"lbm", "lisp"}).contains(fi.suffix(), Qt::CaseInsensitive)) {
-            res.append(fi.absoluteFilePath());
-        }
-    }
-
-    return res;
+    QSettings set;
+    return set.value("compileLisp", true).toString() + set.value("scripting/checkLisp", true).toString();
 }
 
-// Only the symbol that stops a definition from being compiled is underlined, as underlining the whole
-// expression would cover entire functions for e.g. recv
-void ScriptEditor::updateBytecodeMarkers()
+void ScriptEditor::updateMarkers()
 {
-    QList<QTextEdit::ExtraSelection> markers;
-    auto expanded = CToLisp::expandBlocks(ui->codeEdit->toPlainText());
+    mMarkers.clear();
+    mMarkerSettings = markerSettings();
+    const QString code = ui->codeEdit->toPlainText();
+    mProgram = program(code, fileNow());
+    auto expanded = CToLisp::expandBlocks(code);
     mCBlocks = expanded.blocks;
     for (const auto &b: mCBlocks) {
         auto block = ui->codeEdit->document()->findBlockByNumber(b.beginLine - 1);
@@ -513,7 +545,7 @@ void ScriptEditor::updateBytecodeMarkers()
         m.cursor.setPosition(block.position() + start + QString("@VESC_C_BEGIN").size(), QTextCursor::KeepAnchor);
         m.format.setUnderlineStyle(QTextCharFormat::DotLine);
         m.format.setUnderlineColor(Utility::getAppQColor("infoText"));
-        markers.append(m);
+        mMarkers.append(m);
     }
 
     if (!expanded.error.isEmpty()) {
@@ -523,72 +555,109 @@ void ScriptEditor::updateBytecodeMarkers()
         m.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
         m.format.setUnderlineColor(QColor(230, 50, 50));
         m.format.setToolTip(tr("C code: %1").arg(expanded.error));
+        mMarkers.append(m);
+    } else {
+        // The first marker at a place gives the tooltip, and a mistake is more important than what is not compiled. The
+        // first check reads the documentation, which is not needed for the tabs that nobody looks at.
+        QSettings set;
+        if (isVisible() && set.value("scripting/checkLisp", true).toBool()) {
+            addMarkers(issues(expanded.lisp, mProgram));
+        }
+        if (set.value("compileLisp", true).toBool()) {
+            addMarkers(LispCheck::notCompiled(code));
+        }
+    }
+    showMarkers();
+}
+
+void ScriptEditor::showMarkers()
+{
+    auto markers = mMarkers + mSpellCheck->markers();
+    if (mRunButton->isVisible() && mRunButton->underMouse()) {
+        // What the button runs
+        QTextEdit::ExtraSelection m;
+        m.cursor = QTextCursor(ui->codeEdit->document());
+        m.cursor.setPosition(mRunPart.start);
+        m.cursor.setPosition(mRunPart.end, QTextCursor::KeepAnchor);
+        m.format.setBackground(ui->codeEdit->palette().color(QPalette::Highlight));
         markers.append(m);
-        ui->codeEdit->setMarkers(markers);
-        return;
     }
+    ui->codeEdit->setMarkers(markers);
+}
 
-    mCompileLisp = QSettings().value("compileLisp", true).toBool();
-    if (!mCompileLisp) {
-        ui->codeEdit->setMarkers(markers);
-        return;
-    }
-
-    auto code = expanded.lisp;
-    static const QRegularExpression noCompileFile("(?m)^\\s*;+\\s*no-compile-file\\s*$");
-    if (code.contains(noCompileFile)) {
-        ui->codeEdit->setMarkers(markers);
-        return;
-    }
-
-    static const QRegularExpression symbolRe("[^\\s()\\[\\]{}\"'`,;]+");
-    for (const auto &fn: LispBytecode::compile(code, "editor").functions) {
+// Issues are underlined at what the text is about
+void ScriptEditor::addMarkers(const QList<LispCheck::Issue> &issues)
+{
+    for (const auto &i: issues) {
         // Underlines are applied again on every cursor move, so too many of them make the editor slow
-        if (markers.size() >= 200) {
+        if (mMarkers.size() >= 200) {
             break;
         }
 
-        if (fn.compiled || fn.atLine < 1) {
+        const auto block = ui->codeEdit->document()->findBlockByNumber(i.line - 1);
+        if (i.hidden || !block.isValid()) {
             continue;
         }
 
-        // Definitions marked with no-compile are left uncompiled on purpose
-        auto prev = ui->codeEdit->document()->findBlockByNumber(fn.line - 2);
-        while (prev.isValid() && prev.text().trimmed().isEmpty()) {
-            prev = prev.previous();
-        }
-        if (prev.isValid() && LispBytecode::isNoCompileFlag(prev.text())) {
-            continue;
-        }
-
-        auto block = ui->codeEdit->document()->findBlockByNumber(fn.atLine - 1);
-        auto text = block.text();
-        // The column of the compiler counts UTF-8 bytes
-        int col = QString::fromUtf8(text.toUtf8().left(fn.atCol - 1)).size();
-        auto symbol = symbolRe.match(text, col);
-
-        // A reason that applies to the whole definition is shown on its name. Only the definition itself starts
-        // at the first character of its line.
-        static const QRegularExpression nonSpace("\\S");
-        if (fn.atLine == fn.line && col == text.indexOf(nonSpace)) {
-            symbol = symbolRe.match(text, symbol.capturedEnd());
-        }
-
-        if (!symbol.hasMatch()) {
-            continue;
-        }
-
+        static const QRegularExpression nameRx("`([^`]+)`");
+        const auto place = LispCheck::place(i, block.text());
         QTextEdit::ExtraSelection m;
         m.cursor = QTextCursor(block);
-        m.cursor.setPosition(block.position() + symbol.capturedStart());
-        m.cursor.setPosition(block.position() + symbol.capturedEnd(), QTextCursor::KeepAnchor);
+        m.cursor.setPosition(block.position() + place.first);
+        m.cursor.setPosition(block.position() + place.second, QTextCursor::KeepAnchor);
         m.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
-        m.format.setUnderlineColor(QColor(230, 150, 0));
-        m.format.setToolTip(tr("%1 is not compiled to bytecode: %2").arg(fn.name, fn.reason));
-        markers.append(m);
+        m.format.setUnderlineColor(i.error && !i.unknown ? QColor(230, 50, 50) : QColor(230, 150, 0));
+        m.format.setToolTip("<p>" + i.text.toHtmlEscaped().replace('\n', "<br>").replace(nameRx, "<code>\\1</code>") + "</p>");
+        mMarkers.append(m);
+    }
+}
+
+// Finds what the button at the cursor would run, and shows it when there is something
+void ScriptEditor::updateRunButton()
+{
+    auto completer = ui->codeEdit->completer();
+    mRunPart = LispPart();
+    if (!mIsModeLisp || !LispTrial::isAvailable() || (completer && completer->popup()->isVisible())) {
+        return;
     }
 
-    ui->codeEdit->setMarkers(markers);
+    auto tc = ui->codeEdit->textCursor();
+    mRunPart = LispPart::at(ui->codeEdit->toPlainText(), tc.selectionStart(), tc.selectionEnd());
+    if (mRunPart.code.isEmpty() || !ui->codeEdit->hasFocus() ||
+            !QSettings().value("scripting/runButton", true).toBool()) {
+        mRunButton->hide();
+        return;
+    }
+
+    QString code = mRunPart.code.simplified();
+    code = code.size() > 60 ? code.left(60) + "…" : code;
+    mRunButton->setToolTip((mRunPart.example ? tr("Run %1 with other arguments in a simulation (Ctrl + Enter)") :
+                                               tr("Run %1 in a simulation (Ctrl + Enter)")).arg(code));
+    placeRunButton();
+}
+
+// After the first line of what the button runs, or after the line of the cursor when that one is not visible
+void ScriptEditor::placeRunButton()
+{
+    const auto view = ui->codeEdit->viewport()->rect();
+    const int first = ui->codeEdit->cursorForPosition(view.topLeft()).blockNumber();
+    const int last = ui->codeEdit->cursorForPosition(view.bottomLeft()).blockNumber();
+    auto isShown = [first, last](const QTextBlock &b) { return b.blockNumber() >= first && b.blockNumber() <= last; };
+
+    auto block = ui->codeEdit->document()->findBlock(mRunPart.start);
+    if (!isShown(block)) {
+        block = ui->codeEdit->textCursor().block();
+    }
+    QTextCursor tc(block);
+    tc.movePosition(QTextCursor::EndOfBlock);
+    const QRect rect = ui->codeEdit->cursorRect(tc);
+    const int size = QFontMetrics(ui->codeEdit->font()).height();
+    mRunButton->setIconSize(QSize(size, size));
+    mRunButton->setFixedSize(size, size);
+    // Outside of the view when no line of it is there, so that it comes back when that is scrolled to
+    mRunButton->move(isShown(block) ? QPoint(qMin(rect.right() + size / 2, view.right() - size), rect.top()) :
+                                      QPoint(0, -size));
+    mRunButton->show();
 }
 
 int ScriptEditor::cBlockAt(const QPoint &pos)
@@ -605,8 +674,20 @@ int ScriptEditor::cBlockAt(const QPoint &pos)
     return -1;
 }
 
+void ScriptEditor::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    mDefinitionTimer.start();
+}
+
 bool ScriptEditor::eventFilter(QObject *obj, QEvent *event)
 {
+    if (obj == mRunButton && (event->type() == QEvent::Enter || event->type() == QEvent::Leave ||
+                              event->type() == QEvent::Hide)) {
+        // After the button knows if the mouse is on it
+        QTimer::singleShot(0, this, &ScriptEditor::showMarkers);
+    }
+
     if (obj == ui->codeEdit->viewport() && event->type() == QEvent::ToolTip) {
         auto help = static_cast<QHelpEvent*>(event);
         int i = cBlockAt(help->pos());
@@ -680,7 +761,7 @@ QString ScriptEditor::localScopeCode(int *start)
 
 bool ScriptEditor::gotoDefinition(QString symbol)
 {
-    auto match = lispDefinitionRegex(symbol).match(ui->codeEdit->toPlainText());
+    auto match = LispDefinition::regex(LispDefinition::Any, symbol).match(ui->codeEdit->toPlainText());
     if (match.hasMatch()) {
         jumpTo(match.capturedStart(1), match.capturedEnd(1));
     }

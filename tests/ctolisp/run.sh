@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs every C program in cases/ natively and translated in the LispBM REPL and compares the output.
 # Usage: run.sh [path to LispBM repl]
-# Cases in cases/errors/ must be rejected by the translator instead.
+# Cases in cases/errors/ must be rejected by the translator instead, and those in cases/lisp/ use the names of
+# LispBM, so they are not C that a compiler takes and have the output they print next to them.
 
 set -e
 cd "$(dirname "$0")"
@@ -12,6 +13,13 @@ OUT=${OUT:-$(mktemp -d)}
 gcc -c -I../../lispBM/lispBM/include ../../lispBM/lispBM/utils/lbmc/lbmc_builtins.c -o "$OUT/builtins.o"
 g++ -std=c++17 -fPIC -I"$QT/include" -I"$QT/include/QtCore" -I../.. main.cpp ../../ctolisp.cpp "$OUT/builtins.o" \
     -L"$QT/lib" -Wl,-rpath,"$QT/lib" -lQt6Core -o "$OUT/ctolisp"
+
+# What the program prints. The REPL can print the results of the file and its threads after that, which are left out.
+run_repl() {
+    cp "$OUT/$n.lisp" "$OUT/$n.run.lisp"
+    printf '\n(print "end of the program")\n' >> "$OUT/$n.run.lisp"
+    timeout 20 "$REPL" --silent --terminate -s "$OUT/$n.run.lisp" 2>&1 | sed '/^end of the program$/,$d' > "$OUT/$n.actual" || true
+}
 
 pass=0
 fail=0
@@ -24,7 +32,7 @@ for c in cases/*.c; do
         continue
     fi
     echo "(main)" >> "$OUT/$n.lisp"
-    timeout 20 "$REPL" --silent --terminate -s "$OUT/$n.lisp" > "$OUT/$n.actual" 2>&1 || true
+    run_repl
     if diff -q "$OUT/$n.expected" "$OUT/$n.actual" > /dev/null; then
         pass=$((pass + 1))
     else
@@ -42,7 +50,7 @@ for l in cases/blocks/*.lbm; do
         fail=$((fail + 1))
         continue
     fi
-    timeout 20 "$REPL" --silent --terminate -s "$OUT/$n.lisp" > "$OUT/$n.actual" 2>&1 || true
+    run_repl
     if [ "$(wc -l < "$l")" != "$(wc -l < "$OUT/$n.lisp")" ]; then
         echo "FAIL $n (line count changed)"
         fail=$((fail + 1))
@@ -51,6 +59,24 @@ for l in cases/blocks/*.lbm; do
     else
         echo "FAIL $n"
         diff "cases/blocks/$n.expected" "$OUT/$n.actual" | head -20
+        fail=$((fail + 1))
+    fi
+done
+
+for c in cases/lisp/*.c; do
+    n=$(basename "$c" .c)
+    if ! "$OUT/ctolisp" --lisp "$c" > "$OUT/$n.lisp"; then
+        echo "FAIL $n (translation)"
+        fail=$((fail + 1))
+        continue
+    fi
+    echo "(main)" >> "$OUT/$n.lisp"
+    run_repl
+    if diff -q "cases/lisp/$n.expected" "$OUT/$n.actual" > /dev/null; then
+        pass=$((pass + 1))
+    else
+        echo "FAIL $n"
+        diff "cases/lisp/$n.expected" "$OUT/$n.actual" | head -20
         fail=$((fail + 1))
     fi
 done

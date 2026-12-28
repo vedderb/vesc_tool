@@ -40,7 +40,9 @@ public:
     QString reduceLispFile(QString fileData);
     Q_INVOKABLE bool lispBytecodeSupported();
     bool lispCompileOnUpload();
-    QByteArray lispPackImports(QString codeStr, QString editorPath = QDir::currentPath(), bool reduceLisp = false);
+    // importFiles gets the file of each import tag, but not for those from packages
+    QByteArray lispPackImports(QString codeStr, QString editorPath = QDir::currentPath(), bool reduceLisp = false,
+                               QHash<QString, QString> *importFiles = nullptr);
     QByteArray lispPack(QString codeStr, QList<QPair<QString, QByteArray> > files);
     bool getImportFromLine(QString line, QString &path, QString &tag, bool &isInvalid);
     // Compiles the program and the imports that are Lisp code to bytecode. units gets the result of each, also
@@ -69,8 +71,11 @@ public:
     Q_INVOKABLE bool installVescPackageFromPath(QString path);
 
     Q_INVOKABLE static bool loadPackageArchiveResource();
+    // How many times the local archive was loaded, for what keeps something of its packages
+    static int packageArchiveLoads() { return mPackageArchiveLoads; }
     Q_INVOKABLE QVariantList reloadPackageArchive();
-    Q_INVOKABLE bool downloadPackageArchive(bool withLispDocs = true);
+    Q_INVOKABLE bool downloadPackageArchive();
+    QString installPackageArchive(QString path, int *packages = nullptr);
     static QStringList lispDocPaths();
 
     Q_INVOKABLE void abortDownloadUpload();
@@ -87,7 +92,8 @@ signals:
     void pkgInstallProgress(qint64 bytes, qint64 bytesTotal);
 
 private:
-    void downloadLispDocs(QString docDir);
+    static int mPackageArchiveLoads;
+
     VescInterface *mVesc;
     bool mAbortDownloadUpload;
     QQmlEngine *mQmlEngine;

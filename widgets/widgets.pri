@@ -38,6 +38,12 @@ HEADERS += \
     $$PWD/cachemanager.h \
     $$PWD/helppanel.h \
     $$PWD/knowledgebase.h \
+    $$PWD/helpsearch.h \
+    $$PWD/helpcli.h \
+    $$PWD/helplog.h \
+    $$PWD/logfiles.h \
+    $$PWD/helpreport.h \
+    $$PWD/helpserver.h \
     $$PWD/mrichtextedit.h \
     $$PWD/mtextedit.h \
     $$PWD/pagelistitem.h \
@@ -52,9 +58,14 @@ HEADERS += \
     $$PWD/adcmap.h \
     $$PWD/nrfpair.h \
     $$PWD/scripteditor.h \
+    $$PWD/spellcheck.h \
+    $$PWD/spelling.h \
+    $$PWD/unsavedcode.h \
+    $$PWD/lispprogramdialog.h \
     $$PWD/vtextbrowser.h \
     $$PWD/parameditstring.h \
     $$PWD/paramdialog.h \
+    $$PWD/examplelist.h \
     $$PWD/historylineedit.h \
     $$PWD/detectallfocdialog.h \
     $$PWD/dirsetup.h \
@@ -81,6 +92,12 @@ SOURCES += \
     $$PWD/cachemanager.cpp \
     $$PWD/helppanel.cpp \
     $$PWD/knowledgebase.cpp \
+    $$PWD/helpsearch.cpp \
+    $$PWD/helpcli.cpp \
+    $$PWD/helplog.cpp \
+    $$PWD/logfiles.cpp \
+    $$PWD/helpreport.cpp \
+    $$PWD/helpserver.cpp \
     $$PWD/mrichtextedit.cpp \
     $$PWD/mtextedit.cpp \
     $$PWD/pagelistitem.cpp \
@@ -95,9 +112,14 @@ SOURCES += \
     $$PWD/adcmap.cpp \
     $$PWD/nrfpair.cpp \
     $$PWD/scripteditor.cpp \
+    $$PWD/spellcheck.cpp \
+    $$PWD/spelling.cpp \
+    $$PWD/unsavedcode.cpp \
+    $$PWD/lispprogramdialog.cpp \
     $$PWD/vtextbrowser.cpp \
     $$PWD/parameditstring.cpp \
     $$PWD/paramdialog.cpp \
+    $$PWD/examplelist.cpp \
     $$PWD/historylineedit.cpp \
     $$PWD/detectallfocdialog.cpp \
     $$PWD/dirsetup.cpp \

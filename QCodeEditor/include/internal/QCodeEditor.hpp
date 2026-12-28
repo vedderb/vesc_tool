@@ -64,6 +64,10 @@ public:
 
     void setIndentStrs(const QString &start, const QString &end);
 
+    // The auto-indent of Ctrl+I for the lines from firstLine to lastLine, and if the code follows it already
+    void autoIndentLines(int firstLine, int lastLine, bool onlyTrailing = false);
+    bool isAutoIndented() const;
+
     bool getSeparateMinus() const;
     void setSeparateMinus(bool separateMinus);
 

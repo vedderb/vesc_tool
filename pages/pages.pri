@@ -30,7 +30,6 @@ FORMS += \
     $$PWD/pageappsettings.ui \
     $$PWD/pagedataanalysis.ui \
     $$PWD/pagemotorinfo.ui \
-    $$PWD/pagesetupcalculators.ui \
     $$PWD/pagegpd.ui \
     $$PWD/pageexperiments.ui \
     $$PWD/pageimu.ui \
@@ -70,7 +69,6 @@ HEADERS += \
     $$PWD/pageappsettings.h \
     $$PWD/pagedataanalysis.h \
     $$PWD/pagemotorinfo.h \
-    $$PWD/pagesetupcalculators.h \
     $$PWD/pagegpd.h \
     $$PWD/pageexperiments.h \
     $$PWD/pageimu.h \
@@ -110,7 +108,6 @@ SOURCES += \
     $$PWD/pageappsettings.cpp \
     $$PWD/pagedataanalysis.cpp \
     $$PWD/pagemotorinfo.cpp \
-    $$PWD/pagesetupcalculators.cpp \
     $$PWD/pagegpd.cpp \
     $$PWD/pageexperiments.cpp \
     $$PWD/pageimu.cpp \

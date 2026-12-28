@@ -17,38 +17,27 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
+#include <QActionGroup>
 #include <QDateTime>
+#include <QMenu>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <QShortcut>
 #include "pagelisp.h"
+#include "ctolisp.h"
 #include <QLispCompleter>
 #include "ui_pagelisp.h"
 #include "utility.h"
+#include "virtualdisplay.h"
 #include "widgets/helpdialog.h"
-#include "lispbytecode.h"
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QFontDatabase>
-#include <QHeaderView>
-#include <QPlainTextEdit>
-#include <QSplitter>
-#include <QPointer>
-#include <QTreeWidget>
-#include <QScrollBar>
-#include <QStyledItemDelegate>
-
-// A tree puts the widget of an item in the place of its text, which is narrower than the cell, so a button
-// sized to the cell does not fit. This gives it the whole cell, less a gap to the buttons next to it.
-class CellWidgetDelegate : public QStyledItemDelegate
-{
-public:
-    using QStyledItemDelegate::QStyledItemDelegate;
-
-    void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &) const override
-    {
-        editor->setGeometry(option.rect.adjusted(2, 2, -2, -2));
-    }
-};
+#include "widgets/helppanel.h"
+#include "widgets/lispprogramdialog.h"
+#include "lisptools/lispcheck.h"
+#include "lisptools/lispparser.h"
+#include "lisptools/lispserver.h"
+#include "llm/llm.h"
+#include <QTextDocument>
+#include <climits>
 
 PageLisp::PageLisp(QWidget *parent) :
     QWidget(parent),
@@ -56,6 +45,7 @@ PageLisp::PageLisp(QWidget *parent) :
 {
     ui->setupUi(this);
     mVesc = nullptr;
+    mUnsavedCode = new UnsavedCode(this);
 
     Utility::setPlotColors(ui->bindingPlot);
 
@@ -64,15 +54,15 @@ PageLisp::PageLisp(QWidget *parent) :
     ui->runButton->setIcon(Utility::getIcon("icons/Circled Play-96.png"));
     ui->stopButton->setIcon(Utility::getIcon("icons/Shutdown-96.png"));
     ui->infoButton->setIcon(Utility::getIcon("icons/About-96.png"));
-    ui->bytecodeButton->setIcon(Utility::getIcon("icons/Process-96.png"));
+    ui->checkButton->setIcon(Utility::getIcon("icons/Checklist-96.png"));
     ui->helpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
     ui->docButton->setIcon(Utility::getIcon("icons/Document-96.png"));
+    ui->assistantButton->setIcon(Utility::getIcon("icons/Wizard-96.png"));
     ui->clearConsoleButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->openRecentButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
     ui->removeSelectedButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->clearRecentButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->openExampleButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
-    ui->uploadButton->setIcon(Utility::getIcon("icons/Download-96.png"));
     ui->readExistingButton->setIcon(Utility::getIcon("icons/Upload-96.png"));
     ui->eraseButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->replHelpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
@@ -107,19 +97,20 @@ PageLisp::PageLisp(QWidget *parent) :
         createEditorTab("", "");
     });
 
+    ui->simulateBox->setVisible(LispTrial::isAvailable());
+    mLispServer = new LispServerPort(this);
+    mSimulation = new LispTrial(this);
+    connect(mSimulation, &LispTrial::printed, this, [this](QString text) {
+        // A device sends its lines without the end too
+        ui->debugEdit->queueConsoleText((text.endsWith('\n') ? text.chopped(1) : text) + "\n");
+    });
+    connect(mSimulation, &LispTrial::finished, this, &PageLisp::showSimulated);
+
+    createUploadMenu();
+    connect(ui->simulateBox, &QCheckBox::toggled, this, &PageLisp::updateReplPrompt);
+
+    mRecentFiles = recentFiles();
     QSettings set;
-    {
-        int size = set.beginReadArray("pagelisp/recentfiles");
-        for (int i = 0; i < size; ++i) {
-            set.setArrayIndex(i);
-            QString path = set.value("path").toString();
-            QFileInfo f(path);
-            if (f.exists()) {
-                mRecentFiles.append(path);
-            }
-        }
-        set.endArray();
-    }
     {
         int size = set.beginReadArray("pagelisp/recentopenfiles");
         for (int i = 0; i < size; ++i) {
@@ -143,19 +134,36 @@ PageLisp::PageLisp(QWidget *parent) :
     ui->fileTabs->setCurrentIndex(0);
     updateRecentList();
 
-    // Load examples
-    foreach (auto &fi, QDir("://res/LispBM/Examples/").entryInfoList(QDir::NoFilter, QDir::Name)) {
-        QListWidgetItem *item = new QListWidgetItem;
-        item->setText(fi.fileName());
-        item->setData(Qt::UserRole, fi.filePath());
-        ui->exampleList->addItem(item);
-    }
+    loadExamples();
+    connect(ui->exampleList, &ExampleList::fileOpened, this, &PageLisp::openExample);
+    connect(ui->exampleFilterEdit, &QLineEdit::textChanged, ui->exampleList, &ExampleList::setFilter);
 
     // The side panel scrolls only up and down: it keeps the width of its content
     ui->sideScroll->setMinimumWidth(ui->layoutWidget2->minimumSizeHint().width() +
                                     ui->sideScroll->verticalScrollBar()->sizeHint().width());
     ui->splitter->setSizes(QList<int>({1000, 300}));
     ui->splitter_2->setSizes(QList<int>({1000, 500}));
+
+    // The REPL has the suggestions and the documentation of the file that is open
+    auto completer = [this]() {
+        auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+        return e ? qobject_cast<QLispCompleter*>(e->codeEditor()->completer()) : nullptr;
+    };
+    connect(ui->replEdit, &QLineEdit::textEdited, this, [this, completer]() {
+        if (auto c = completer()) {
+            c->completeLine(ui->replEdit);
+        }
+    });
+    auto docShortcut = new QShortcut(QKeySequence(Qt::Key_F1), ui->replEdit);
+    docShortcut->setContext(Qt::WidgetShortcut);
+    connect(docShortcut, &QShortcut::activated, this, [this, completer]() {
+        if (auto c = completer()) {
+            c->showDocAtCursor(ui->replEdit);
+        }
+    });
+
+    ui->assistantButton->setVisible(Llm::isBuilt());
+    connect(ui->assistantButton, &QPushButton::toggled, this, &PageLisp::showAssistant);
 
     // The experiment plot gets at least half of the height when its tab is opened
     connect(ui->tabWidget, &QTabWidget::currentChanged, [this]() {
@@ -208,6 +216,22 @@ PageLisp::~PageLisp()
     delete ui;
 }
 
+QStringList PageLisp::recentFiles()
+{
+    QStringList res;
+    QSettings set;
+    int size = set.beginReadArray("pagelisp/recentfiles");
+    for (int i = 0; i < size; ++i) {
+        set.setArrayIndex(i);
+        QString path = set.value("path").toString();
+        if (QFileInfo::exists(path)) {
+            res.append(path);
+        }
+    }
+    set.endArray();
+    return res;
+}
+
 void PageLisp::saveStateToSettings()
 {
     QSettings set;
@@ -244,6 +268,15 @@ void PageLisp::setVesc(VescInterface *vesc)
     mVesc = vesc;
     mLoader.setVesc(vesc);
     ui->experimentPlot->setVesc(vesc);
+
+    auto target = [this]() {
+        for (int i = 0;i < ui->fileTabs->count();i++) {
+            updateTarget(qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i)));
+        }
+    };
+    connect(mVesc, &VescInterface::fwRxChanged, this, target);
+    target();
+    updateLispServer(false);
 
     connect(mVesc->commands(), &Commands::lispPrintReceived, this, [this](QString str) {
         ui->debugEdit->queueConsoleText(str + "\n");
@@ -374,6 +407,98 @@ bool PageLisp::openFileTab(QString fileName)
     return false;
 }
 
+// Offers the code that was not saved when VESC Tool crashed. Returns true if it was opened.
+bool PageLisp::openUnsavedCode()
+{
+    const auto copies = mUnsavedCode->findOld();
+    if (copies.isEmpty()) {
+        mUnsavedCode->removeOld();
+        return false;
+    }
+
+    QStringList names;
+    for (const auto &c: copies) {
+        QFileInfo fi(c.fileName);
+        if (c.fileName.isEmpty()) {
+            names.append(tr("Unnamed: %1").arg(c.code.trimmed().section('\n', 0, 0).left(50)));
+        } else if (fi.exists() && fi.lastModified() > c.time) {
+            names.append(tr("%1 (the file has changed since then)").arg(fi.fileName()));
+        } else {
+            names.append(fi.fileName());
+        }
+    }
+
+    const auto answer = QMessageBox::question(this, tr("Unsaved LispBM Code"),
+                                              tr("VESC Tool was not closed properly. This code was not saved:\n\n%1\n\n"
+                                                 "Do you want to open it?").arg(names.join('\n')),
+                                              QMessageBox::Open | QMessageBox::Discard, QMessageBox::Open);
+    if (answer == QMessageBox::Discard) {
+        mUnsavedCode->removeOld();
+    }
+    if (answer != QMessageBox::Open) {
+        return false;
+    }
+
+    for (const auto &c: copies) {
+        ScriptEditor *editor = nullptr;
+        for (int i = 0; !editor && i < ui->fileTabs->count(); i++) {
+            auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
+            if (!c.fileName.isEmpty() && e->fileNow() == c.fileName && !e->isDirty) {
+                editor = e;
+            }
+        }
+        if (!editor && openFileTab(c.fileName)) {
+            editor = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+        }
+
+        if (editor) {
+            // Undo goes back to what is in the file
+            QTextCursor cursor(editor->codeEditor()->document());
+            cursor.select(QTextCursor::Document);
+            cursor.insertText(c.code);
+            ui->fileTabs->setCurrentWidget(editor);
+        } else {
+            createEditorTab(c.fileName, c.code);
+            editor = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+            editor->codeEditor()->document()->setModified(true);
+        }
+    }
+
+    // The code is still not saved, so it needs new copies before the old ones are removed
+    if (mUnsavedCode->update()) {
+        mUnsavedCode->removeOld();
+    }
+    return true;
+}
+
+// The device that the code is for, as it decides which functions the check of the code finds
+void PageLisp::updateTarget(ScriptEditor *editor)
+{
+    auto device = mVesc && mVesc->isPortConnected() ? mVesc->getLastFwRxParams() : FW_RX_PARAMS();
+    if (mUploadDash >= 0) {
+        const auto fw = Utility::configLatestSupported();
+        device.major = fw.first;
+        device.minor = fw.second;
+        device.hwType = HW_TYPE_CUSTOM_MODULE;
+    }
+    mLispServer->setTarget(LispCheck::platform(device), LispCheck::firmware(device));
+    if (editor) {
+        editor->setLispTarget(LispCheck::platform(device), LispCheck::firmware(device),
+                              VirtualVesc::dashNames().value(mUploadDash));
+    }
+}
+
+void PageLisp::updateLispServer(bool tell)
+{
+    QSettings set;
+    const int port = set.value("scripting/lispServerPort", 65103).toInt();
+    const QString error = mLispServer->setPort(set.value("scripting/lispServer", false).toBool() ? port : 0);
+    if (!error.isEmpty() && tell) {
+        mVesc->emitMessageDialog(tr("Language Server"),
+                                 tr("The language server cannot use port %1: %2").arg(port).arg(error), false);
+    }
+}
+
 void PageLisp::updateRecentList()
 {
     ui->recentList->clear();
@@ -386,6 +511,29 @@ void PageLisp::updateRecentList()
 
 void PageLisp::makeEditorConnections(ScriptEditor *editor)
 {
+    updateTarget(editor);
+    mUnsavedCode->watch(editor);
+    editor->setOtherFiles([this]() {
+        QStringList files;
+        for (int i = 0; i < ui->fileTabs->count(); i++) {
+            files.append(qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i))->fileNow());
+        }
+        return files + mRecentFiles;
+    });
+    connect(editor, &ScriptEditor::runPartTriggered, this, [this](const LispPart &part) {
+        if (!part.example) {
+            simulate(part.code, part.setupEnd);
+            return;
+        }
+
+        // The arguments are only a suggestion, so the call goes to the REPL with them selected
+        ui->tabWidget->setCurrentWidget(ui->tab);
+        ui->simulateBox->setChecked(true);
+        ui->replEdit->setText(part.code);
+        ui->replEdit->setFocus();
+        const auto args = part.code.indexOf(' ') + 1;
+        ui->replEdit->setSelection(args, part.code.size() - 1 - args);
+    });
     // Not textChanged, as the highlighter also emits it when it colors the text again
     connect(editor->codeEditor()->document(), &QTextDocument::modificationChanged, [editor, this](bool modified) {
         if (modified) {
@@ -407,17 +555,9 @@ void PageLisp::makeEditorConnections(ScriptEditor *editor)
         openFileTab(fileName);
     });
     connect(editor, &ScriptEditor::gotoDefinitionInFile, [this](QString fileName, QString symbol) {
-        for (int i = 0;i < ui->fileTabs->count();i++) {
-            auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
-            if (e && QFileInfo(e->fileNow()) == QFileInfo(fileName)) {
-                ui->fileTabs->setCurrentIndex(i);
-                e->gotoDefinition(symbol);
-                return;
-            }
-        }
-
-        if (openFileTab(fileName)) {
-            qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget())->gotoDefinition(symbol);
+        if (auto e = editorOf(fileName)) {
+            ui->fileTabs->setCurrentWidget(e);
+            e->gotoDefinition(symbol);
         }
     });
     connect(editor, &ScriptEditor::navigatedFrom, [editor, this](int position) {
@@ -448,19 +588,17 @@ void PageLisp::makeEditorConnections(ScriptEditor *editor)
         on_uploadButton_clicked();
     });
     connect(editor->codeEditor(), &QCodeEditor::runWindowTriggered, [this]() {
-        on_streamButton_clicked();
+        if (mUploadDash >= 0) {
+            runOnDash();
+        } else {
+            on_streamButton_clicked();
+        }
     });
     connect(editor->codeEditor(), &QCodeEditor::stopTriggered, [this]() {
         on_stopButton_clicked();
     });
     connect(editor->codeEditor(), &QCodeEditor::runBlockTriggered, [this](QString text) {
-        if (text.length() > 400) {
-            CodeLoader loader;
-            loader.setVesc(mVesc);
-            loader.lispStreamString(text, 0);
-        } else {
-            mVesc->commands()->lispSendReplCmd(text);
-        }
+        evalCode(text, text.length() > 400);
     });
 }
 
@@ -514,17 +652,9 @@ void PageLisp::createEditorTab(QString fileName, QString content)
 
 void PageLisp::showLine(ScriptEditor *editor, QString fileName, int line)
 {
-    for (int i = 0;!editor && i < ui->fileTabs->count();i++) {
-        auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
-        if (e && QFileInfo(e->fileNow()) == QFileInfo(fileName)) {
-            editor = e;
-        }
+    if (!editor) {
+        editor = editorOf(fileName);
     }
-
-    if (!editor && openFileTab(fileName)) {
-        editor = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
-    }
-
     if (editor) {
         ui->fileTabs->setCurrentWidget(editor);
         QTextCursor c(editor->codeEditor()->document()->findBlockByNumber(line - 1));
@@ -541,7 +671,7 @@ void PageLisp::navigate(NavHistory &from, NavHistory &to)
     while (!from.isEmpty()) {
         auto entry = from.takeLast();
 
-        // Closed tabs are removed from the tab widget without being deleted
+        // The tab can be closed since then
         if (!entry.first || ui->fileTabs->indexOf(entry.first) < 0) {
             continue;
         }
@@ -580,12 +710,14 @@ void PageLisp::removeEditor(ScriptEditor *editor)
         shouldCloseTab = true;
     }
 
-    if (shouldCloseTab) {        
+    if (shouldCloseTab) {
+        mUnsavedCode->remove(editor);
         if (ui->fileTabs->count() == 1) {
             editor->codeEditor()->clear();
             editor->setFileNow("");
         } else {
             ui->fileTabs->removeTab(ui->fileTabs->indexOf(editor));
+            editor->deleteLater();
         }
     }
 }
@@ -608,6 +740,8 @@ void PageLisp::setEditorDirty(ScriptEditor *editor)
 
 void PageLisp::setEditorClean(ScriptEditor *editor)
 {
+    mUnsavedCode->remove(editor);
+
     // Check if the editor is not already clean
     if (editor->isDirty == true) {
         // Set editor as clean
@@ -629,26 +763,23 @@ void PageLisp::setEditorClean(ScriptEditor *editor)
     }
 }
 
-void PageLisp::openExample()
+void PageLisp::loadExamples()
 {
-    QListWidgetItem *item = ui->exampleList->currentItem();
+    ui->exampleList->load("documentation:examples/lispbm");
+}
 
-    if (item) {
-        QFile file(item->data(Qt::UserRole).toString());
-
-        if (!file.open(QIODevice::ReadOnly)) {
-            QMessageBox::critical(this, "Open LispBM File",
-                                  "Could not open example for reading");
-            return;
-        }
-
-        createEditorTab("", file.readAll());
-
-        file.close();
-    } else {
-        QMessageBox::critical(this, "Open Example",
-                              "Please select one example.");
+void PageLisp::openExample(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        QMessageBox::critical(this, "Open LispBM File",
+                              "Could not open example for reading");
+        return;
     }
+
+    createEditorTab("", file.readAll());
+
+    file.close();
 }
 
 void PageLisp::openRecentList()
@@ -656,35 +787,19 @@ void PageLisp::openRecentList()
     auto *item = ui->recentList->currentItem();
 
     if (item) {
-        QString fileName = item->text();
-        QFile file(fileName);
-
-        if (!file.open(QIODevice::ReadOnly)) {
+        const QString fileName = item->text();
+        auto e = QFileInfo::exists(fileName) ? editorOf(fileName) : nullptr;
+        if (!e) {
             QMessageBox::critical(this, "Open LispBM File",
                                   "Could not open\n " + fileName + " for reading");
             return;
         }
 
-        bool fileOpen = false;
-        for (int i = 0;i < ui->fileTabs->count(); i++) {
-            auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
-            if (e->fileNow() == fileName) {
-                ui->fileTabs->setCurrentIndex(i);
-                fileOpen = true;
-                break;
-            }
-        }
-
-        if (!fileOpen) {
-            createEditorTab(fileName, file.readAll());
-        }
-
+        ui->fileTabs->setCurrentWidget(e);
         mRecentFiles.removeAll(fileName);
         mRecentFiles.prepend(fileName);
         updateRecentList();
         ui->recentList->setCurrentRow(0);
-
-        file.close();
     } else {
         QMessageBox::critical(this, "Open Recent",
                               "Please select a file.");
@@ -735,55 +850,221 @@ void PageLisp::on_recentList_doubleClicked()
 
 void PageLisp::on_openExampleButton_clicked()
 {
-    openExample();
-}
-
-void PageLisp::on_exampleList_doubleClicked()
-{
-    openExample();
+    if (ui->exampleList->currentItem()) {
+        ui->exampleList->openCurrent();
+    } else {
+        QMessageBox::critical(this, "Open Example",
+                              "Please select one example.");
+    }
 }
 
 void PageLisp::on_runButton_clicked()
 {
-    mVesc->commands()->lispSetRunning(1);
+    setRunning(true);
 }
 
 void PageLisp::on_stopButton_clicked()
 {
-    mVesc->commands()->lispSetRunning(0);
+    setRunning(false);
+}
+
+void PageLisp::setRunning(bool running)
+{
+    if (mUploadDash < 0) {
+        mVesc->commands()->lispSetRunning(running);
+    } else if (auto v = runningDash()) {
+        v->dashSetRunning(running);
+    }
+}
+
+// An expression as in the REPL, or a program with any number of them
+void PageLisp::evalCode(const QString &code, bool program)
+{
+    if (mUploadDash >= 0) {
+        const auto expanded = CToLisp::expandBlocks(code); // As lispStreamString does
+        if (!expanded.error.isEmpty()) {
+            printNote(tr("C code, line %1: %2").arg(expanded.errorLine).arg(expanded.error));
+        } else if (auto v = runningDash()) {
+            v->dashEval(expanded.lisp, program);
+        }
+    } else if (program) {
+        mLoader.lispStreamString(code, 0);
+    } else {
+        mVesc->commands()->lispSendReplCmd(code);
+    }
+}
+
+// The simulated display that the Upload button is set to, nullptr with a note when it does not run
+VirtualVesc *PageLisp::runningDash()
+{
+    auto v = VirtualVesc::withDash();
+    if (v && v->dashRunning() == mUploadDash) {
+        return v;
+    }
+    printNote(tr("The simulated %1 is not running. Start it with the %1 button.")
+              .arg(VirtualVesc::dashNames().value(mUploadDash)));
+    return nullptr;
+}
+
+// Where the Upload button runs the code, and what the REPL and Run and Stop are for. It stays selected, so that the code
+// can be run again with one click.
+void PageLisp::createUploadMenu()
+{
+    const QStringList names = VirtualVesc::dashNames();
+    ui->uploadMenuButton->setVisible(!names.isEmpty());
+    Utility::setStyleProperty(ui->uploadButton, "split", !names.isEmpty());
+    Utility::setStyleProperty(ui->uploadMenuButton, "splitMenu", true);
+
+    auto menu = new QMenu(this);
+    auto group = new QActionGroup(menu);
+    auto add = [this, menu, group](const QString &text, int dash) {
+        auto action = menu->addAction(text);
+        action->setCheckable(true);
+        action->setData(dash);
+        group->addAction(action);
+    };
+    add(tr("Upload to Connected Device"), -1);
+    menu->addSeparator();
+    for (int i = 0;i < names.size();i++) {
+        add(tr("Run on Simulated %1").arg(names.at(i)), i);
+    }
+    ui->uploadMenuButton->setMenu(menu);
+
+    connect(group, &QActionGroup::triggered, this, [this, names](QAction *action) {
+        setUploadDash(action->data().toInt());
+        QSettings().setValue("pagelisp/uploadTo", names.value(mUploadDash));
+    });
+
+    setUploadDash(int(names.indexOf(QSettings().value("pagelisp/uploadTo").toString())));
+    group->actions().at(mUploadDash + 1)->setChecked(true);
+}
+
+void PageLisp::setUploadDash(int dash)
+{
+    mUploadDash = dash;
+    const QString name = VirtualVesc::dashNames().value(dash);
+    ui->uploadButton->setText(dash < 0 ? tr("Upload") : name);
+    ui->uploadButton->setIcon(Utility::getIcon(dash < 0 ? "icons/Download-96.png" : "icons/Circled Play-96.png"));
+    ui->uploadButton->setToolTip(dash < 0 ?
+        tr("Upload code to flash. This is persistent and starts the code on every boot.") :
+        tr("Run the code on a simulated %1 in a window of its own. Nothing is sent to the connected device.").arg(name));
+    for (auto b: {ui->eraseButton, ui->streamButton, ui->readExistingButton}) {
+        b->setEnabled(dash < 0); // Only for a connected device
+    }
+    updateReplPrompt();
+
+    for (int i = 0;i < ui->fileTabs->count();i++) {
+        updateTarget(qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i)));
+    }
+}
+
+// The editor of the open tab, with a message when there is none
+ScriptEditor *PageLisp::currentEditor()
+{
+    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+    if (!e) {
+        mVesc->emitMessageDialog(tr("No tab is open"), "", false);
+    }
+    return e;
+}
+
+void PageLisp::openCode(const QString &code)
+{
+    createEditorTab("", code);
+    if (auto e = currentEditor()) {
+        e->codeEditor()->autoIndentLines(0, INT_MAX);
+    }
+}
+
+// The assistant is between the editor and the side panel, and gets room when it is shown
+void PageLisp::showAssistant(bool show)
+{
+    if (show && !mAssistant) {
+        mAssistant = Llm::newAssistant(this);
+        mAssistant->setMinimumWidth(290);
+        ui->splitter->insertWidget(1, mAssistant);
+        ui->splitter->setCollapsible(1, false);
+    }
+    mAssistant->setVisible(show);
+    const auto sizes = ui->splitter->sizes();
+    if (show && sizes.at(1) < 300) {
+        const int width = qMin(450, sizes.at(0) / 2);
+        ui->splitter->setSizes({sizes.at(0) - width, width, sizes.at(2)});
+    }
+}
+
+void PageLisp::closeAssistant()
+{
+    ui->assistantButton->setChecked(false);
+}
+
+// The tab of a file, which is opened when needed
+ScriptEditor *PageLisp::editorOf(const QString &fileName)
+{
+    for (int i = 0;i < ui->fileTabs->count();i++) {
+        auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(i));
+        if (e && QFileInfo(e->fileNow()) == QFileInfo(fileName)) {
+            return e;
+        }
+    }
+    return openFileTab(fileName) ? qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget()) : nullptr;
+}
+
+// The code of a tab with its imports, empty when that is not possible
+QByteArray PageLisp::packCode(ScriptEditor *editor, bool reduce)
+{
+    return mLoader.lispPackImports(editor->contentAsText(), editor->importDir(), reduce);
+}
+
+// The code of the open tab as it is uploaded
+QByteArray PageLisp::uploadCode(bool compile)
+{
+    auto e = currentEditor();
+    const QByteArray res = e ? packCode(e, QSettings().value("reduceLisp", false).toBool()) : QByteArray();
+    return compile && !res.isEmpty() ? mLoader.lispCompile(res) : res;
+}
+
+// The display starts again with the code, and its window stays where it is
+void PageLisp::runOnDash()
+{
+    const QByteArray code = uploadCode(mVesc->compileLisp());
+    if (code.isEmpty()) {
+        return;
+    }
+    const QString name = VirtualVesc::dashNames().value(mUploadDash);
+    connect(mVesc->virtualVesc(), &VirtualVesc::lispPrint, this, &PageLisp::dashPrint, Qt::UniqueConnection);
+    if (!mVesc->virtualVesc()->dashRun(mUploadDash, code)) {
+        mVesc->emitMessageDialog(tr("Run on Simulated %1").arg(name), tr("The code does not fit on the display."), false);
+        return;
+    }
+
+    ui->tabWidget->setCurrentWidget(ui->tab);
+    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+    const QString file = QFileInfo(e->fileNow()).fileName();
+    printNote(tr("Running %1 on a simulated %2").arg(file.isEmpty() ? tr("the code") : file, name));
+    VirtualDisplay::openWindow(window()->windowHandle());
+}
+
+// With a connection to the Virtual VESC it comes with the packets, as from other devices
+void PageLisp::dashPrint(int canId, const QString &str)
+{
+    if (canId == VirtualVesc::DASH_CAN_ID && mVesc->virtualVesc()->dashRunning() >= 0 && !mVesc->isVirtualConnected()) {
+        ui->debugEdit->queueConsoleText(str + "\n");
+    }
 }
 
 void PageLisp::on_uploadButton_clicked()
 {
+    if (mUploadDash >= 0) {
+        runOnDash();
+        return;
+    }
+
     QProgressDialog dialog(tr("Erasing..."), tr("Cancel"), 0, 0, this);
     dialog.setWindowModality(Qt::WindowModal);
     dialog.show();
 
-    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(ui->fileTabs->currentIndex()));
-
-    QString codeStr = "";
-    QString editorPath = QDir::currentPath();
-
-    if (e == nullptr) {
-        mVesc->emitMessageDialog(
-            tr("No tab is open"),
-            tr(""),
-            false);
-        return;
-    }
-
-    codeStr = e->contentAsText();
-    QFileInfo fi(e->fileNow());
-    if (fi.exists()) {
-        editorPath = fi.canonicalPath();
-    }
-
-    QSettings set;
-    VByteArray vb = mLoader.lispPackImports(
-        codeStr, editorPath, set.value("reduceLisp", false).toBool());
-    if (mLoader.lispCompileOnUpload() && !vb.isEmpty()) {
-        vb = mLoader.lispCompile(vb);
-    }
+    VByteArray vb = uploadCode(mLoader.lispCompileOnUpload());
     if (vb.isEmpty() || !mLoader.lispCheckSize(vb.size())) {
         return;
     }
@@ -868,9 +1149,9 @@ void PageLisp::on_rescaleButton_clicked()
 
 void PageLisp::on_helpButton_clicked()
 {
-    QFile file("://res/LispBM/editor.md");
-    file.open(QIODevice::ReadOnly);
-    HelpDialog::showHelp(this, "VESC Tool Script Editor", Utility::md2html(QString::fromUtf8(file.readAll())));
+    if (auto p = HelpPanel::find()) {
+        p->showPage("doc:/lispbm/README.md");
+    }
 }
 
 void PageLisp::on_docButton_clicked()
@@ -878,20 +1159,94 @@ void PageLisp::on_docButton_clicked()
     auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
     if (e) {
         if (auto c = qobject_cast<QLispCompleter*>(e->codeEditor()->completer())) {
-            c->showDocAtCursor();
+            c->showDocAtCursor(e->codeEditor());
         }
     }
 }
 
 void PageLisp::on_replEdit_returnPressed()
 {
-    mVesc->commands()->lispSendReplCmd(ui->replEdit->text());
+    if (ui->simulateBox->isChecked()) {
+        simulate(ui->replEdit->text(), INT_MAX);
+    } else {
+        evalCode(ui->replEdit->text(), false);
+    }
     ui->replEdit->clear();
+}
+
+// Shows where what is typed runs
+void PageLisp::updateReplPrompt()
+{
+    const bool simulation = ui->simulateBox->isChecked();
+    const QString dash = VirtualVesc::dashNames().value(mUploadDash);
+    ui->replPromptLabel->setText(simulation ? "sim>" : dash + ">");
+    ui->replEdit->setPlaceholderText(simulation ? tr("Type an expression for the simulation · ↑ ↓ history") :
+                                                  tr("Type an expression · ↑ ↓ history"));
+}
+
+void PageLisp::printNote(const QString &text)
+{
+    ui->debugEdit->queueConsoleText(QString("<span style=\"color:%1;\">%2</span><br>")
+                                    .arg(Utility::getAppHexColor("infoText"), text.toHtmlEscaped()), true);
+}
+
+// Runs an expression in a simulation, after what the file in the editor defines and prepares until setupEnd
+void PageLisp::simulate(const QString &expression, int setupEnd)
+{
+    if (expression.trimmed().isEmpty()) {
+        return;
+    }
+
+    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
+    const QString file = e ? e->codeEditor()->toPlainText() : QString();
+
+    ui->tabWidget->setCurrentWidget(ui->tab);
+    printNote(tr("Simulation: %1").arg(expression.simplified()));
+    if (LispParser::formsOf(expression).size() != 1) {
+        printNote(tr("This is not one expression. Do the brackets match?"));
+        return;
+    }
+    const QString setup = LispPart::setup(file, setupEnd);
+    if (setup.isEmpty() && !file.trimmed().isEmpty()) {
+        printNote(tr("The brackets of the file do not match, so it runs without what the file defines."));
+    }
+
+    mSimulation->stop();
+    if (!mSimulation->start(setup, {{"seconds", 5.0}}, expression, e ? e->importDir() : QDir::currentPath())) {
+        printNote(tr("The simulation could not start. An import was not found, or another simulation is running."));
+    }
+}
+
+void PageLisp::showSimulated(const LispTrial::Result &res)
+{
+    for (const auto &c: LispTrial::commands(res, 10)) {
+        printNote(tr("Sent: %1").arg(c));
+    }
+
+    if (!res.screen.isNull()) {
+        // Each picture needs a name of its own, as the console keeps the earlier ones
+        static int num = 0;
+        const QString name = "simulation:" + QString::number(num++);
+        auto doc = ui->debugEdit->document();
+        doc->addResource(QTextDocument::ImageResource, QUrl(name), res.screen);
+        // All of them would take a lot of memory after some hundred runs, so older ones become empty
+        QImage empty(1, 1, QImage::Format_ARGB32);
+        empty.fill(Qt::transparent);
+        doc->addResource(QTextDocument::ImageResource, QUrl("simulation:" + QString::number(num - 51)), empty);
+        ui->debugEdit->queueConsoleText("<img src=\"" + name + "\"><br>", true);
+    }
+
+    if (!res.ended) {
+        printNote(tr("Stopped after 5 seconds."));
+    }
+    if (res.incomplete) {
+        printNote(tr("The code uses functions that the simulation does not have, so a device can give another result."));
+    }
 }
 
 void PageLisp::on_replHelpButton_clicked()
 {
-    mVesc->commands()->lispSendReplCmd(":help");
+    evalCode(":help", false);
 }
 
 void PageLisp::on_streamButton_clicked()
@@ -900,21 +1255,9 @@ void PageLisp::on_streamButton_clicked()
     dialog.setWindowModality(Qt::WindowModal);
     dialog.show();
 
-    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(ui->fileTabs->currentIndex()));
-
-    QString codeStr = "";
-
-    if (e == nullptr) {
-        mVesc->emitMessageDialog(
-            tr("No tab is open"),
-            tr(""),
-            false);
-        return;
+    if (auto e = currentEditor()) {
+        mLoader.lispStreamString(e->contentAsText(), ui->streamModeBox->currentIndex());
     }
-
-    codeStr = e->contentAsText();
-
-    mLoader.lispStreamString(codeStr, ui->streamModeBox->currentIndex());
 }
 
 void PageLisp::on_recentFilterEdit_textChanged(const QString &filter)
@@ -929,44 +1272,18 @@ void PageLisp::on_recentFilterEdit_textChanged(const QString &filter)
     }
 }
 
-void PageLisp::on_exampleFilterEdit_textChanged(const QString &filter)
-{
-    for (int row = 0; row < ui->exampleList->count(); ++row) {
-        if (filter.isEmpty()) {
-            ui->exampleList->item(row)->setHidden(false);
-        } else {
-            ui->exampleList->item(row)->setHidden(!ui->exampleList->item(row)->text().
-                                                 contains(filter, Qt::CaseInsensitive));
-        }
-    }
-}
-
 void PageLisp::on_infoButton_clicked()
 {
-    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->widget(ui->fileTabs->currentIndex()));
-
-    QString codeStr = "";
-    QString editorPath = QDir::currentPath();
-
-    if (e == nullptr) {
-        mVesc->emitMessageDialog(
-            tr("No tab is open"),
-            tr(""),
-            false);
+    auto e = currentEditor();
+    if (!e) {
         return;
     }
 
-    codeStr = e->contentAsText();
-    QFileInfo fi(e->fileNow());
-    if (fi.exists()) {
-        editorPath = fi.canonicalPath();
+    const QByteArray plain = packCode(e, false);
+    if (plain.isEmpty()) {
+        return;
     }
-
-    VByteArray vbNoReduce = mLoader.lispPackImports(codeStr, editorPath, false);
-    VByteArray vbReduce = mLoader.lispPackImports(codeStr, editorPath, true);
-    VByteArray vbCompiled = mLoader.lispCompile(vbNoReduce);
-    VByteArray vbReduceCompiled = mLoader.lispCompile(vbReduce);
-    bool reduceEnabled = QSettings().value("reduceLisp", false).toBool();
+    const QByteArray reduced = packCode(e, true);
 
     QString html = HelpDialog::tableStyle() +
                    QString(
@@ -982,11 +1299,11 @@ void PageLisp::on_infoButton_clicked()
                        "imports that end with .lbm or .lisp are also reduced. "
                        "Both options can be enabled in the preferences, and bytecode is "
                        "only used when the firmware supports it."
-                       ).arg(vbNoReduce.size()).
-                   arg(vbReduce.size()).
-                   arg(vbCompiled.size()).
-                   arg(vbReduceCompiled.size()).
-                   arg(reduceEnabled ? tr("Yes") : tr("No")).
+                       ).arg(plain.size()).
+                   arg(reduced.size()).
+                   arg(mLoader.lispCompile(plain).size()).
+                   arg(mLoader.lispCompile(reduced).size()).
+                   arg(QSettings().value("reduceLisp", false).toBool() ? tr("Yes") : tr("No")).
                    arg(mLoader.lispCompileOnUpload() ? tr("Yes") : tr("No"));
 
     // Not the help panel, as this is about the open file rather than help
@@ -994,170 +1311,13 @@ void PageLisp::on_infoButton_clicked()
     d->exec();
 }
 
-void PageLisp::on_bytecodeButton_clicked()
+void PageLisp::on_checkButton_clicked()
 {
-    auto e = qobject_cast<ScriptEditor*>(ui->fileTabs->currentWidget());
-    if (e == nullptr) {
-        mVesc->emitMessageDialog(tr("No tab is open"), "", false);
-        return;
+    if (auto e = currentEditor()) {
+        // Not modal, so that the lines can be looked at in the editor with the dialog open
+        auto dialog = new LispProgramDialog(e, &mLoader, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog, &LispProgramDialog::lineTriggered, this, &PageLisp::showLine);
+        dialog->show();
     }
-
-    // Not modal, so that the lines can be looked at in the editor with the dialog open
-    auto dialog = new QDialog(this);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle(tr("Bytecode"));
-    dialog->resize(1000, 650);
-    auto layout = new QVBoxLayout(dialog);
-
-    auto summary = new QLabel;
-    summary->setWordWrap(true);
-    layout->addWidget(summary);
-
-    auto tree = new QTreeWidget;
-    tree->setHeaderLabels({tr("Function"), tr("Line"), tr("Result"), ""});
-    tree->setItemDelegateForColumn(3, new CellWidgetDelegate(tree));
-    // As the last column it would only get the space that is left, which can be less than the button
-    tree->header()->setStretchLastSection(false);
-
-    auto text = new QPlainTextEdit;
-    text->setReadOnly(true);
-    text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-
-    connect(tree, &QTreeWidget::currentItemChanged, text, [text](QTreeWidgetItem *item) {
-        text->setPlainText(item ? item->data(0, Qt::UserRole).toString() : "");
-    });
-
-    auto fill = [this, e = QPointer<ScriptEditor>(e), summary, tree]() {
-        if (!e) {
-            return false;
-        }
-
-        QFileInfo fi(e->fileNow());
-        auto path = fi.exists() ? fi.canonicalPath() : QDir::currentPath();
-        auto vb = mLoader.lispPackImports(e->contentAsText(), path, QSettings().value("reduceLisp", false).toBool());
-        if (vb.isEmpty()) {
-            return false;
-        }
-
-        // The functions come from the code without reduction, as the reduction moves the lines of the editor
-        QList<QPair<QString, LispBytecode>> units;
-        mLoader.lispCompile(mLoader.lispPackImports(e->contentAsText(), path, false), &units);
-        auto packed = mLoader.lispCompile(vb);
-        int compiled = 0, total = 0;
-        for (const auto &u: units) {
-            compiled += u.second.compiledNum();
-            total += u.second.functions.size();
-        }
-
-        summary->setText(tr("Compiled %1 of %2 function definitions, which makes the upload %3 bytes instead of %4. %5").
-                         arg(compiled).arg(total).arg(packed.size()).arg(vb.size()).
-                         arg(mLoader.lispBytecodeSupported() ?
-                                 tr("The firmware supports this bytecode version.") :
-                                 tr("The firmware does not support this bytecode version, so the code is uploaded uncompiled.")));
-
-        // Package imports are not files, so their lines cannot be shown
-        QHash<QString, QString> importFiles;
-        for (const auto &line: e->contentAsText().split("\n")) {
-            QString importPath, tag;
-            bool isInvalid;
-            if (mLoader.getImportFromLine(line, importPath, tag, isInvalid) && !isInvalid) {
-                QFileInfo f(path + "/" + importPath);
-                if (!f.exists()) {
-                    f = QFileInfo(importPath);
-                }
-                if (f.exists()) {
-                    importFiles[tag] = f.canonicalFilePath();
-                }
-            }
-        }
-
-        tree->clear();
-        QSize cell;
-        for (const auto &[name, bc]: units) {
-            auto unit = new QTreeWidgetItem(tree, {name, "", bc.error.isEmpty() ?
-                                                   tr("%1 of %2 compiled").arg(bc.compiledNum()).arg(bc.functions.size()) :
-                                                   tr("Not compiled")});
-            unit->setData(0, Qt::UserRole, bc.error.isEmpty() ? bc.lisp : bc.error);
-            unit->setExpanded(true);
-            for (const auto &f: bc.functions) {
-                auto item = new QTreeWidgetItem(unit, {f.name, QString::number(f.line),
-                                                       f.compiled ? tr("%1 bytes").arg(f.code.size()) : f.reason});
-                item->setData(0, Qt::UserRole, f.compiled ?
-                                  LispBytecode::disassemble(f.code) + "\nconsts: " + f.consts :
-                                  tr("Not compiled: %1\nAt line %2, column %3:\n\n%4").
-                                  arg(f.reason).arg(f.atLine).arg(f.atCol).arg(f.atSrc));
-                if (!f.compiled) {
-                    for (int i = 0;i < 3;i++) {
-                        item->setForeground(i, Utility::getAppQColor("red"));
-                    }
-                }
-
-                // The program is the tab itself, as it can be unsaved
-                bool isProgram = unit == tree->topLevelItem(0);
-                auto file = importFiles.value(name);
-                if (isProgram || !file.isEmpty()) {
-                    auto go = new QPushButton(tr("Go to line"));
-                    go->setAutoDefault(false);
-                    connect(go, &QPushButton::clicked, this, [this, editor = QPointer<ScriptEditor>(isProgram ? e.data() : nullptr),
-                            isProgram, file, line = f.line]() {
-                        if (!isProgram || editor) {
-                            showLine(editor, file, line);
-                        }
-                    });
-                    tree->setItemWidget(item, 3, go);
-                    // Its size is only known once the style sheet is applied. The cell has room for the gap.
-                    go->ensurePolished();
-                    cell = go->sizeHint() + QSize(4, 4);
-                }
-            }
-        }
-        // Every row, also those without a button, gets the height of the ones with
-        if (cell.isValid()) {
-            for (QTreeWidgetItemIterator it(tree); *it; ++it) {
-                (*it)->setSizeHint(3, cell);
-            }
-        }
-        for (int i = 0;i < 4;i++) {
-            tree->resizeColumnToContents(i);
-        }
-        return true;
-    };
-
-    if (!fill()) {
-        delete dialog;
-        return;
-    }
-    tree->setCurrentItem(tree->topLevelItem(0));
-
-    auto splitter = new QSplitter;
-    splitter->addWidget(tree);
-    splitter->addWidget(text);
-    splitter->setSizes({500, 500});
-    layout->addWidget(splitter, 1);
-
-    auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
-    auto refresh = buttons->addButton(tr("Refresh"), QDialogButtonBox::ActionRole);
-    refresh->setAutoDefault(false);
-    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-    connect(refresh, &QPushButton::clicked, dialog, [fill, tree, text]() {
-        auto cur = tree->currentIndex();
-        bool isUnit = !cur.parent().isValid();
-        int unitRow = isUnit ? cur.row() : cur.parent().row();
-        int treeScroll = tree->verticalScrollBar()->value();
-        int textScroll = text->verticalScrollBar()->value();
-
-        if (!fill()) {
-            return;
-        }
-
-        // The same row is selected again, as long as the functions stayed the same
-        auto unit = tree->topLevelItem(unitRow);
-        auto item = unit && !isUnit ? unit->child(cur.row()) : unit;
-        tree->setCurrentItem(item ? item : tree->topLevelItem(0));
-        tree->verticalScrollBar()->setValue(treeScroll);
-        text->verticalScrollBar()->setValue(textScroll);
-    });
-    layout->addWidget(buttons);
-
-    dialog->show();
 }

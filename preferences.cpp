@@ -19,32 +19,41 @@
 
 #include "preferences.h"
 #include "ui_preferences.h"
-#include <QDebug>
-#include <cmath>
+#include <QAbstractSpinBox>
+#include <QCloseEvent>
+#include <QComboBox>
 #include <QFileDialog>
+#include <QPushButton>
+#include <QScrollArea>
+#include "lisptools/lisptrial.h"
+#include "llm/llm.h"
 #include "utility.h"
+#include "widgets/cachemanager.h"
+#include "widgets/helplog.h"
+#include "widgets/logfiles.h"
+#include "widgets/spelling.h"
 
 // Default poll rates in Hz of realtime data, app data, IMU data and BMS data
 static const double pollDefaults[] = {50.0, 50.0, 50.0, 10.0};
+
+static Preferences *sWindow = nullptr;
 
 Preferences::Preferences(QWidget *parent) :
     QDialog(parent),
     ui(new Ui::Preferences)
 {
     mVesc = nullptr;
+    sWindow = this;
 
     ui->setupUi(this);
+    ui->sectionList->setProperty("sections", true);
+    ui->sectionList->setIconSize(QSize(18, 18));
 
     ui->pollRestoreButton->setIcon(Utility::getIcon("icons/Restart-96.png"));
     ui->pathScriptInputChooseButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
     ui->pathRtLogChooseButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
     ui->pathScriptOutputChooseButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
     ui->pathLocalLogChooseButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
-    ui->estopNoteIcon->setPixmap(Utility::getIcon("icons/About-96.png"));
-    ui->pollNoteIcon->setPixmap(Utility::getIcon("icons/About-96.png"));
-    ui->pollNoteLabel->setText(tr("Each rate can be set from %1 to %2 Hz. Defaults: RT %3, App %4, IMU %5, BMS %6 Hz.").
-                               arg(ui->pollRtDataBox->minimum()).arg(ui->pollRtDataBox->maximum()).
-                               arg(pollDefaults[0]).arg(pollDefaults[1]).arg(pollDefaults[2]).arg(pollDefaults[3]));
 
     ui->uiScaleBox->setValue(mSettings.value("app_scale_factor", 1.0).toDouble());
     ui->uiPlotWidthBox->setValue(mSettings.value("plot_line_width",4.0).toDouble());
@@ -65,19 +74,142 @@ Preferences::Preferences(QWidget *parent) :
     ui->reconnectCanBox->setChecked(mSettings.value("reconnectLastCan", true).toBool());
     ui->reduceLispBox->setChecked(mSettings.value("reduceLisp", false).toBool());
     ui->compileLispBox->setChecked(mSettings.value("compileLisp", true).toBool());
+    ui->checkLispBox->setChecked(mSettings.value("scripting/checkLisp", true).toBool());
+    ui->runButtonBox->setChecked(mSettings.value("scripting/runButton", true).toBool());
+    ui->runButtonBox->setVisible(LispTrial::isAvailable());
+    ui->runButtonHint->setVisible(LispTrial::isAvailable());
+    ui->lispServerBox->setChecked(mSettings.value("scripting/lispServer", false).toBool());
+    ui->lispServerPortBox->setValue(mSettings.value("scripting/lispServerPort", 65103).toInt());
     ui->replMaxLineBox->setValue(mSettings.value("scripting/replMaxLines", 5000).toInt());
 
-    connect(ui->tabWidget, &QTabWidget::currentChanged, this, [this] {
-        QTimer::singleShot(0, this, &Preferences::fitToTab);
+    ui->spellingBox->addItem(tr("Off"), Spelling::NoCheck);
+    ui->spellingBox->addItem(tr("Dictionary"), Spelling::WithDictionary);
+    if (Llm::isBuilt()) {
+        ui->spellingBox->addItem(tr("Dictionary and Language Model"), Spelling::WithModel);
+        ui->spellingHint->setText(ui->spellingHint->text() + " " +
+                                  tr("The language model finds mistakes in the grammar too. It is only used while it runs, "
+                                     "and when it is on a server the comments are sent there."));
+    }
+    // Without the model its choice is the dictionary
+    ui->spellingBox->setCurrentIndex(qMin(int(Spelling::mode()), ui->spellingBox->count() - 1));
+    connect(ui->spellingBox, QOverload<int>::of(&QComboBox::activated), this, [this]() {
+        Spelling::setMode(Spelling::Mode(ui->spellingBox->currentData().toInt()));
     });
+
+    ui->feedbackLayout->addWidget(new LogFiles(tr("Help"), []() { return HelpLog::files(HelpLog::ending); },
+                                               tr("Export as Text..."),
+                                               QOverload<QWidget*, QString*>::of(&HelpLog::exportText)));
+
+    if (auto log = Llm::newLogGroup()) {
+        ui->feedbackPageLayout->insertWidget(1, log);
+    }
+
+    connect(ui->sectionList, &QListWidget::currentRowChanged, this, &Preferences::showPage);
+    connect(ui->closeButton, &QPushButton::clicked, this, &Preferences::close);
+    // The pages from the layout file leave the stack for one of these, so that the rows of both are the same
+    setPage(addPage(Interface, tr("Interface"), "icons/Fit to Screen-96.png"), ui->interfacePage);
+    setPage(addPage(Connection, tr("Connection"), "icons/Connected-96.png"), ui->connectionPage);
+    setPage(addPage(Folders, tr("Folders"), "icons/Open Folder-96.png"), ui->foldersPage);
+    setPage(addPage(Scripting, tr("Scripting"), "icons/Console-96.png"), ui->scriptingPage);
+    if (Llm::isBuilt()) {
+        addPage(LanguageModel, tr("Language Model"), "icons/Electronics-96.png", &Llm::newModelPage);
+        addPage(LispAssistant, tr("Lisp Assistant"), "icons/Wizard-96.png", &Llm::newAssistantPage);
+    }
+    setPage(addPage(Feedback, tr("Feedback and Logs"), "icons/icons8-edit-96.png"), ui->feedbackPage);
+    addPage(CachedFiles, tr("Cached Files"), "icons/Download-96.png", [this]() { return new CacheManager(mVesc); });
+    ui->sectionList->setFixedWidth(ui->sectionList->sizeHintForColumn(0) + 2 * ui->sectionList->frameWidth());
 
     saveSettingsChanged();
 }
 
 Preferences::~Preferences()
 {
+    sWindow = nullptr;
     saveSettingsChanged();
     delete ui;
+}
+
+void Preferences::showWindow()
+{
+    if (sWindow) {
+        if (sWindow->ui->sectionList->currentRow() < 0) {
+            sWindow->ui->sectionList->setCurrentRow(0);
+        }
+        sWindow->show();
+        sWindow->raise();
+        sWindow->activateWindow();
+    }
+}
+
+void Preferences::showSection(Section section)
+{
+    if (sWindow) {
+        auto list = sWindow->ui->sectionList;
+        for (int i = 0;i < list->count();i++) {
+            if (list->item(i)->data(Qt::UserRole).toInt() == section) {
+                list->setCurrentRow(i);
+            }
+        }
+    }
+    showWindow();
+}
+
+// A page scrolls when it is higher than the window, so that every section can be opened in a window of any size
+QScrollArea *Preferences::addPage(Section section, const QString &name, const QString &icon)
+{
+    // Without one for it, the icon of the open section gets the tint of a selection
+    QIcon plain = Utility::getIcon(icon);
+    plain.addPixmap(plain.pixmap(ui->sectionList->iconSize(), devicePixelRatio()), QIcon::Selected);
+    auto item = new QListWidgetItem(plain, name, ui->sectionList);
+    item->setData(Qt::UserRole, section);
+    auto area = new QScrollArea;
+    area->setWidgetResizable(true);
+    area->setFrameShape(QFrame::NoFrame);
+    area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ui->pages->addWidget(area);
+    return area;
+}
+
+void Preferences::addPage(Section section, const QString &name, const QString &icon, const std::function<QWidget*()> &newPage)
+{
+    addPage(section, name, icon);
+    mNewPage.insert(ui->sectionList->count() - 1, newPage);
+}
+
+void Preferences::setPage(QScrollArea *area, QWidget *page)
+{
+    area->setWidget(page);
+    page->show();
+    // Enter in a field is for the field. Without a default button it does not press one.
+    for (auto button: page->findChildren<QPushButton*>()) {
+        button->setAutoDefault(false);
+    }
+    // The wheel scrolls the page, and only changes a value after a click on it
+    for (auto w: page->findChildren<QWidget*>()) {
+        if (qobject_cast<QAbstractSpinBox*>(w) || qobject_cast<QComboBox*>(w)) {
+            w->setFocusPolicy(Qt::StrongFocus);
+            w->installEventFilter(this);
+        }
+    }
+}
+
+void Preferences::showPage(int row)
+{
+    auto area = qobject_cast<QScrollArea*>(ui->pages->widget(row));
+    if (mNewPage.contains(row)) {
+        setPage(area, mNewPage.take(row)());
+    }
+    ui->pages->setCurrentWidget(area);
+    ui->titleLabel->setText(ui->sectionList->item(row)->text());
+}
+
+bool Preferences::eventFilter(QObject *object, QEvent *event)
+{
+    if (event->type() == QEvent::Wheel && !static_cast<QWidget*>(object)->hasFocus()) {
+        event->ignore();
+        return true;
+    }
+    return QDialog::eventFilter(object, event);
 }
 
 VescInterface *Preferences::vesc() const
@@ -115,6 +247,7 @@ void Preferences::closeEvent(QCloseEvent *event)
     }
 
     saveSettingsChanged();
+    emit settingsSaved();
     event->accept();
 }
 
@@ -132,25 +265,7 @@ void Preferences::showEvent(QShowEvent *event)
         ui->showFwUpdateBox->setChecked(mVesc->showFwUpdateAvailable());
     }
 
-    QTimer::singleShot(0, this, &Preferences::fitToTab);
-    event->accept();
-}
-
-void Preferences::fitToTab()
-{
-    // The dialog takes the height of the open tab, so that a short tab does not leave an empty window
-    QWidget *page = ui->tabWidget->currentWidget();
-    for (int i = 0;i < ui->tabWidget->count();i++) {
-        ui->tabWidget->widget(i)->setSizePolicy(QSizePolicy::Preferred,
-                                                ui->tabWidget->widget(i) == page ?
-                                                    QSizePolicy::Preferred : QSizePolicy::Ignored);
-    }
-    ui->tabWidget->updateGeometry();
-    layout()->activate();
-
-    int pageHeight = page->hasHeightForWidth() ?
-                page->heightForWidth(page->width()) : page->minimumSizeHint().height();
-    resize(width(), height() - page->height() + pageHeight);
+    QDialog::showEvent(event);
 }
 
 void Preferences::on_uiScaleBox_valueChanged(double arg1)
@@ -263,10 +378,6 @@ void Preferences::on_themeBox_currentIndexChanged(int index)
     Utility::setDarkMode(index % 2 == 0);
 }
 
-void Preferences::on_okButton_clicked(){
-    close();
-}
-
 void Preferences::saveSettingsChanged()
 {
     mLastScaling = mSettings.value("app_scale_factor", 1.0).toDouble();
@@ -276,6 +387,10 @@ void Preferences::saveSettingsChanged()
     mSettings.setValue("reconnectLastCan", ui->reconnectCanBox->isChecked());
     mSettings.setValue("reduceLisp", ui->reduceLispBox->isChecked());
     mSettings.setValue("compileLisp", ui->compileLispBox->isChecked());
+    mSettings.setValue("scripting/checkLisp", ui->checkLispBox->isChecked());
+    mSettings.setValue("scripting/runButton", ui->runButtonBox->isChecked());
+    mSettings.setValue("scripting/lispServer", ui->lispServerBox->isChecked());
+    mSettings.setValue("scripting/lispServerPort", ui->lispServerPortBox->value());
     mSettings.setValue("scripting/replMaxLines", ui->replMaxLineBox->value());
 
     mSettings.sync();

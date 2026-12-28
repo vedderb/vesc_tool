@@ -37,10 +37,12 @@
 #include "widgets/experimentplot.h"
 #include "widgets/helpdialog.h"
 #include "widgets/motorcalculator.h"
+#include "llm/llm.h"
 #include "widgets/helppanel.h"
-#include "widgets/cachemanager.h"
 #include "widgets/scripteditor.h"
 #include "utility.h"
+#include "docarchive.h"
+#include <QLocale>
 #include "widgets/paramdialog.h"
 #include "widgets/paramtable.h"
 #include "widgets/searchbox.h"
@@ -199,8 +201,8 @@ MainWindow::MainWindow(QWidget *parent) :
     ui->actionLaunchMobileTool->setIcon(Utility::getIcon("icons/v_icon-96.png"));
     ui->actionLaunchBoardConfigurator->setIcon(Utility::getIcon("icons/v_icon-96.png"));
     ui->actionRestartLispBM->setIcon(Utility::getIcon("icons/Refresh-96.png"));
-    ui->actionRemoveDownloadedConfigs->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->actionCachedFiles->setIcon(Utility::getIcon("icons/Download-96.png"));
+    ui->actionUpdateDocumentation->setIcon(Utility::getIcon("icons/Download-96.png"));
 
     QIcon mycon = QIcon(Utility::getIcon("icons/keys_off.png"));
     mycon.addPixmap(Utility::getIcon("icons/keys_on.png"), QIcon::Normal, QIcon::On);
@@ -240,6 +242,7 @@ MainWindow::MainWindow(QWidget *parent) :
     mVesc = new VescInterface(this);
     mPreferences = new Preferences(this);
     mPreferences->setVesc(mVesc);
+    connect(mVesc, &VescInterface::cachedFileRemoved, this, &MainWindow::cachedFileRemoved);
     mPollManager.setVesc(mVesc);
 
     mStatusInfoTime = 0;
@@ -303,7 +306,11 @@ MainWindow::MainWindow(QWidget *parent) :
     alignNumbers(ui->dutyBox, ui->currentBox);
     alignNumbers(ui->posBox, ui->speedBox);
 
-    auto helpPanel = new HelpPanel(this);
+    ui->actionLanguageModel->setVisible(Llm::isBuilt());
+
+    auto helpPanel = Llm::newHelpPanel(this);
+    helpPanel->setVesc(mVesc);
+    connect(helpPanel, &HelpPanel::updateRequested, ui->actionUpdateDocumentation, &QAction::trigger);
     addDockWidget(Qt::RightDockWidgetArea, helpPanel);
     helpPanel->hide();
     helpPanel->toggleViewAction()->setObjectName("actionHelpPanel");
@@ -1415,6 +1422,9 @@ void MainWindow::timerSlot()
         }
 
         has_run_start_checks = true;
+        if (mPageLisp->openUnsavedCode()) {
+            showPage("LispBM Scripting");
+        }
         checkUdev();
         Utility::checkVersion(mVesc);
     }
@@ -1734,7 +1744,8 @@ void MainWindow::on_actionLoadAppconfXml_triggered()
 
 void MainWindow::on_actionExit_triggered()
 {
-    qApp->exit();
+    // Closes the windows first, which asks about code that is not saved
+    qApp->quit();
 }
 
 #ifndef Q_OS_IOS
@@ -1762,11 +1773,7 @@ void MainWindow::on_actionAbout_triggered()
 
 void MainWindow::on_actionLibrariesUsed_triggered()
 {
-    QMessageBox::about(this, "Libraries Used",
-                       tr("<b>Icons<br>"
-                          "<a href=\"https://icons8.com/\">https://icons8.com/</a><br><br>"
-                          "<b>Plotting<br>"
-                          "<a href=\"http://qcustomplot.com/\">http://qcustomplot.com/</a>"));
+    HelpDialog::showHelp(this, tr("Libraries Used"), Utility::librariesText());
 }
 
 void MainWindow::on_dutyButton_clicked()
@@ -2082,7 +2089,8 @@ void MainWindow::reloadPages()
         widget->deleteLater();
     }
 
-    mPageWelcome = new PageWelcome(this);
+    // The pages are made in the widget that they belong to, as moving them there would style all of their widgets again
+    mPageWelcome = new PageWelcome(ui->pageWidget);
     mPageWelcome->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageWelcome);
     QString theme = Utility::getThemePath();
@@ -2114,148 +2122,148 @@ void MainWindow::reloadPages()
         mScrim->setVisible(open);
     });
 
-    mPageConnection = new PageConnection(this);
+    mPageConnection = new PageConnection(ui->pageWidget);
     mPageConnection->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageConnection);
     addPageItem(tr("Connection"),  theme + "icons/Connected-96.png", "", true);
 
-    mPageFirmware = new PageFirmware(this);
+    mPageFirmware = new PageFirmware(ui->pageWidget);
     mPageFirmware->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageFirmware);
     addPageItem(tr("Firmware"),  theme + "icons/Electronics-96.png", "", true);
 
-    mPagePackage = new PageVescPackage(this);
+    mPagePackage = new PageVescPackage(ui->pageWidget);
     mPagePackage->setVesc(mVesc);
     ui->pageWidget->addWidget(mPagePackage);
     addPageItem(tr("VESC Packages"),  theme + "icons/Package-96.png", "", true);
 
-    mPageMotorSettings = new PageMotorSettings(this);
+    mPageMotorSettings = new PageMotorSettings(ui->pageWidget);
     mPageMotorSettings->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageMotorSettings);
     addPageItem(tr("Motor Settings"),  theme + "icons/motor.png", "", true);
     mPageNameIdList.insert("motor", ui->pageList->count() - 1);
     connect(mPageMotorSettings, &PageMotorSettings::startFocWizard, this, startFocWizard);
 
-    mPageMotor = new PageMotor(this);
+    mPageMotor = new PageMotor(ui->pageWidget);
     mPageMotor->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageMotor);
     addPageItem(tr("General"),  theme + "icons/Horizontal Settings Mixer-96.png",
                 theme + "icons/mcconf.png", false, true);
     mPageNameIdList.insert("motor_general", ui->pageList->count() - 1);
 
-    mPageBldc = new PageBldc(this);
+    mPageBldc = new PageBldc(ui->pageWidget);
     mPageBldc->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageBldc);
     addPageItem(tr("BLDC"),  theme + "icons/bldc.png",
                 theme + "icons/mcconf.png", false, true);
     mPageNameIdList.insert("motor_bldc", ui->pageList->count() - 1);
 
-    mPageDc = new PageDc(this);
+    mPageDc = new PageDc(ui->pageWidget);
     mPageDc->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageDc);
     addPageItem(tr("DC"),  theme + "icons/Car Battery-96.png",
                 theme + "icons/mcconf.png", false, true);
     mPageNameIdList.insert("motor_dc", ui->pageList->count() - 1);
 
-    mPageFoc = new PageFoc(this);
+    mPageFoc = new PageFoc(ui->pageWidget);
     mPageFoc->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageFoc);
     addPageItem(tr("FOC"),  theme + "icons/3ph_sine.png",
                 theme + "icons/mcconf.png", false, true);
     mPageNameIdList.insert("motor_foc", ui->pageList->count() - 1);
 
-    mPageGpd = new PageGPD(this);
+    mPageGpd = new PageGPD(ui->pageWidget);
     mPageGpd->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageGpd);
     addPageItem(tr("GPDrive"),  theme + "icons/3ph_sine.png",
                 theme + "icons/mcconf.png", false, true);
     mPageNameIdList.insert("motor_gpdrive", ui->pageList->count() - 1);
 
-    mPageControllers = new PageControllers(this);
+    mPageControllers = new PageControllers(ui->pageWidget);
     mPageControllers->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageControllers);
     addPageItem(tr("PID Controllers"),  theme + "icons/Speed-96.png",
                 theme + "icons/mcconf.png", false, true);
     mPageNameIdList.insert("motor_pid", ui->pageList->count() - 1);
 
-    mPageMotorInfo = new PageMotorInfo(this);
+    mPageMotorInfo = new PageMotorInfo(ui->pageWidget);
     mPageMotorInfo->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageMotorInfo);
     addPageItem(tr("Additional Info"),  theme + "icons/About-96.png",
                 theme + "icons/mcconf.png", false, true);
     mPageNameIdList.insert("motor_additional_info", ui->pageList->count() - 1);
 
-    mPageExperiments = new PageExperiments(this);
+    mPageExperiments = new PageExperiments(ui->pageWidget);
     mPageExperiments->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageExperiments);
     addPageItem(tr("Experiments"),  theme + "icons/Calculator-96.png",
                 theme + "icons/mcconf.png", false, true);
     mPageNameIdList.insert("motor_experiments", ui->pageList->count() - 1);
 
-    mPageAppSettings = new PageAppSettings(this);
+    mPageAppSettings = new PageAppSettings(ui->pageWidget);
     mPageAppSettings->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageAppSettings);
     addPageItem(tr("App Settings"),  theme + "icons/Outgoing Data-96.png", "", true);
     mPageNameIdList.insert("app", ui->pageList->count() - 1);
     connect(mPageAppSettings, &PageAppSettings::startAppWizard, this, startAppWizard);
 
-    mPageAppGeneral = new PageAppGeneral(this);
+    mPageAppGeneral = new PageAppGeneral(ui->pageWidget);
     mPageAppGeneral->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageAppGeneral);
     addPageItem(tr("General"),  theme + "icons/Horizontal Settings Mixer-96.png",
                 theme + "icons/appconf.png", false, true);
     mPageNameIdList.insert("app_general", ui->pageList->count() - 1);
 
-    mPageAppPpm = new PageAppPpm(this);
+    mPageAppPpm = new PageAppPpm(ui->pageWidget);
     mPageAppPpm->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageAppPpm);
     addPageItem(tr("PPM"),  theme + "icons/Controller-96.png",
                 theme + "icons/appconf.png", false, true);
     mPageNameIdList.insert("app_ppm", ui->pageList->count() - 1);
 
-    mPageAppAdc = new PageAppAdc(this);
+    mPageAppAdc = new PageAppAdc(ui->pageWidget);
     mPageAppAdc->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageAppAdc);
     addPageItem(tr("ADC"),  theme + "icons/Potentiometer-96.png",
                 theme + "icons/appconf.png", false, true);
     mPageNameIdList.insert("app_adc", ui->pageList->count() - 1);
 
-    mPageAppUart = new PageAppUart(this);
+    mPageAppUart = new PageAppUart(ui->pageWidget);
     mPageAppUart->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageAppUart);
     addPageItem(tr("UART"),  theme + "icons/Rs 232 Male-96.png",
                 theme + "icons/appconf.png", false, true);
     mPageNameIdList.insert("app_uart", ui->pageList->count() - 1);
 
-    mPageAppNunchuk = new PageAppNunchuk(this);
+    mPageAppNunchuk = new PageAppNunchuk(ui->pageWidget);
     mPageAppNunchuk->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageAppNunchuk);
     addPageItem(tr("VESC Remote"),  theme + "icons/icons8-fantasy-96.png",
                 theme + "icons/appconf.png", false, true);
     mPageNameIdList.insert("app_vescremote", ui->pageList->count() - 1);
 
-    mPageAppNrf = new PageAppNrf(this);
+    mPageAppNrf = new PageAppNrf(ui->pageWidget);
     mPageAppNrf->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageAppNrf);
     addPageItem(tr("Nrf"),  theme + "icons/Online-96.png",
                 theme + "icons/appconf.png", false, true);
     mPageNameIdList.insert("app_nrf", ui->pageList->count() - 1);
 
-    mPageAppPas = new PageAppPas(this);
+    mPageAppPas = new PageAppPas(ui->pageWidget);
     mPageAppPas->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageAppPas);
     addPageItem(tr("PAS"),  theme + "icons/icons8-fantasy-96.png",
                 theme + "icons/appconf.png", false, true);
     mPageNameIdList.insert("app_pas", ui->pageList->count() - 1);
 
-    mPageAppImu = new PageAppImu(this);
+    mPageAppImu = new PageAppImu(ui->pageWidget);
     mPageAppImu->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageAppImu);
     addPageItem(tr("IMU"),  theme + "icons/Gyroscope-96.png",
                 theme + "icons/appconf.png", false, true);
     mPageNameIdList.insert("app_imu", ui->pageList->count() - 1);
 
-    mPageCustomConfig0 = new PageCustomConfig(this);
+    mPageCustomConfig0 = new PageCustomConfig(ui->pageWidget);
     mPageCustomConfig0->setVesc(mVesc);
     mPageCustomConfig0->setConfNum(0);
     ui->pageWidget->addWidget(mPageCustomConfig0);
@@ -2263,7 +2271,7 @@ void MainWindow::reloadPages()
     mPageNameIdList.insert("app_custom_config_0", ui->pageList->count() - 1);
     ui->pageList->item(ui->pageList->count() - 1)->setHidden(true);
 
-    mPageCustomConfig1 = new PageCustomConfig(this);
+    mPageCustomConfig1 = new PageCustomConfig(ui->pageWidget);
     mPageCustomConfig1->setVesc(mVesc);
     mPageCustomConfig1->setConfNum(1);
     ui->pageWidget->addWidget(mPageCustomConfig1);
@@ -2271,7 +2279,7 @@ void MainWindow::reloadPages()
     mPageNameIdList.insert("app_custom_config_1", ui->pageList->count() - 1);
     ui->pageList->item(ui->pageList->count() - 1)->setHidden(true);
 
-    mPageCustomConfig2 = new PageCustomConfig(this);
+    mPageCustomConfig2 = new PageCustomConfig(ui->pageWidget);
     mPageCustomConfig2->setVesc(mVesc);
     mPageCustomConfig2->setConfNum(2);
     ui->pageWidget->addWidget(mPageCustomConfig2);
@@ -2279,88 +2287,89 @@ void MainWindow::reloadPages()
     mPageNameIdList.insert("app_custom_config_2", ui->pageList->count() - 1);
     ui->pageList->item(ui->pageList->count() - 1)->setHidden(true);
 
-    mPageDataAnalysis = new PageDataAnalysis(this);
+    mPageDataAnalysis = new PageDataAnalysis(ui->pageWidget);
     mPageDataAnalysis->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageDataAnalysis);
     addPageItem(tr("Data Analysis"),  theme + "icons/Line Chart-96.png", "", true);
 
-    mPageRtData = new PageRtData(this);
+    mPageRtData = new PageRtData(ui->pageWidget);
     mPageRtData->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageRtData);
     addPageItem(tr("Realtime Data"),  theme + "icons/rt_off.png", "", false, true);
     mPageNameIdList.insert("data_rt", ui->pageList->count() - 1);
 
-    mPageSampledData = new PageSampledData(this);
+    mPageSampledData = new PageSampledData(ui->pageWidget);
     mPageSampledData->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageSampledData);
     addPageItem(tr("Sampled Data"),  theme + "icons/Line Chart-96.png", "", false, true);
     mPageNameIdList.insert("data_sampled", ui->pageList->count() - 1);
 
-    auto experimentPlot = new ExperimentPlot(this);
+    auto experimentPlot = new ExperimentPlot(ui->pageWidget);
     experimentPlot->setVesc(mVesc);
     ui->pageWidget->addWidget(experimentPlot);
     addPageItem(tr("Experiment Plot"),  theme + "icons/rt_off.png", "", false, true);
     mPageNameIdList.insert("data_experiment", ui->pageList->count() - 1);
 
-    mPageImu = new PageImu(this);
+    mPageImu = new PageImu(ui->pageWidget);
     mPageImu->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageImu);
     addPageItem(tr("IMU Data"),  theme + "icons/Gyroscope-96.png", "", false, true);
     mPageNameIdList.insert("data_imu", ui->pageList->count() - 1);
 
-    mPageBms = new PageBms(this);
+    mPageBms = new PageBms(ui->pageWidget);
     mPageBms->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageBms);
     addPageItem(tr("BMS Data"),  theme + "icons/icons8-battery-100.png", "", false, true);
     mPageNameIdList.insert("data_bms", ui->pageList->count() - 1);
 
-    mPageLogAnalysis = new PageLogAnalysis(this);
+    mPageLogAnalysis = new PageLogAnalysis(ui->pageWidget);
     mPageLogAnalysis->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageLogAnalysis);
     addPageItem(tr("Log Analysis"),  theme + "icons/Waypoint Map-96.png", "", false, true);
 
-    mPageMotorComparison = new PageMotorComparison(this);
+    mPageMotorComparison = new PageMotorComparison(ui->pageWidget);
     mPageMotorComparison->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageMotorComparison);
     addPageItem(tr("Motor Analysis"),  theme + "icons/motor.png", "", false, true);
     mPageNameIdList.insert("motor_comparison", ui->pageList->count() - 1);
 
-    QWidget *devTools = new QWidget(this);
+    QWidget *devTools = new QWidget(ui->pageWidget);
     mDevToolsText = new VTextBrowser;
     Utility::setToolDescription(mDevToolsText, "dev_tools_description");
     (new QVBoxLayout(devTools))->addWidget(mDevToolsText);
     ui->pageWidget->addWidget(devTools);
     addPageItem(tr("VESC Dev Tools"),  theme + "icons/v_icon-96.png", "", true);
 
-    mPageTerminal = new PageTerminal(this);
+    mPageTerminal = new PageTerminal(ui->pageWidget);
     mPageTerminal->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageTerminal);
     addPageItem("Terminal",  theme + "icons/Console-96.png", "", false, true);
 
-    mPageScripting = new PageScripting(this);
+    mPageScripting = new PageScripting(ui->pageWidget);
     mPageScripting->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageScripting);
     addPageItem("QML Scripting",  theme + "icons_textedit/Outdent-96.png", "", false, true);
 
-    mPageLisp = new PageLisp(this);
+    mPageLisp = new PageLisp(ui->pageWidget);
     mPageLisp->setVesc(mVesc);
+    connect(mPreferences, &Preferences::settingsSaved, mPageLisp, [this]() { mPageLisp->updateLispServer(true); });
     ui->pageWidget->addWidget(mPageLisp);
     addPageItem("LispBM Scripting",  theme + "icons_textedit/Outdent-96.png", "", false, true);
 
-    mPageCanAnalyzer = new PageCanAnalyzer(this);
+    mPageCanAnalyzer = new PageCanAnalyzer(ui->pageWidget);
     mPageCanAnalyzer->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageCanAnalyzer);
     addPageItem(tr("CAN Tools"),  theme + "icons/can_off.png", "", false, true);
 
-    mPageDisplayTool = new PageDisplayTool(this);
+    mPageDisplayTool = new PageDisplayTool(ui->pageWidget);
     ui->pageWidget->addWidget(mPageDisplayTool);
     addPageItem(tr("Display Tool"),  theme + "icons/Calculator-96.png", "", false, true);
 
-    mPageDebugPrint = new PageDebugPrint(this);
+    mPageDebugPrint = new PageDebugPrint(ui->pageWidget);
     ui->pageWidget->addWidget(mPageDebugPrint);
     addPageItem(tr("Debug Console"),  theme + "icons/Bug-96.png", "", false, true);
 
-    mPageEspProg = new PageEspProg(this);
+    mPageEspProg = new PageEspProg(ui->pageWidget);
     mPageEspProg->setVesc(mVesc);
     ui->pageWidget->addWidget(mPageEspProg);
     addPageItem(tr("ESP Programmer"),  theme + "icons/Electronics-96.png", "", true);
@@ -2588,12 +2597,17 @@ void MainWindow::on_actionParameterEditorAppconf_triggered()
 
 void MainWindow::on_actionPreferences_triggered()
 {
-    mPreferences->show();
+    Preferences::showWindow();
 }
 
 void MainWindow::on_actionMotorCalculator_triggered()
 {
     (new MotorCalculator(mVesc->mcConfig(), this))->show();
+}
+
+void MainWindow::on_actionLanguageModel_triggered()
+{
+    Preferences::showSection(Preferences::LanguageModel);
 }
 
 void MainWindow::on_actionParameterEditorInfo_triggered()
@@ -2703,17 +2717,17 @@ void MainWindow::on_actionWarrantyStatement_triggered()
 
 void MainWindow::on_actionVESCToolChangelog_triggered()
 {
-    HelpDialog::showHelp(this, "VESC® Tool Changelog", Utility::vescToolChangeLog());
+    HelpDialog::showChangelog(this, false);
 }
 
 void MainWindow::on_actionFirmwareChangelog_triggered()
 {
-    HelpDialog::showHelp(this, "Firmware Changelog", Utility::fwChangeLog());
+    HelpDialog::showChangelog(this, true);
 }
 
 void MainWindow::on_actionVESCProjectForums_triggered()
 {
-    QDesktopServices::openUrl(QUrl("http://vesc-project.com/forum"));
+    QDesktopServices::openUrl(QUrl("https://vesc-project.com/forum"));
 }
 
 void MainWindow::on_actionVESC_Discord_triggered()
@@ -2941,33 +2955,91 @@ void MainWindow::on_actionRestartLispBM_triggered()
     mVesc->commands()->lispSetRunning(1);
 }
 
-void MainWindow::on_actionRemoveDownloadedConfigs_triggered()
+// Everything that is shown from the documentation
+void MainWindow::reloadDocumentation()
 {
-    mVesc->removeDownloadedConfigs();
+    findChild<HelpPanel*>()->knowledgeBase()->reloadDocs();
+    mPageLisp->loadExamples();
+    mPageScripting->loadExamples();
+
+    // Reloading deletes the completer popups, which are top level widgets too, so collect the editors first
+    QList<ScriptEditor*> editors;
+    for (auto w: QApplication::topLevelWidgets()) {
+        editors.append(w->findChildren<ScriptEditor*>());
+    }
+    for (auto editor: editors) {
+        editor->reloadLispDocs();
+    }
+}
+
+void MainWindow::on_actionUpdateDocumentation_triggered()
+{
+    // GitHub does not always say how much there is to download
+    QProgressDialog dialog(tr("Downloading documentation..."), tr("Cancel"), 0, 0, this);
+    dialog.setWindowModality(Qt::WindowModal);
+    dialog.setAutoReset(false);
+    dialog.show();
+    auto progress = [&dialog](qint64 received, qint64 size) {
+        if (received > 100000 && !dialog.wasCanceled()) {
+            dialog.setMaximum(size > 0 ? int(size / 1000) : 0);
+            dialog.setValue(int(received / 1000));
+            dialog.setLabelText(tr("Downloading documentation: %1 MB").arg(double(received) / 1e6, 0, 'f', 1));
+        }
+        return !dialog.wasCanceled();
+    };
+
+    ui->actionUpdateDocumentation->setEnabled(false);
+    const QString before = DocArchive::version().commit;
+    const QString error = DocArchive::download(progress);
+    bool online = false;
+    if (!dialog.wasCanceled()) {
+        dialog.setMaximum(0);
+        dialog.setLabelText(tr("Downloading the FAQ of VESC Labs..."));
+        online = findChild<HelpPanel*>()->knowledgeBase()->update([&dialog]() { return !dialog.wasCanceled(); });
+    }
+    const bool isCanceled = dialog.wasCanceled();
+    dialog.hide();
+    ui->actionUpdateDocumentation->setEnabled(true);
+
+    const auto now = DocArchive::version();
+    if (now.commit != before) {
+        reloadDocumentation();
+    }
+    if (isCanceled) {
+        return;
+    }
+
+    const QString date = QLocale().toString(now.date.toLocalTime().date(), QLocale::ShortFormat);
+    QStringList text;
+    if (!error.isEmpty() && !now.isValid()) {
+        text.append(tr("The documentation could not be downloaded: %1.").arg(error));
+    } else if (!error.isEmpty()) {
+        text.append(tr("The documentation could not be updated: %1. It is still the one from %2.").arg(error, date));
+    } else if (now.commit != before) {
+        text.append(tr("The documentation is updated to the one from %1.").arg(date));
+    } else {
+        text.append(tr("The documentation is up to date. It is from %1.").arg(date));
+    }
+    text.append(online ? tr("The FAQ of VESC Labs is up to date.") :
+                         tr("The FAQ of VESC Labs could not be downloaded from vesclabs.com."));
+    mVesc->emitMessageDialog(tr("Update Documentation"), text.join("<br><br>"), error.isEmpty() && online);
 }
 
 void MainWindow::on_actionCachedFiles_triggered()
 {
-    CacheManager dialog(mVesc, this);
-    auto conn = connect(mVesc, &VescInterface::cachedFileRemoved, this, [this](const QString &name) {
-        if (name.startsWith("res_fw")) {
-            mPageFirmware->reloadLatest(false);
-            mPageFirmware->reloadArchive(false);
-        } else if (name == "vesc_pkg_all.rcc") {
-            mPagePackage->reloadArchive();
-        } else if (name == "knowledge_base") {
-            findChild<HelpPanel*>()->knowledgeBase()->clear();
-        } else if (name == "lispbm_doc") {
-            // Reloading deletes the completer popups, which are top level widgets too, so collect the editors first
-            QList<ScriptEditor*> editors;
-            for (auto w: QApplication::topLevelWidgets()) {
-                editors.append(w->findChildren<ScriptEditor*>());
-            }
-            for (auto editor: editors) {
-                editor->reloadLispDocs();
-            }
-        }
-    });
-    dialog.exec();
-    disconnect(conn);
+    Preferences::showSection(Preferences::CachedFiles);
+}
+
+// What uses a file has to do without it
+void MainWindow::cachedFileRemoved(const QString &name)
+{
+    if (name == "vesc_pkg_all.rcc") {
+        mPagePackage->reloadArchive();
+    } else if (name == "knowledge_base") {
+        DocArchive::init();
+        findChild<HelpPanel*>()->knowledgeBase()->reload();
+    } else if (name == "documentation") {
+        DocArchive::init();
+        reloadDocumentation();
+    }
 }

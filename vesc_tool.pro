@@ -164,6 +164,15 @@ android: {
     QMAKE_SUBSTITUTES += manifest
 
     SOURCES += android/ridebridge.cpp
+
+    # Qt does not come with the OpenSSL libraries that HTTPS needs on Android
+    exists($$PWD/android_openssl/version) {
+        for(abi, $$list(arm64-v8a armeabi-v7a)) {
+            ANDROID_EXTRA_LIBS += $$PWD/android_openssl/$$abi/libcrypto_3.so $$PWD/android_openssl/$$abi/libssl_3.so
+        }
+    } else {
+        warning("Run update_android_openssl.sh first, as HTTPS does not work in this build without it")
+    }
 }
 
 TEMPLATE = app
@@ -212,14 +221,17 @@ SOURCES += main.cpp\
     vescinterface.cpp \
     parametereditor.cpp \
     digitalfiltering.cpp \
-    setupwizardapp.cpp \
     setupwizardmotor.cpp \
     startupwizard.cpp \
+    docarchive.cpp \
+    fwarchive.cpp \
     utility.cpp \
     tcpserversimple.cpp \
     hexfile.cpp \
     virtualvesc.cpp \
     virtualvesclisp.cpp \
+    virtualvescdash.cpp \
+    virtualdisplay.cpp \
     virtualplant.cpp \
     phoneimu.cpp
 
@@ -243,13 +255,16 @@ HEADERS  += mainwindow.h \
     vescinterface.h \
     parametereditor.h \
     digitalfiltering.h \
-    setupwizardapp.h \
     setupwizardmotor.h \
     startupwizard.h \
+    docarchive.h \
+    fwarchive.h \
+    urls.h \
     utility.h \
     tcpserversimple.h \
     hexfile.h \
     virtualvesc.h \
+    virtualdisplay.h \
     virtualplant.h \
     phoneimu.h
 
@@ -275,14 +290,21 @@ include(mobile/mobile.pri)
 include(map/map.pri)
 include(lzokay/lzokay.pri)
 include(heatshrink/heatshrink.pri)
+include(zstd/zstd.pri)
 # LispBM runs the Lisp code on the devices of the Virtual VESC. CONFIG += no_lispbm
 # leaves it out, which is the default on iOS; CONFIG += lispbm keeps it there.
 ios: !lispbm: CONFIG += no_lispbm
 !no_lispbm {
     DEFINES += HAS_LISPBM
     include(lispBM/lispbm.pri)
+    include(dashsim/dashsim.pri)
 }
 include(lispBM/lbmc.pri)
+include(lisptools/lisptools.pri)
+# The language model that answers questions about the help, writes LispBM code and checks spelling. CONFIG += no_llm leaves
+# it out with all that is only there for it, which is always so in the mobile builds, as their interface does not use it.
+build_mobile: CONFIG += no_llm
+include(llm/llm.pri)
 include(QCodeEditor/qcodeeditor.pri)
 include(esp32/esp32.pri)
 include(display_tool/display_tool.pri)
@@ -292,10 +314,23 @@ include(minimp3/minimp3.pri)
 
 RESOURCES += res.qrc \
     res_custom_module.qrc \
-    res_lisp.qrc \
+    res_licenses.qrc \
     res_qml.qrc
+# The documentation, examples, glossary and FAQ. update_documentation.sh gets them. Without them the program works too, and
+# downloads them with Help > Update Documentation.
+exists($$PWD/res_documentation.qrc) {
+    RESOURCES += res_documentation.qrc
+    RESOURCES += res/knowledge_base/knowledge_base.qrc
+} else {
+    message("Building without documentation and examples. Run ./update_documentation.sh first to include them.")
+}
 RESOURCES += res/config/res_config.qrc
 RESOURCES += res/qml_compat/res_qml_compat.qrc
+# The interface of the mobile builds does not check spelling, and has fewer libraries
+!build_mobile {
+    RESOURCES += res/spelling/spelling.qrc
+    RESOURCES += res_licenses_desktop.qrc
+}
 
 RESOURCES += res_fw_bms.qrc
 

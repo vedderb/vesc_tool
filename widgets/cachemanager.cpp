@@ -18,8 +18,8 @@
     */
 
 #include "cachemanager.h"
+#include <QHBoxLayout>
 #include <QVBoxLayout>
-#include <QDialogButtonBox>
 #include <QPushButton>
 #include <QHeaderView>
 #include <QMessageBox>
@@ -29,10 +29,12 @@
 #include <QDesktopServices>
 #include <QUrl>
 
-CacheManager::CacheManager(VescInterface *vesc, QWidget *parent) : QDialog(parent), mVesc(vesc)
+CacheManager::CacheManager(VescInterface *vesc, QWidget *parent) : QWidget(parent), mVesc(vesc)
 {
-    setWindowTitle(tr("Cached Files"));
-    resize(900, 450);
+    auto info = new QLabel(tr("What VESC Tool has downloaded or saved to be faster or to work without internet. "
+                              "It is downloaded again when it is needed."));
+    info->setProperty("muted", true);
+    info->setWordWrap(true);
 
     mTree = new QTreeWidget;
     mTree->setHeaderLabels({tr("Content"), tr("Size"), tr("Updated"), tr("Location")});
@@ -41,18 +43,22 @@ CacheManager::CacheManager(VescInterface *vesc, QWidget *parent) : QDialog(paren
     mTree->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     mTotal = new QLabel;
 
-    auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
-    auto del = buttons->addButton(tr("Delete Selected"), QDialogButtonBox::ActionRole);
-    auto clear = buttons->addButton(tr("Clear All"), QDialogButtonBox::ActionRole);
-    auto open = buttons->addButton(tr("Open in File Browser"), QDialogButtonBox::ActionRole);
+    auto del = new QPushButton(tr("Delete Selected"));
+    auto clear = new QPushButton(tr("Clear All"));
+    auto open = new QPushButton(tr("Open in File Browser"));
     del->setEnabled(false);
+    auto buttons = new QHBoxLayout;
+    buttons->addWidget(mTotal, 1);
+    buttons->addWidget(open);
+    buttons->addWidget(del);
+    buttons->addWidget(clear);
 
     auto layout = new QVBoxLayout(this);
-    layout->addWidget(mTree);
-    layout->addWidget(mTotal);
-    layout->addWidget(buttons);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(info);
+    layout->addWidget(mTree, 1);
+    layout->addLayout(buttons);
 
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(mTree, &QTreeWidget::itemSelectionChanged, this, [this, del]() {
         del->setEnabled(!mTree->selectedItems().isEmpty());
         updateTotal();
@@ -73,8 +79,13 @@ CacheManager::CacheManager(VescInterface *vesc, QWidget *parent) : QDialog(paren
         }
         remove(all);
     });
+}
 
+// They can have changed since the last time
+void CacheManager::showEvent(QShowEvent *event)
+{
     refresh();
+    QWidget::showEvent(event);
 }
 
 void CacheManager::refresh()
@@ -120,13 +131,34 @@ void CacheManager::remove(const QList<QTreeWidgetItem*> &items)
     }
 
     QStringList names;
+    bool downloadedAgain = false;
+    bool builtIn = false;
+    bool models = false;
     for (auto item: items) {
         names.append(item->text(0));
+        QString file = QFileInfo(item->data(0, Qt::UserRole).toString()).fileName();
+        if (file == "documentation" || file == "knowledge_base") {
+            builtIn = true;
+        } else if (file == "llm") {
+            models = true;
+        } else if (file != "lispbm_doc") { // Nothing uses the one of earlier versions
+            downloadedAgain = true;
+        }
     }
 
-    if (QMessageBox::question(this, tr("Delete Cached Files"),
-                              tr("Delete the following? They will be downloaded again when needed.\n\n%1").
-                              arg(names.join("\n"))) != QMessageBox::Yes) {
+    QString text = tr("Delete the following?") + "\n\n" + names.join("\n");
+    if (builtIn) {
+        text += "\n\n" + tr("The documentation and FAQ that came with VESC Tool will be used until the next Update Documentation.");
+    }
+    if (models) {
+        text += "\n\n" + tr("The language models have to be downloaded again in the preferences to be used.");
+    }
+    if (downloadedAgain) {
+        text += "\n\n" + (builtIn || models ? tr("The rest will be downloaded again when needed.") :
+                                              tr("They will be downloaded again when needed."));
+    }
+
+    if (QMessageBox::question(this, tr("Delete Cached Files"), text) != QMessageBox::Yes) {
         return;
     }
 

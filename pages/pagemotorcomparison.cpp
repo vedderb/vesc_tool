@@ -471,10 +471,7 @@ void PageMotorComparison::setVesc(VescInterface *vesc)
     ui->qmlWidget->engine()->rootContext()->setContextProperty("QmlUi", this);
     ui->qmlWidget->engine()->rootContext()->setContextProperty("Utility", &mUtil);
 
-    connect(mVesc->mcConfig(), &ConfigParams::paramChangedDouble,
-            [this](QObject *src, QString name, double newParam) {
-        (void)src; (void)name; (void)newParam;
-
+    connect(mVesc->mcConfig(), &ConfigParams::paramChanged, this, [this]() {
         if (ui->m1ConfLocalButton->isChecked()) {
             mM1ConfigLoaded = false;
         }

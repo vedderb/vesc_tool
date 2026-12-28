@@ -19,6 +19,8 @@
 
 #include "historylineedit.h"
 #include <QDebug>
+#include <QApplication>
+#include <QAbstractItemView>
 
 HistoryLineEdit::HistoryLineEdit(QWidget *parent) :
     QLineEdit(parent)
@@ -102,4 +104,33 @@ bool HistoryLineEdit::eventFilter(QObject *object, QEvent *e)
     }
 
     return false;
+}
+
+bool HistoryLineEdit::event(QEvent *e)
+{
+    // While a list of suggestions is shown it gets the keys and sends them here first
+    auto list = qobject_cast<QAbstractItemView*>(QApplication::activePopupWidget());
+    if (e->type() == QEvent::KeyPress && list && list->focusProxy() == this) {
+        switch (static_cast<QKeyEvent*>(e)->key()) {
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+            // The name is complete, so there is nothing to choose
+            if (text().left(cursorPosition()).endsWith(list->currentIndex().data().toString())) {
+                list->hide();
+                QApplication::sendEvent(this, e);
+                e->accept();
+                return true;
+            }
+            Q_FALLTHROUGH();
+        case Qt::Key_Escape:
+        case Qt::Key_Tab:
+        case Qt::Key_Backtab:
+            e->ignore();
+            return true;
+        default:
+            break;
+        }
+    }
+
+    return QLineEdit::event(e);
 }

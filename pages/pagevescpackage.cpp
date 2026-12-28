@@ -20,8 +20,9 @@
 #include "pagevescpackage.h"
 #include "ui_pagevescpackage.h"
 #include "utility.h"
-#include "widgets/scripteditor.h"
+#include "widgets/spellcheck.h"
 #include <QMessageBox>
+#include <QMenu>
 #include <QFileDialog>
 #include <QProgressDialog>
 #include <QDirIterator>
@@ -45,7 +46,8 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
     ui->loadRefreshButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->outputRefreshButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->saveButton->setIcon(Utility::getIcon("icons/Save-96.png"));
-    ui->dlArchiveButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
+    ui->dlArchiveButton->setIcon(Utility::getIcon("icons/Download-96.png"));
+    ui->refreshArchiveButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->installButton->setIcon(Utility::getIcon("icons/Download-96.png"));
     ui->uninstallButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     QFont mono = ui->descriptionEdit->font();
@@ -75,6 +77,23 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
     connect(ui->descriptionEdit, &QMarkdownTextEdit::textChanged, [this]() {
         mDescriptionUpdated = true;
     });
+    connect(ui->outputEdit, &QLineEdit::textChanged, [this]() {
+        mDescriptionUpdated = true;
+    });
+
+    mSpellCheck = new SpellCheck(ui->descriptionEdit, Spelling::Markdown);
+    connect(mSpellCheck, &SpellCheck::markersChanged, this, [this]() {
+        ui->descriptionEdit->setExtraSelections(mSpellCheck->markers());
+    });
+    ui->descriptionEdit->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(ui->descriptionEdit, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        QMenu *menu = ui->descriptionEdit->createStandardContextMenu(pos);
+        if (Spelling::mode() != Spelling::NoCheck) {
+            mSpellCheck->addToMenu(menu, pos);
+        }
+        menu->exec(ui->descriptionEdit->viewport()->mapToGlobal(pos));
+        delete menu;
+    });
 
     connect(ui->tabWidget, &QTabWidget::currentChanged, [this](int index) {
         ui->installButton->setVisible(index == 0);
@@ -86,8 +105,9 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
         if (mDescriptionUpdated) {
             mDescriptionUpdated = false;
             auto posOld = ui->descriptionBrowser->verticalScrollBar()->value();
-            ui->descriptionBrowser->setHtml(
-                        Utility::md2html(ui->descriptionEdit->document()->toPlainText()));
+            mPreview.description_md = ui->descriptionEdit->document()->toPlainText();
+            mPreview.addImages(imageDir(), true);
+            showDescription(ui->descriptionBrowser, mPreview);
             ui->descriptionBrowser->verticalScrollBar()->setValue(posOld);
         }
     });
@@ -250,7 +270,8 @@ void PageVescPackage::on_saveButton_clicked()
 
     pkg.name = ui->nameEdit->text();
     pkg.description_md = ui->descriptionEdit->document()->toPlainText();
-    pkg.description = Utility::md2html(pkg.description_md);
+    pkg.images = mPreview.images;
+    pkg.addImages(imageDir());
 
     QFile file(ui->outputEdit->text());
 
@@ -281,12 +302,7 @@ void PageVescPackage::on_loadRefreshButton_clicked()
         return;
     }
 
-    QString line1 = QTextStream(&pkg.description).readLine();
-    if (line1.contains("<!DOCTYPE HTML PUBLIC", Qt::CaseInsensitive)) {
-        ui->loadBrowser->document()->setHtml(pkg.description);
-    } else {
-        ui->loadBrowser->document()->setHtml(Utility::md2html(pkg.description));
-    }
+    showDescription(ui->loadBrowser, pkg);
 }
 
 void PageVescPackage::on_writeButton_clicked()
@@ -379,6 +395,7 @@ void PageVescPackage::on_outputRefreshButton_clicked()
         }
     }
 
+    mPreview.images = pkg.images;
     mDescriptionUpdated = true;
 
     ui->nameEdit->setText(pkg.name);
@@ -399,15 +416,6 @@ void PageVescPackage::on_dlArchiveButton_clicked()
 
     if (ok) {
         ui->displayDl->setText("Download Finished");
-
-        // Reloading deletes the completer popups, which are top level widgets too, so collect the editors first
-        QList<ScriptEditor*> editors;
-        for (auto w: QApplication::topLevelWidgets()) {
-            editors.append(w->findChildren<ScriptEditor*>());
-        }
-        for (auto editor: editors) {
-            editor->reloadLispDocs();
-        }
         mVesc->emitStatusMessage("Downloads OK", true);
     } else {
         ui->displayDl->setText("Download Failed");
@@ -417,6 +425,26 @@ void PageVescPackage::on_dlArchiveButton_clicked()
     ui->dlArchiveButton->setEnabled(true);
 
     reloadArchive();
+}
+
+void PageVescPackage::on_refreshArchiveButton_clicked()
+{
+    const bool ok = CodeLoader::loadPackageArchiveResource();
+
+    // Stay at the package that is shown, and at the place in its text
+    const QString name = mCurrentPkg.loadOk ? mCurrentPkg.name : QString();
+    const int pos = ui->storeBrowser->verticalScrollBar()->value();
+    reloadArchive();
+    for (auto list: {ui->applicationList, ui->libraryList}) {
+        for (auto item: list->findItems(name, Qt::MatchExactly | Qt::MatchCaseSensitive)) {
+            list->setCurrentItem(item);
+            ui->storeBrowser->verticalScrollBar()->setValue(pos);
+        }
+    }
+
+    if (mVesc) {
+        mVesc->emitStatusMessage(ok ? tr("Package archive loaded") : tr("Could not load the package archive"), ok);
+    }
 }
 
 void PageVescPackage::on_uninstallButton_clicked()
@@ -544,16 +572,23 @@ void PageVescPackage::reloadArchive()
     ui->storeBrowser->clear();
 }
 
+void PageVescPackage::showDescription(VTextBrowser *browser, VescPackage pkg)
+{
+    const int width = browser->contentsRect().width() - browser->verticalScrollBar()->sizeHint().width() -
+            2 * qRound(browser->document()->documentMargin());
+    browser->setHtml(Utility::prepareDescription(browser->document(), pkg, width, browser->devicePixelRatioF(), false));
+}
+
+QString PageVescPackage::imageDir() const
+{
+    return QFileInfo(ui->outputEdit->text()).absolutePath();
+}
+
 void PageVescPackage::packageSelected(VescPackage pkg)
 {
     mCurrentPkg = pkg;
 
-    QString line1 = QTextStream(&pkg.description).readLine();
-    if (line1.contains("<!DOCTYPE HTML PUBLIC", Qt::CaseInsensitive)) {
-        ui->storeBrowser->document()->setHtml(pkg.description);
-    } else {
-        ui->storeBrowser->document()->setHtml(Utility::md2html(pkg.description));
-    }
+    showDescription(ui->storeBrowser, pkg);
 
     ui->installButton->setEnabled(!pkg.isLibrary);
     if (ui->installButton->isEnabled()) {

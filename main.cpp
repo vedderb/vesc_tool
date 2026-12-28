@@ -29,14 +29,24 @@
 #include "codeloader.h"
 #include "configparam.h"
 #include "utility.h"
+#include "docarchive.h"
 #include "heatshrink/heatshrinkif.h"
 #include "minimp3/qminimp3.h"
-#include "virtualvesc.h"
+#include "virtualdisplay.h"
+#if defined(HAS_LISPBM) && !defined(USE_MOBILE)
+#include "dashsim/dashcli.h"
+#endif
+#include "lisptools/lispcli.h"
+#include "lisptools/lispserver.h"
+#include "llm/llm.h"
+#include "widgets/helpcli.h"
+#include "widgets/helpserver.h"
 
 #include <QApplication>
 #include <QStyleFactory>
 #include <QStyleHints>
 #include <QSettings>
+#include <QTextStream>
 #include <QFontDatabase>
 #include <QPixmapCache>
 #include <QQuickWindow>
@@ -57,6 +67,8 @@
 
 #ifdef Q_OS_LINUX
 #include <signal.h>
+#include <unistd.h>
+#include <QSocketNotifier>
 #include <systemcommandexecutor.h>
 #endif
 
@@ -65,6 +77,7 @@
 #include <QProxyStyle>
 #include <QCursor>
 #include <QHeaderView>
+#include <QTextDocumentFragment>
 #include <QtConcurrent/QtConcurrent>
 
 // Draws what the style sheet (res/style.qss) cannot: group boxes are a blue title with a line over a card,
@@ -289,17 +302,52 @@ static void showHelp()
     qDebug() << "--writeFileToSdCard [fileLocal:pathSdcard] : Write file to SD-card.";
     qDebug() << "--packFirmware [fileIn:fileOut] : Pack firmware-file for compatibility with the bootloader. ";
     qDebug() << "--packLisp [fileIn:fileOut] : Pack LispBM file and the included imports.";
+#ifdef HAS_LISPBM
+    qDebug() << "--simDash [35b|35s|16] : Run a simulated Dash35B, Dash35S or Dash16 with the vehicle of the Virtual VESC, print what its Lisp code prints and at the end the processor load and memory use. Returns 0, 1 when it could not start or 2 for errors and code that is too much for the display. With --tcpServer [port] VESC Tool can connect to it.";
+    qDebug() << "--simLisp [path] : LispBM file or VESC Package that the simulated display runs.";
+    qDebug() << "--simLispMain [path] : The same for the ESC of the simulated vehicle.";
+    qDebug() << "--simTime [seconds] : How long to run, 10 seconds without it or until it is stopped with --tcpServer.";
+    qDebug() << "--simDo [time:action] : Do something at a time in seconds, can be used many times: press button seconds, png file, lisp expression, sim terminal-arguments, report, reset or quit.";
+    qDebug() << "--simData [folder] : Keep the code and EEPROM of the simulated devices in a folder, without it they start empty.";
+    qDebug() << "--simNew : Start the display with the settings of a new one, where WiFi and BLE take half of the memory.";
+    qDebug() << "--simSource : Run the code as it is, without it the functions are compiled to bytecode as on upload.";
+#endif
     qDebug() << "--bridgeAppData : Send app data (such as data from send-data in LispBM) to stdout.";
     qDebug() << "--offscreen : Use offscreen QPA so that X is not required for the CLI-mode.";
     qDebug() << "--downloadPackageArchive : Download package archive to application data directory.";
+    qDebug() << "--installPackageArchive [path] : Use a locally built package archive (vesc_pkg_all.rcc) in place of the downloaded one, to test it. --downloadPackageArchive gets the published one back.";
+    qDebug() << "--lispServer : Run a language server for LispBM on stdin and stdout, for the check, documentation and completion of the LispBM editor in other editors. It speaks the Language Server Protocol.";
+    qDebug() << "--lispCheck [file:optPlatform:optFirmware] : Check a LispBM file and the other files of its program as the LispBM editor does, one line per problem. The platform is ESC or Express, and without it the one of the comment ; @hw in the code. The exit code is 1 when there is an error.";
+    qDebug() << "--lispDoc [names] : Print the documentation of LispBM functions, with spaces between their names, or similar names for one that does not exist.";
+    qDebug() << "--lispRun [file or optFile:code] : Run a LispBM file for a moment in a simulation, or code after what the file defines, and print what it prints, gives and sends.";
+    qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
+    qDebug() << "--helpServer [port] : Serve the documentation, the glossary, the help texts of the settings, the FAQ of VESC Labs, and the search of the help panel as JSON over HTTP on [port], for a website.";
+    for (const auto &o: Llm::options()) {
+        qDebug().noquote() << QString("%1 [%2] : %3").arg(o.name, o.argument, o.help);
+    }
 }
 
 #ifdef Q_OS_LINUX
-static void m_cleanup(int sig)
+static int sSignalPipe[2];
+
+// A signal can come in any thread, and only the main thread can end the application
+static void catchSignals()
 {
-    (void)sig;
-    qApp->quit();
+    if (!sSignalPipe[1] && pipe(sSignalPipe) != 0) {
+        return;
+    }
+    auto notifier = new QSocketNotifier(sSignalPipe[0], QSocketNotifier::Read, qApp);
+    QObject::connect(notifier, &QSocketNotifier::activated, qApp, []() {
+        char c;
+        if (read(sSignalPipe[0], &c, 1) == 1) {
+            qApp->quit();
+        }
+    });
+    for (int sig: {SIGINT, SIGTERM}) {
+        signal(sig, [](int) { [[maybe_unused]] auto res = write(sSignalPipe[1], "", 1); });
+    }
 }
+Q_COREAPP_STARTUP_FUNCTION(catchSignals)
 #endif
 #endif
 
@@ -389,6 +437,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationName("VESC");
     QCoreApplication::setOrganizationDomain("vesc-project.com");
     QCoreApplication::setApplicationName("VESC Tool");
+    DocArchive::init();
     QSettings set;
     repairSettings(set);
     bool isDark = set.value("darkMode", true).toBool();
@@ -567,11 +616,6 @@ int main(int argc, char *argv[])
 #ifdef USE_MOBILE
     QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
 #else
-#ifdef Q_OS_LINUX
-    signal(SIGINT, m_cleanup);
-    signal(SIGTERM, m_cleanup);
-#endif
-
     // Parse command line arguments
     QStringList args;
     for (int i = 0;i < argc;i++) {
@@ -618,6 +662,24 @@ int main(int argc, char *argv[])
     bool bridgeAppData = false;
     bool offscreen = false;
     bool downloadPackageArchive = false;
+    QString packageArchivePath = "";
+    bool lispServer = false;
+    QString lispCheckPath = "";
+    QString lispDocNames = "";
+    QString lispRunCode = "";
+    QString helpSearchQuery = "";
+    QString helpServerPort = "";
+    const auto llmHelp = Llm::options();
+    QMap<QString, QString> llmOptions;
+    // The options that only set a text
+    const QMap<QString, QString*> textOptions = {{"--lispCheck", &lispCheckPath},
+                                                 {"--lispDoc", &lispDocNames},
+                                                 {"--lispRun", &lispRunCode},
+                                                 {"--helpSearch", &helpSearchQuery},
+                                                 {"--helpServer", &helpServerPort}};
+#ifdef HAS_LISPBM
+    DashCli dashCli;
+#endif
 
     // Arguments can be hard-coded in a build like this:
 //    qmlWindowSize = QSize(400, 800);
@@ -1013,6 +1075,43 @@ int main(int argc, char *argv[])
             }
         }
 
+#ifdef HAS_LISPBM
+        if (str == "--simDash" || str == "--simLisp" || str == "--simLispMain" || str == "--simTime" ||
+                str == "--simDo" || str == "--simData") {
+            i++;
+            const QString value = args.value(i);
+            bool ok = !value.isEmpty();
+            if (str == "--simDash") {
+                dashCli.type = value;
+            } else if (str == "--simLisp") {
+                dashCli.lisp = value;
+            } else if (str == "--simLispMain") {
+                dashCli.lispMain = value;
+            } else if (str == "--simData") {
+                dashCli.dataDir = value;
+            } else if (str == "--simDo") {
+                dashCli.actions.append(value);
+            } else {
+                dashCli.time = value.toDouble(&ok);
+            }
+            if (!ok) {
+                qCritical() << "No valid value for" << str;
+                return 1;
+            }
+            found = true;
+        }
+
+        if (str == "--simSource") {
+            dashCli.compile = false;
+            found = true;
+        }
+
+        if (str == "--simNew") {
+            dashCli.factoryNew = true;
+            found = true;
+        }
+#endif
+
         if (str == "--bridgeAppData") {
             bridgeAppData = true;
             found = true;
@@ -1025,6 +1124,39 @@ int main(int argc, char *argv[])
 
         if (str == "--downloadPackageArchive") {
             downloadPackageArchive = true;
+            found = true;
+        }
+
+        if (str == "--installPackageArchive") {
+            if ((i + 1) < args.size()) {
+                i++;
+                packageArchivePath = args.at(i);
+                found = true;
+            } else {
+                i++;
+                qCritical() << "No path to package archive";
+                return 1;
+            }
+        }
+
+        // Some editors add --stdio, which is what the server uses
+        if (str == "--lispServer" || (str == "--stdio" && lispServer)) {
+            lispServer = true;
+            found = true;
+        }
+
+        const bool isLlm = std::any_of(llmHelp.begin(), llmHelp.end(), [&str](const auto &o) { return o.name == str; });
+        if (isLlm || textOptions.contains(str)) {
+            i++;
+            if (i >= args.size()) {
+                qCritical() << "No argument specified";
+                return 1;
+            }
+            if (isLlm) {
+                llmOptions.insert(str, args.at(i));
+            } else {
+                *textOptions.value(str) = args.at(i);
+            }
             found = true;
         }
 
@@ -1044,8 +1176,52 @@ int main(int argc, char *argv[])
         QCoreApplication appTmp(argc, argv);
         CodeLoader loader;
         qDebug() << "Downloading package archive...";
-        loader.downloadPackageArchive();
+        if (!loader.downloadPackageArchive()) {
+            qCritical() << "Could not download the package archive. The one from before is kept.";
+            return 1;
+        }
         qDebug() << "Package archive downloaded!";
+    }
+
+    if (!packageArchivePath.isEmpty()) {
+        QCoreApplication appTmp(argc, argv);
+        CodeLoader loader;
+        int packages = 0;
+        const QString error = loader.installPackageArchive(packageArchivePath, &packages);
+        if (!error.isEmpty()) {
+            qCritical().noquote() << "Could not install package archive:" << error;
+            return 1;
+        }
+        qDebug().noquote() << "Installed package archive with" << packages << "packages. If VESC Tool is open, press Refresh on the VESC Packages page.";
+        return 0;
+    }
+
+#ifdef HAS_LISPBM
+    if (!dashCli.type.isEmpty()) {
+        dashCli.tcpPort = useTcp ? tcpPort : -1;
+        dashCli.reduceLisp = reduceLisp;
+        return dashCli.run(argc, argv);
+    }
+#endif
+
+    if (!helpServerPort.isEmpty()) {
+        return HelpServer::run(argc, argv, helpServerPort);
+    }
+
+    if (!helpSearchQuery.isEmpty()) {
+        return HelpCli::run(argc, argv, helpSearchQuery);
+    }
+
+    if (!llmOptions.isEmpty()) {
+        return Llm::run(argc, argv, llmOptions);
+    }
+
+    if (lispServer) {
+        return LispServer::run(argc, argv);
+    }
+
+    if (!lispCheckPath.isEmpty() || !lispDocNames.isEmpty() || !lispRunCode.isEmpty()) {
+        return LispCli::run(argc, argv, lispCheckPath, lispDocNames, lispRunCode);
     }
 
     if (!xmlCodePath.isEmpty()) {
@@ -1214,7 +1390,7 @@ int main(int argc, char *argv[])
 
             pkg.name = name;
             pkg.description_md = desc;
-            pkg.description = Utility::md2html(desc);
+            pkg.addImages(QFileInfo(mdPath).absolutePath());
         } else {
             QFile f(pkgPath);
             if (!f.open(QIODevice::ReadOnly)) {

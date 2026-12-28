@@ -1211,7 +1211,7 @@
          <item>
           <widget class="QToolButton" name="logRtButton">
            <property name="toolTip">
-            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Log Realtime Data to File.&lt;/p&gt;&lt;p&gt;Go to &lt;span style=" font-weight:600;"&gt;Settings -&amp;gt; Paths&lt;/span&gt; to choose the output directory.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Log Realtime Data to File.&lt;/p&gt;&lt;p&gt;Go to &lt;span style=" font-weight:600;"&gt;Edit &amp;gt; Preferences &amp;gt; Folders&lt;/span&gt; to choose the output directory.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
            </property>
            <property name="text">
             <string>Log</string>

@@ -170,7 +170,6 @@ private slots:
     void on_actionPreferences_triggered();
     void on_actionMotorCalculator_triggered();
     void on_actionRestartLispBM_triggered();
-    void on_actionRemoveDownloadedConfigs_triggered();
     void on_actionCachedFiles_triggered();
 
 private:

@@ -606,7 +606,7 @@ void PageSampledData::replotAll()
     mDoFilterReplot = true;
 }
 
-// From firmware 8 the Sampled Data package takes the samples, so it is offered when the code on the device
+// The Sampled Data package takes the samples from firmware 8 with bytecode, so it is offered when the code on the device
 // does not import its native lib
 bool PageSampledData::samplePkgReady()
 {
@@ -614,7 +614,8 @@ bool PageSampledData::samplePkgReady()
         return false;
     }
 
-    if (!mVesc->isPortConnected() || mVesc->getLastFwRxParams().major < 8) {
+    const auto fw = mVesc->getLastFwRxParams();
+    if (!mVesc->isPortConnected() || fw.major < 8 || fw.lbmBcVersion == 0) {
         return true;
     }
 

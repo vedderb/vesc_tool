@@ -326,6 +326,9 @@ void Commands::processPacket(QByteArray data)
     case COMM_GET_MCCONF_DEFAULT:
         mTimeoutMcconf = 0;
         if (mMcConfig) {
+            const quint32 signature = VByteArray(vb).vbPopFrontUint32();
+            emit configSignatureReceived(true, signature);
+
             if (mMcConfig->deSerialize(vb)) {
                 if (id == COMM_GET_MCCONF) {
                     mMcConfig->storeReference();
@@ -357,7 +360,7 @@ void Commands::processPacket(QByteArray data)
                     emit mcConfigCheckResult(diff);
                 }
             } else {
-                emit deserializeConfigFailed(true, false);
+                emit deserializeConfigFailed(true, false, signature);
             }
         }
         break;
@@ -366,6 +369,9 @@ void Commands::processPacket(QByteArray data)
     case COMM_GET_APPCONF_DEFAULT:
         mTimeoutAppconf = 0;
         if (mAppConfig) {
+            const quint32 signature = VByteArray(vb).vbPopFrontUint32();
+            emit configSignatureReceived(false, signature);
+
             if (mAppConfig->deSerialize(vb)) {
                 if (id == COMM_GET_APPCONF) {
                     mAppConfig->storeReference();
@@ -373,7 +379,7 @@ void Commands::processPacket(QByteArray data)
 
                 mAppConfig->updateDone();
             } else {
-                emit deserializeConfigFailed(false, true);
+                emit deserializeConfigFailed(false, true, signature);
             }
         }
         break;

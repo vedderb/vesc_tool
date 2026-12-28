@@ -28,6 +28,7 @@
 #include <QVariantList>
 #include <QTcpSocket>
 #include <QUdpSocket>
+#include <QSet>
 #include <QSettings>
 #include <QHash>
 #include <QFile>
@@ -276,9 +277,9 @@ public:
         updateFwRx(false);
     }
 
+    // All versions, and the configurations
     Q_INVOKABLE bool downloadFirmware();
-    Q_INVOKABLE bool downloadConfigs();
-    Q_INVOKABLE bool removeDownloadedConfigs();
+    static QString configsPath(const QString &file);
     Q_INVOKABLE QVariantList cachedFiles();
     Q_INVOKABLE bool removeCachedFile(QString path);
 
@@ -412,6 +413,14 @@ private:
     Commands *mCommands;
     bool mFwVersionReceived;
     bool mDeserialFailedMessageShown;
+    // Signatures that were looked for in the file with all configurations since the port was connected
+    QSet<quint32> mConfigsAsked;
+    struct MissingConfig {
+        bool isMc;
+        QString version;
+        quint32 signature;
+    };
+    QVector<MissingConfig> mConfigsMissing;
     int mFwRetries;
     int mFwPollCnt;
     QString mFwTxt;
@@ -531,7 +540,10 @@ private:
 
     void updateFwRx(bool fwRx);
     void setLastConnectionType(conn_t type);
-
+    void findConfig(bool isMc, quint32 signature);
+    void searchConfig(bool isMc, quint32 signature);
+    void downloadConfigs();
+    void unpackConfigs(bool isNew);
 };
 
 #endif // VESCINTERFACE_H

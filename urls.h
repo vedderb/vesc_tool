@@ -30,6 +30,10 @@ inline constexpr char version[] = "https://vesc-project.com/vesctool-version.htm
 // Every firmware since 3.55, with Download Firmware. Without it only files from the computer can be uploaded.
 inline constexpr char firmware[] = "https://vesc-project.com/vesc_fw_archive/res_fw_all.rcc";
 
+// The parameters of every firmware since 3.55, with Download Firmware and when a device has parameters that are not
+// known, such as those of a test version. Those of stable versions are built in.
+inline constexpr char configs[] = "https://vesc-project.com/vesc_fw_archive/res_config_all.rcc.zst";
+
 // The VESC Packages, with Update Archive. Without it packages can still be installed from files.
 inline constexpr char packages[] = "https://vesc-project.com/vesc_pkg/vesc_pkg_all.rcc";
 

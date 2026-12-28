@@ -130,7 +130,9 @@ signals:
     void plotDataReceived(double x, double y);
     void plotAddGraphReceived(QString name);
     void plotSetGraphReceived(int graph);
-    void deserializeConfigFailed(bool isMc, bool isApp);
+    // Before the configuration with that signature is read
+    void configSignatureReceived(bool isMc, quint32 signature);
+    void deserializeConfigFailed(bool isMc, bool isApp, quint32 signature);
     void canFrameRx(QByteArray data, quint32 id, bool isExtended);
     void bmsValuesRx(BMS_VALUES val);
     void customConfigChunkRx(int confInd, int lenConf, int ofsConf, QByteArray data);

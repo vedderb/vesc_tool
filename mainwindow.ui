@@ -1037,7 +1037,6 @@
     <addaction name="actionParameterEditorFW"/>
     <addaction name="actionParameterEditorCustomConf0"/>
     <addaction name="actionExportConfigurationParser"/>
-    <addaction name="actionRemoveDownloadedConfigs"/>
     <addaction name="actionCachedFiles"/>
    </widget>
    <widget class="QMenu" name="menuTerminal">
@@ -1546,7 +1545,7 @@ p, li { white-space: pre-wrap; }
     <string>VESC Discord</string>
    </property>
   </action>
-  <action name="actionRemoveDownloadedConfigs">
+  <action name="actionUpdateDocumentation">
    <property name="text">
     <string>Remove Downloaded Configs</string>
    </property>

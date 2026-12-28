@@ -199,7 +199,6 @@ MainWindow::MainWindow(QWidget *parent) :
     ui->actionLaunchMobileTool->setIcon(Utility::getIcon("icons/v_icon-96.png"));
     ui->actionLaunchBoardConfigurator->setIcon(Utility::getIcon("icons/v_icon-96.png"));
     ui->actionRestartLispBM->setIcon(Utility::getIcon("icons/Refresh-96.png"));
-    ui->actionRemoveDownloadedConfigs->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->actionCachedFiles->setIcon(Utility::getIcon("icons/Download-96.png"));
 
     QIcon mycon = QIcon(Utility::getIcon("icons/keys_off.png"));
@@ -2936,11 +2935,6 @@ void MainWindow::on_canList_currentRowChanged(int currentRow)
 void MainWindow::on_actionRestartLispBM_triggered()
 {
     mVesc->commands()->lispSetRunning(1);
-}
-
-void MainWindow::on_actionRemoveDownloadedConfigs_triggered()
-{
-    mVesc->removeDownloadedConfigs();
 }
 
 void MainWindow::on_actionCachedFiles_triggered()

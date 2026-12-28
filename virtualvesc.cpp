@@ -1253,8 +1253,8 @@ void VirtualVesc::loadMainConfigs()
         return;
     }
 
-    QString mcPath = Utility::configPath(dir + "/parameters_mcconf.xml");
-    QString appPath = Utility::configPath(dir + "/parameters_appconf.xml");
+    QString mcPath = dir + "/parameters_mcconf.xml";
+    QString appPath = dir + "/parameters_appconf.xml";
 
     mMcConf.loadParamsXml(mcPath);
     mMcConfDefault.loadParamsXml(mcPath);

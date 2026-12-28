@@ -2203,52 +2203,38 @@ QVariantList Utility::motorCalc(ConfigParams *mcConf, double vIn)
     return res;
 }
 
-bool Utility::configCheckCompatibility(int fwMajor, int fwMinor)
+// The folder with the configurations of each firmware version. The versions that are not built in come from the file with
+// the configurations of all firmwares, see VescInterface::downloadConfigs.
+static QMap<QPair<int, int>, QString> configDirs()
 {
-    QDirIterator it(Utility::configPath(""));
-
-    while (it.hasNext()) {
-        QFileInfo fi(it.next());
-        QStringList names = fi.fileName().split("_o_");
-
-        if (fi.isDir()) {
-            foreach (auto name, names) {
-                auto parts = name.split(".");
+    QMap<QPair<int, int>, QString> res;
+    // Those that are built in replace the others
+    for (const auto &root: {VescInterface::configsPath(""), QString("://res/config/")}) {
+        const auto dirs = QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+        for (const auto &fi: dirs) {
+            const auto names = fi.fileName().split("_o_");
+            for (const auto &name: names) {
+                const auto parts = name.split(".");
                 if (parts.size() == 2) {
-                    int major = parts.at(0).toInt();
-                    int minor = parts.at(1).toInt();
-                    if (major == fwMajor && minor == fwMinor) {
-                        return true;
-                    }
+                    res.insert({parts.at(0).toInt(), parts.at(1).toInt()}, fi.absoluteFilePath());
                 }
             }
         }
     }
+    return res;
+}
 
-    return false;
+bool Utility::configCheckCompatibility(int fwMajor, int fwMinor)
+{
+    return configDirs().contains({fwMajor, fwMinor});
 }
 
 /**
- * The configuration directory of a firmware version, for configPath. Empty when there is none.
+ * The configuration directory of a firmware version. Empty when there is none.
  */
 QString Utility::configDir(int fwMajor, int fwMinor)
 {
-    QDirIterator it(Utility::configPath(""));
-
-    while (it.hasNext()) {
-        QFileInfo fi(it.next());
-
-        if (fi.isDir()) {
-            foreach (auto name, fi.fileName().split("_o_")) {
-                auto parts = name.split(".");
-                if (parts.size() == 2 && parts.at(0).toInt() == fwMajor && parts.at(1).toInt() == fwMinor) {
-                    return fi.fileName();
-                }
-            }
-        }
-    }
-
-    return "";
+    return configDirs().value({fwMajor, fwMinor});
 }
 
 bool Utility::configLoad(VescInterface *vesc, int fwMajor, int fwMinor)
@@ -2258,9 +2244,9 @@ bool Utility::configLoad(VescInterface *vesc, int fwMajor, int fwMinor)
         return false;
     }
 
-    QFileInfo fMc(Utility::configPath(dir + "/parameters_mcconf.xml"));
-    QFileInfo fApp(Utility::configPath(dir + "/parameters_appconf.xml"));
-    QFileInfo fInfo(Utility::configPath(dir + "/info.xml"));
+    QFileInfo fMc(dir + "/parameters_mcconf.xml");
+    QFileInfo fApp(dir + "/parameters_appconf.xml");
+    QFileInfo fInfo(dir + "/info.xml");
 
     if (fMc.exists() && fApp.exists() && fInfo.exists()) {
         vesc->mcConfig()->loadParamsXml(fMc.absoluteFilePath());
@@ -2295,26 +2281,7 @@ bool Utility::configLoadLatest(VescInterface *vesc)
 
 QVector<QPair<int, int> > Utility::configSupportedFws()
 {
-    QVector<QPair<int, int>> res;
-    QDirIterator it(Utility::configPath(""));
-
-    while (it.hasNext()) {
-        QFileInfo fi(it.next());
-        QStringList names = fi.fileName().split("_o_");
-
-        if (fi.isDir()) {
-            foreach (auto name, names) {
-                auto parts = name.split(".");
-                if (parts.size() == 2) {
-                    int major = parts.at(0).toInt();
-                    int minor = parts.at(1).toInt();
-                    res.append(qMakePair(major, minor));
-                }
-            }
-        }
-    }
-
-    return res;
+    return configDirs().keys();
 }
 
 bool Utility::configLoadCompatible(VescInterface *vesc, QString &uuidRx)
@@ -3708,52 +3675,10 @@ QByteArray Utility::removeFirmwareHeader(QByteArray in)
     }
 }
 
+// In the configurations that are built in
 QString Utility::configPath(QString subPath)
 {
-    // Only load the resource file on the first call. Reloading the resource
-    // seems to sometimes freeze or crash on windows.
-    static bool resourceLoaded = false;
-    if (!resourceLoaded) {
-        QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/res_config.rcc";
-        QFile file(path);
-
-        if (file.exists()) {
-            QResource::unregisterResource(path);
-            QResource::registerResource(path);
-            qDebug() << "Loaded config resource";
-        }
-
-        resourceLoaded = true;
-    }
-
-    QString path = QString("://res/config/") + subPath;
-    QString pathDl = QString("://res/config_download/") + subPath;
-
-    if (QDir("://res/config_download/").exists()) {
-        QFileInfo file(path);
-        QFileInfo fileDl(pathDl);
-
-        if (!fileDl.exists() ||
-                (subPath.isEmpty() &&
-                 !QFileInfo(pathDl + QString::number(VT_VERSION, 'f', 2) + "/info.xml").exists())) {
-            return path;
-        }
-
-        auto date = file.lastModified();
-        auto dateDl = fileDl.lastModified();
-
-        if (date.isValid() && dateDl.isValid()) {
-            if (date > dateDl) {
-                return path;
-            } else {
-                return pathDl;
-            }
-        } else {
-            return pathDl;
-        }
-    } else {
-        return path;
-    }
+    return "://res/config/" + subPath;
 }
 
 void Utility::setDarkMode(bool isDarkSetting)

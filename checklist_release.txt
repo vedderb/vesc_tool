@@ -23,6 +23,7 @@
  
 - Other
  * Update FW archive repo and rebuild archive QRC file
+ * Run publish-files.sh in vesc_project_site, which makes and uploads the firmware, configurations and packages
  
 == Next beta ==
 

@@ -67,6 +67,8 @@ public:
     // The ID of a model file that is not from here
     static QString ownId() { return "file"; }
     static QString ownFile();
+    // For setUsed, to have no language model at all
+    static QString noneId() { return "none"; }
     // Returns an error, or an empty text when the file can be used
     QString setOwnFile(const QString &path);
     static QString path(const Model &model);
@@ -78,8 +80,10 @@ public:
     // What is left to download for a model, with llama-server
     static qint64 missingBytes(const QString &id);
 
-    // The model that is used, or one without an ID when the server of the settings is used
+    // The model that is used, or one without an ID when the server of the settings or none is used
     static Model used();
+    // Also when nothing was chosen and no server was set up
+    static bool isNone();
     void setUsed(const QString &id);
 
     static bool useGpu();

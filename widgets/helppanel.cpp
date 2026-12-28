@@ -172,6 +172,8 @@ HelpPanel::HelpPanel(QWidget *parent) : QDockWidget(tr("Help"), parent)
     mRelated->viewport()->installEventFilter(this);
     for (auto list: {mList, mRelated}) {
         list->setProperty("helpEntries", true);
+        // Desktops can have their own font for lists, which the rows would be measured with but not drawn with
+        list->setFont(QApplication::font());
         list->setFrameShape(QFrame::NoFrame);
         list->setWordWrap(true);
         list->setResizeMode(QListView::Adjust);

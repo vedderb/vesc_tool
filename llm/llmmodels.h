@@ -60,6 +60,7 @@ private:
     };
 
     QHash<QString, Row> mRows;
+    QRadioButton *mNone;
     QRadioButton *mServer;
     // Below the models, what came of the last thing that was done
     QLabel *mStatus;

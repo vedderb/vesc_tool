@@ -92,6 +92,14 @@ LlmModels::LlmModels(QWidget *parent) : QWidget(parent)
     layout->addWidget(about);
 
     auto group = new QButtonGroup(this);
+    mNone = new QRadioButton(tr("None"));
+    mNone->setToolTip(tr("Use no language model"));
+    auto noneInfo = newLabel();
+    noneInfo->setText(tr("The help is only searched, and spelling is checked with the dictionary."));
+    group->addButton(mNone);
+    addCard(layout, mNone, nullptr, nullptr, noneInfo);
+    connect(mNone, &QRadioButton::clicked, this, [local]() { local->setUsed(LlmLocal::noneId()); });
+
     QList<LlmLocal::Model> models;
     if (LlmLocal::isSupported()) {
         models = LlmLocal::models();
@@ -491,8 +499,10 @@ void LlmModels::refresh()
         mSpeedText->setVisible(!mSpeedText->text().isEmpty());
     }
 
-    mServer->setChecked(used.isEmpty());
-    mServerSettings->setVisible(used.isEmpty());
+    const bool isNone = LlmLocal::isNone();
+    mNone->setChecked(isNone);
+    mServer->setChecked(used.isEmpty() && !isNone);
+    mServerSettings->setVisible(used.isEmpty() && !isNone);
     // A server that VESC Tool starts only runs after the first request
     mStartSettings->setVisible(mStart->isChecked());
     mTest->setVisible(!mStart->isChecked());

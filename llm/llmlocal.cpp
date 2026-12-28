@@ -213,11 +213,25 @@ LlmLocal::Model LlmLocal::used()
     return !id.isEmpty() && !qEnvironmentVariableIsSet("LISPAI_URL") && isInstalled(id) ? model(id) : Model();
 }
 
+static bool hasServer()
+{
+    QSettings s;
+    return s.contains("lispAi/url") || s.contains("lispAi/startServer");
+}
+
+bool LlmLocal::isNone()
+{
+    const QString def = hasServer() ? QString() : noneId();
+    return !qEnvironmentVariableIsSet("LISPAI_URL") && used().id.isEmpty() &&
+            qEnvironmentVariable("LISPAI_LOCAL", QSettings().value("lispAi/localModel", def).toString()) == noneId();
+}
+
 void LlmLocal::setUsed(const QString &id)
 {
     const QString before = used().id;
+    const bool wasNone = isNone();
     QSettings().setValue("lispAi/localModel", id);
-    if (used().id != before) {
+    if (used().id != before || isNone() != wasNone) {
         emit changed();
     }
 }
@@ -620,7 +634,7 @@ bool LlmLocal::remove(const QString &id)
     }
     // The server has the file open
     if (used().id == id) {
-        setUsed(QString());
+        setUsed(hasServer() ? QString() : noneId());
     }
 
     const QString path = dir() + "/" + model(id).file.name;
@@ -638,7 +652,9 @@ bool LlmLocal::remove(const QString &id)
 bool LlmLocal::removeAll()
 {
     cancel();
-    setUsed(QString());
+    if (!used().id.isEmpty()) {
+        setUsed(hasServer() ? QString() : noneId());
+    }
     return QDir(dir()).removeRecursively();
 }
 

@@ -550,6 +550,8 @@ void LispAssistant::render()
         if (!local.isEmpty()) {
             model = tr("The assistant uses the language model **%1** on this computer. [Change that](local:models).")
                     .arg(local);
+        } else if (LlmLocal::isNone()) {
+            model = tr("No language model is used, so the assistant cannot answer. [Choose one](local:models).");
         } else {
             model = tr("The assistant uses a language model, now the one at **%1**. That can be any OpenAI-compatible "
                        "server, such as llama-server of llama.cpp, Ollama or LM Studio; change it under settings (the "

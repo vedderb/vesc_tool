@@ -152,7 +152,7 @@ void LlmClient::checkAvailable()
     }
 
     const auto model = LlmLocal::used();
-    if (!model.id.isEmpty()) {
+    if (!model.id.isEmpty() || LlmLocal::isNone()) {
         emit available(model.name, true);
         return;
     }
@@ -225,7 +225,9 @@ void LlmClient::chat(const QJsonArray &messages, double temperature, double freq
     mCutOff = false;
     mStreamError.clear();
 
-    if (settingStartServer() && isHere(settingUrl())) {
+    if (LlmLocal::isNone()) {
+        fail(tr("No language model is used. Choose one in the preferences."));
+    } else if (settingStartServer() && isHere(settingUrl())) {
         // Something may already answer on the address, such as a server that was started before
         mWaitingForServer = true;
         mServerStarted.start();

@@ -19,6 +19,7 @@
 
 #include "llmspelling.h"
 #include "llmclient.h"
+#include "llmlocal.h"
 #include "lisptools/lispindex.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -292,7 +293,7 @@ void LlmSpelling::start(const QVector<Text> &texts, const QSet<QString> &names, 
         runningCheck->finish();
     }
     const bool noAnswer = !isThere && noModel.isValid() && noModel.elapsed() < kRetryTime;
-    if (mode() != WithModel || LlmClient::isAnyBusy() ||
+    if (mode() != WithModel || LlmLocal::isNone() || LlmClient::isAnyBusy() ||
             (!byUser && (runningCheck || noAnswer))) {
         Spelling::start(texts, names, byUser);
         return;

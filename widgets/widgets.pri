@@ -43,6 +43,7 @@ HEADERS += \
     $$PWD/helplog.h \
     $$PWD/logfiles.h \
     $$PWD/helpreport.h \
+    $$PWD/helpserver.h \
     $$PWD/mrichtextedit.h \
     $$PWD/mtextedit.h \
     $$PWD/pagelistitem.h \
@@ -92,6 +93,7 @@ SOURCES += \
     $$PWD/helplog.cpp \
     $$PWD/logfiles.cpp \
     $$PWD/helpreport.cpp \
+    $$PWD/helpserver.cpp \
     $$PWD/mrichtextedit.cpp \
     $$PWD/mtextedit.cpp \
     $$PWD/pagelistitem.cpp \

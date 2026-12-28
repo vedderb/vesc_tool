@@ -34,6 +34,7 @@
 #include "minimp3/qminimp3.h"
 #include "virtualvesc.h"
 #include "widgets/helpcli.h"
+#include "widgets/helpserver.h"
 
 #include <QApplication>
 #include <QStyleFactory>
@@ -300,6 +301,7 @@ static void showHelp()
     qDebug() << "--downloadPackageArchive : Download package archive to application data directory.";
     qDebug() << "--installPackageArchive [path] : Use a locally built package archive (vesc_pkg_all.rcc) in place of the downloaded one, to test it. --downloadPackageArchive gets the published one back.";
     qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
+    qDebug() << "--helpServer [port] : Serve the documentation, the glossary, the help texts of the settings, the FAQ of VESC Labs, and the search of the help panel as JSON over HTTP on [port], for a website.";
 }
 
 #ifdef Q_OS_LINUX
@@ -639,8 +641,10 @@ int main(int argc, char *argv[])
     bool downloadPackageArchive = false;
     QString packageArchivePath = "";
     QString helpSearchQuery = "";
+    QString helpServerPort = "";
     // The options that only set a text
-    const QMap<QString, QString*> textOptions = {{"--helpSearch", &helpSearchQuery}};
+    const QMap<QString, QString*> textOptions = {{"--helpSearch", &helpSearchQuery},
+                                                 {"--helpServer", &helpServerPort}};
 
     // Arguments can be hard-coded in a build like this:
 //    qmlWindowSize = QSize(400, 800);
@@ -1107,6 +1111,10 @@ int main(int argc, char *argv[])
         }
         qDebug().noquote() << "Installed package archive with" << packages << "packages. If VESC Tool is open, press Refresh on the VESC Packages page.";
         return 0;
+    }
+
+    if (!helpServerPort.isEmpty()) {
+        return HelpServer::run(argc, argv, helpServerPort);
     }
 
     if (!helpSearchQuery.isEmpty()) {

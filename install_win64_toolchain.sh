@@ -101,6 +101,35 @@ else
   echo "Skipping xwin splat ($XWIN_DIR already exists)."
 fi
 
+echo "=== 4b. Downloading the MSVC Runtime DLLs to $XWIN_DIR/redist ==="
+# They go into the package, as a freshly installed Windows does not have them. xwin only gets what is needed to build.
+if [ ! -f "$XWIN_DIR/redist/msvcp140.dll" ]; then
+  mkdir -p "$XWIN_DIR/redist"
+  python3 - "$XWIN_DIR/redist" << 'EOF_PY'
+import io, json, os, re, sys, urllib.request, zipfile
+
+def get(url):
+    return urllib.request.urlopen(url, timeout=60).read()
+
+channel = json.loads(get("https://aka.ms/vs/17/release/channel").decode("utf-8-sig"))
+manifest = [i for i in channel["channelItems"] if i.get("type") == "Manifest"][0]["payloads"][0]["url"]
+found = []
+for p in json.loads(get(manifest).decode("utf-8-sig"))["packages"]:
+    if re.fullmatch(r"Microsoft\.VC\.[\d.]+\.CRT\.Redist\.X64\.base", p["id"]):
+        found.append(([int(n) for n in p["version"].split(".")], p["payloads"][0]["url"]))
+
+version, url = max(found)
+vsix = zipfile.ZipFile(io.BytesIO(get(url)))
+for name in vsix.namelist():
+    if re.search(r"/x64/Microsoft\.VC\d+\.CRT/[^/]+\.dll$", name, re.I):
+        with open(os.path.join(sys.argv[1], os.path.basename(name)), "wb") as f:
+            f.write(vsix.read(name))
+print("Runtime DLLs", ".".join(map(str, version)))
+EOF_PY
+else
+  echo "Skipping the runtime DLLs ($XWIN_DIR/redist already exists)."
+fi
+
 echo "=== 5. Installing Qt $QT_VER Linux Host Tools to $QT_HOST_DIR ==="
 mkdir -p "$QT_HOST_DIR"
 if [ ! -x "$QT_HOST_DIR/$QT_VER/gcc_64/bin/qmake6" ]; then

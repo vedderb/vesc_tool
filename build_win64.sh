@@ -17,6 +17,7 @@ QT_VER="6.12.0"
 QT_HOST="/opt/qt-host/$QT_VER/gcc_64"
 QT_WIN="/opt/qt-win/$QT_VER/msvc2022_64"
 XWIN_DIR="/opt/xwin"
+REDIST_DIR="$XWIN_DIR/redist"
 LLVM_BIN="/usr/lib/llvm-21/bin"
 CLANG_INC="$("$LLVM_BIN/clang++" -print-resource-dir)/include"
 MKSPEC_DIR="$QT_HOST/mkspecs/linux-win32-clang-msvc"
@@ -100,9 +101,9 @@ EOF
 "$REPO_DIR/update_documentation.sh"
 
 echo "=== 1. Verifying Toolchain & Directories ==="
-for dir in "$QT_HOST" "$QT_WIN" "$XWIN_DIR" "$LLVM_BIN" "$CLANG_INC"; do
+for dir in "$QT_HOST" "$QT_WIN" "$XWIN_DIR" "$REDIST_DIR" "$LLVM_BIN" "$CLANG_INC"; do
   if [ ! -d "$dir" ]; then
-    echo "ERROR: Required directory not found: $dir"
+    echo "ERROR: Required directory not found: $dir (run install_win64_toolchain.sh again, or make the Docker image again with --no-cache)"
     exit 1
   fi
 done
@@ -319,8 +320,10 @@ if [ -d "$OPENSSL_BIN" ]; then
   cp -fv "$OPENSSL_BIN/libssl-3-x64.dll" "$DIST_DIR/"
 fi
 
-# Copy MSVC runtime DLLs from xwin
-find "$XWIN_DIR" -type f \( -iname "vcruntime140*.dll" -o -iname "msvcp140*.dll" -o -iname "concrt140.dll" \) -exec cp -fv {} "$DIST_DIR/" \;
+# Copy the MSVC runtime DLLs, which a freshly installed Windows does not have. A missing one stops the build.
+for dll in concrt140 msvcp140 msvcp140_1 msvcp140_2 vcruntime140 vcruntime140_1; do
+  cp -fv "$REDIST_DIR/$dll.dll" "$DIST_DIR/"
+done
 
 echo "=== 6b. Signing Inner Application Executable ==="
 sign_exe "$DIST_DIR/$EXE_BASENAME"

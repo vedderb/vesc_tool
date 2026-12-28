@@ -98,7 +98,7 @@ LlmModels::LlmModels(QWidget *parent) : QWidget(parent)
     noneInfo->setText(tr("The help is only searched, and spelling is checked with the dictionary."));
     group->addButton(mNone);
     addCard(layout, mNone, nullptr, nullptr, noneInfo);
-    connect(mNone, &QRadioButton::clicked, this, [local]() { local->setUsed(LlmLocal::noneId()); });
+    connect(mNone, &QRadioButton::clicked, this, [local]() { local->setUsed(QString()); });
 
     QList<LlmLocal::Model> models;
     if (LlmLocal::isSupported()) {
@@ -141,7 +141,7 @@ LlmModels::LlmModels(QWidget *parent) : QWidget(parent)
     group->addButton(mServer);
     addCard(layout, mServer, nullptr, nullptr, serverInfo)->addWidget(newServerSettings());
     connect(mServer, &QRadioButton::clicked, this, [this, local]() {
-        local->setUsed(QString());
+        local->setUsed(LlmLocal::serverId());
         scrollTo(mServerSettings);
     });
 

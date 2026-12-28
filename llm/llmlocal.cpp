@@ -201,7 +201,7 @@ LlmLocal::Model LlmLocal::used()
     // The environment can override the settings, for running evaluations from the command line
     QSettings s;
     QString id = qEnvironmentVariable("LISPAI_LOCAL", s.value("lispAi/localModel").toString());
-    if (id.isEmpty() && !s.contains("lispAi/localModel") && !s.contains("lispAi/url")) {
+    if (id.isEmpty() && !s.contains("lispAi/localModel")) {
         // Nothing is chosen, but there can be a model from before the settings were lost or one that was copied here
         for (const auto &m: models()) {
             if (isInstalled(m.id)) {
@@ -213,25 +213,17 @@ LlmLocal::Model LlmLocal::used()
     return !id.isEmpty() && !qEnvironmentVariableIsSet("LISPAI_URL") && isInstalled(id) ? model(id) : Model();
 }
 
-static bool hasServer()
-{
-    QSettings s;
-    return s.contains("lispAi/url") || s.contains("lispAi/startServer");
-}
-
 bool LlmLocal::isNone()
 {
-    const QString def = hasServer() ? QString() : noneId();
-    return !qEnvironmentVariableIsSet("LISPAI_URL") && used().id.isEmpty() &&
-            qEnvironmentVariable("LISPAI_LOCAL", QSettings().value("lispAi/localModel", def).toString()) == noneId();
+    return used().id.isEmpty() && !qEnvironmentVariableIsSet("LISPAI_URL") &&
+            QSettings().value("lispAi/localModel").toString() != serverId();
 }
 
 void LlmLocal::setUsed(const QString &id)
 {
-    const QString before = used().id;
-    const bool wasNone = isNone();
-    QSettings().setValue("lispAi/localModel", id);
-    if (used().id != before || isNone() != wasNone) {
+    QSettings s;
+    if (s.value("lispAi/localModel") != id) {
+        s.setValue("lispAi/localModel", id);
         emit changed();
     }
 }
@@ -634,7 +626,7 @@ bool LlmLocal::remove(const QString &id)
     }
     // The server has the file open
     if (used().id == id) {
-        setUsed(hasServer() ? QString() : noneId());
+        setUsed(QString());
     }
 
     const QString path = dir() + "/" + model(id).file.name;
@@ -653,7 +645,7 @@ bool LlmLocal::removeAll()
 {
     cancel();
     if (!used().id.isEmpty()) {
-        setUsed(hasServer() ? QString() : noneId());
+        setUsed(QString());
     }
     return QDir(dir()).removeRecursively();
 }

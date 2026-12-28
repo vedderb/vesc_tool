@@ -67,8 +67,8 @@ public:
     // The ID of a model file that is not from here
     static QString ownId() { return "file"; }
     static QString ownFile();
-    // For setUsed, to have no language model at all
-    static QString noneId() { return "none"; }
+    // For setUsed, to use the server of the settings
+    static QString serverId() { return "server"; }
     // Returns an error, or an empty text when the file can be used
     QString setOwnFile(const QString &path);
     static QString path(const Model &model);
@@ -82,8 +82,8 @@ public:
 
     // The model that is used, or one without an ID when the server of the settings or none is used
     static Model used();
-    // Also when nothing was chosen and no server was set up
     static bool isNone();
+    // An empty ID is for none
     void setUsed(const QString &id);
 
     static bool useGpu();

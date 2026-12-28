@@ -35,6 +35,7 @@ struct DbcSignal
     int length = 8;
     bool bigEndian = false;
     bool isSigned = false;
+    int valType = -1; // From SIG_VALTYPE_: 1 is float32 and 2 is float64. -1 when the file does not have it.
     double factor = 1.0;
     double offset = 0.0;
     double min = 0.0;
@@ -44,9 +45,14 @@ struct DbcSignal
     QString comment;
     QVector<QPair<qint64, QString>> values;
 
+    bool isFloat() const;
+    void setFloat(bool on);
+    void setBigEndian(bool on);
     int bitPos(int ind) const;
     bool raw(const QByteArray &data, qint64 &value) const;
     void setRaw(QByteArray &data, qint64 value) const;
+    double rawToNumber(qint64 raw) const;
+    qint64 numberToRaw(double number) const;
 };
 
 struct DbcMessage

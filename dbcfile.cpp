@@ -24,6 +24,32 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QStringDecoder>
+#include <cstring>
+
+// A type that does not fit the number of bits is not used, but it stays in the file
+bool DbcSignal::isFloat() const
+{
+    return (valType == 1 && length == 32) || (valType == 2 && length == 64);
+}
+
+// Only a signal with 32 or 64 bits can be a float
+void DbcSignal::setFloat(bool on)
+{
+    valType = on && length == 32 ? 1 : on && length == 64 ? 2 : -1;
+}
+
+// The start is the lowest bit of a little endian signal and the highest bit of a big endian one, so it changes too. The
+// signal keeps its bits when it is within a byte or has whole bytes. Otherwise it keeps its bytes, and how many bits it
+// has in each of them.
+void DbcSignal::setBigEndian(bool on)
+{
+    if (on != bigEndian) {
+        int bit = startBit % 8;
+        bool inByte = bigEndian ? bit - length + 1 >= 0 : bit + length <= 8;
+        startBit += !inByte ? 7 - 2 * bit : bigEndian ? 1 - length : length - 1;
+        bigEndian = on;
+    }
+}
 
 // The place in the frame (byte * 8 + bit) of bit ind of the signal, counted from its most significant bit
 int DbcSignal::bitPos(int ind) const
@@ -70,6 +96,39 @@ void DbcSignal::setRaw(QByteArray &data, qint64 value) const
     }
 }
 
+// The number that the bits of the signal are, before the factor and the offset
+double DbcSignal::rawToNumber(qint64 raw) const
+{
+    if (isFloat() && valType == 1) {
+        float res;
+        quint32 bits = quint32(raw);
+        memcpy(&res, &bits, sizeof(res));
+        return double(res);
+    } else if (isFloat()) {
+        double res;
+        memcpy(&res, &raw, sizeof(res));
+        return res;
+    }
+
+    return isSigned ? double(raw) : double(quint64(raw));
+}
+
+qint64 DbcSignal::numberToRaw(double number) const
+{
+    if (isFloat() && valType == 1) {
+        float val = float(number);
+        quint32 bits;
+        memcpy(&bits, &val, sizeof(bits));
+        return bits;
+    } else if (isFloat()) {
+        qint64 bits;
+        memcpy(&bits, &number, sizeof(bits));
+        return bits;
+    }
+
+    return qRound64(number);
+}
+
 // The ID as it is in the file, where the highest bit says that it is an extended one
 quint32 DbcMessage::rawId() const
 {
@@ -94,7 +153,7 @@ bool DbcMessage::value(int ind, const QByteArray &data, qint64 &raw, double &val
         }
     }
 
-    val = (sig.isSigned ? double(raw) : double(quint64(raw))) * sig.factor + sig.offset;
+    val = sig.rawToNumber(raw) * sig.factor + sig.offset;
     return true;
 }
 
@@ -109,12 +168,14 @@ QString DbcMessage::valueText(int ind, const QByteArray &data) const
     }
 
     for (const auto &v: sig.values) {
-        if (v.first == raw) {
-            return v.second + " (" + QString::number(raw) + ")";
+        if (sig.isFloat() ? v.first * sig.factor + sig.offset == val : v.first == raw) {
+            return v.second + " (" + QString::number(v.first) + ")";
         }
     }
 
-    return QString::number(val, 'g', 10) + (sig.unit.isEmpty() ? "" : " " + sig.unit);
+    // A float32 has about 7 digits
+    int digits = sig.isFloat() && sig.valType == 1 ? 7 : 10;
+    return QString::number(val, 'g', digits) + (sig.unit.isEmpty() ? "" : " " + sig.unit);
 }
 
 bool DbcFile::load(const QString &fileName)
@@ -160,13 +221,14 @@ void DbcFile::parse(const QString &text)
     static const QRegularExpression reVal("^VAL_\\s+(\\d+)\\s+(\\w+)\\s(.*);$",
                                           QRegularExpression::DotMatchesEverythingOption);
     static const QRegularExpression reValItem("(-?\\d+)\\s+" + str);
+    static const QRegularExpression reValType("^SIG_VALTYPE_\\s+(\\d+)\\s+(\\w+)(?:\\s*:\\s*|\\s+)(\\d)\\s*;$");
     static const QRegularExpression reCycle("^BA_\\s+\"GenMsgCycleTime\"\\s+BO_\\s+(\\d+)\\s+(\\d+)\\s*;$");
     static const QRegularExpression reKeyEnd("[\\s:]");
     static const QHash<QString, int> ranks = {
         {"BO_", 1}, {"SG_", 1}, {"BO_TX_BU_", 2}, {"EV_", 2}, {"ENVVAR_DATA_", 2}, {"SGTYPE_", 2}, {"CM_", 3},
         {"BA_DEF_", 4}, {"BA_DEF_REL_", 4}, {"BA_DEF_SGTYPE_", 4}, {"BA_DEF_DEF_", 5}, {"BA_DEF_DEF_REL_", 5},
         {"BA_", 6}, {"BA_REL_", 6}, {"BA_SGTYPE_", 6}, {"VAL_", 7}, {"CAT_DEF_", 8}, {"CAT_", 8}, {"FILTER", 8},
-        {"SIG_TYPE_REF_", 8}, {"SIG_GROUP_", 8}, {"SIG_VALTYPE_", 8}, {"SIGTYPE_VALTYPE_", 8}, {"SG_MUL_VAL_", 8}};
+        {"SIG_TYPE_REF_", 8}, {"SIG_GROUP_", 8}, {"SIG_VALTYPE_", 8}, {"SIGTYPE_VALTYPE_", 8}, {"SG_MUL_VAL_", 9}};
 
     messages.clear();
     mOther.clear();
@@ -273,6 +335,9 @@ void DbcFile::parse(const QString &text)
                 QRegularExpressionMatch item = it.next();
                 sig->values.append({item.captured(1).toLongLong(), item.captured(2).replace("\\\"", "\"")});
             }
+        } else if (key == "SIG_VALTYPE_" && (m = reValType.match(st)).hasMatch() &&
+                   (sig = findSig(m.captured(1), m.captured(2)))) {
+            sig->valType = m.captured(3).toInt();
         } else if (key == "BA_" && (m = reCycle.match(st)).hasMatch() && ids.contains(m.captured(1).toUInt()) &&
                    m.captured(2).toInt() > 0) {
             messages[ids.value(m.captured(1).toUInt())].cycleTime = m.captured(2).toInt();
@@ -403,6 +468,15 @@ QString DbcFile::toString() const
     others(7);
     others(8);
 
+    for (const DbcMessage &msg: messages) {
+        for (const DbcSignal &s: msg.sigs) {
+            if (s.valType >= 0) {
+                out += "SIG_VALTYPE_ " + rawId(msg) + " " + s.name + " : " + QString::number(s.valType) + ";\n";
+            }
+        }
+    }
+    others(9);
+
     return mCrlf ? out.replace("\n", "\r\n") : out;
 }
 
@@ -438,9 +512,14 @@ QString DbcFile::toLisp(const QList<int> &inds) const
         return QString::number(d, 'f', 12).replace(zeros, "\\1");
     };
     auto bits = [](const DbcSignal &s, const QString &to, const QString &value) {
-        return "(buf" + to + "-bits-" + (s.isSigned ? "i " : "u ") + (to == "set" ? "buf " : "data ") +
-               QString::number(s.startBit) + " " + QString::number(s.length) + value +
+        return "(buf" + to + "-bits-" + (s.isFloat() ? "f32 " : s.isSigned ? "i " : "u ") +
+               (to == "set" ? "buf " : "data ") + QString::number(s.startBit) +
+               (s.isFloat() ? QString() : " " + QString::number(s.length)) + value +
                (s.bigEndian ? " 'dbc)" : " 'little-endian)");
+    };
+    // LispBM has functions for float32 only
+    auto noDouble = [](const DbcSignal &s) {
+        return s.isFloat() && s.valType == 2 ? "; " + s.name + " is a float64, which is not supported\n" : QString();
     };
 
     QString out = "; Made from a DBC file. The functions for the bits need firmware 7.01 or later.\n";
@@ -486,12 +565,17 @@ QString DbcFile::toLisp(const QList<int> &inds) const
                 if (&s == muxer && !g.isEmpty()) {
                     value = muxValue;
                 } else if (groups.isEmpty() || !s.mux.startsWith('m') || s.mux == g) {
+                    if (!noDouble(s).isEmpty()) {
+                        sets += "    " + noDouble(s);
+                        continue;
+                    }
                     args.append(value);
                     if (s.offset != 0.0) {
                         value = "(- " + value + " " + number(s.offset) + ")";
                     }
                     if (s.factor != 1.0 && s.factor != 0.0) {
-                        value = "(round (/ " + value + " " + number(s.factor) + "))";
+                        value = "(/ " + value + " " + number(s.factor) + ")";
+                        value = s.isFloat() ? value : "(round " + value + ")";
                     }
                 } else {
                     continue;
@@ -504,6 +588,9 @@ QString DbcFile::toLisp(const QList<int> &inds) const
         }
 
         auto read = [&](const DbcSignal &s, const QString &indent) {
+            if (!noDouble(s).isEmpty()) {
+                return indent + noDouble(s);
+            }
             QString value = bits(s, "get", "");
             if (s.factor != 1.0) {
                 value = "(* " + value + " " + number(s.factor) + ")";
@@ -729,7 +816,8 @@ QString DbcFile::toHtml(const QList<int> &inds, const QString &title) const
 
             out += "<tr>" + td("<b>" + esc(s.name) + "</b>") + td(QString::number(s.startBit), true) +
                    td(QString::number(s.length), true) + td(s.bigEndian ? "Big" : "Little") +
-                   td(s.isSigned ? "Signed" : "Unsigned") + td(number(s.factor), true) + td(number(s.offset), true) +
+                   td(s.isFloat() ? "Float" : s.isSigned ? "Signed" : "Unsigned") +
+                   td(number(s.factor), true) + td(number(s.offset), true) +
                    td(s.min == 0.0 && s.max == 0.0 ? QString() : number(s.min) + " to " + number(s.max), true) +
                    td(esc(s.unit)) + (muxer ? td(s.mux == "M" ? "Selector" : s.mux.mid(1)) : QString()) +
                    td(desc.join("<br>"), false, true) + "</tr>";

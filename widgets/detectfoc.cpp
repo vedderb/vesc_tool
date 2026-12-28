@@ -252,7 +252,7 @@ void DetectFoc::motorLinkageReceived(double flux_linkage)
 
 void DetectFoc::encoderParamReceived(ENCODER_DETECT_RES res)
 {
-    // Offset 1001 means that no encoder is configured
+    // An offset above 1000 means that the detection failed, see Utility::encoderDetectError
     if (res.offset > 1000.0) {
         res.offset = -1.0;
         res.ratio = -1.0;

@@ -38,6 +38,19 @@ void DbcSignal::setFloat(bool on)
     valType = on && length == 32 ? 1 : on && length == 64 ? 2 : -1;
 }
 
+// The start is the lowest bit of a little endian signal and the highest bit of a big endian one, so it changes too. The
+// signal keeps its bits when it is within a byte or has whole bytes. Otherwise it keeps its bytes, and how many bits it
+// has in each of them.
+void DbcSignal::setBigEndian(bool on)
+{
+    if (on != bigEndian) {
+        int bit = startBit % 8;
+        bool inByte = bigEndian ? bit - length + 1 >= 0 : bit + length <= 8;
+        startBit += !inByte ? 7 - 2 * bit : bigEndian ? 1 - length : length - 1;
+        bigEndian = on;
+    }
+}
+
 // The place in the frame (byte * 8 + bit) of bit ind of the signal, counted from its most significant bit
 int DbcSignal::bitPos(int ind) const
 {

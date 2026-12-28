@@ -344,7 +344,7 @@ DbcEditor::DbcEditor(QWidget *parent) :
     ui->sigTable->horizontalHeader()->setSectionResizeMode(SigValue, QHeaderView::Fixed);
     ui->sigTable->setColumnWidth(SigValue, 110);
     ui->sigTable->horizontalHeaderItem(SigValue)->setToolTip(tr("The value in the frame that came last. A value can be typed to send it."));
-    ui->sigTable->horizontalHeaderItem(SigOrder)->setToolTip(tr("Double click to change"));
+    ui->sigTable->horizontalHeaderItem(SigOrder)->setToolTip(tr("Double click to change. The signal keeps its bytes."));
     ui->sigTable->horizontalHeaderItem(SigSign)->setToolTip(tr("Double click to change. A float has 32 or 64 bits."));
     connect(ui->textFontBox, &QSpinBox::valueChanged, [this](int size) {
         QFont f = ui->textEdit->font();
@@ -1030,7 +1030,7 @@ void DbcEditor::on_sigTable_cellDoubleClicked(int row, int column)
     DbcSignal &sig = currentMessage()->sigs[row];
 
     if (column == SigOrder) {
-        sig.bigEndian = !sig.bigEndian;
+        sig.setBigEndian(!sig.bigEndian);
     } else if (column == SigSign) {
         sig.setFloat(sig.isSigned && !sig.isFloat());
         sig.isSigned = sig.isFloat() || !sig.isSigned;

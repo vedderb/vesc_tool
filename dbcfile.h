@@ -47,6 +47,7 @@ struct DbcSignal
 
     bool isFloat() const;
     void setFloat(bool on);
+    void setBigEndian(bool on);
     int bitPos(int ind) const;
     bool raw(const QByteArray &data, qint64 &value) const;
     void setRaw(QByteArray &data, qint64 value) const;

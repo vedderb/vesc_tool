@@ -1016,6 +1016,20 @@ QByteArray CodeLoader::packVescPackage(VescPackage pkg)
         data.append(pkg.iconLight);
     }
 
+    if (!pkg.images.isEmpty()) {
+        VByteArray images;
+        for (auto it = pkg.images.constBegin(); it != pkg.images.constEnd(); ++it) {
+            const auto address = it.key().toUtf8();
+            images.vbAppendInt32(address.size());
+            images.append(address);
+            images.vbAppendInt32(it.value().size());
+            images.append(it.value());
+        }
+        data.vbAppendString("images");
+        data.vbAppendInt32(images.size());
+        data.append(images);
+    }
+
     data.vbAppendString("qmlIsFullscreen");
     data.vbAppendInt32(1);
     data.vbAppendInt8(pkg.qmlIsFullscreen);
@@ -1096,6 +1110,21 @@ VescPackage CodeLoader::unpackVescPackage(QByteArray data)
             auto dataRaw = vb.left(len);
             vb.remove(0, len);
             pkg.iconLight = dataRaw;
+            pkg.loadOk = true;
+        } else if (name == "images") {
+            auto len = vb.vbPopFrontInt32();
+            VByteArray images(vb.left(len));
+            vb.remove(0, len);
+            auto next = [&images]() {
+                const auto size = images.size() < 4 ? 0 : qBound(0, images.vbPopFrontInt32(), int(images.size()));
+                const QByteArray res = images.left(size);
+                images.remove(0, size);
+                return res;
+            };
+            while (images.size() >= 8) {
+                const auto address = QString::fromUtf8(next());
+                pkg.images.insert(address, next());
+            }
             pkg.loadOk = true;
         } else {
             // Unknown identifier, skip
@@ -1507,7 +1536,7 @@ bool CodeLoader::createPackageFromDescription(QString path, VescPackage *pkgRes,
 
             qDebug() << "Package description found!";
             pkg.description_md = desc;
-            pkg.description = Utility::md2html(desc);
+            pkg.addImages(QFileInfo(mdPath).absolutePath());
         }
     }
 

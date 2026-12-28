@@ -246,8 +246,7 @@ Item {
                     repeat: false
                     running: false
                     onTriggered: {
-                        // The mobile UI has no LispBM editor that would show the docs
-                        mLoader.downloadPackageArchive(false)
+                        mLoader.downloadPackageArchive()
                         reloadArchive()
                         enableDialog()
                     }
@@ -357,19 +356,10 @@ Item {
 
     // HERE install
     function openPkgDialog(pkg, ind) {
-        // The stored HTML comes from the tool that built the package, so render the markdown with the current styling when it is there
-        var line1 = pkg.description.slice(0, pkg.description.indexOf("\n"))
-        if (pkg.description_md !== "") {
-            installFromPathText.text = Utility.md2html(pkg.description_md)
-        } else if (line1.toUpperCase().includes("<!DOCTYPE HTML PUBLIC")) {
-            installFromPathText.text = pkg.description
-        } else {
-            installFromPathText.text = Utility.md2html(pkg.description)
-        }
-
         installFromPathDialog.iconSource = pkg.iconSrc()
         installPkgCompatibleText.visible = !mLoader.shouldShowPackage(pkg)
         workaroundTimerInstall.pkg = pkg
+        installFromPathText.showDescription()
 
         if (split && ind !== selectedInd) {
             vescDialogScroll.contentItem.contentY = 0
@@ -432,14 +422,30 @@ Item {
                 clip: true
                 contentWidth: availableWidth
 
-                Text {
+                // Not a Text, as Qt 6.12 can crash when it draws a long one again
+                TextEdit {
                     id: installFromPathText
                     color: {color = Utility.getAppHexColor("lightText")}
-                    linkColor: {linkColor = Utility.getAppHexColor("lightAccent")}
-                    verticalAlignment: Text.AlignVCenter
+                    readOnly: true
+                    selectByMouse: false
+                    activeFocusOnPress: false
                     width: vescDialogScroll.availableWidth
-                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                    textFormat: Text.RichText
+                    wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
+                    textFormat: TextEdit.RichText
+
+                    property bool hasImages: false
+
+                    function showDescription() {
+                        // The package is an empty list when none is open
+                        if (workaroundTimerInstall.pkg.compressedData !== undefined) {
+                            // Not sharper than twice the size, as all images of the page are in memory at once
+                            hasImages = Utility.showDescription(installFromPathText, workaroundTimerInstall.pkg,
+                                                                Math.min(Screen.devicePixelRatio, 2))
+                        }
+                    }
+
+                    // The images are made for the width of the text
+                    onWidthChanged: if (hasImages) Qt.callLater(showDescription)
                     onLinkActivated: {
                         Qt.openUrlExternally(link)
                     }

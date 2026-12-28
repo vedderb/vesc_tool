@@ -76,6 +76,10 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
     connect(ui->descriptionEdit, &QMarkdownTextEdit::textChanged, [this]() {
         mDescriptionUpdated = true;
     });
+    connect(ui->outputEdit, &QLineEdit::textChanged, [this]() {
+        mDescriptionUpdated = true;
+    });
+
 
     connect(ui->tabWidget, &QTabWidget::currentChanged, [this](int index) {
         ui->installButton->setVisible(index == 0);
@@ -87,8 +91,9 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
         if (mDescriptionUpdated) {
             mDescriptionUpdated = false;
             auto posOld = ui->descriptionBrowser->verticalScrollBar()->value();
-            ui->descriptionBrowser->setHtml(
-                        Utility::md2html(ui->descriptionEdit->document()->toPlainText()));
+            mPreview.description_md = ui->descriptionEdit->document()->toPlainText();
+            mPreview.addImages(imageDir(), true);
+            showDescription(ui->descriptionBrowser, mPreview);
             ui->descriptionBrowser->verticalScrollBar()->setValue(posOld);
         }
     });
@@ -251,7 +256,8 @@ void PageVescPackage::on_saveButton_clicked()
 
     pkg.name = ui->nameEdit->text();
     pkg.description_md = ui->descriptionEdit->document()->toPlainText();
-    pkg.description = Utility::md2html(pkg.description_md);
+    pkg.images = mPreview.images;
+    pkg.addImages(imageDir());
 
     QFile file(ui->outputEdit->text());
 
@@ -282,12 +288,7 @@ void PageVescPackage::on_loadRefreshButton_clicked()
         return;
     }
 
-    QString line1 = QTextStream(&pkg.description).readLine();
-    if (line1.contains("<!DOCTYPE HTML PUBLIC", Qt::CaseInsensitive)) {
-        ui->loadBrowser->document()->setHtml(pkg.description);
-    } else {
-        ui->loadBrowser->document()->setHtml(Utility::md2html(pkg.description));
-    }
+    showDescription(ui->loadBrowser, pkg);
 }
 
 void PageVescPackage::on_writeButton_clicked()
@@ -380,6 +381,7 @@ void PageVescPackage::on_outputRefreshButton_clicked()
         }
     }
 
+    mPreview.images = pkg.images;
     mDescriptionUpdated = true;
 
     ui->nameEdit->setText(pkg.name);
@@ -565,16 +567,23 @@ void PageVescPackage::reloadArchive()
     ui->storeBrowser->clear();
 }
 
+void PageVescPackage::showDescription(VTextBrowser *browser, VescPackage pkg)
+{
+    const int width = browser->contentsRect().width() - browser->verticalScrollBar()->sizeHint().width() -
+            2 * qRound(browser->document()->documentMargin());
+    browser->setHtml(Utility::prepareDescription(browser->document(), pkg, width, browser->devicePixelRatioF(), false));
+}
+
+QString PageVescPackage::imageDir() const
+{
+    return QFileInfo(ui->outputEdit->text()).absolutePath();
+}
+
 void PageVescPackage::packageSelected(VescPackage pkg)
 {
     mCurrentPkg = pkg;
 
-    QString line1 = QTextStream(&pkg.description).readLine();
-    if (line1.contains("<!DOCTYPE HTML PUBLIC", Qt::CaseInsensitive)) {
-        ui->storeBrowser->document()->setHtml(pkg.description);
-    } else {
-        ui->storeBrowser->document()->setHtml(Utility::md2html(pkg.description));
-    }
+    showDescription(ui->storeBrowser, pkg);
 
     ui->installButton->setEnabled(!pkg.isLibrary);
     if (ui->installButton->isEnabled()) {

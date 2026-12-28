@@ -26,6 +26,7 @@
 #include "vescinterface.h"
 #include "codeloader.h"
 
+class VTextBrowser;
 namespace Ui {
 class PageVescPackage;
 }
@@ -66,10 +67,15 @@ private:
     VescInterface *mVesc;
     CodeLoader mLoader;
     VescPackage mCurrentPkg;
+    // What is written on the page, with its images
+    VescPackage mPreview;
     bool mDescriptionUpdated;
     QTimer *mPreviewTimer;
 
     void packageSelected(VescPackage pkg);
+    void showDescription(VTextBrowser *browser, VescPackage pkg);
+    // Images in the description are looked for next to the package that is saved
+    QString imageDir() const;
 
 };
 

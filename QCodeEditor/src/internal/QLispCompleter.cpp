@@ -39,6 +39,22 @@
 #include <QListWidget>
 #include <QVBoxLayout>
 #include "utility.h"
+#include "widgets/knowledgebase.h"
+
+// Where the symbol at a position in a line starts and ends
+static QPair<int, int> symbolAt(const QString &line, int pos)
+{
+    const QString separators = " \t()[]{}'\"`,";
+    int start = pos;
+    int end = pos;
+    while (start > 0 && !separators.contains(line.at(start - 1))) {
+        start--;
+    }
+    while (end < line.size() && !separators.contains(line.at(end))) {
+        end++;
+    }
+    return {start, end};
+}
 
 QLispCompleter::QLispCompleter(const QStringList &docPaths, QObject *parent) :
     QCompleter(parent)
@@ -119,6 +135,14 @@ QLispCompleter::QLispCompleter(const QStringList &docPaths, QObject *parent) :
         }
     });
     connect(popup()->selectionModel(), &QItemSelectionModel::currentChanged, this, &QLispCompleter::updateDoc);
+    connect(this, QOverload<const QString&>::of(&QCompleter::activated), this, [this](const QString &name) {
+        if (auto edit = qobject_cast<QLineEdit*>(widget())) {
+            const auto symbol = symbolAt(edit->text(), edit->cursorPosition());
+            const QSignalBlocker blocker(edit); // What is inserted counts as edited and would be completed again
+            edit->setSelection(symbol.first, symbol.second - symbol.first);
+            edit->insert(name);
+        }
+    });
 }
 
 QLispCompleter::~QLispCompleter()
@@ -202,31 +226,10 @@ QList<LispDoc> QLispCompleter::readDoc(const QStringList &docPaths)
     return res;
 }
 
-QString QLispCompleter::resolveImages(QString doc, const QString &path)
+QString QLispCompleter::resolveImages(const QString &doc, const QString &path)
 {
-    // Images downloaded next to the doc are preferred, and the bundled ones cover failed downloads.
-    // src is quoted as the download directory can contain spaces, and markdown image titles are
-    // dropped as maddy would read them as part of the path.
-    auto imgPath = [&](const QString &name) {
-        QString local = QFileInfo(path).absolutePath() + "/images/" + name;
-        return QFile::exists(local) ? local : ":/res/LispBM/doc/images/" + name;
-    };
-
-    auto replaceImages = [&](const QRegularExpression &rx, const QString &format) {
-        QString out;
-        int last = 0;
-        auto imgIt = rx.globalMatch(doc);
-        while (imgIt.hasNext()) {
-            auto m = imgIt.next();
-            out += doc.mid(last, m.capturedStart() - last) + format.arg(imgPath(m.captured(1)));
-            last = m.capturedEnd();
-        }
-        doc = out + doc.mid(last);
-    };
-
-    replaceImages(QRegularExpression(R"rx(src="?\.?/?images/([^\s">)]+)"?)rx"), "src=\"%1\"");
-    replaceImages(QRegularExpression(R"(\]\(\.?/?images/([^\s)]+)[^)]*\))"), "](%1)");
-    return doc;
+    // With documentation: as setMarkdown finds the pictures by that
+    return KnowledgeBase::resolveImages(doc, path.section('/', 0, -2));
 }
 
 void QLispCompleter::createDoc()
@@ -354,18 +357,26 @@ void QLispCompleter::placeControls(QTextBrowser *doc)
     }
 }
 
+void QLispCompleter::setMarkdown(QTextBrowser *doc, const QString &md)
+{
+    // The pictures are as wide as the text at most, which leaves room for the outline
+    int width = doc->viewport()->width();
+    if (doc->property("docFull").toBool() && doc->findChild<QToolButton*>("outlineButton")->isChecked()) {
+        width -= qMin(250, width / 2) + 8;
+    }
+    width -= 2 * int(doc->document()->documentMargin());
+    doc->setHtml(KnowledgeBase::drawings(Utility::md2html(md), width, doc->devicePixelRatioF()));
+}
+
 void QLispCompleter::showFullDoc(QTextBrowser *doc)
 {
     QString path = doc->property("docPath").toString();
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
+        doc->setPlainText(tr("Help > Update Documentation downloads the documentation."));
         return;
     }
 
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    doc->setHtml(Utility::md2html(resolveImages(QString::fromUtf8(file.readAll()), path)));
-    QApplication::restoreOverrideCursor();
-    doc->setWindowTitle(QFileInfo(path).fileName());
     doc->setProperty("docFull", true);
 
     // Make room for the outline once, keeping the right edge where it was
@@ -376,6 +387,13 @@ void QLispCompleter::showFullDoc(QTextBrowser *doc)
         geo.moveLeft(qMax(geo.left(), doc->screen()->availableGeometry().left()));
         doc->setGeometry(geo);
     }
+
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    // Pages of the documentation of VESC Tool start with their title and keywords between lines with ---
+    static const QRegularExpression frontRx("^---\\n.*?\\n---\\n", QRegularExpression::DotMatchesEverythingOption);
+    setMarkdown(doc, resolveImages(QString::fromUtf8(file.readAll()).remove(frontRx), path));
+    QApplication::restoreOverrideCursor();
+    doc->setWindowTitle(QFileInfo(path).fileName());
 
     auto headings = doc->findChild<QListWidget*>();
     headings->clear();
@@ -410,7 +428,7 @@ void QLispCompleter::openLink(QTextBrowser *doc, const QUrl &url)
 
     // The docs are stored in one folder, so a link into another folder is found by its file name
     QString current = doc->property("docPath").toString();
-    QString dir = QFileInfo(current).absolutePath();
+    QString dir = current.section('/', 0, -2);
     QString path = url.path();
     QString target = path.isEmpty() ? current : QString();
     for (auto p: {dir + "/" + path, dir + "/" + QFileInfo(path).fileName()}) {
@@ -521,22 +539,43 @@ void QLispCompleter::showDocWindow(const QRect &geo, const QString &title)
     placeControls(m_doc);
 }
 
-void QLispCompleter::showDocAtCursor()
+// Suggests symbols in a line such as the REPL. The editor uses the completer again when it gets the focus.
+void QLispCompleter::completeLine(QLineEdit *edit)
 {
-    auto edit = qobject_cast<QPlainTextEdit*>(widget());
-    auto cursor = edit->textCursor();
-    QString line = cursor.block().text();
-    QString separators = " \t()[]{}'\"`,";
-    int start = cursor.positionInBlock();
-    int end = start;
-    while (start > 0 && !separators.contains(line.at(start - 1))) {
-        start--;
-    }
-    while (end < line.size() && !separators.contains(line.at(end))) {
-        end++;
+    if (widget() != edit) {
+        setWidget(edit);
     }
 
-    QString name = line.mid(start, end - start);
+    const QString line = edit->text().left(edit->cursorPosition());
+    const QString name = line.mid(symbolAt(line, line.size()).first);
+    if (name.size() < 2 || line.count('"') % 2 == 1) {
+        popup()->hide();
+        return;
+    }
+
+    // A complete name is selected if there is one, as Enter runs the line then
+    setCompletionPrefix(name);
+    const auto first = completionModel()->index(0, 0);
+    popup()->setCurrentIndex(completionModel()->match(first, Qt::DisplayRole, name, 1,
+                                                      Qt::MatchFixedString | Qt::MatchCaseSensitive).value(0, first));
+
+    auto rect = edit->inputMethodQuery(Qt::ImCursorRectangle).toRect();
+    rect.setWidth(popup()->sizeHintForColumn(0) + popup()->verticalScrollBar()->sizeHint().width());
+    complete(rect);
+}
+
+// For the symbol in the editor or in a line such as the REPL
+void QLispCompleter::showDocAtCursor(QWidget *edit)
+{
+    if (widget() != edit) {
+        setWidget(edit);
+    }
+
+    auto lineEdit = qobject_cast<QLineEdit*>(edit);
+    const auto cursor = lineEdit ? QTextCursor() : qobject_cast<QPlainTextEdit*>(edit)->textCursor();
+    const QString line = lineEdit ? lineEdit->text() : cursor.block().text();
+    const auto symbol = symbolAt(line, lineEdit ? lineEdit->cursorPosition() : cursor.positionInBlock());
+    const QString name = line.mid(symbol.first, symbol.second - symbol.first);
     QModelIndex index;
     for (int i = 0; i < model()->rowCount(); i++) {
         auto ind = model()->index(i, 0);
@@ -547,13 +586,13 @@ void QLispCompleter::showDocAtCursor()
     }
 
     popup()->hide();
-    QPoint pos = edit->mapToGlobal(QPoint(edit->width() - m_doc->width(), 0));
+    QPoint pos = edit->mapToGlobal(QPoint(edit->width() - m_doc->width(), lineEdit ? -m_doc->height() : 0));
     showDocWindow(QRect(pos, m_doc->size()), name);
 
     // Without documentation for the symbol at the cursor the main document is shown
     if (index.isValid()) {
-        m_doc->setHtml(Utility::md2html(index.data(Qt::UserRole).toString()));
         m_doc->setProperty("docFull", false);
+        setMarkdown(m_doc, index.data(Qt::UserRole).toString());
         placeControls(m_doc);
         m_doc->setProperty("docName", name);
         m_doc->setProperty("docPath", index.data(Qt::UserRole + 1));
@@ -583,8 +622,8 @@ void QLispCompleter::updateDoc()
         }
     }
 
-    m_doc->setHtml(Utility::md2html(doc));
     m_doc->setProperty("docFull", false);
+    setMarkdown(m_doc, doc);
     placeControls(m_doc);
     m_doc->setProperty("docName", popup()->currentIndex().data());
     m_doc->setProperty("docPath", popup()->currentIndex().data(Qt::UserRole + 1));
@@ -602,6 +641,13 @@ void QLispCompleter::updateDoc()
 
 void QLispCompleter::setDefinitions(const QList<LispDoc> &definitions)
 {
+    // Nothing changes when a tab is shown again, or with an edit that does not move or change a definition
+    if (std::equal(definitions.begin(), definitions.end(), m_definitions.begin(), m_definitions.end(),
+                   [](const LispDoc &a, const LispDoc &b) { return a.name == b.name && a.doc == b.doc; })) {
+        return;
+    }
+    m_definitions = definitions;
+
     // Definitions are marked so that they can be replaced, and go first as they are what the user is working on
     auto items = static_cast<QStandardItemModel*>(model());
     for (int i = items->rowCount() - 1; i >= 0; i--) {

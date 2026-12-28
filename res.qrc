@@ -510,6 +510,7 @@
         <file>res/desktop/icons/Outline-96.png</file>
         <file>res/desktop/icons/Left-96.png</file>
         <file>res/desktop/icons/Right-96.png</file>
+        <file>res/desktop/icons/Checklist-96.png</file>
         <file>res/desktop/icons/Document-96.png</file>
         <file>res/desktop/icons/Process-96.png</file>
         <file>res/desktop/icons/Settings-96.png</file>
@@ -527,6 +528,7 @@
         <file>res/+theme_light/desktop/icons/Outline-96.png</file>
         <file>res/+theme_light/desktop/icons/Left-96.png</file>
         <file>res/+theme_light/desktop/icons/Right-96.png</file>
+        <file>res/+theme_light/desktop/icons/Checklist-96.png</file>
         <file>res/+theme_light/desktop/icons/Document-96.png</file>
         <file>res/+theme_light/desktop/icons/Process-96.png</file>
         <file>res/+theme_light/desktop/icons/Settings-96.png</file>

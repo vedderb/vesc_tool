@@ -60,6 +60,8 @@ HEADERS += \
     $$PWD/scripteditor.h \
     $$PWD/spellcheck.h \
     $$PWD/spelling.h \
+    $$PWD/unsavedcode.h \
+    $$PWD/lispprogramdialog.h \
     $$PWD/vtextbrowser.h \
     $$PWD/parameditstring.h \
     $$PWD/paramdialog.h \
@@ -112,6 +114,8 @@ SOURCES += \
     $$PWD/scripteditor.cpp \
     $$PWD/spellcheck.cpp \
     $$PWD/spelling.cpp \
+    $$PWD/unsavedcode.cpp \
+    $$PWD/lispprogramdialog.cpp \
     $$PWD/vtextbrowser.cpp \
     $$PWD/parameditstring.cpp \
     $$PWD/paramdialog.cpp \

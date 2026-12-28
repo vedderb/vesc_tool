@@ -24,11 +24,15 @@
 #include <QPointer>
 #include "vescinterface.h"
 #include "widgets/scripteditor.h"
+#include "widgets/unsavedcode.h"
 #include "codeloader.h"
+#include "lisptools/lisptrial.h"
 
 namespace Ui {
 class PageLisp;
 }
+
+class LispServerPort;
 
 class PageLisp : public QWidget
 {
@@ -42,10 +46,17 @@ public:
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
     void reloadParams();
+    void loadExamples();
     bool hasUnsavedTabs();
     void disablePolling();
     bool openFileTab(QString fileName);
-    void loadExamples();
+    bool openUnsavedCode();
+    // Turns the language server for other editors on or off as it is set in the preferences. tell is for when that was
+    // just changed, so that it matters if it does not work.
+    void updateLispServer(bool tell);
+    ScriptEditor *currentEditor();
+    // In a new tab, with the indentation of the editor
+    void openCode(const QString &code);
     // The files that were opened in the page before and that still exist, the last one first
     static QStringList recentFiles();
 
@@ -68,7 +79,7 @@ private slots:
     void on_streamButton_clicked();
     void on_recentFilterEdit_textChanged(const QString &arg1);
     void on_infoButton_clicked();
-    void on_bytecodeButton_clicked();
+    void on_checkButton_clicked();
 
 private:
     Ui::PageLisp *ui;
@@ -78,6 +89,10 @@ private:
     QTimer mPollTimer;
     QMap<QString, QVector<QPair<qint64, double> > > mBindingData;
     CodeLoader mLoader;
+    LispTrial *mSimulation;
+    UnsavedCode *mUnsavedCode;
+    LispServerPort *mLispServer;
+    int mUploadDash = -1; // The simulated display that the Upload button runs the code on, -1 for the connected device
 
     typedef QList<QPair<QPointer<ScriptEditor>, int> > NavHistory;
     NavHistory mNavBack;
@@ -94,6 +109,21 @@ private:
     void openRecentList();
     bool eraseCode(int size);
     void navigate(NavHistory &from, NavHistory &to);
+    void updateTarget(ScriptEditor *editor);
+    void simulate(const QString &expression, int setupEnd);
+    void showSimulated(const LispTrial::Result &res);
+    void printNote(const QString &text);
+    void createUploadMenu();
+    void setUploadDash(int dash);
+    void runOnDash();
+    void dashPrint(int canId, const QString &str);
+    ScriptEditor *editorOf(const QString &fileName);
+    QByteArray packCode(ScriptEditor *editor, bool reduce);
+    QByteArray uploadCode(bool compile);
+    void setRunning(bool running);
+    void evalCode(const QString &code, bool program);
+    VirtualVesc *runningDash();
+    void updateReplPrompt();
 
 };
 

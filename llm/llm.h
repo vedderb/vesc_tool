@@ -25,12 +25,13 @@
 #include <QString>
 
 class HelpPanel;
+class PageLisp;
 class QObject;
 class QWidget;
 class Spelling;
 
-// All that the rest of VESC Tool uses of the language model, so that it can be left out. A build
-// with CONFIG += no_llm has llm_none.cpp in place of llm.cpp and the other files of llm/.
+// All that the rest of VESC Tool uses of the language model and the Lisp assistant, so that they can be left out. A build
+// with CONFIG += no_llm has llm_none.cpp in place of llm.cpp and the other files of llm/ and lispassistant/.
 class Llm
 {
 public:
@@ -40,10 +41,13 @@ public:
     static HelpPanel *newHelpPanel(QWidget *parent);
     // The spelling check with the model, or the one with only the dictionary
     static Spelling *newSpelling(QObject *parent);
+    // The panel of the Lisp page, or nullptr
+    static QWidget *newAssistant(PageLisp *page);
 
     // What the preferences have for it, which is only called in a build with the model: the page where the model is chosen,
-    // and the log on the page with the feedback
+    // the page of the Lisp assistant, and the log on the page with the feedback
     static QWidget *newModelPage();
+    static QWidget *newAssistantPage();
     static QWidget *newLogGroup();
 
     // The folder of the models that were downloaded, and removing it, which stops the server that uses them

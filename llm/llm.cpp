@@ -25,6 +25,9 @@
 #include "llmmodels.h"
 #include "llmsettings.h"
 #include "llmspelling.h"
+#include "lispassistant/lispaicli.h"
+#include "lispassistant/lispassistant.h"
+#include "pages/pagelisp.h"
 #include "utility.h"
 #include "vescinterface.h"
 #include "widgets/helplog.h"
@@ -53,9 +56,24 @@ Spelling *Llm::newSpelling(QObject *parent)
     return new LlmSpelling(parent);
 }
 
+QWidget *Llm::newAssistant(PageLisp *page)
+{
+    auto res = new LispAssistant(page);
+    res->setVesc(page->vesc());
+    res->setEditorGetter([page]() { return page->currentEditor(); });
+    QObject::connect(res, &LispAssistant::openInNewTab, page, &PageLisp::openCode);
+    QObject::connect(res, &LispAssistant::closeClicked, page, &PageLisp::closeAssistant);
+    return res;
+}
+
 QWidget *Llm::newModelPage()
 {
     return new LlmModels;
+}
+
+QWidget *Llm::newAssistantPage()
+{
+    return LlmSettings::newAssistantPage();
 }
 
 QWidget *Llm::newLogGroup()
@@ -80,6 +98,23 @@ bool Llm::removeData(const QString &)
 QList<Llm::Option> Llm::options()
 {
     return {
+        {"--lispAiCheck", "file:optPlatform:optFirmware",
+         "Check a LispBM file as the Lisp assistant checks the code of the model, one line per problem. "
+         "The platform is ESC or Express, and without it the one that a comment such as ; @hw Express in "
+         "the code names."},
+        {"--lispAiPrompt", "task:requestFile:optCodeFile",
+         "Print the chat messages of the Lisp assistant for a task and request as JSON."},
+        {"--lispAiSearch", "query",
+         "Print the documentation and code that the Lisp assistant finds for a query, with scores."},
+        {"--lispAiRun", "task:requestFile:optCodeFile",
+         "Run a conversation of the Lisp assistant with the model, its checks and fixes, and print it as "
+         "JSON. Further requests of the conversation follow lines with --- in the request file. "
+         "LISPAI_URL, LISPAI_KEY, LISPAI_MODEL, LISPAI_PLATFORM, LISPAI_FIRMWARE, LISPAI_MAX_TOKENS, "
+         "LISPAI_CONTEXT_CHARS, LISPAI_FILE_CHARS, LISPAI_FIX_ATTEMPTS, LISPAI_C and LISPAI_CPROG override"
+         " the settings, where LISPAI_C=0 turns off that a function that only calculates is asked for in C"
+         " too and LISPAI_CPROG=0 that a new program is asked for in C first, LISPAI_LOG names a file for "
+         "the log of requests and answers, which these runs only write with it, LISPAI_HARDWARE names the "
+         "controller that is connected, such as Minim, and LISPAI_THINK lets the model think."},
         {"--lispAiLog", "on|off|status|clear|code:file|help:file|all:file",
          "Turn the log of what the language model is asked and answers on or off, print how many log files"
          " there are, remove them, or export them: code those of the Lisp assistant as a zip file, help "
@@ -196,5 +231,9 @@ int Llm::run(int argc, char **argv, const QMap<QString, QString> &options)
     }
     // The others are for scripts and tests, which would fill the log of the user
     LlmLog::ignoreSetting();
-    return askHelp(argc, argv, options.value("--helpAsk"));
+    if (options.contains("--helpAsk")) {
+        return askHelp(argc, argv, options.value("--helpAsk"));
+    }
+    return LispAiCli::run(argc, argv, options.value("--lispAiCheck"), options.value("--lispAiPrompt"),
+                          options.value("--lispAiSearch"), options.value("--lispAiRun"));
 }

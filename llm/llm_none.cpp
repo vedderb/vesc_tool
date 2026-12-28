@@ -37,7 +37,17 @@ Spelling *Llm::newSpelling(QObject *parent)
     return new Spelling(parent);
 }
 
+QWidget *Llm::newAssistant(PageLisp *)
+{
+    return nullptr;
+}
+
 QWidget *Llm::newModelPage()
+{
+    return nullptr;
+}
+
+QWidget *Llm::newAssistantPage()
 {
     return nullptr;
 }

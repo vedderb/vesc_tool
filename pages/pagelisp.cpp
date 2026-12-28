@@ -35,6 +35,7 @@
 #include "lisptools/lispcheck.h"
 #include "lisptools/lispparser.h"
 #include "lisptools/lispserver.h"
+#include "llm/llm.h"
 #include <QTextDocument>
 #include <climits>
 
@@ -56,6 +57,7 @@ PageLisp::PageLisp(QWidget *parent) :
     ui->checkButton->setIcon(Utility::getIcon("icons/Checklist-96.png"));
     ui->helpButton->setIcon(Utility::getIcon("icons/Help-96.png"));
     ui->docButton->setIcon(Utility::getIcon("icons/Document-96.png"));
+    ui->assistantButton->setIcon(Utility::getIcon("icons/Wizard-96.png"));
     ui->clearConsoleButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     ui->openRecentButton->setIcon(Utility::getIcon("icons/Open Folder-96.png"));
     ui->removeSelectedButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
@@ -160,6 +162,8 @@ PageLisp::PageLisp(QWidget *parent) :
         }
     });
 
+    ui->assistantButton->setVisible(Llm::isBuilt());
+    connect(ui->assistantButton, &QPushButton::toggled, this, &PageLisp::showAssistant);
 
     // The experiment plot gets at least half of the height when its tab is opened
     connect(ui->tabWidget, &QTabWidget::currentChanged, [this]() {
@@ -970,6 +974,28 @@ void PageLisp::openCode(const QString &code)
     if (auto e = currentEditor()) {
         e->codeEditor()->autoIndentLines(0, INT_MAX);
     }
+}
+
+// The assistant is between the editor and the side panel, and gets room when it is shown
+void PageLisp::showAssistant(bool show)
+{
+    if (show && !mAssistant) {
+        mAssistant = Llm::newAssistant(this);
+        mAssistant->setMinimumWidth(290);
+        ui->splitter->insertWidget(1, mAssistant);
+        ui->splitter->setCollapsible(1, false);
+    }
+    mAssistant->setVisible(show);
+    const auto sizes = ui->splitter->sizes();
+    if (show && sizes.at(1) < 300) {
+        const int width = qMin(450, sizes.at(0) / 2);
+        ui->splitter->setSizes({sizes.at(0) - width, width, sizes.at(2)});
+    }
+}
+
+void PageLisp::closeAssistant()
+{
+    ui->assistantButton->setChecked(false);
 }
 
 // The tab of a file, which is opened when needed

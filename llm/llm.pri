@@ -6,7 +6,7 @@
 # llmlog        The log of what the model is asked
 # llmspelling   The spelling check
 # helpask       The questions to the help, and helpaskpanel the help panel with them
-# The settings start with lispAi/ and the environment variables with
+# The assistant of the Lisp page is in lispassistant/. The settings start with lispAi/ and the environment variables with
 # LISPAI_, also those that the help uses.
 
 HEADERS += $$PWD/llm.h
@@ -34,4 +34,6 @@ no_llm {
         $$PWD/llmmodels.cpp \
         $$PWD/llmsettings.cpp \
         $$PWD/llmspelling.cpp
+
+    include(../lispassistant/lispassistant.pri)
 }

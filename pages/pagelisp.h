@@ -57,6 +57,7 @@ public:
     ScriptEditor *currentEditor();
     // In a new tab, with the indentation of the editor
     void openCode(const QString &code);
+    void closeAssistant();
     // The files that were opened in the page before and that still exist, the last one first
     static QStringList recentFiles();
 
@@ -93,6 +94,7 @@ private:
     UnsavedCode *mUnsavedCode;
     LispServerPort *mLispServer;
     int mUploadDash = -1; // The simulated display that the Upload button runs the code on, -1 for the connected device
+    QWidget *mAssistant = nullptr; // Made when it is opened for the first time
 
     typedef QList<QPair<QPointer<ScriptEditor>, int> > NavHistory;
     NavHistory mNavBack;
@@ -107,6 +109,7 @@ private:
     void setEditorClean(ScriptEditor * editor);
     void openExample(const QString &path);
     void openRecentList();
+    void showAssistant(bool show);
     bool eraseCode(int size);
     void navigate(NavHistory &from, NavHistory &to);
     void updateTarget(ScriptEditor *editor);

@@ -113,6 +113,7 @@ Preferences::Preferences(QWidget *parent) :
     setPage(addPage(Scripting, tr("Scripting"), "icons/Console-96.png"), ui->scriptingPage);
     if (Llm::isBuilt()) {
         addPage(LanguageModel, tr("Language Model"), "icons/Electronics-96.png", &Llm::newModelPage);
+        addPage(LispAssistant, tr("Lisp Assistant"), "icons/Wizard-96.png", &Llm::newAssistantPage);
     }
     setPage(addPage(Feedback, tr("Feedback and Logs"), "icons/icons8-edit-96.png"), ui->feedbackPage);
     addPage(CachedFiles, tr("Cached Files"), "icons/Download-96.png", [this]() { return new CacheManager(mVesc); });

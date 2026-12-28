@@ -21,6 +21,7 @@
 #include "pageloganalysis.h"
 #include "ui_pageloganalysis.h"
 #include "utility.h"
+#include "urls.h"
 #include <QFileDialog>
 #include <QMessageBox>
 #include <algorithm>
@@ -1508,11 +1509,11 @@ void PageLogAnalysis::updateTileServers()
     QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 
     if (ui->tilesOsmButton->isChecked()) {
-        ui->map->osmClient()->setTileServerUrl("http://tiles.vedder.se");
+        ui->map->osmClient()->setTileServerUrl(Urls::mapTiles);
         ui->map->osmClient()->setCacheDir(base + "/osm_tiles/osm");
         ui->map->osmClient()->clearCacheMemory();
     } else if (ui->tilesHiResButton->isChecked()) {
-        ui->map->osmClient()->setTileServerUrl("http://c.osm.rrze.fau.de/osmhd");
+        ui->map->osmClient()->setTileServerUrl(Urls::mapTilesHiRes);
         ui->map->osmClient()->setCacheDir(base + "/osm_tiles/hd");
         ui->map->osmClient()->clearCacheMemory();
     }

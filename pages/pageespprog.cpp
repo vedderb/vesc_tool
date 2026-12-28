@@ -19,6 +19,7 @@
 
 #include "pageespprog.h"
 #include "ui_pageespprog.h"
+#include "fwarchive.h"
 #include "utility.h"
 #include <QFileDialog>
 
@@ -65,6 +66,11 @@ PageEspProg::PageEspProg(QWidget *parent) :
     mVescUploadOngoing = false;
 
     listAllFw();
+    connect(FwArchive::instance(), &FwArchive::changed, this, [this]() {
+        if (!mEspFlash.isEspConnected()) {
+            listAllFw();
+        }
+    });
 }
 
 PageEspProg::~PageEspProg()
@@ -302,26 +308,11 @@ void PageEspProg::scanChipFw(QString chipDir)
 
 void PageEspProg::loadFwForChip(QString chipDir)
 {
-    reloadLatest(false);
     ui->fwList->clear();
     scanChipFw(chipDir);
     ui->flashButton->setEnabled(true);
     ui->eraseLispButton->setEnabled(true);
     ui->eraseQmlButton->setEnabled(true);
-}
-
-void PageEspProg::reloadLatest(bool download)
-{
-    if (mVesc && download) {
-        mVesc->downloadFwLatest();
-    } else {
-        QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/res_fw_esp32.rcc";
-        QFile file(path);
-        if (file.exists()) {
-            QResource::unregisterResource(path);
-            QResource::registerResource(path);
-        }
-    }
 }
 
 void PageEspProg::addFwToList(QString name, QString path)
@@ -382,7 +373,6 @@ void PageEspProg::on_cancelButton_clicked()
 
 void PageEspProg::listAllFw()
 {
-    reloadLatest(false);
     ui->fwList->clear();
     QDir root("://res/firmwares_esp");
     foreach (auto chipDir, root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {

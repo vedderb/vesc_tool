@@ -22,6 +22,7 @@
 #include "lispBM/lispBM/include/lbm_bc_format.h"
 #include "qqmlcontext.h"
 #include "utility.h"
+#include "urls.h"
 #include <QEventLoop>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -1315,54 +1316,16 @@ QVariantList CodeLoader::reloadPackageArchive()
 
 bool CodeLoader::downloadPackageArchive(bool withLispDocs)
 {
-    bool res = false;
-
     QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if(!QDir(appDataLoc).exists()) {
-        QDir().mkpath(appDataLoc);
+    QString error = Utility::downloadResource(Urls::packages, appDataLoc + "/vesc_pkg_all.rcc",
+                                              [this](qint64 bytesReceived, qint64 bytesTotal) {
+        emit downloadProgress(bytesReceived, bytesTotal);
+    });
+
+    if (withLispDocs && error.isEmpty()) {
+        downloadLispDocs(appDataLoc + "/lispbm_doc/");
     }
-    QString path = appDataLoc + "/vesc_pkg_all.rcc";
-    QSaveFile file(path);
-
-    if (file.open(QIODevice::WriteOnly)) {
-        QUrl url("http://home.vedder.se/vesc_pkg/vesc_pkg_all.rcc");
-        QNetworkAccessManager manager;
-        QNetworkRequest request(url);
-        QNetworkReply *reply = manager.get(request);
-
-        connect(reply, &QNetworkReply::downloadProgress, [&file, reply, this](qint64 bytesReceived, qint64 bytesTotal) {
-            emit downloadProgress(bytesReceived, bytesTotal);
-            file.write(reply->read(reply->size()));
-        });
-
-        QEventLoop loop;
-        connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
-        loop.exec();
-        Utility::logDownload(reply, path);
-
-        if (reply->error() == QNetworkReply::NoError) {
-            file.write(reply->readAll());
-            res = true;
-
-            // Remove image cache
-            // QString cacheLoc = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-            // QDir(cacheLoc + "/img/").removeRecursively();
-        }
-
-        reply->abort();
-        reply->deleteLater();
-
-        if (res) {
-            QResource::unregisterResource(path);
-            res = file.commit();
-            QResource::registerResource(path);
-            if (withLispDocs) {
-                downloadLispDocs(appDataLoc + "/lispbm_doc/");
-            }
-        }
-    }
-
-    return res;
+    return error.isEmpty();
 }
 
 void CodeLoader::downloadLispDocs(QString docDir)
@@ -1410,6 +1373,72 @@ void CodeLoader::downloadLispDocs(QString docDir)
     if (pending > 0) {
         loop.exec();
     }
+}
+
+/**
+ * @brief CodeLoader::installPackageArchive
+ * Use a package archive that was built on this computer, until the archive is downloaded again.
+ *
+ * @param path
+ * The archive. It is only used when all packages in it can be read.
+ *
+ * @param packages
+ * Gets the number of packages in it.
+ *
+ * @return
+ * What went wrong, or an empty string when the archive is installed.
+ */
+QString CodeLoader::installPackageArchive(QString path, int *packages)
+{
+    QFile archive(path);
+    if (!archive.open(QIODevice::ReadOnly)) {
+        return tr("Could not open %1").arg(path);
+    }
+    const QByteArray data = archive.readAll();
+    archive.close();
+
+    // Loaded in a place of its own first, so that the archive from before stays when something is wrong with this one
+    const QString root = "/install_package_archive";
+    if (!QResource::registerResource(path, root)) {
+        return tr("%1 is not a resource file that this VESC Tool can read").arg(path);
+    }
+    int num = 0;
+    QStringList bad;
+    QDirIterator it(":" + root + "/vesc_packages", {"*.vescpkg"}, QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        QFile f(it.next());
+        if (f.open(QIODevice::ReadOnly) && unpackVescPackage(f.readAll()).loadOk) {
+            num++;
+        } else {
+            bad.append(f.fileName().mid(root.size() + 2));
+        }
+    }
+    QResource::unregisterResource(path, root);
+
+    if (!bad.isEmpty()) {
+        return tr("Could not read %1").arg(bad.join(", "));
+    }
+    if (num == 0) {
+        return tr("There are no packages in %1").arg(path);
+    }
+    if (packages) {
+        *packages = num;
+    }
+
+    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(appDataLoc);
+    QSaveFile file(appDataLoc + "/vesc_pkg_all.rcc");
+    if (!file.open(QIODevice::WriteOnly)) {
+        return tr("Could not open local file");
+    }
+    file.write(data);
+    QString error = Utility::replaceResource(file);
+#ifdef Q_OS_WIN
+    if (!error.isEmpty()) {
+        error += ". " + tr("Close VESC Tool first if it is open.");
+    }
+#endif
+    return error;
 }
 
 QStringList CodeLoader::lispDocPaths()

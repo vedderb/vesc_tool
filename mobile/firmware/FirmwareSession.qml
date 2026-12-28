@@ -40,9 +40,30 @@ Item {
     readonly property bool uploading: device.upload !== null
     readonly property bool canManageConfigs: device.configsReady && !uploading
 
-    function reloadLatest() {
-        fwHelper.reloadLatest()
-        device.refresh()
+    property bool downloading: false
+    property real downloadProgress: 0
+    property string downloadText: ""
+
+    // All versions, and what is needed to read their configurations
+    function download() {
+        downloading = true
+        downloadTimer.start()
+    }
+
+    Timer {
+        id: downloadTimer
+        interval: 0
+        onTriggered: {
+            VescIf.downloadFirmware()
+            session.downloading = false
+        }
+    }
+
+    Connections {
+        target: fwHelper
+        function onUnpackFailed(name) {
+            VescIf.emitMessageDialog(qsTr("Firmware"), qsTr("Could not unpack firmware %1").arg(name), false, false)
+        }
     }
 
     Connections {
@@ -72,6 +93,11 @@ Item {
                 backupConfigDialog.close()
                 restoreDialog.close()
             }
+        }
+
+        function onFwArchiveDlProgress(msg, prog) {
+            session.downloadText = msg
+            session.downloadProgress = prog
         }
 
         function onConfigurationBackupsChanged() {

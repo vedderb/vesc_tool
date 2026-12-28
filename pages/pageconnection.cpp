@@ -21,6 +21,7 @@
 #include "ui_pageconnection.h"
 #include "widgets/helpdialog.h"
 #include "utility.h"
+#include "urls.h"
 #include <QMessageBox>
 #include <QListWidgetItem>
 #include <QInputDialog>
@@ -832,7 +833,7 @@ void PageConnection::on_tcpHubDisconnectButton_clicked()
 
 void PageConnection::on_hubDefaultButton_clicked()
 {
-    ui->tcpHubServerEdit->setText("veschub.vedder.se");
+    ui->tcpHubServerEdit->setText(Urls::tcpHub);
     ui->tcpHubPortBox->setValue(65101);
 }
 

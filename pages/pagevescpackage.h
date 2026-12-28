@@ -54,6 +54,7 @@ private slots:
     void on_writeButton_clicked();
     void on_outputRefreshButton_clicked();
     void on_dlArchiveButton_clicked();
+    void on_refreshArchiveButton_clicked();
     void on_uninstallButton_clicked();
     void on_installButton_clicked();
     void on_applicationList_currentItemChanged(QListWidgetItem *current, QListWidgetItem *previous);

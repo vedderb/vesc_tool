@@ -493,7 +493,20 @@
        </widget>
       </item>
       <item>
+       <widget class="QPushButton" name="refreshArchiveButton">
+        <property name="toolTip">
+         <string>Load the package archive on this computer again, for example after replacing it with a locally built one</string>
+        </property>
+        <property name="text">
+         <string>Refresh</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QPushButton" name="dlArchiveButton">
+        <property name="toolTip">
+         <string>Download the latest package archive</string>
+        </property>
         <property name="text">
          <string>Update Archive</string>
         </property>

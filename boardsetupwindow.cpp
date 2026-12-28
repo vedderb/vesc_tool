@@ -8,6 +8,7 @@
 #include <QStandardPaths>
 #include <QTextDocumentFragment>
 #include <cmath>
+#include "fwarchive.h"
 #include "utility.h"
 
 namespace {
@@ -541,6 +542,7 @@ void BoardSetupWindow::updateSummary()
 bool BoardSetupWindow::updatePack()
 {
     QPair<int, int> latest = Utility::configLatestSupported();
+    FwArchive::instance();
     bool ok = !QDir("://res/firmwares").entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty() &&
             !QDir("://res/firmwares_esp").entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty();
     setLed(ui->packLed, ok ? "ok" : "off");
@@ -554,7 +556,7 @@ bool BoardSetupWindow::downloadPack()
 {
     ui->packBar->setValue(0);
     ui->packBar->show();
-    mVesc->downloadFwLatest();
+    mVesc->downloadFirmware();
     return updatePack();
 }
 

@@ -36,6 +36,8 @@
 #include "lzokay/lzokay.hpp"
 #include "vescinterface.h"
 #include "utility.h"
+#include "urls.h"
+#include "fwarchive.h"
 #include "heatshrink/heatshrinkif.h"
 
 #ifdef HAS_SERIALPORT
@@ -120,7 +122,7 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mLastConnType = static_cast<conn_t>(mSettings.value("connection_type", CONN_NONE).toInt());
     mLastTcpServer = mSettings.value("tcp_server", "127.0.0.1").toString();
     mLastTcpPort = mSettings.value("tcp_port", 65102).toInt();
-    mLastTcpHubServer = mSettings.value("tcp_hub_server", "veschub.vedder.se").toString();
+    mLastTcpHubServer = mSettings.value("tcp_hub_server", Urls::tcpHub).toString();
     mLastTcpHubPort = mSettings.value("tcp_hub_port", 65101).toInt();
     mLastTcpHubVescID = mSettings.value("tcp_hub_vesc_id", "").toString();
     mLastTcpHubVescPass = mSettings.value("tcp_hub_vesc_pass", "").toString();
@@ -4593,114 +4595,13 @@ bool VescInterface::connectTcpHubUuid(QString uuid)
     return false;
 }
 
-bool VescInterface::downloadFwArchive()
+bool VescInterface::downloadFirmware()
 {
-    bool res = false;
-
-    QUrl url("http://home.vedder.se/vesc_fw_archive/res_fw.rcc");
-    QNetworkAccessManager manager;
-    QNetworkRequest request(url);
-    QNetworkReply *reply = manager.get(request);
-    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (!QDir(appDataLoc).exists()) {
-        QDir().mkpath(appDataLoc);
-    }
-    QString path = appDataLoc + "/res_fw.rcc";
-    QFile file(path);
-    QResource::unregisterResource(path);
-    if (file.open(QIODevice::WriteOnly)) {
-        auto conn = connect(reply, &QNetworkReply::downloadProgress, [&file, reply, this]
-                            (qint64 bytesReceived, qint64 bytesTotal) {
-            emit fwArchiveDlProgress("Downloading " + QFileInfo(file).fileName(), (double)bytesReceived / (double)bytesTotal);
-            file.write(reply->read(reply->size()));
-        });
-
-        QEventLoop loop;
-        connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
-        loop.exec();
-        disconnect(conn);
-        Utility::logDownload(reply, path);
-
-        if (reply->error() == QNetworkReply::NoError) {
-            file.write(reply->readAll());
-            emit fwArchiveDlProgress("Download Done", 1.0);
-        } else {
-            emit fwArchiveDlProgress("Download Failed", 0.0);
-        }
-
-        file.close();
-        res = true;
-        QResource::registerResource(path);
-    } else {
-        emit fwArchiveDlProgress("Could not open local file", 0.0);
-    }
-
-    reply->abort();
-    reply->deleteLater();
-
-    return res;
-}
-
-bool VescInterface::downloadFwLatest()
-{
-    auto downloadFws = [this](QUrl url, QString path) {
-        bool res = false;
-
-        QNetworkAccessManager manager;
-        QNetworkRequest request(url);
-        request.setTransferTimeout(30000);
-        QNetworkReply *reply = manager.get(request);
-
-        QFile file(path);
-        QResource::unregisterResource(path);
-        if (file.open(QIODevice::WriteOnly)) {
-            auto conn = connect(reply, &QNetworkReply::downloadProgress, [&file, reply, this]
-                                (qint64 bytesReceived, qint64 bytesTotal) {
-                                    emit fwArchiveDlProgress("Downloading " + QFileInfo(file).fileName(), (double)bytesReceived / (double)bytesTotal);
-                                    file.write(reply->read(reply->size()));
-                                });
-
-            QEventLoop loop;
-            connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
-            loop.exec();
-            disconnect(conn);
-            Utility::logDownload(reply, path);
-
-            if (reply->error() == QNetworkReply::NoError) {
-                file.write(reply->readAll());
-                emit fwArchiveDlProgress("Download Done", 1.0);
-            } else {
-                emit fwArchiveDlProgress("Download Failed", 0.0);
-            }
-
-            file.close();
-            QResource::registerResource(path);
-            res = true;
-        } else {
-            emit fwArchiveDlProgress("Could not open local file", 0.0);
-        }
-
-        reply->abort();
-        reply->deleteLater();
-
-        return res;
-    };
-
-    QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (!QDir(appDataLoc).exists()) {
-        QDir().mkpath(appDataLoc);
-    }
-
-    QString fwStr = QString::number(VT_VERSION, 'f', 2);
-    QUrl url(QString("http://home.vedder.se/vesc_fw_archive/res_fw_") + fwStr + ".rcc");
-    QString path = appDataLoc + "/res_fw_" + fwStr + ".rcc";
-    bool res1 = downloadFws(url, path);
-
-    url = "http://home.vedder.se/vesc_fw_archive/res_fw_esp32.rcc";
-    path = appDataLoc + "/res_fw_esp32.rcc";
-    bool res2 = downloadFws(url, path);
-
-    return res1 || res2;
+    const QString error = FwArchive::instance()->download([this](const QString &text, double progress) {
+        emit fwArchiveDlProgress(text, progress);
+    });
+    emit fwArchiveDlProgress(error.isEmpty() ? tr("Download Done") : error, error.isEmpty() ? 1.0 : 0.0);
+    return error.isEmpty();
 }
 
 bool VescInterface::downloadConfigs()
@@ -4781,8 +4682,7 @@ bool VescInterface::removeDownloadedConfigs()
 static QString cachedFileDescription(const QString &name)
 {
     static const QHash<QString, QString> names = {
-        {"res_fw.rcc", QObject::tr("Firmware archive")},
-        {"res_fw_esp32.rcc", QObject::tr("VESC Express firmware")},
+        {"firmware", QObject::tr("Firmware")},
         {"res_config.rcc", QObject::tr("Configurations")},
         {"vesc_pkg_all.rcc", QObject::tr("VESC Packages")},
         {"lispbm_doc", QObject::tr("LispBM documentation")},
@@ -4796,8 +4696,8 @@ static QString cachedFileDescription(const QString &name)
     if (names.contains(name)) {
         return names.value(name);
     }
-    if (name.startsWith("res_fw_")) {
-        return QObject::tr("Latest firmware");
+    if (name.startsWith("res_fw")) {
+        return QObject::tr("Firmware of earlier versions");
     }
     return name;
 }
@@ -4848,9 +4748,15 @@ bool VescInterface::removeCachedFile(QString path)
         QResource::unregisterResource(path);
     }
 
+    if (fi.fileName() == "firmware") {
+        FwArchive::instance()->unload();
+    }
+
     bool res = fi.isDir() ? QDir(path).removeRecursively() : QFile::remove(path);
 
-    if (fi.fileName() == "res_config.rcc") {
+    if (fi.fileName() == "firmware") {
+        emit FwArchive::instance()->changed();
+    } else if (fi.fileName() == "res_config.rcc") {
         Utility::configLoadLatest(this);
     }
     emit cachedFileRemoved(fi.fileName());

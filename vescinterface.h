@@ -276,8 +276,7 @@ public:
         updateFwRx(false);
     }
 
-    Q_INVOKABLE bool downloadFwArchive();
-    Q_INVOKABLE bool downloadFwLatest();
+    Q_INVOKABLE bool downloadFirmware();
     Q_INVOKABLE bool downloadConfigs();
     Q_INVOKABLE bool removeDownloadedConfigs();
     Q_INVOKABLE QVariantList cachedFiles();

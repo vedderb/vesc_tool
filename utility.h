@@ -21,9 +21,11 @@
 #define UTILITY_H
 
 #include <QObject>
+#include <QRegularExpression>
 #include <QMetaEnum>
 #include <cstdint>
 #include <functional>
+#include <QSaveFile>
 #include <QQuickWindow>
 #include <QtGui/qpa/qplatformwindow.h>
 #include "vescinterface.h"
@@ -70,6 +72,7 @@ public:
     Q_INVOKABLE static QString fwChangeLog();
     Q_INVOKABLE static QString vescToolChangeLog();
     Q_INVOKABLE static QString aboutText();
+    Q_INVOKABLE static QString librariesText();
     Q_INVOKABLE static QString versionText();
     Q_INVOKABLE static QString uuid2Str(QByteArray uuid, bool space);
     Q_INVOKABLE static bool requestFilePermission();
@@ -190,6 +193,11 @@ public:
     static QPixmap getChangedDot();
 
     Q_INVOKABLE static bool downloadUrlEventloop(QString path, QString dest);
+    static QByteArray downloadUrl(const QString &url, const QString &dest = QString());
+    static QString downloadResource(QString url, QString path, std::function<void(qint64, qint64)> progress);
+    static QString replaceResource(QSaveFile &file);
+    Q_INVOKABLE static QString mapTilesUrl();
+    Q_INVOKABLE static QString tcpHubServer();
     static void logDownload(QNetworkReply *reply, QString dest = QString());
 
     Q_INVOKABLE static QString md2html(QString md);

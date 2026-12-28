@@ -18,6 +18,8 @@
     */
 
 #include "utility.h"
+#include "urls.h"
+#include "fwarchive.h"
 #include "widgets/vtextbrowser.h"
 #ifdef Q_OS_IOS
 #include "ios/src/setIosParameters.h"
@@ -34,6 +36,8 @@
 #include <QNetworkReply>
 #include <QMessageBox>
 #include <QFile>
+#include <QSaveFile>
+#include <QSslSocket>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QtGlobal>
@@ -280,7 +284,7 @@ bool Utility::autoconnectBlockingWithProgress(VescInterface *vesc, QWidget *pare
 void Utility::checkVersion(VescInterface *vesc)
 {
     QString version = QString::number(VT_VERSION);
-    QUrl url("https://vesc-project.com/vesctool-version.html");
+    QUrl url(Urls::version);
     QNetworkAccessManager manager;
     QNetworkRequest request(url);
     QNetworkReply *reply = manager.get(request);
@@ -301,7 +305,7 @@ void Utility::checkVersion(VescInterface *vesc)
                 vesc->emitStatusMessage("A new version of VESC Tool is available", true);
                 vesc->emitMessageDialog(QObject::tr("New Software Available"),
                                         QObject::tr("A new version of VESC Tool is available. Go to "
-                                                    "<a href=\"http://vesc-project.com/\">http://vesc-project.com/</a>"
+                                                    "<a href=\"https://vesc-project.com/\">https://vesc-project.com/</a>"
                                                     " to download it and get all the latest features."),
                                         true);
             } else {
@@ -319,13 +323,12 @@ void Utility::checkVersion(VescInterface *vesc)
 
 QString Utility::fwChangeLog()
 {
-    QFile cl_config("://res/config_download/CHANGELOG.md");
-    QFile cl("://res/firmwares/CHANGELOG.md");
-
-    if (cl_config.exists()) {
-        cl.setFileName(cl_config.fileName());
+    const QString downloaded = FwArchive::instance()->changelog();
+    if (!downloaded.isEmpty()) {
+        return downloaded;
     }
 
+    QFile cl("://res/firmware_changelog.md");
     if (cl.open(QIODevice::ReadOnly | QIODevice::Text)) {
         return QString::fromUtf8(cl.readAll());
     } else {
@@ -371,6 +374,53 @@ QString Utility::aboutText()
             .arg(QString::number(VT_IS_TEST_VERSION))
         #endif
             ;
+}
+
+/**
+ * @brief Utility::librariesText
+ * The libraries in this build, with the licenses that have to come with them.
+ */
+QString Utility::librariesText()
+{
+    struct Library {
+        QString name;
+        QString link;
+        QString license;
+    };
+
+    // Without the ones that only the desktop interface uses, the linker leaves them out of the mobile version
+    const QList<Library> libraries = {
+    #ifndef USE_MOBILE
+        {"esp-serial-flasher", "https://github.com/espressif/esp-serial-flasher", "Apache 2.0"},
+    #endif
+        {"heatshrink", "https://github.com/atomicobject/heatshrink", "ISC"},
+        {"LispBM", "https://github.com/svenssonjoel/lispBM", "GPL 3"},
+        {"lzokay", "https://github.com/AxioDL/lzokay", "MIT"},
+        {"maddy", "https://github.com/progsource/maddy", "MIT"},
+        {"minimp3", "https://github.com/lieff/minimp3", "CC0"},
+        {"QCodeEditor", "https://github.com/Megaxela/QCodeEditor", "MIT"},
+    #ifndef USE_MOBILE
+        {"QCustomPlot", "https://www.qcustomplot.com/", "GPL 3"},
+        {"QMarkdownTextEdit", "https://github.com/pbek/qmarkdowntextedit", "MIT"},
+    #endif
+        {"zstd", "https://github.com/facebook/zstd", "BSD"},
+    };
+
+    QString list = "<p>" + tr("Icons from %1").arg("<a href=\"https://icons8.com/\">Icons8</a>") + "</p><p>";
+    QString licenses;
+    for (const auto &l: libraries) {
+        list += QString("<a href=\"%1\">%2</a> (%3)<br>").arg(l.link, l.name, l.license);
+
+        // The license of VESC Tool is the GPL 3 too, and CC0 needs no notice
+        QFile f(":/licenses/" + l.name);
+        if (f.open(QIODevice::ReadOnly)) {
+            QString text = QString::fromUtf8(f.readAll()).trimmed().toHtmlEscaped();
+            text.replace(QRegularExpression("\\n\\s*\\n"), "</p><p>");
+            licenses += "<h3>" + l.name + "</h3><p>" + text + "</p>";
+        }
+    }
+
+    return list + "</p>" + licenses;
 }
 
 QString Utility::versionText()
@@ -3279,36 +3329,119 @@ QPixmap Utility::getIcon(QString path)
 
 bool Utility::downloadUrlEventloop(QString path, QString dest)
 {
-    bool res = false;
+    const QByteArray data = downloadUrl(path, dest);
+    QFile file(dest);
+    return !data.isEmpty() && file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
 
-    QUrl url(path);
-
-    if (!url.isValid()) {
-        return res;
+/**
+ * @brief Utility::downloadUrl
+ * Download something to memory.
+ * @param dest
+ * Where the caller puts it, for the log.
+ * @return
+ * The data, which is empty when the download failed.
+ */
+QByteArray Utility::downloadUrl(const QString &url, const QString &dest)
+{
+    if (!QUrl(url).isValid()) {
+        return QByteArray();
     }
 
     QNetworkAccessManager manager;
-    QNetworkRequest request(url);
-    QNetworkReply *reply = manager.get(request);
+    QNetworkReply *reply = manager.get(QNetworkRequest(QUrl(url)));
 
     QEventLoop loop;
     connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
     loop.exec();
     logDownload(reply, dest);
 
-    if (reply->error() == QNetworkReply::NoError) {
-        QFile file(dest);
-        if (file.open(QIODevice::WriteOnly)) {
-            file.write(reply->readAll());
-            file.close();
-            res = true;
-        }
+    const QByteArray res = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
+    reply->deleteLater();
+    return res;
+}
+
+// For QML
+QString Utility::mapTilesUrl()
+{
+    return Urls::mapTiles;
+}
+
+QString Utility::tcpHubServer()
+{
+    return Urls::tcpHub;
+}
+
+/**
+ * @brief Utility::downloadResource
+ * Download a resource file (.rcc) and load it. The file from before is kept, and stays loaded, until all of the new one
+ * is here, so that nothing is lost when the download fails.
+ *
+ * @param progress
+ * Called with the bytes received and the total, as in QNetworkReply::downloadProgress.
+ *
+ * @return
+ * What went wrong, or an empty string when the new file is loaded.
+ */
+QString Utility::downloadResource(QString url, QString path, std::function<void(qint64, qint64)> progress)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        return tr("Could not open local file");
     }
 
+    QNetworkAccessManager manager;
+    QNetworkRequest request((QUrl(url)));
+    // Without any data for this long
+    request.setTransferTimeout(30000);
+    QNetworkReply *reply = manager.get(request);
+
+    QByteArray start;
+    auto save = [&]() {
+        const QByteArray data = reply->readAll();
+        start += data.left(4 - start.size());
+        file.write(data);
+    };
+    auto conn = connect(reply, &QNetworkReply::downloadProgress, [&](qint64 bytesReceived, qint64 bytesTotal) {
+        progress(bytesReceived, bytesTotal);
+        save();
+    });
+
+    QEventLoop loop;
+    connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
+    loop.exec();
+    disconnect(conn);
+    logDownload(reply, path);
+    save();
+
+    // It is not finished when VESC Tool is closed meanwhile, and the login page of a WiFi is not a resource file
+    const bool ok = reply->isFinished() && reply->error() == QNetworkReply::NoError && start == "qres";
     reply->abort();
     reply->deleteLater();
+    if (!ok) {
+        const bool noHttps = url.startsWith("https") && !QSslSocket::supportsSsl();
+        return noHttps ? tr("Download Failed, as this build has no support for HTTPS") : tr("Download Failed");
+    }
 
-    return res;
+    return replaceResource(file);
+}
+
+/**
+ * @brief Utility::replaceResource
+ * Replace a resource file (.rcc) with what was written to file and load it.
+ *
+ * @return
+ * What went wrong, or an empty string when the new file is loaded.
+ */
+QString Utility::replaceResource(QSaveFile &file)
+{
+    const QString path = file.fileName();
+    // Windows cannot replace the file while it is loaded
+    QResource::unregisterResource(path);
+    const bool saved = file.commit();
+    const bool loaded = QResource::registerResource(path);
+    return saved && loaded ? QString() : tr("Could not save the file");
 }
 
 void Utility::logDownload(QNetworkReply *reply, QString dest)

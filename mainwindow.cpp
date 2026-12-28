@@ -1762,11 +1762,7 @@ void MainWindow::on_actionAbout_triggered()
 
 void MainWindow::on_actionLibrariesUsed_triggered()
 {
-    QMessageBox::about(this, "Libraries Used",
-                       tr("<b>Icons<br>"
-                          "<a href=\"https://icons8.com/\">https://icons8.com/</a><br><br>"
-                          "<b>Plotting<br>"
-                          "<a href=\"http://qcustomplot.com/\">http://qcustomplot.com/</a>"));
+    HelpDialog::showHelp(this, tr("Libraries Used"), Utility::librariesText());
 }
 
 void MainWindow::on_dutyButton_clicked()
@@ -2714,7 +2710,7 @@ void MainWindow::on_actionFirmwareChangelog_triggered()
 
 void MainWindow::on_actionVESCProjectForums_triggered()
 {
-    QDesktopServices::openUrl(QUrl("http://vesc-project.com/forum"));
+    QDesktopServices::openUrl(QUrl("https://vesc-project.com/forum"));
 }
 
 void MainWindow::on_actionVESC_Discord_triggered()
@@ -2951,10 +2947,7 @@ void MainWindow::on_actionCachedFiles_triggered()
 {
     CacheManager dialog(mVesc, this);
     auto conn = connect(mVesc, &VescInterface::cachedFileRemoved, this, [this](const QString &name) {
-        if (name.startsWith("res_fw")) {
-            mPageFirmware->reloadLatest(false);
-            mPageFirmware->reloadArchive(false);
-        } else if (name == "vesc_pkg_all.rcc") {
+        if (name == "vesc_pkg_all.rcc") {
             mPagePackage->reloadArchive();
         } else if (name == "knowledge_base") {
             findChild<HelpPanel*>()->knowledgeBase()->clear();

@@ -53,6 +53,38 @@ Item {
         font.capitalization: Font.AllUppercase
     }
 
+    // Below what it downloads
+    component DownloadRow: ColumnLayout {
+        Layout.fillWidth: true
+        Layout.topMargin: 4
+
+        RowLayout {
+            Layout.fillWidth: true
+
+            Button {
+                text: qsTr("Download Firmware")
+                enabled: !FirmwareSession.downloading
+                icon.source: "qrc" + Utility.getThemePath() + "icons/Download-96.png"
+                onClicked: FirmwareSession.download()
+            }
+
+            ProgressBar {
+                Layout.fillWidth: true
+                visible: FirmwareSession.downloading
+                value: FirmwareSession.downloadProgress
+            }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: FirmwareSession.downloadText
+            wrapMode: Text.WordWrap
+            font.pointSize: 9
+            color: Utility.getAppHexColor("normalText")
+        }
+    }
+
     component Note: Text {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
@@ -166,7 +198,10 @@ Item {
                     Layout.topMargin: 4
                     model: [qsTr("Included"), qsTr("Custom"), qsTr("Bootloader"), qsTr("Archive")]
                     currentIndex: swipeView.currentIndex
-                    onActivated: function(index) { swipeView.currentIndex = index }
+                    onActivated: function(index) {
+                        swipeView.currentIndex = index
+                        updateArchFws()
+                    }
                 }
 
                 // The selected tab goes here, or beside the form in phone landscape
@@ -283,42 +318,7 @@ Item {
                             }
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: 4
-
-                            Button {
-                                id: latestUpdateButton
-                                text: "Download Latest"
-                                icon.source: "qrc" + Utility.getThemePath() + "icons/Download-96.png"
-
-                                onClicked: {
-                                    latestUpdateButton.enabled = false
-                                    workaroundTimerDlLatest.start()
-                                }
-
-                                Timer {
-                                    id: workaroundTimerDlLatest
-                                    interval: 0
-                                    repeat: false
-                                    running: false
-                                    onTriggered: {
-                                        VescIf.downloadFwLatest()
-                                        VescIf.downloadConfigs()
-                                        FirmwareSession.reloadLatest()
-                                        updateFwText()
-                                        changelogText.text = Utility.fwChangeLog()
-                                        latestUpdateButton.enabled = true
-                                    }
-                                }
-                            }
-
-                            ProgressBar {
-                                id: dlProgLatest
-                                Layout.fillWidth: true
-                                visible: value > 0 && value < 1
-                            }
-                        }
+                        DownloadRow {}
                     }
 
                     Card {
@@ -399,7 +399,7 @@ Item {
                     Card {
                         Note {
                             visible: archVerItems.count === 0
-                            text: qsTr("The firmware archive is not downloaded. It contains older firmware versions for most hardware.")
+                            text: qsTr("The firmware is not downloaded. The download also has the older versions for most hardware.")
                         }
 
                         FieldLabel {
@@ -424,22 +424,7 @@ Item {
                                 updateArch()
                             }
 
-                            onCurrentIndexChanged: {
-                                if (archVerItems.rowCount() === 0) {
-                                    return
-                                }
-
-                                archFwItems.clear()
-                                var fws = FirmwareSession.helper.getArchiveFirmwares(
-                                            archVerItems.get(archVerBox.currentIndex).value,
-                                            VescIf.getLastFwRxParams())
-
-                                for (var name in fws) {
-                                    archFwItems.append({ key: name, value: fws[name] })
-                                }
-
-                                archFwBox.currentIndex = 0
-                            }
+                            onCurrentIndexChanged: updateArchFws()
                         }
 
                         FieldLabel {
@@ -460,35 +445,7 @@ Item {
                             }
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: 4
-
-                            Button {
-                                id: archUpdateButton
-                                text: "Update Archive"
-                                icon.source: "qrc" + Utility.getThemePath() + "icons/Download-96.png"
-
-                                onClicked: {
-                                    dlArchiveDialog.open()
-                                }
-                            }
-
-                            ProgressBar {
-                                id: dlProg
-                                Layout.fillWidth: true
-                                visible: value > 0 && value < 1
-                            }
-                        }
-
-                        Text {
-                            id: dlText
-                            Layout.fillWidth: true
-                            visible: text !== ""
-                            wrapMode: Text.WordWrap
-                            font.pointSize: 9
-                            color: Utility.getAppHexColor("normalText")
-                        }
+                        DownloadRow {}
                     }
                 }
 
@@ -709,38 +666,6 @@ Item {
         }
     }
 
-    SheetDialog {
-        id: dlArchiveDialog
-        acceptText: qsTr("Download")
-        property bool fwdCan: false
-
-        Text {
-            color: Utility.getAppHexColor("lightText")
-            text: "This is going do download a few 100 MB of old firmwares. Continue?"
-            verticalAlignment: Text.AlignVCenter
-            anchors.fill: parent
-            wrapMode: Text.WordWrap
-        }
-
-        onAccepted: {
-            archUpdateButton.enabled = false
-            workaroundTimerDl.start()
-        }
-    }
-
-    Timer {
-        id: workaroundTimerDl
-        interval: 0
-        repeat: false
-        running: false
-        onTriggered: {
-            // dlArchive...
-            VescIf.downloadFwArchive()
-            updateArch(VescIf.getLastFwRxParams())
-            archUpdateButton.enabled = true
-        }
-    }
-
     function updateHw(params) {
         var hws = FirmwareSession.helper.getHardwares(params, params.hw)
 
@@ -772,16 +697,32 @@ Item {
     }
 
     function updateArch() {
-        var fws = FirmwareSession.helper.getArchiveDirs()
+        const last = archVerBox.currentText
+        const versions = FirmwareSession.helper.getOldVersions()
 
         archVerItems.clear()
-        archFwItems.clear()
-
-        for (var name in fws) {
-            archVerItems.append({ key: name, value: fws[name] })
+        for (const version of versions) {
+            archVerItems.append({ key: version })
         }
 
-        archVerBox.currentIndex = 0
+        archVerBox.currentIndex = Math.max(0, versions.indexOf(last))
+        updateArchFws()
+    }
+
+    // A version is only unpacked when its tab is open and it is chosen
+    function updateArchFws() {
+        archFwItems.clear()
+        if (swipeView.currentIndex !== 3 || archVerItems.count === 0 || archVerBox.currentIndex < 0) {
+            return
+        }
+
+        const fws = FirmwareSession.helper.getOldFirmwares(archVerItems.get(archVerBox.currentIndex).key,
+                                                           VescIf.getLastFwRxParams())
+        for (const name in fws) {
+            archFwItems.append({ key: name, value: fws[name] })
+        }
+
+        archFwBox.currentIndex = 0
     }
 
     function uploadFw(fwdCan) {
@@ -894,7 +835,7 @@ Item {
                 VescIf.emitMessageDialog(
                             "Upload Error",
                             "This version of VESC Tool does not include the selected firmware " +
-                            "for your hardware version. You can try to update the archive and see " +
+                            "for your hardware version. You can download the firmware again and see " +
                             "if it has been added since your last update.",
                             false)
                 return;
@@ -977,16 +918,14 @@ Item {
             }
         }
 
-        function onCachedFileRemoved(name) {
-            if (name.startsWith("res_fw")) {
-                updateFwText()
-            }
-        }
+    }
 
-        function onFwArchiveDlProgress(msg, prog) {
-            dlProg.value = prog
-            dlText.text = msg
-            dlProgLatest.value = prog
+    Connections {
+        target: FirmwareSession.helper
+
+        function onFirmwareChanged() {
+            updateFwText()
+            changelogText.text = Utility.fwChangeLog()
         }
     }
 

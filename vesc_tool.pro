@@ -214,6 +214,7 @@ SOURCES += main.cpp\
     digitalfiltering.cpp \
     setupwizardmotor.cpp \
     startupwizard.cpp \
+    fwarchive.cpp \
     utility.cpp \
     tcpserversimple.cpp \
     hexfile.cpp \
@@ -244,6 +245,8 @@ HEADERS  += mainwindow.h \
     digitalfiltering.h \
     setupwizardmotor.h \
     startupwizard.h \
+    fwarchive.h \
+    urls.h \
     utility.h \
     tcpserversimple.h \
     hexfile.h \
@@ -273,6 +276,7 @@ include(mobile/mobile.pri)
 include(map/map.pri)
 include(lzokay/lzokay.pri)
 include(heatshrink/heatshrink.pri)
+include(zstd/zstd.pri)
 # LispBM runs the Lisp code on the devices of the Virtual VESC. CONFIG += no_lispbm
 # leaves it out, which is the default on iOS; CONFIG += lispbm keeps it there.
 ios: !lispbm: CONFIG += no_lispbm
@@ -291,9 +295,14 @@ include(minimp3/minimp3.pri)
 RESOURCES += res.qrc \
     res_custom_module.qrc \
     res_lisp.qrc \
+    res_licenses.qrc \
     res_qml.qrc
 RESOURCES += res/config/res_config.qrc
 RESOURCES += res/qml_compat/res_qml_compat.qrc
+# The interface of the mobile builds has fewer libraries
+!build_mobile {
+    RESOURCES += res_licenses_desktop.qrc
+}
 
 RESOURCES += res_fw_bms.qrc
 

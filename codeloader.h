@@ -71,6 +71,7 @@ public:
     Q_INVOKABLE static bool loadPackageArchiveResource();
     Q_INVOKABLE QVariantList reloadPackageArchive();
     Q_INVOKABLE bool downloadPackageArchive(bool withLispDocs = true);
+    QString installPackageArchive(QString path, int *packages = nullptr);
     static QStringList lispDocPaths();
 
     Q_INVOKABLE void abortDownloadUpload();
@@ -88,6 +89,7 @@ signals:
 
 private:
     void downloadLispDocs(QString docDir);
+
     VescInterface *mVesc;
     bool mAbortDownloadUpload;
     QQmlEngine *mQmlEngine;

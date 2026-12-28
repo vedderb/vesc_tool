@@ -45,7 +45,8 @@ PageVescPackage::PageVescPackage(QWidget *parent) :
     ui->loadRefreshButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->outputRefreshButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->saveButton->setIcon(Utility::getIcon("icons/Save-96.png"));
-    ui->dlArchiveButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
+    ui->dlArchiveButton->setIcon(Utility::getIcon("icons/Download-96.png"));
+    ui->refreshArchiveButton->setIcon(Utility::getIcon("icons/Refresh-96.png"));
     ui->installButton->setIcon(Utility::getIcon("icons/Download-96.png"));
     ui->uninstallButton->setIcon(Utility::getIcon("icons/Delete-96.png"));
     QFont mono = ui->descriptionEdit->font();
@@ -417,6 +418,26 @@ void PageVescPackage::on_dlArchiveButton_clicked()
     ui->dlArchiveButton->setEnabled(true);
 
     reloadArchive();
+}
+
+void PageVescPackage::on_refreshArchiveButton_clicked()
+{
+    const bool ok = CodeLoader::loadPackageArchiveResource();
+
+    // Stay at the package that is shown, and at the place in its text
+    const QString name = mCurrentPkg.loadOk ? mCurrentPkg.name : QString();
+    const int pos = ui->storeBrowser->verticalScrollBar()->value();
+    reloadArchive();
+    for (auto list: {ui->applicationList, ui->libraryList}) {
+        for (auto item: list->findItems(name, Qt::MatchExactly | Qt::MatchCaseSensitive)) {
+            list->setCurrentItem(item);
+            ui->storeBrowser->verticalScrollBar()->setValue(pos);
+        }
+    }
+
+    if (mVesc) {
+        mVesc->emitStatusMessage(ok ? tr("Package archive loaded") : tr("Could not load the package archive"), ok);
+    }
 }
 
 void PageVescPackage::on_uninstallButton_clicked()

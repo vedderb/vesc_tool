@@ -168,8 +168,9 @@ static QStringList timeoutProblems(const LispTrial::Result &r)
             res.append(QObject::tr("`%1` got %2 at %3 s, and no command came for %4 s after that. The motor is released 1 "
                                    "second after the last command, so send the command all the time in a loop with "
                                    "`(sleep 0.02)`. If the motor should run for a time, end that loop when "
-                                   "`(secs-since start)` is over that time. What should happen less often, such as to "
-                                   "print, goes in a thread of its own with a stack of 150.")
+                                   "`(secs-since start)` is over that time, and do what comes after that time below the "
+                                   "loop. Only what has an interval of its own, such as to print once per second, goes in "
+                                   "a thread with a stack of 150.")
                        .arg((id < 0 ? "set-" : "canset-") + c.name).arg(c.value, 0, 'g', 4).arg(c.time, 0, 'f', 1)
                        .arg(time - c.time, 0, 'f', 1));
         }
@@ -516,23 +517,35 @@ void LispTrial::end()
         }
     }
 
+    static const QRegularExpression commandRx("^((can)?set-(?!servo|aux)|canset-|conf-set|app-(adc|ppm)-over|current|"
+                                              "duty|rpm|brake|handbrake)");
+    double lastCommand = 0.0;
     double pressed = 0.0; // The largest commands while the throttle is released, as parts of the limit below
     double released = 0.0;
     for (const auto &e: mResult.events) {
         auto ev = e.toArray();
         QString what = ev.at(1).toString();
         double t = ev.at(0).toDouble();
+        if (what.contains(commandRx)) {
+            mResult.silent = qMax(mResult.silent, t - lastCommand);
+            lastCommand = t;
+        }
         // A third of what the motor can do, or 3 A and 300 ERPM for the commands in those units
         const double limit = what == "current-rel" || what == "duty" ? 0.3 : (what == "current" ? 3.0 :
                                                                              (what == "rpm" ? 300.0 : -1.0));
         const double part = limit > 0.0 && mReadsThrottle ? fabs(ev.at(3).toDouble()) / limit : 0.0;
         mResult.drivesAtRest = mResult.drivesAtRest || (t > 0.05 && t < 0.28 && part > 1.0);
+        const double value = ev.at(3).toDouble();
+        if (part > 0.03 && t < 0.28 && value < 0.0 && mResult.backwards.isEmpty()) {
+            mResult.backwards = QString("(set-%1 %2)").arg(what).arg(value, 0, 'f', limit > 1.0 ? 1 : 2);
+        }
         if (t < 0.08 || (t > 0.26 && t < 0.3)) {
             released = qMax(released, part);
         } else if (t > 0.1 && t < 0.24) {
             pressed = qMax(pressed, part);
         }
     }
+    mResult.silent = qMax(mResult.silent, mResult.seconds - lastCommand);
     // A limit never makes the command larger
     mResult.drivesAtRest = mResult.drivesAtRest || (mScenario.value("limits").toBool() && pressed > released + 0.15);
 
@@ -597,6 +610,8 @@ void LispTrial::step()
     s.temp_mot = signal("temp-mot", t, 45.0);
     s.ah = signal("ah", t, 1.5);
     s.wh = signal("wh", t, 70.0);
+    s.ah_chg = signal("ah-chg", t, 0.1);
+    s.wh_chg = signal("wh-chg", t, 5.0);
     s.dist = s.dist_abs = signal("dist", t, 1200.0);
     s.ppm = signal("ppm", t, 0.0);
     for (int i = 0; i < 4; i++) {

@@ -613,6 +613,7 @@ private:
     QSet<QString> zeros; // The variables that start as 0
     QSet<QString> times; // Those that hold a time from systime, which counts ticks
     QSet<QString> diffs, noDiffs; // Those that get the difference of two times, and those that get something else
+    QHash<QString, double> numbers; // Those that have one number all the time
     void findZeros();
     void findTimes();
     bool isTime(const Node &n);
@@ -856,7 +857,7 @@ void Rules::findZeros()
     for (const auto &f: forms) {
         each(f, [&](const Node &n) {
             if (n.type == Node::List && n.kids.size() == 3 &&
-                    (n.kids.first().text == "def" || n.kids.first().text == "var")) {
+                    (n.kids.first().text == "def" || n.kids.first().text == "define" || n.kids.first().text == "var")) {
                 (n.kids.at(2).text == "0" ? zeros : others).insert(n.kids.at(1).text);
             }
         });
@@ -864,10 +865,17 @@ void Rules::findZeros()
     zeros.subtract(others);
 }
 
+// Another type of the same value
+static bool isConversion(const Node &n)
+{
+    static const QSet<QString> functions = {"to-float", "to-double", "to-i", "to-u", "to-i32", "to-u32", "to-i64", "to-u64"};
+    return n.kids.size() == 2 && functions.contains(symbolAt(n, 0));
+}
+
 bool Rules::isTime(const Node &n)
 {
     return (n.type == Node::Symbol && times.contains(n.text)) || (n.type == Node::List && (symbolAt(n, 0) == "systime" ||
-            (symbolAt(n, 0) == "to-float" && n.kids.size() == 2 && isTime(n.kids.at(1)))));
+            (isConversion(n) && isTime(n.kids.at(1)))));
 }
 
 // The difference of two times, or a variable that only ever has one
@@ -876,7 +884,7 @@ bool Rules::isTimeDiff(const Node &n)
     if (n.type == Node::Symbol) {
         return diffs.contains(n.text) && !noDiffs.contains(n.text);
     }
-    const Node &d = n.type == Node::List && n.kids.size() == 2 && symbolAt(n, 0) == "to-float" ? n.kids.at(1) : n;
+    const Node &d = n.type == Node::List && isConversion(n) ? n.kids.at(1) : n;
     return d.type == Node::List && d.kids.size() == 3 && symbolAt(d, 0) == "-" && isTime(d.kids.at(1)) && isTime(d.kids.at(2));
 }
 
@@ -888,15 +896,36 @@ void Rules::findTimes()
         for (const auto &f: forms) {
             each(f, [this](const Node &n) {
                 const QString h = n.type == Node::List ? symbolAt(n, 0) : QString();
-                if (n.kids.size() == 3 && (h == "def" || h == "var" || h == "setq") && isTime(n.kids.at(2))) {
+                const bool sets = n.kids.size() == 3 && (h == "def" || h == "define" || h == "var" || h == "setq");
+                if (sets && isTime(n.kids.at(2))) {
                     times.insert(n.kids.at(1).text);
-                } else if (n.kids.size() == 3 && (h == "def" || h == "var" || h == "setq")) {
+                } else if (sets) {
                     (isTimeDiff(n.kids.at(2)) ? diffs : noDiffs).insert(n.kids.at(1).text);
                 }
             });
         }
     }
     times.remove(QString());
+
+    // Limits that have a name
+    QSet<QString> others;
+    for (const auto &f: forms) {
+        each(f, [&](const Node &n) {
+            const QString h = n.type == Node::List && n.kids.size() == 3 ? symbolAt(n, 0) : QString();
+            if (h == "def" || h == "define" || h == "var" || h == "setq") {
+                bool isNum = false;
+                const double value = n.kids.at(2).text.toDouble(&isNum);
+                const QString &name = n.kids.at(1).text;
+                if (!isNum || h == "setq" || (numbers.contains(name) && numbers.value(name) != value)) {
+                    others.insert(name);
+                }
+                numbers.insert(name, value);
+            }
+        });
+    }
+    for (const auto &name: others) {
+        numbers.remove(name);
+    }
 }
 
 // Ticks of systime that are taken for seconds or microseconds
@@ -904,27 +933,48 @@ void Rules::ticks(const Node &n)
 {
     const QString &h = n.kids.first().text;
     const Node &a = n.kids.at(1);
+    // As if it was in microseconds, which it is on no device, or in milliseconds. part is how many of them are a second.
+    auto wrongUnit = [&](const Node &time, double part) {
+        if (part >= 1.0e5 || (part == 1000.0 && c.platform == "ESC")) {
+            c.issue(n.line, "ticks " + QString::number(n.start),
+                    QString("Line %1: `%2` is not in %3. Use `(secs-since start)`, which is in seconds, where "
+                            "start is from `(systime)` once before the loop.")
+                    .arg(n.line).arg(textOf(code, time).simplified(), part == 1000.0 ? "milliseconds" : "microseconds"), true);
+        }
+    };
     // The difference of two times compared with a small number, or its remainder, which is meant as seconds
     if ((h == "<" || h == ">" || h == "<=" || h == ">=" || h == "mod") && n.kids.size() == 3) {
         for (int i = 1; i <= 2; i++) {
             const Node &d = n.kids.at(i);
             const Node &num = n.kids.at(3 - i);
             bool isNum = false;
-            const double limit = num.text.toDouble(&isNum);
-            if (isTimeDiff(d) && num.type == Node::Atom && isNum && limit > 0.0 && limit < 100.0) {
+            double limit = num.text.toDouble(&isNum);
+            if (!isNum && numbers.contains(num.text)) {
+                limit = numbers.value(num.text);
+                isNum = true;
+            }
+            if (isTimeDiff(d) && isNum && limit > 0.0 && limit < 100.0) {
                 c.issue(n.line, "ticks " + QString::number(n.start),
                         QString("Line %1: `%2` is in the ticks of systime and not in seconds. "
                                 "Use `(secs-since start)`, where start is the earlier time from `(systime)`.")
                         .arg(n.line).arg(textOf(code, d).simplified()), true);
+            } else if (isTimeDiff(d) && num.kids.size() == 3 && symbolAt(num, 0) == "*") {
+                wrongUnit(d, qMax(num.kids.at(1).text.toDouble(), num.kids.at(2).text.toDouble()));
             }
         }
     }
-    // The same as if it was in microseconds, which it is on no device
-    if (h == "/" && n.kids.size() == 3 && (isTime(a) || isTimeDiff(a)) && n.kids.at(2).text.toDouble() >= 1.0e5) {
-        c.issue(n.line, "ticks " + QString::number(n.start),
-                QString("Line %1: `%2` is not in microseconds. Use `(secs-since start)`, which is in seconds, where "
-                        "start is from `(systime)` once before the loop.")
-                .arg(n.line).arg(textOf(code, a).simplified()), true);
+    // Some seconds after a time, which are a number with decimals, as ticks are whole
+    if (h == "+" && n.kids.size() == 3) {
+        const double secs = n.kids.at(2).text.toDouble();
+        if (isTime(a) && n.kids.at(2).text.contains('.') && secs > 0.0 && secs < 100.0) {
+            c.issue(n.line, "ticks " + QString::number(n.start),
+                    QString("Line %1: `%2` is in the ticks of systime, so `%3` is not that many seconds later. Keep the time "
+                            "of the start, and compare `(secs-since start)` with the seconds.")
+                    .arg(n.line).arg(textOf(code, a).simplified(), textOf(code, n).simplified()), true);
+        }
+    }
+    if (h == "/" && n.kids.size() == 3 && (isTime(a) || isTimeDiff(a))) {
+        wrongUnit(a, n.kids.at(2).text.toDouble());
     }
 }
 
@@ -1173,13 +1223,14 @@ bool Rules::isPure(const Node &n)
 {
     static const QSet<QString> ops = {"+", "-", "*", "/", "mod", "<", ">", "<=", ">=", "=", "!=", "eq", "not-eq",
                                       "not", "and", "or", "abs", "min", "max", "sqrt", "pow", "floor", "ceil",
-                                      "round", "to-i", "to-i32", "to-u32", "to-float", "to-byte"};
+                                      "round", "to-i", "to-i32", "to-u32", "to-float", "to-byte", "str-merge",
+                                      "str-from-n", "str-part", "str-replace", "str-to-upper", "str-to-lower"};
     return n.type == Node::Atom || n.type == Node::Symbol ||
             (n.type == Node::List && ops.contains(symbolAt(n, 0)) && !c.defined.contains(symbolAt(n, 0)) &&
              std::all_of(n.kids.begin() + 1, n.kids.end(), [this](const Node &k) { return isPure(k); }));
 }
 
-// Arithmetic with a result that nothing uses, as in (if (> x 180) (- x 360)), which was meant to change x.
+// Arithmetic or a text that nothing uses, as in (if (> x 180) (- x 360)), which was meant to change x.
 // used is if something takes the value of n.
 void Rules::unused(const Node &n, bool used)
 {
@@ -1192,7 +1243,7 @@ void Rules::unused(const Node &n, bool used)
     if (n.type == Node::List && !used && isPure(n)) {
         const QString text = textOf(code, n).simplified();
         const Node &a = n.kids.value(1);
-        const bool changes = (h == "+" || h == "-" || h == "*" || h == "/") && a.type == Node::Symbol;
+        const bool changes = (h == "+" || h == "-" || h == "*" || h == "/" || h == "str-merge") && a.type == Node::Symbol;
         c.issue(n.line, "unused " + QString::number(n.start),
                 QString("Line %1: nothing uses the result of `%2`, so this does nothing.").arg(n.line).arg(text) +
                 (changes ? QString(" To change `%1`, write `(setq %1 %2)`.").arg(a.text, text) : QString()), true);

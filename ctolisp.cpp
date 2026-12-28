@@ -876,7 +876,8 @@ Node *Translator::directive(const Tok &t)
         throw Err{t.line, "Expected a name"};
     }
     QString name = toks[1].text;
-    if (toks.size() == 3) {
+    // Without a value, or a name for itself
+    if (toks.size() == 3 || (toks.size() == 4 && toks[2].kind == Tok::Id && toks[2].text == name)) {
         return nullptr;
     }
 

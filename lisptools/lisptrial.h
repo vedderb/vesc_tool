@@ -51,6 +51,11 @@ public:
         bool incomplete = false;
         // The code reads a throttle, and drives with a lot of current when that is released in the default scenario
         bool drivesAtRest = false;
+        // The first command below 0 while the throttle is released, which drives backwards. That comes from an input
+        // below the start of its range, for example.
+        QString backwards;
+        // The longest time without a command to the motor, in seconds
+        double silent = 0.0;
         bool ran = false;
         // If an expression and all that it started ended before the time was up, and the first event of it
         bool ended = false;

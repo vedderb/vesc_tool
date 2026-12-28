@@ -106,6 +106,7 @@ private slots:
     void on_msgTable_itemChanged(QTableWidgetItem *item);
     void on_msgTable_currentCellChanged(int row, int column, int previousRow, int previousColumn);
     void on_msgTable_cellClicked(int row, int column);
+    void on_msgTable_cellDoubleClicked(int row, int column);
     void on_sigTable_itemChanged(QTableWidgetItem *item);
     void on_sigTable_currentCellChanged(int row, int column, int previousRow, int previousColumn);
     void on_sigTable_cellDoubleClicked(int row, int column);
@@ -134,6 +135,7 @@ private:
     void updateText();
     void updateMessages(int select);
     void updateMessageRow(int row);
+    void setMessageId(int row, quint32 id, bool isExtended);
     void updateSignals();
     void updateSignalRow(int row);
     void updateDetails();

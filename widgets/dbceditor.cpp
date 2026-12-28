@@ -38,6 +38,15 @@
 
 namespace {
 enum {
+    MsgId = 0,
+    MsgType,
+    MsgName,
+    MsgDlc,
+    MsgCycle,
+    MsgSender
+};
+
+enum {
     SigName = 0,
     SigValue,
     SigStart,
@@ -341,6 +350,7 @@ DbcEditor::DbcEditor(QWidget *parent) :
         }
     });
 
+    ui->msgTable->horizontalHeaderItem(MsgType)->setToolTip(tr("Double click to change. An ID above 0x7FF is always extended."));
     ui->sigTable->horizontalHeader()->setSectionResizeMode(SigValue, QHeaderView::Fixed);
     ui->sigTable->setColumnWidth(SigValue, 110);
     ui->sigTable->horizontalHeaderItem(SigValue)->setToolTip(tr("The value in the frame that came last. A value can be typed to send it."));
@@ -639,8 +649,26 @@ void DbcEditor::updateMessageRow(int row)
 {
     const DbcMessage &msg = mDbc.messages.at(row);
     setRow(ui->msgTable, row, {"0x" + QString("%1").arg(msg.id, msg.isExtended ? 8 : 3, 16, QLatin1Char('0')).toUpper(),
-                               msg.name, QString::number(msg.dlc),
-                               msg.cycleTime > 0 ? QString::number(msg.cycleTime) : QString(), msg.sender});
+                               msg.isExtended ? tr("Extended") : tr("Standard"), msg.name, QString::number(msg.dlc),
+                               msg.cycleTime > 0 ? QString::number(msg.cycleTime) : QString(), msg.sender}, {MsgType});
+}
+
+// An ID that another message has is not taken, as the comments and values in the file go by the ID
+void DbcEditor::setMessageId(int row, quint32 id, bool isExtended)
+{
+    DbcMessage &msg = mDbc.messages[row];
+    DbcMessage old = msg;
+    msg.id = id;
+    msg.isExtended = isExtended || id > 0x7FF;
+    for (int i = 0;i < mDbc.messages.size();i++) {
+        if (i != row && mDbc.messages.at(i).rawId() == msg.rawId()) {
+            msg = old;
+        }
+    }
+    mDbc.updateOther(old, QString(), QString::number(msg.rawId()));
+    updateMessageRow(row);
+    ui->msgTable->resizeColumnToContents(MsgId);
+    ui->msgTable->resizeColumnToContents(MsgType);
 }
 
 void DbcEditor::updateSignals()
@@ -774,7 +802,7 @@ void DbcEditor::on_filterEdit_textChanged(const QString &filter)
 
     for (int i = 0;i < mDbc.messages.size();i++) {
         const DbcMessage &msg = mDbc.messages.at(i);
-        bool show = (ui->msgTable->item(i, 0)->text() + " " + msg.name + " " + msg.sender + " " +
+        bool show = (ui->msgTable->item(i, MsgId)->text() + " " + msg.name + " " + msg.sender + " " +
                      msg.comment).contains(filter, Qt::CaseInsensitive);
         for (const DbcSignal &sig: msg.sigs) {
             show = show || sig.name.contains(filter, Qt::CaseInsensitive);
@@ -899,27 +927,17 @@ void DbcEditor::on_msgTable_itemChanged(QTableWidgetItem *item)
     DbcMessage &msg = mDbc.messages[item->row()];
     QString text = item->text().trimmed();
 
-    if (item->column() == 0) {
-        QString hex = text.startsWith("0x", Qt::CaseInsensitive) ? text.mid(2) : text;
+    if (item->column() == MsgId) {
         bool ok = false;
-        quint32 id = hex.toUInt(&ok, 16);
-        DbcMessage old = msg;
+        quint32 id = text.toUInt(&ok, 16);
         if (ok && id <= 0x1FFFFFFF) {
-            msg.id = id;
-            msg.isExtended = id > 0x7FF || hex.size() > 3;
+            setMessageId(item->row(), id, msg.isExtended);
         }
-        // An ID that another message has is not taken, as the comments and values in the file go by the ID
-        for (int i = 0;i < mDbc.messages.size();i++) {
-            if (i != item->row() && mDbc.messages.at(i).rawId() == msg.rawId()) {
-                msg = old;
-            }
-        }
-        mDbc.updateOther(old, QString(), QString::number(msg.rawId()));
-    } else if (item->column() == 1) {
+    } else if (item->column() == MsgName) {
         msg.name = identifier(text).isEmpty() ? msg.name : identifier(text);
-    } else if (item->column() == 2) {
+    } else if (item->column() == MsgDlc) {
         msg.dlc = qBound(0, text.toInt(), 64);
-    } else if (item->column() == 3) {
+    } else if (item->column() == MsgCycle) {
         msg.cycleTime = qMax(0, text.toInt());
     } else {
         msg.sender = identifier(text);
@@ -936,6 +954,17 @@ void DbcEditor::on_msgTable_currentCellChanged(int row, int column, int previous
     (void)previousColumn;
 
     if (row != previousRow) {
+        updateSignals();
+    }
+}
+
+// A double click changes between a standard and an extended ID, when the ID fits in both
+void DbcEditor::on_msgTable_cellDoubleClicked(int row, int column)
+{
+    const DbcMessage msg = mDbc.messages.at(row);
+    if (column == MsgType && msg.id <= 0x7FF) {
+        setMessageId(row, msg.id, !msg.isExtended);
+        setChanged(true);
         updateSignals();
     }
 }

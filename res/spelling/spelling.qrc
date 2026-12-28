@@ -1,0 +1,7 @@
+<RCC>
+    <qresource prefix="/spelling">
+        <file compress="9" threshold="10">words.txt</file>
+        <file compress="9" threshold="10">vesc.txt</file>
+        <file compress="9" threshold="10">COPYRIGHT</file>
+    </qresource>
+</RCC>

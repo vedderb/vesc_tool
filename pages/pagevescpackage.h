@@ -27,6 +27,8 @@
 #include "codeloader.h"
 
 class VTextBrowser;
+class SpellCheck;
+
 namespace Ui {
 class PageVescPackage;
 }
@@ -71,6 +73,7 @@ private:
     VescPackage mPreview;
     bool mDescriptionUpdated;
     QTimer *mPreviewTimer;
+    SpellCheck *mSpellCheck;
 
     void packageSelected(VescPackage pkg);
     void showDescription(VTextBrowser *browser, VescPackage pkg);

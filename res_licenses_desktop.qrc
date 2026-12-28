@@ -2,5 +2,6 @@
     <qresource prefix="/licenses">
         <file alias="esp-serial-flasher">esp32/LICENSE</file>
         <file alias="QMarkdownTextEdit">qmarkdowntextedit/LICENSE</file>
+        <file alias="SCOWL">res/spelling/COPYRIGHT</file>
     </qresource>
 </RCC>

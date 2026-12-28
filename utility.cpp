@@ -405,6 +405,7 @@ QString Utility::librariesText()
     #ifndef USE_MOBILE
         {"QCustomPlot", "https://www.qcustomplot.com/", "GPL 3"},
         {"QMarkdownTextEdit", "https://github.com/pbek/qmarkdowntextedit", "MIT"},
+        {"SCOWL", "http://wordlist.aspell.net/", tr("words of the spelling check")},
     #endif
         {"zstd", "https://github.com/facebook/zstd", "BSD"},
     };

@@ -58,6 +58,8 @@ HEADERS += \
     $$PWD/adcmap.h \
     $$PWD/nrfpair.h \
     $$PWD/scripteditor.h \
+    $$PWD/spellcheck.h \
+    $$PWD/spelling.h \
     $$PWD/vtextbrowser.h \
     $$PWD/parameditstring.h \
     $$PWD/paramdialog.h \
@@ -108,6 +110,8 @@ SOURCES += \
     $$PWD/adcmap.cpp \
     $$PWD/nrfpair.cpp \
     $$PWD/scripteditor.cpp \
+    $$PWD/spellcheck.cpp \
+    $$PWD/spelling.cpp \
     $$PWD/vtextbrowser.cpp \
     $$PWD/parameditstring.cpp \
     $$PWD/paramdialog.cpp \

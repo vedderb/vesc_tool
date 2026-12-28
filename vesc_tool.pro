@@ -322,8 +322,9 @@ exists($$PWD/res_documentation.qrc) {
 }
 RESOURCES += res/config/res_config.qrc
 RESOURCES += res/qml_compat/res_qml_compat.qrc
-# The interface of the mobile builds has fewer libraries
+# The interface of the mobile builds does not check spelling, and has fewer libraries
 !build_mobile {
+    RESOURCES += res/spelling/spelling.qrc
     RESOURCES += res_licenses_desktop.qrc
 }
 

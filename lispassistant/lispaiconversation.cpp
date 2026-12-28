@@ -473,7 +473,7 @@ void LispAiConversation::trialFinished(const LispTrial::Result &r)
                                         (mRequest + mEdit.file + mAnswer.code).contains(servoRx));
     // Not when the request is to drive without the throttle, or says itself which voltage means that it is released
     static const QRegularExpression restRx("\\b(cruise|constant|hold|keep|without (the )?throttle|invert\\w*|revers\\w*|swap"
-                                           "\\w*|opposite|\\d+(\\.\\d+)? ?v(olts?)?)\\b",
+                                           "\\w*|opposite|boost|adds?|on top|\\d+(\\.\\d+)? ?v(olts?)?)\\b",
                                            QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression throttleRx("\\bthrottle\\b", QRegularExpression::CaseInsensitiveOption);
     if (r.drivesAtRest && (mInFile || mTask.id == "throttle" || mRequest.contains(throttleRx)) &&
@@ -486,6 +486,24 @@ void LispAiConversation::trialFinished(const LispTrial::Result &r)
                              "`(* 0.5 throttle)`.");
         }
         problems.append(text);
+    }
+
+    static const QRegularExpression directionRx("\\b(revers\\w*|backwards?|both directions|brak\\w*|regen\\w*|negative|"
+                                                "signed|direction|ppm|joystick|minus|left|sign)\\b|-\\d",
+                                                QRegularExpression::CaseInsensitiveOption);
+    if (!r.backwards.isEmpty() && !mInFile && !mRequest.contains(directionRx)) {
+        problems.append(tr("The motor gets `%1` while the throttle is released, which is 0.8 V on an ADC, and that drives "
+                           "it backwards. Set the value to 0 when it is below 0.").arg(r.backwards));
+    }
+
+    // Not when the request is about something else than the motor
+    static const QRegularExpression otherRx("\\b(prints?|plots?|shows?|logs?|send|display|light|lamp|led|relay|servo)\\b",
+                                            QRegularExpression::CaseInsensitiveOption);
+    if (r.silent > 0.5 && r.ran && r.errors.isEmpty() && !r.incomplete && !mInFile && mPlatform != "Express" &&
+            mRequest.contains(throttleRx) && !mRequest.contains(otherRx)) {
+        problems.append(tr("The motor got no command for %1 seconds. Give it one in every round of the loop, also while a "
+                           "button or switch is open or a condition does not hold, which is the throttle then.")
+                        .arg(r.silent, 0, 'f', 1));
     }
 
     if (trialOf == FileTrial) {
@@ -576,8 +594,41 @@ static QList<LispCheck::Issue> outputIssues(const QStringList &pins, const QStri
              .arg(pins.first()), true}};
 }
 
+// Models keep the pin of an example, or read an ADC input instead. all is the code with the rest of the file.
+static QList<LispCheck::Issue> pinNameIssues(const QString &request, const QString &all)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression pinRx("\\b(rx|tx)\\b", opt);
+    static const QRegularExpression otherRx("\\b(uart|i2c|spi|io)-", opt);
+    for (auto it = pinRx.globalMatch(all.contains(otherRx) ? QString() : request); it.hasNext();) {
+        const QString pin = it.next().captured(1).toLower();
+        if (!all.contains("'pin-" + pin)) {
+            return {{0, QObject::tr("The request has the %1 pin, which the code does not use. It is `'pin-%1`, as in "
+                                    "`(gpio-read 'pin-%1)` and `(gpio-write 'pin-%1 1)`, and `(gpio-configure 'pin-%1 "
+                                    "mode)` before the loop.").arg(pin), true}};
+        }
+    }
+    // An output that the code only sets up, and then beeps with the motor or prints instead
+    static const QRegularExpression switchesRx("\\((gpio-write|gpio-hold|pwm|rgbled|servo|set-servo)");
+    for (auto it = pinRx.globalMatch(all.contains(switchesRx) ? QString() : request); it.hasNext();) {
+        const QString pin = it.next().captured(1).toLower();
+        if (all.contains("(gpio-configure 'pin-" + pin + " 'pin-mode-out")) {
+            return {{0, QObject::tr("The code makes an output of the %1 pin and never switches it. Turn on what is connected to "
+                                    "it with `(gpio-write 'pin-%1 1)` and off with `(gpio-write 'pin-%1 0)`.").arg(pin), true}};
+        }
+    }
+    static const QRegularExpression buttonRx("\\b(button|switch) (is )?(connected )?(on|to|at|between) (the )?(rx|tx)\\b", opt);
+    if (request.contains(buttonRx) && all.contains("(gpio-configure ") && !all.contains("(gpio-read")) {
+        return {{0, QObject::tr("The code sets up the pin of the button or switch and never reads it, so it does not do "
+                                "what the request says about that. `(= (gpio-read 'pin-%1) 0)` is true while it connects "
+                                "the pin to ground.").arg(pinRx.match(request).captured(1).toLower()), true}};
+    }
+    return QList<LispCheck::Issue>();
+}
+
 // A pin that is read without a mode floats, and an output reads what it is set to, which is only meant when the code
-// switches it. all is the code with the rest of the file, which can set up the pin too, as can the packages.
+// switches it. An input can not be switched. all is the code with the rest of the file, which can set up the pin too, as
+// can the packages.
 static QList<LispCheck::Issue> inputIssues(const QString &code, const QString &all, const QString &packages)
 {
     static const QRegularExpression readRx("\\(gpio-read\\s+('[\\w-]+|\\d+)\\s*\\)");
@@ -602,6 +653,17 @@ static QList<LispCheck::Issue> inputIssues(const QString &code, const QString &a
                                                QObject::tr("not set up as an input"), pin), true}};
         }
     }
+    static const QRegularExpression writeRx("\\(gpio-write\\s+('[\\w-]+)");
+    for (auto it = writeRx.globalMatch(code); it.hasNext();) {
+        const auto m = it.next();
+        const QString mode = "(gpio-configure " + m.captured(1) + " 'pin-mode-";
+        if ((all + packages).contains(mode + "in") && !(all + packages).contains(mode + "out")) {
+            const int line = int(code.left(m.capturedStart()).count('\n')) + 1;
+            return {{line, QObject::tr("Line %1: `gpio-write` switches a pin that is set up as an input. Use "
+                                       "`(gpio-configure %2 'pin-mode-out)` for it before the loop.")
+                     .arg(line).arg(m.captured(1)), true}};
+        }
+    }
     return QList<LispCheck::Issue>();
 }
 
@@ -623,9 +685,31 @@ static QList<LispCheck::Issue> onceIssues(const QString &request, const QString 
              true}};
 }
 
+// Code that only calculates what it should print, or that prints a line in parts. all is the code with the rest of the
+// file, and c is the program that it is from or empty.
+static QList<LispCheck::Issue> printIssues(const QString &request, const QString &all, const QString &c)
+{
+    static const QRegularExpression partRx("\\bprintf\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*?(?<!\\\\n)\"\\s*[,)]");
+    static const QRegularExpression printfRx("\\bprintf\\s*\\(");
+    if (c.count(printfRx) > 1 && c.contains(partRx)) {
+        return {{0, QObject::tr("`print` always ends the line, so a line can not be printed in parts. Print all of the line at "
+                                "once. When a part is not always there, use an `if` with one print for each of the two "
+                                "lines."), true}};
+    }
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression printRx("\\bprints?\\b", opt);
+    static const QRegularExpression withoutRx("\\b(instead of|rather than|without|not|no|don'?t|never|remove|stop)\\b"
+                                              "[^,.;]*\\bprint", opt);
+    static const QRegularExpression printsRx("\\((print|puts|log-|plot-|send-data)");
+    if (!request.contains(printRx) || request.contains(withoutRx) || all.contains(printsRx)) {
+        return QList<LispCheck::Issue>();
+    }
+    return {{0, QObject::tr("The request asks to print something, and the code prints nothing. Use `(print x)`."), true}};
+}
+
 // A change per second that is made in each round of the loop, and a time that counts from the start of the script when
 // the request is about the time after something that happens later
-static QList<LispCheck::Issue> timeIssues(const QString &request, const QString &code)
+static QList<LispCheck::Issue> timeIssues(const QString &request, const QString &platform, const QString &code)
 {
     QList<LispCheck::Issue> res;
     static const QRegularExpression valueRx("\\((?:def|define|var|setq) (\\S+) -?(\\d+(?:\\.\\d+)?)\\)");
@@ -664,13 +748,40 @@ static QList<LispCheck::Issue> timeIssues(const QString &request, const QString 
         }
     }
 
+    // The milliseconds of the request as ticks, which are a tenth of that long on a motor controller, or as microseconds
+    static const QRegularExpression ticksRx("\\([<>]=? (?:\\(- (?:\\(to-\\w+ )?\\(systime\\)\\)? [^\\s()]+\\)|[a-z][^\\s()]*) "
+                                            "([^\\s()]+)\\)");
+    static const QRegularExpression msRx("\\b(\\d+) ?(ms|milliseconds?)\\b");
+    const bool onlyTicks = platform != "Express" && code.contains("(systime)") && !code.contains("(secs-since ");
+    for (auto it = msRx.globalMatch(onlyTicks ? request : QString()); it.hasNext();) {
+        const double ms = it.next().captured(1).toDouble();
+        for (auto im = ticksRx.globalMatch(code); im.hasNext() && res.isEmpty();) {
+            const auto m = im.next();
+            if (is(m.captured(1), ms) || is(m.captured(1), ms * 1000.0)) {
+                const int line = int(code.left(m.capturedStart()).count('\n')) + 1;
+                res.append({line, QObject::tr("Line %1: the difference of two times from `(systime)` is not in "
+                                              "milliseconds. Use `(secs-since start)`, which is in seconds, and compare "
+                                              "it with %2.").arg(line).arg(ms / 1000.0), true});
+            }
+        }
+    }
+
     static const QRegularExpression startRx("\\((?:def|define|var) (\\S+) (?:\\(to-[\\w-]+ )?\\(systime\\)");
     static const QRegularExpression loopRx("\\(loopwhile\\S* (?:\\d+ )?(\\S+)");
     const auto m = startRx.match(code);
     // In a function for what happens a loop that ends comes next, and in the loop of the script it is set each time
-    if (LispAiPrompt::timesEvent(request) && m.hasMatch() && !code.contains("(setq " + m.captured(1) + " ") &&
+    const bool once = m.hasMatch() && !code.contains("(setq " + m.captured(1) + " ") &&
             !code.left(m.capturedStart()).contains("(loopwhile") &&
-            loopRx.match(code, m.capturedEnd()).captured(1) == "t") {
+            loopRx.match(code, m.capturedEnd()).captured(1) == "t";
+    static const QRegularExpression buttonRx("\\b(button|switch|pressed|held)\\b", QRegularExpression::CaseInsensitiveOption);
+    if (once && !LispAiPrompt::timesEvent(request) && request.contains(buttonRx) && code.contains("(gpio-read") &&
+            code.contains("(secs-since " + m.captured(1) + ")")) {
+        static const QRegularExpression readRx("\\(gpio-read \\S+\\)");
+        res.append({0, QObject::tr("The time counts from the start of the script, as `%1` is only set there. Set it again as "
+                                   "long as the button is not pressed, so that the time starts when it is. For a button to "
+                                   "ground that is `(if (= %2 1) (setq %1 (systime)))` in the loop.")
+                    .arg(m.captured(1), readRx.match(code).captured(0)), true});
+    } else if (once && LispAiPrompt::timesEvent(request)) {
         res.append({0, QObject::tr("The time counts from the start of the script, as `%1` is only set there. Set `%1` "
                                    "to `(systime)` again in each round of the loop as long as what the request waits "
                                    "for has not happened, which is while the speed from `(get-speed)` is below 0.1 for "
@@ -696,12 +807,14 @@ static QList<LispCheck::Issue> commandIssues(const QString &request, const QStri
                                              const QString &file)
 {
     static const auto opt = QRegularExpression::CaseInsensitiveOption;
-    static const QRegularExpression percentRx("%|\\b(percent|relative|throttle)\\b", opt);
     static const QRegularExpression currentRx("%|\\b(percent|relative|current|duty)\\b", opt);
-    static const QRegularExpression relativeRx("\\(set-current-rel\\s+(?!0(\\.0*)?[\\s)])");
+    static const QRegularExpression amountRx("\\brelative\\b|\\bcurrent\\b[^.]*\\d ?(a|amps?|%|percent)(?!\\w)|"
+                                             "\\d ?(a|amps?|%|percent)(?!\\w)[^.]*\\bcurrent\\b", opt);
+    static const QRegularExpression relativeRx("\\(set-(current|brake)-rel\\s+(?!0(\\.0*)?[\\s)])");
     static const QRegularExpression notSpeedRx("\\((can)?set-current(-rel)?\\s+(?!0(\\.0*)?[\\s)])|\\(get-rpm-set\\s");
     static const QRegularExpression speedRx("\\((can)?set-rpm\\s");
     static const QRegularExpression ownRx("\\(set-(current|brake|duty|rpm|handbrake)(-rel)?\\s+(?!0(\\.0*)?[\\s)])");
+    static const QRegularExpression ownAnyRx("\\(set-(current|brake|duty|rpm|handbrake)(-rel)?\\s");
     const QString otherId = LispAiPrompt::otherMotor(request, platform);
     auto isNew = [&](const QRegularExpression &rx) { return code.contains(rx) && !file.contains(rx); };
 
@@ -711,17 +824,34 @@ static QList<LispCheck::Issue> commandIssues(const QString &request, const QStri
                             "ID first, as in `(canset-current %1 x)`, `(canset-duty %1 x)` and `(canset-brake %1 x)`, "
                             "while `(set-current x)` and the others drive the motor of the controller that the code "
                             "runs on.").arg(otherId);
-    } else if (LispAiPrompt::drivesAmps(request, platform)) {
-        if (!request.contains(percentRx) && isNew(relativeRx)) {
-            issue = QObject::tr("The request has the current in A, which `(set-current x)` takes with x as the number "
-                                "of A. `(set-current-rel x)` takes -1.0 to 1.0 of the maximum current, so do not use "
-                                "it here.");
-        }
+    } else if (LispAiPrompt::onlySends(request) && isNew(ownAnyRx)) {
+        issue = QObject::tr("The request only sends values, and the code also gives commands to the motor. Leave them out, and "
+                            "send in every round of the loop.");
+    } else if (LispAiPrompt::limitsAmps(request, platform) && code.contains(ownRx) && !code.contains("(conf-set")) {
+        issue = QObject::tr("The request limits the current of the motor, and the code drives the motor by itself, also when "
+                            "nobody uses the throttle. `(conf-set 'l-current-max x)` sets the limit to x A, and the "
+                            "throttle works as before, so do not send commands to the motor.");
+    } else if (LispAiPrompt::namesAmps(request) && !(code + file).contains("l-current-m") && isNew(relativeRx)) {
+        issue = QObject::tr("The request has the current in A, which `(set-current x)` takes with x as the number of A, "
+                            "and `(set-brake x)` for braking. `(set-current-rel x)` and `(set-brake-rel x)` take a part "
+                            "of the maximum current in the settings of the motor, which can be another one than that of "
+                            "the request, so do not use them here.");
+    } else if (LispAiPrompt::setsDuty(request) && !request.contains(amountRx) && isNew(relativeRx) &&
+               !code.contains("set-duty")) {
+        issue = QObject::tr("The request sets the duty cycle of the motor, which is `(set-duty x)` with x from -1.0 to 1.0. "
+                            "`(set-current-rel x)` sets a current instead.");
     } else if (LispAiPrompt::setsRpm(request, platform) && !request.contains(currentRx) && isNew(notSpeedRx) &&
                !code.contains(speedRx)) {
         issue = QObject::tr("The request has the speed of the motor, which `(set-rpm x)` takes with x in ERPM, and "
                             "`(canset-rpm id x)` for another controller. Commands for the current and `get-rpm-set` do "
                             "not set it.");
+    }
+    static const QRegularExpression wordRx("\\b((two|2) bytes|u?int16|16[- ]?bits?)\\b", opt);
+    static const QRegularExpression setsWordRx("\\(bufset-[ui]16 ");
+    static const QRegularExpression setsFloatRx("\\(bufset-f32 ");
+    if (issue.isEmpty() && request.contains(wordRx) && isNew(setsFloatRx) && !code.contains(setsWordRx)) {
+        issue = QObject::tr("`bufset-f32` writes a float with 32 bits. The request has a whole number in two bytes, which is "
+                            "`(bufset-i16 buf pos (to-i x))`, or `bufset-u16` for one that is never negative.");
     }
     return issue.isEmpty() ? QList<LispCheck::Issue>() : QList<LispCheck::Issue>({{0, issue, true}});
 }
@@ -733,9 +863,10 @@ QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
     const auto pinIssues = (mPlatform == "Express" ? pwmPinIssues(mRequest, code) :
             outputIssues(LispAiPrompt::outputs(mRequest, mRequest + " " + mTarget + " " + mEdit.file, mPlatform),
                          code + (mInFile ? mEdit.file : QString())) +
-            commandIssues(mRequest, mPlatform, code, mEdit.file)) +
+            commandIssues(mRequest, mPlatform, code, mEdit.file) +
+            pinNameIssues(mRequest, code + mEdit.file + context)) +
             inputIssues(code, code + mEdit.file, context) + onceIssues(mRequest, code, code + mEdit.file) +
-            timeIssues(mRequest, code);
+            timeIssues(mRequest, mPlatform, code) + printIssues(mRequest, code + mEdit.file + context, mAnswer.c);
     if (!mInFile) {
         return LispCheck::check(code, context, mPlatform, mFirmware) + pinIssues;
     }
@@ -802,7 +933,16 @@ QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
             }
         }
     }
-    if (!lost.isEmpty() && !mFixesFile && !removesRx.match(mRequest).hasMatch()) {
+    static const QRegularExpression countedRx("\\((looprange|loopfor|loopforeach) ");
+    static const QRegularExpression endlessRx("\\(loopwhile t\\b");
+    static const QRegularExpression foreverRx("\\b(all the time|(for ?)?ever|endless\\w*|keep\\w*|repeat\\w*|continu\\w*|"
+                                              "loop\\w*|always|while|every|each|per)\\b", QRegularExpression::CaseInsensitiveOption);
+    const bool endless = replaced.contains(countedRx) && !replaced.contains(endlessRx) && code.contains(endlessRx) &&
+            !mRequest.contains(foreverRx);
+    if (endless) {
+        lost.append(tr("has a loop that ends, and the new one runs for ever"));
+    }
+    if (!lost.isEmpty() && !mFixesFile && (endless || !removesRx.match(mRequest).hasMatch())) {
         if (mLostAttempt < 0) {
             mLostAttempt = mFixAttempt;
         }
@@ -857,6 +997,23 @@ QList<LispCheck::Issue> LispAiConversation::checkCode(const QString &code)
         }
         if (!found && old) {
             continue;
+        }
+        // The new code is outside of the function that has the variable
+        static const QRegularExpression localRx("`(\\S+)` is a local variable of line "
+                                                "(\\d+), which does not exist here\\.");
+        const auto local = localRx.match(i.text);
+        if (found && local.hasMatch()) {
+            static const QRegularExpression functionRx("^\\(def(?:un|unret|ine)?\\s+\\(?([^\\s()]+)");
+            int num = local.captured(2).toInt() - 1;
+            while (num > 0 && !lines.value(num).contains(functionRx)) {
+                num--;
+            }
+            const QString name = functionRx.match(lines.value(num)).captured(1);
+            if (!name.isEmpty()) {
+                i.text = tr("Line %1: `%2` only exists inside of `%3`. To change what `%3` does, give the complete new "
+                            "version of `%3`.").arg(i.line).arg(local.captured(1), name);
+                i.error = true;
+            }
         }
         if (!found) {
             i.text.replace(QString("Line %1:").arg(i.line), tr("In the rest of the file, at `%1`:")

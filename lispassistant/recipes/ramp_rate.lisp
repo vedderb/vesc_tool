@@ -1,5 +1,5 @@
 ; Limit how much a command may rise or fall per second
-; when: \b(ris(e|es|ing)|rais\w*|increas\w*|chang\w*|fall\w*|drop\w*|lower\w*|decreas\w*|reduc\w*|mov(e|es|ing)|faster|slower|accelerat\w*|decelerat\w*|ramp\w*|limit\w*|go(es)? (up|down))\b([^.]|\.\d)*?((?<!once )(?<!twice )(?<!times )\bper (second|sec|s)\b|(%|percent|\d ?a|amps?|e?rpm|volts?) ?(a second\b|/ ?s\b))
+; when: \b(ris(e|es|ing)|rais\w*|increas\w*|chang\w*|fall\w*|drop\w*|lower\w*|decreas\w*|reduc\w*|mov(e|es|ing)|faster|slower|accelerat\w*|decelerat\w*|ramp\w*|limit\w*|go(es)? (up|down))\b([^.]|\.\d)*?((?<!once )(?<!twice )(?<!times )\bper (second|sec|s)\b|(%|percent|\d ?a|amps?|e?rpm|volts?) ?(a second\b|/ ?s\b))|\btakes? [^.,;]*?\d ?(s|secs?|seconds?) (to|for|from)\b[^.;]*\b(from (one|zero|0|standstill)|full|end|whole)\b
 
 (def up 0.8) ; How much it may rise in a whole second
 (def down 2.0) ; How much it may fall in a whole second

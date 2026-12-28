@@ -1,5 +1,5 @@
 ; A button with a click, a double click and a long press
-; when: \b(long[- ]press\w*|short[- ]press\w*|double[- ]?(click|press|tap)\w*|hold\w* (the )?button|held (down )?for|clicks?|clicked|taps?)\b
+; when: \b(long[- ]press\w*|short[- ]press\w*|double[- ]?(click|press|tap)\w*|hold\w* (the )?button\b[^.,;]*\bfor \d|held (down )?for|clicks?|clicked|taps?)\b
 
 (gpio-configure 'pin-rx 'pin-mode-in-pu) ; Pull up, so pressed reads 0
 (def pressed-last nil)

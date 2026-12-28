@@ -552,15 +552,27 @@ bool comparesDuty(const QString &request)
     return dutyRx.match(request).hasMatch();
 }
 
-// If the motor should get a duty cycle, and not when it is read or that of an output
-bool setsDuty(const QString &request)
+} // namespace
+
+bool LispAiPrompt::onlySends(const QString &request)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression sendRx("^\\s*(please )?(send|transmit|broadcast)\\b[\\s\\S]*\\bcan\\b", opt);
+    static const QRegularExpression drivesRx("\\b(throttle|driv\\w*|brake|braking|stop the motor|run the motor|spin)\\b", opt);
+    return request.contains(sendRx) && !request.contains(drivesRx);
+}
+
+bool LispAiPrompt::setsDuty(const QString &request)
 {
     static const auto opt = QRegularExpression::CaseInsensitiveOption;
     static const QRegularExpression dutyRx("\\bduty\\b", opt);
     static const QRegularExpression otherRx("\\b(prints?|plots?|shows?|logs?|send|graph|draw|pwm|leds?|lights?|lamp|"
-                                            "outputs?|pin \\d+)\\b", opt);
-    return request.contains(dutyRx) && !request.contains(otherRx) && !comparesDuty(request);
+                                            "outputs?(?! ?=)|pin \\d+)\\b", opt);
+    static const QRegularExpression holdsRx("\\b(hold|set|run|spin|drive|start)\\w*\\b[^.;]{0,25}\\bduty\\b", opt);
+    return request.contains(dutyRx) && (request.contains(holdsRx) || !request.contains(otherRx)) && !comparesDuty(request);
 }
+
+namespace {
 
 // If only the rise has a limit, as in "up by 10 A per second, and 0 as soon as the button is released"
 bool fallsAtOnce(const QString &request)
@@ -570,6 +582,49 @@ bool fallsAtOnce(const QString &request)
     static const QRegularExpression onceRx("\\b(at once|(right|straight) away|immediate(ly)?|instant(ly)?|"
                                            "as soon as)\\b", opt);
     return request.contains(riseRx) && request.contains(onceRx);
+}
+
+// The pins of the request, of which the examples can have the other one. Models keep the pin of the example.
+QString withPins(QString code, const QString &request)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression anyRx("\\b(rx|tx)\\b", opt);
+    // The one that is read: "the button on rx", "the rx button" or "when tx is shorted to ground"
+    static const QVector<QRegularExpression> inputRx = {
+        QRegularExpression("\\b(rx|tx)(?: pin)? (?:button|switch|sensor|input)\\b", opt),
+        QRegularExpression("\\b(?:button|switch|sensor|input|pulses)(?: connected)? "
+                           "(?:on|at|to|between|in)(?: the)? (rx|tx)\\b", opt),
+        QRegularExpression("\\b(rx|tx)\\b(?:(?!\\b[rt]x\\b)[^.,;])*?\\b(?:ground|gnd|shorted|pressed|closed)\\b", opt)};
+    static const QRegularExpression readRx("PIN[-_]([RT]X)\\W+PIN[-_]MODE[-_]IN", opt);
+    static const QRegularExpression writeRx("PIN[-_]([RT]X)\\W+PIN[-_]MODE[-_]OUT", opt);
+    QString input;
+    for (const auto &rx: inputRx) {
+        input = input.isEmpty() ? rx.match(request).captured(1).toLower() : input;
+    }
+    const QString read = readRx.match(code).captured(1).toLower();
+    const QString written = writeRx.match(code).captured(1).toLower();
+    // The other one is what the request switches when it has a button, and else the only one
+    QString output;
+    for (auto it = anyRx.globalMatch(request); it.hasNext() && output.isEmpty();) {
+        const QString pin = it.next().captured(1).toLower();
+        output = pin == input ? QString() : pin;
+    }
+    if (input.isEmpty() || read.isEmpty() ? !output.isEmpty() && !written.isEmpty() && output != written : input != read) {
+        code.replace("pin-rx", "pin-?").replace("pin-tx", "pin-rx").replace("pin-?", "pin-tx");
+        code.replace("PIN_RX", "PIN_?").replace("PIN_TX", "PIN_RX").replace("PIN_?", "PIN_TX");
+    }
+    return code;
+}
+
+// A throttle that sets a part of the maximum current, as one in A
+QString withAmps(QString code)
+{
+    static const QRegularExpression lispRx("\\(set-current-rel (\\(.*\\))\\)");
+    static const QRegularExpression cRx("set_current_rel\\((.*\\(.*)\\);");
+    code.replace(lispRx, "(set-current (* 50.0 \\1)) ; 50 A is full throttle");
+    code.replace("(set-current-rel x) ; Up to the maximum current", "(set-current (* 50.0 x)) ; Up to 50 A")
+            .replace("set_current_rel(x); // Up to the maximum current", "set_current(50.0 * x); // Up to 50 A");
+    return code.replace(cRx, "set_current(50.0 * (\\1)); // 50 A is full throttle");
 }
 
 // used has the files of those that the conversation has already, which are left out, and gets the new ones
@@ -602,10 +657,19 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
         return std::any_of(found.begin(), found.end(), [&](const auto &f) { return f.second->file == file; });
     };
     const bool onFrame = has("can_on_for.lisp");
-    if (onFrame || has("on_for.lisp") || has("stays_on.lisp")) {
+    static const QRegularExpression forRx("\\bfor (about |another )?(\\d+(\\.\\d+)?|an?|one|two|three|four|five|ten|half an?) "
+                                          "?(s|secs?|seconds?|minutes?)\\b", QRegularExpression::CaseInsensitiveOption);
+    QStringList drop;
+    for (const auto &f: found) {
+        drop += f.second->instead;
+    }
+    if (has("drive_time.lisp") && request.count(forRx) > 1) {
+        // Several steps, of which on_for.lisp would only do the first one
+        drop += QStringList({"on_for.lisp", "stays_on.lisp"});
+    } else if (onFrame || has("on_for.lisp") || has("stays_on.lisp")) {
         static const QRegularExpression countRx("\\b(count|how (many|often)\\b)",
                                                 QRegularExpression::CaseInsensitiveOption);
-        QStringList drop = {"gpio_output.lisp"};
+        drop += "gpio_output.lisp";
         if (!countRx.match(request).hasMatch()) {
             drop += "once_when.lisp";
         }
@@ -617,10 +681,28 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
                 drop += "gpio_button.lisp";
             }
         }
-        found.erase(std::remove_if(found.begin(), found.end(), [&](const auto &f) {
-            return drop.contains(f.second->file);
-        }), found.end());
     }
+    static const QRegularExpression onceRx("\\b(prints?|warn\\w*|sends?|says?|shows?)\\b[^.,;]*? once\\b"
+                                           "(?! (per|every|a|an|each|in|at)\\b)", QRegularExpression::CaseInsensitiveOption);
+    if (has("once_when.lisp") && request.contains(onceRx)) {
+        drop += "warn_limited.lisp";
+    }
+    static const QRegularExpression clicksRx("\\b(double|long|short)[- ]?(click|press|tap)",
+                                             QRegularExpression::CaseInsensitiveOption);
+    if (has("button_clicks.lisp") && request.contains(clicksRx)) {
+        drop += "gpio_button.lisp";
+    }
+    static const QRegularExpression endsRx("\\btakes? [^.;]*\\bend\\b", QRegularExpression::CaseInsensitiveOption);
+    if (has("ramp_rate.lisp") && request.contains(endsRx)) {
+        // A filter gets slower and slower at the end, and takes another time than the one of the request
+        drop += QStringList({"lowpass.lisp", "util_lowpass.lisp", "window.lisp"});
+    }
+    if (LispAiPrompt::onlySends(request)) {
+        drop += QStringList({"can_timeout.lisp", "throttle_ppm.lisp"});
+    }
+    found.erase(std::remove_if(found.begin(), found.end(), [&](const auto &f) {
+        return drop.contains(f.second->file);
+    }), found.end());
     std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
 
     // An example for a display has all of a program, so the best one comes first. Next to it comes an example for what
@@ -672,11 +754,14 @@ QString recipesFor(const QString &request, const QString &taskId, int num, const
                         .replace("pwm_set_duty(duty)", "pwm_set_duty(duty, 0)")
                         .replace("on the servo pin, which", "with channel 0 on pin 3, which");
             }
+            code = withPins(code, request);
             // Models keep the command of the example, and its limit for a fall
-            if (setsDuty(request)) {
+            if (LispAiPrompt::setsDuty(request)) {
                 code.replace("(set-current-rel ", "(set-duty ").replace("set_current_rel(", "set_duty(");
+            } else if (LispAiPrompt::namesAmps(request)) {
+                code = withAmps(code);
             }
-            if (r.file == "ramp_rate.lisp" && fallsAtOnce(request)) {
+            if ((r.file == "ramp_rate.lisp" || r.file == "ramp_amps.lisp") && fallsAtOnce(request)) {
                 static const QRegularExpression downRx("[^\\n]*\\bdown\\b[^\\n]*\\n");
                 code.remove(downRx);
             }
@@ -752,8 +837,11 @@ QString otherMotorOf(const QString &request, const QString &platform)
 // The system prompt says that set-current-rel drives and takes percent, so models give it 0.1 for 10 A
 QString currentOf(const QString &request, const QString &platform)
 {
-    return LispAiPrompt::drivesAmps(request, platform) && LispAiPrompt::otherMotor(request, platform).isEmpty() ?
-                "(set-current x) drives with a current in A, so x is the number of A" : QString();
+    static const QRegularExpression brakeRx("\\bbrak", QRegularExpression::CaseInsensitiveOption);
+    return LispAiPrompt::drivesAmps(request, platform) && LispAiPrompt::otherMotor(request, platform).isEmpty() &&
+            !LispAiPrompt::limitsAmps(request, platform) ?
+                QString("(set-current x) drives with a current in A, so x is the number of A") +
+                (request.contains(brakeRx) ? ", and (set-brake x) brakes with x in A" : "") : QString();
 }
 
 // The system prompt does not have set-rpm, so models give the ERPM to set-current or to get-rpm-set
@@ -791,7 +879,7 @@ QString rateOf(const QString &request)
 {
     QStringList res;
     for (const auto &r: LispAiPrompt::rates(request)) {
-        res.append(QString("\"%1\" is a change of at most (* %2 0.01) in each round of a loop with (sleep 0.01), and "
+        res.append(QString("\"%1\" is a change of at most %2 * 0.01 in each round of a loop with (sleep 0.01), and "
                            "not of %2 in each round").arg(r.first).arg(r.second));
     }
     return res.join("; ");
@@ -821,21 +909,28 @@ QStringList commandNotes(const QString &request, const QString &platform)
 QString unitsOf(const QString &request, const QString &code, const QString &platform)
 {
     static const auto opt = QRegularExpression::CaseInsensitiveOption;
-    static const QRegularExpression speed("(\\d+(?:\\.\\d+)?)\\s*(km/?h|kph|mph)\\b", opt);
-    static const QRegularExpression cubic("\\b(cubic|quadratic|squared?)\\b", opt);
+    static const QRegularExpression speed("(?:(\\d+(?:\\.\\d+)?) ?(?:and|to|-) ?)?"
+                                          "(\\d+(?:\\.\\d+)?)\\s*(km/?h|kph|mph)\\b", opt);
+    static const QRegularExpression cubic("\\b(cubic|quadratic|squared?|x ?\\^ ?2|x ?\\* ?x)\\b", opt);
     QStringList res;
     auto it = speed.globalMatch(request);
     // Not for a display, which shows the speed in the unit of the request
     while (it.hasNext() && !drawsOnDisplay(request)) {
         auto m = it.next();
-        double v = m.captured(1).toDouble() / (m.captured(2).startsWith('m', Qt::CaseInsensitive) ? 2.23694 : 3.6);
-        res.append("(get-speed) is in m/s, so " + m.captured(0) + " is " + QString::number(v, 'f', 3) + " there");
+        auto inMs = [&](int num) {
+            return QString::number(m.captured(num).toDouble() / (m.captured(3).startsWith('m', Qt::CaseInsensitive) ?
+                                                                     2.23694 : 3.6), 'f', 3);
+        };
+        res.append("(get-speed) is in m/s, so " + m.captured(0) + " is " +
+                   (m.captured(1).isEmpty() ? "" : inMs(1) + " to ") + inMs(2) + " there");
     }
     auto m = cubic.match(request);
     if (m.hasMatch()) {
         bool c = m.captured(1).toLower() == "cubic";
+        static const QRegularExpression signs("\\b(sign|ppm|reverse|both|backwards?)\\b", opt);
         res.append(QString("a %1 curve is %2 with x from 0.0 to 1.0, after the deadband if there is one")
-                   .arg(c ? "cubic" : "square", c ? "(* x x x)" : "(* x x)"));
+                   .arg(c ? "cubic" : "square", c ? "x times x times x" : "x times x") +
+                   (!c && request.contains(signs) ? ", and x times the absolute value of x keeps its sign" : ""));
     }
     static const QRegularExpression percent("(\\bpercent\\b|%)", opt);
     static const QRegularExpression steps("\\bsteps of (\\d+(?:\\.\\d+)?) ?(percent|%)", opt);
@@ -854,12 +949,105 @@ QString unitsOf(const QString &request, const QString &code, const QString &plat
             res.append(num.captured(0) + " is " + QString::number(num.captured(1).toDouble() / 100.0) +
                        " for values that go to 1.0");
         } else if (duty.match(request).hasMatch()) {
-            res.append("(* 100.0 (get-duty)) is the duty cycle in percent");
+            res.append("(get-duty) times 100.0 is the duty cycle in percent");
         } else if (throttle.match(request).hasMatch()) {
             res.append("a throttle from 0.0 to 1.0 times 100.0 is percent");
         }
     }
-    if (code.contains("bufget-") || code.contains("bufset-")) {
+    static const QRegularExpression distance("\\b(km|kilomet\\w+)\\b(?! ?(/|per) ?h)", opt);
+    static const QRegularExpression way("\\b(dist\\w*|range|trip|odometer|"
+                                        "travel\\w*|driven|ridden|per (km|kilomet\\w+))\\b", opt);
+    if (request.contains(distance) && request.contains(way) && !drawsOnDisplay(request)) {
+        res.append("(get-dist) is in m, so divide it by 1000.0 for km");
+    }
+    // Models give no current at all when the limit does not hold
+    static const QRegularExpression switched("\\b(while|when|as long as|if)\\b[^.,]*\\b(switch|button)\\b[^.]*\\b(at most|"
+                                             "limit\\w*|no more than|half)\\b", opt);
+    static const QRegularExpression reverse("\\b(backwards?|revers\\w*|direction)\\b", opt);
+    if (request.contains(switched) && request.contains("throttle", Qt::CaseInsensitive) && !request.contains(reverse)) {
+        res.append("otherwise the throttle drives without that limit, and not with 0");
+    }
+    // At rest a throttle or lever is often below its range, which gives a command below 0 or one to brake
+    static const QRegularExpression volts("\\b([0-3]\\.\\d+) ?(?:V|volts?)? ?"
+                                          "(?:to|and|-|\u2013) ?([0-3](?:\\.\\d+)?) ?(?:V|volts?)\\b", opt);
+    static const QRegularExpression input("\\b(adc ?\\d?|throttle|lever|pedal|potentiometer|pot)\\b", opt);
+    m = volts.match(request);
+    if (m.hasMatch() && request.contains(input) && m.captured(1).toDouble() > 0.0) {
+        res.append("the voltage also goes below " + m.captured(1) + " V and above " + m.captured(2) +
+                   " V, so limit what comes from it to 0.0 to 1.0");
+    }
+    static const QRegularExpression draw("\\b(limit\\w*|under|below|at most|no more than|max\\w*|exceed\\w*|cap)\\b[^.;]*"
+                                         "\\b(battery|input) (current|draw)|\\b(battery|input) (current|draw)\\b[^.;]*"
+                                         "\\b(under|below|at most|no more than|max\\w*|exceed\\w*|limit\\w*|to \\d)", opt);
+    static const QRegularExpression reads("\\b(prints?|warn\\w*|plots?|shows?|logs?|send|light|led|lamp|relay)\\b", opt);
+    if (request.contains(draw) && !request.contains(reads) && platform != "Express") {
+        res.append("(conf-set 'l-in-current-max x) once at the start limits the current from the battery to x A");
+    }
+    static const QRegularExpression clock("\\bminutes? and seconds?\\b", opt);
+    if (request.contains(clock)) {
+        res.append("the minutes are a whole number, so round x / 60 down, and the seconds are what is left, x - 60 * minutes");
+    }
+    static const QRegularExpression angles("\\b(roll|pitch|yaw|tilt\\w*|tips?|tipp\\w*|flip\\w*|lean\\w*)\\b[^.]*"
+                                           "(\\bdeg(rees?)?\\b|\u00b0)|"
+                                           "(\\bdeg(rees?)?\\b|\u00b0)[^.]*\\b(roll|pitch|yaw)\\b", opt);
+    if (request.contains(angles) && platform != "Express") {
+        res.append("(get-imu-rpy) is in radians, and (rad2deg x) makes degrees of that");
+    }
+    static const QRegularExpression orMore("\\b\\d[\\d.]* ?[a-z%/]* (or|and) (more|above|higher|over)\\b *=", opt);
+    if (request.contains(orMore)) {
+        res.append("the value stays the same from there on, so limit it to that");
+    }
+    if (LispAiPrompt::limitsAmps(request, platform)) {
+        res.append("(conf-set 'l-current-max x) limits the motor current to x A, and the throttle works as before");
+    }
+    static const QRegularExpression opens("^(?=[\\s\\S]*\\bswitch\\b[^.,;]*?\\b(rx|tx)\\b)[\\s\\S]*"
+                                          "\\b(when|while|if|is|as long as|it)\\b[^.,;]*\\bopens?\\b", opt);
+    m = opens.match(request);
+    if (m.hasMatch() && platform != "Express") {
+        res.append("the switch connects the pin to ground while it is closed, so (gpio-read 'pin-" + m.captured(1).toLower() +
+                   ") is 0 then, and 1 while it is open");
+    }
+    // Without a speed in the request, for which the note above has it
+    static const QRegularExpression mph("\\bmph\\b|\\bmiles per hour\\b", opt);
+    static const QRegularExpression miles("\\bmiles?\\b(?! per hour)", opt);
+    if (request.contains(mph) && !request.contains(speed) && !drawsOnDisplay(request)) {
+        res.append("(get-speed) times 2.237 is in mph");
+    }
+    if (request.contains(miles) && !drawsOnDisplay(request)) {
+        res.append("(get-dist) divided by 1609.3 is in miles");
+    }
+    // Models leave out the space between the two values, or take a part of the time for all of it
+    if (isFor({"latch.lisp"}, request)) {
+        res.append("between the two values it stays as it was, so each of them needs its own condition");
+    }
+    static const QRegularExpression cells("\\b(\\d+) ?(?:cells? in series|"
+                                          "s(?: battery| pack)?\\b(?=[^.]*\\bcells?\\b))", opt);
+    static const QRegularExpression perCell("\\b(per|each|every|cell) (cell|voltage)\\b", opt);
+    m = cells.match(request);
+    if (m.hasMatch() && request.contains(perCell) && platform != "Express") {
+        res.append("the voltage per cell is (get-vin) divided by " + m.captured(1) + ".0");
+    }
+    static const QRegularExpression average("\\b(average|mean)\\b[\\s\\S]*"
+                                            "\\b(?:last|past) (\\d+) ?(?:s|secs?|seconds)\\b", opt);
+    m = average.match(request);
+    if (m.hasMatch()) {
+        const int secs = m.captured(2).toInt();
+        res.append(QString("the last %1 seconds are %2 samples with (sleep 0.1) between them").arg(secs).arg(secs * 10));
+    }
+    static const QRegularExpression pairs("\\b(\\d+) pole[- ]?pairs?\\b", opt);
+    m = pairs.match(request);
+    if (m.hasMatch() && !LispAiPrompt::setsRpm(request, platform) && !drawsOnDisplay(request)) {
+        res.append("(get-rpm) is the ERPM, and divided by " + m.captured(1) + ".0 it is the RPM of the motor");
+    }
+    // Models multiply by it
+    static const QRegularExpression ratio("\\b(\\d+(?:\\.\\d+)?) ?: ?1\\b");
+    m = ratio.match(request);
+    if (m.hasMatch()) {
+        res.append("with gears of " + m.captured(0) + " what the motor drives turns slower than the motor, so its RPM "
+                   "is the RPM of the motor divided by " + m.captured(1));
+    }
+    static const QRegularExpression bytes("\\b(two|four|2|4) bytes\\b|\\b(16|32)[- ]?bits?\\b", opt);
+    if (code.contains("bufget-") || code.contains("bufset-") || request.contains(bytes)) {
         res.append("bufget- and bufset- end with the type: u8 and i8 are one byte, u16 and i16 two, u32, i32 and f32 "
                    "four. i is signed. Big endian is the default, and 'little-endian at the end changes that, as in "
                    "(bufget-i16 data 0 'little-endian)");
@@ -964,12 +1152,14 @@ QString timingOf(const QString &request)
     // What fades or ramps for a time needs a clock. Models take the ticks of systime, whose length depends on the device,
     // for seconds or microseconds, or ask for the time that the loop started in the loop. Not for other requests, such as
     // those to blink, which were answered worse with it, and not when the time starts with something that happens.
-    const bool overTime = isFor({"fade.lisp", "ramp.lisp"}, request) && !isFor({"time_after.lisp"}, request);
+    const bool overTime = isFor({"fade.lisp", "ramp.lisp"}, request) &&
+            !isFor({"time_after.lisp", "ramp_held.lisp", "ramp_up_down.lisp"}, request);
     static const QRegularExpression lasts("(?<!every )(?<!each )\\b" + number + "\\s*(?:s|secs?|seconds?|minutes?)\\b", opt);
     if (overTime && lasts.match(request).hasMatch()) {
         res.append("for what goes on for a time set start to (systime) once before the loop, and (secs-since start) in "
-                   "the loop is then the time in seconds, while (systime) itself is not in seconds. What repeats uses the "
-                   "remainder of the time, (mod time period)");
+                   "the loop is then the time in seconds, while (systime) itself is not in seconds" +
+                   QString(isFor({"fade.lisp"}, request) ?
+                               ". What repeats uses the remainder of the time, (mod time period)" : ""));
     }
     return res.isEmpty() ? QString() : "Timing: " + res.join("; ") + ".";
 }
@@ -1211,12 +1401,22 @@ static bool asksOnlyToExplain(const QString &request)
     return true;
 }
 
-QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request, const QString &code,
+// Without the "can" that is no bus, as in "Can you make" and "it can be", which finds examples and functions for CAN
+static QString withoutVerbCan(const QString &request)
+{
+    static const QRegularExpression canRx("\\bcan(?='?t\\b| (you|u|we|i|it|he|she|they|be|only|also|not|someone|somebody|rise|"
+                                          "fall|change|go|do|tell|turn|happen|still)\\b)|(?<![^.!?\\s] )\\bcan(?= the\\b)",
+                                          QRegularExpression::CaseInsensitiveOption);
+    return QString(request).remove(canRx);
+}
+
+QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &asked, const QString &code,
                                   const LispAiEdit &edit, const QString &target, const QString &platform,
                                   const QString &firmware, int budgetChars, QStringList *usedDocs,
                                   const QString &context, const QString &facts, bool *inC)
 {
     auto &index = LispIndex::instance();
+    const QString request = withoutVerbCan(asked);
     QString file = edit.isAbout(request) ? edit.view(fileChars(), request) : QString();
     // The file takes a part of the room for the reference, so that the prompt does not grow with all of it
     Reference ref(budgetChars - (edit.isInside() ? qMin(int(file.size()), budgetChars / 3) : 0), usedDocs,
@@ -1322,7 +1522,7 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     }
 
     if (!request.trimmed().isEmpty()) {
-        msg += "Request: " + request.trimmed();
+        msg += "Request: " + asked.trimmed();
         QString timing = task.writesCode ? timingOf(request) : QString();
         if (!timing.isEmpty()) {
             msg += "\n" + (asC ? proseInC(timing).replace("mod(", "fmodf(") : timing);
@@ -1349,10 +1549,20 @@ QString LispAiPrompt::userMessage(const LispAiTask &task, const QString &request
     static const QRegularExpression arrivesRe("\\b(can(?![- ]?id\\b)|uart|serial|frames?|messages?|receiv\\w*|"
                                               "arriv\\w*|remote|ble|bluetooth|esp-?now|wifi|app|qml|phone|ppm)\\b",
                                               QRegularExpression::CaseInsensitiveOption);
-    if (task.id == "ask" && !editing && drivesRe.match(request).hasMatch() && arrivesRe.match(request).hasMatch() &&
-            !drawsOnDisplay(request)) {
-        msg += "\n\nThe code drives the motor, so command zero current when the input is gone or older than "
-               "0.5 seconds.";
+    if (task.id == "ask" && !editing && !onlySends(request) && drivesRe.match(request).hasMatch() &&
+            arrivesRe.match(request).hasMatch() && !drawsOnDisplay(request)) {
+        // The last value of the PPM input stays when its signal is gone, and only its age tells. Models make up a clock
+        // for that when they do not get the code.
+        static const QRegularExpression ppmRx("\\bppm\\b", QRegularExpression::CaseInsensitiveOption);
+        if (request.contains(ppmRx)) {
+            msg += "\n\nGive the motor a command in each round, also when ppm is 0.0, as it otherwise goes on with the "
+                   "last one. Read the PPM input with this, as its last value stays when the signal is gone: " +
+                    QString(asC ? "float ppm = get_ppm_age() < 0.5 ? get_ppm() : 0.0;" :
+                                  "(var ppm (if (< (get-ppm-age) 0.5) (get-ppm) 0.0))");
+        } else {
+            msg += "\n\nThe code drives the motor, so command zero current when the input is gone or older than "
+                   "0.5 seconds.";
+        }
     }
 
     if (inFile) {
@@ -1417,18 +1627,52 @@ bool LispAiPrompt::onlyTells(const QString &request)
     return subject.match(request).hasMatch() && !asks.match(request).hasMatch();
 }
 
+// An amount in A that is not only compared with, as the numbers of "0-3.3 V to 0-35 A"
+static bool hasAmps(const QString &request)
+{
+    static const QRegularExpression ampsRx("((?<!above |over |below |under |than |least |most |exceeds |[\\d.]|[^\\d]-)-?"
+                                           "\\d+(\\.\\d+)? ?|\\bin )(A|[Aa]mps?)\\b");
+    return ampsRx.match(request).hasMatch();
+}
+
+bool LispAiPrompt::namesAmps(const QString &request)
+{
+    // Not the percent of something else, such as the battery
+    static const QRegularExpression relativeRx("\\brelative\\b|(%|\\bpercent)\\s*(of )?"
+                                               "(the )?((max\\w*|full|motor|phase|battery) )*"
+                                               "(current|throttle|power|brak\\w*|boost)\\b|"
+                                               "\\b(current|throttle|power)\\b"
+                                               "(?:(?!\\b(when|while|if|below|above|under|over)\\b)[^.,;])*?"
+                                               "(%|\\bpercent\\b)(?! (of )?(the )?(battery|charge))",
+                                               QRegularExpression::CaseInsensitiveOption);
+    return hasAmps(request) && !request.contains(relativeRx);
+}
+
+// A limit for the current of the motor and no command for it. The throttle is that of an app, which the request does not say.
+bool LispAiPrompt::limitsAmps(const QString &request, const QString &platform)
+{
+    static const auto opt = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression limitRx("\\b(limit\\w*|allow\\w*|cap|reduc\\w*|lower\\w*|max\\w*|no more than|at most)\\b"
+                                            "[^.;]*\\bmotor current\\b", opt);
+    static const QRegularExpression drivesRx("\\b(throttle|gas|adc ?\\d?|ppm|pedal|lever|remote|"
+                                             "driv\\w*|run\\w*|spin\\w*|brak\\w*|"
+                                             "prints?|plots?|logs?|shows?|send|input)\\b", opt);
+    return platform != "Express" && namesAmps(request) && request.contains(limitRx) && !request.contains(drivesRx) &&
+            otherMotor(request, platform).isEmpty();
+}
+
 // Not for a current that is compared, a limit or only read, and not for a ramp, as the example for that has set-current
 bool LispAiPrompt::drivesAmps(const QString &request, const QString &platform)
 {
-    static const QRegularExpression ampsRx("((?<!above |over |below |under |than |least |most |exceeds |[-\\d.])-?"
-                                           "\\d+(\\.\\d+)? ?|\\bin )(A|[Aa]mps?)\\b");
     static const QRegularExpression drivesRx("^(?![\\s\\S]*\\b(limit|ramp))("
                                              "[\\s\\S]*\\b(driv(e|es|ing)|spin|run the motor)\\b|"
                                              "(?![\\s\\S]*\\b(prints?|plots?|shows?|logs?|reads?|send|graph)\\b)[\\s\\S]*"
-                                             "\\b(motor current|(give|through|to) the motor)\\b)",
+                                             "(\\b(motor current|(give|through|to) the motor)\\b|"
+                                             "\\bwith (up to |at most )?\\d+(\\.\\d+)? ?a(mps?)?\\b))",
                                              QRegularExpression::CaseInsensitiveOption);
-    return platform != "Express" && !drawsOnDisplay(request) && ampsRx.match(request).hasMatch() &&
-            drivesRx.match(request).hasMatch();
+    static const QRegularExpression throttleRx("\\b(throttle|pedal|lever|ppm)\\b", QRegularExpression::CaseInsensitiveOption);
+    return platform != "Express" && !drawsOnDisplay(request) && hasAmps(request) &&
+            (drivesRx.match(request).hasMatch() || (namesAmps(request) && request.contains(throttleRx)));
 }
 
 bool LispAiPrompt::setsRpm(const QString &request, const QString &platform)
@@ -1442,7 +1686,7 @@ bool LispAiPrompt::setsRpm(const QString &request, const QString &platform)
                                            opt);
     static const QRegularExpression speedRx(speed + "|\\bin e?rpm\\b", opt);
     static const QRegularExpression readsRx("\\b(prints?|plots?|shows?|logs?|send|graph|leds?|lights?|lamp|relay|"
-                                            "output|pin \\d+|pedals?|wheel|limit|"
+                                            "output|pin \\d+|pedals?|wheel|limit|servo|"
                                             "(when|if|while|until) (the )?(motor|speed|erpm)\\b[^.,]*rpm)\\b", opt);
     return platform != "Express" && !drawsOnDisplay(request) &&
             (runsRx.match(request).hasMatch() ||
@@ -1451,7 +1695,7 @@ bool LispAiPrompt::setsRpm(const QString &request, const QString &platform)
 
 QVector<QPair<QString, double>> LispAiPrompt::rates(const QString &request)
 {
-    static const QRegularExpression rx("(\\d+(?:\\.\\d+)?) ?(%|percent|[a-z]+)? ?(?:per|\\ba|/) ?(?:second|sec|s)\\b",
+    static const QRegularExpression rx("(\\d+(?:\\.\\d+)?) ?(%|percent|[a-z]+)? ?(?:per |\\ba |/ ?)(?:second|sec|s)\\b",
                                        QRegularExpression::CaseInsensitiveOption);
     QVector<QPair<QString, double>> res;
     for (auto it = rx.globalMatch(request); isFor({"ramp_rate.lisp"}, request) && it.hasNext();) {
@@ -1676,11 +1920,12 @@ QString LispAiPrompt::cMessage(const QString &request, const QString &name, cons
     return msg;
 }
 
-QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &request, const LispAiEdit &edit,
+QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &asked, const LispAiEdit &edit,
                                       bool withFile, const QString &platform, const QString &firmware, int budgetChars,
                                       QStringList *usedDocs, const QString &context, const QString &facts,
                                       const QString &target)
 {
+    const QString request = withoutVerbCan(asked);
     Reference ref(budgetChars, usedDocs, docPlatform(platform, request, edit.file), firmware, request + " " + edit.file);
     if (!task.writesCode) {
         for (const auto &s: LispIndex::symbols(request + " " + (withFile ? edit.selection() : QString()))) {
@@ -1734,9 +1979,9 @@ QString LispAiPrompt::followUpMessage(const LispAiTask &task, const QString &req
     if (withFile && !edit.isEmpty()) {
         msg += fileMessage(edit, edit.view(fileChars() / 2, request));
         if (!task.writesCode) {
-            return msg + checkResult(edit, context, platform, firmware) + facts + "Request: " + request.trimmed();
+            return msg + checkResult(edit, context, platform, firmware) + facts + "Request: " + asked.trimmed();
         }
-        return msg + facts + "Request: " + request.trimmed() + note + editInstruction(edit);
+        return msg + facts + "Request: " + asked.trimmed() + note + editInstruction(edit);
     }
-    return msg + facts + request.trimmed() + note;
+    return msg + facts + asked.trimmed() + note;
 }

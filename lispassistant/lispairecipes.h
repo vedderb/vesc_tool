@@ -23,6 +23,7 @@
 #include <QPair>
 #include <QRegularExpression>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 // The examples for the prompts, from recipes/
@@ -30,10 +31,12 @@ namespace LispAiRecipes {
 
 // Short examples that run, for what is often asked. Small models follow them closely, while pieces of packages that
 // only share words with the request lead them astray. Each file starts with its title and when to use it, as a
-// regular expression for the request and the ID of the task.
+// regular expression for the request and the ID of the task. After that can come the examples that it takes the place of.
 struct Recipe {
     QString title;
     QRegularExpression when;
+    // The files of examples that it takes the place of, as it does the same and more. Models mix two of them up.
+    QStringList instead;
     QString code;
     // A function to use in code and not a way to do something, from a file with util_ at the start of its name
     bool helper = false;

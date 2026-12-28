@@ -1,5 +1,5 @@
 ; Store a value that remains without power
-; when: \b(eeprom|store|save|remember|persist\w*|power ?cycles?|odometer|non-?volatile)\b
+; when: \b(eeprom|(?<!not )(?<!n't )(store|save)|remember|persist\w*|power ?cycles?|odometer|non-?volatile)\b
 
 (def ah-stored (eeprom-read-f 0)) ; nil when nothing was stored yet
 (if (not ah-stored) (setq ah-stored 0.0))

@@ -1,5 +1,5 @@
 ; Values of the BMS: voltage, current, charge and the lowest and highest cell
-; when: \b(bms|cells?|cell voltages?|balanc\w*)\b
+; when: \b(bms|cell voltages?|balanc\w*)\b|(?<!\d )(?<!per )\bcells?\b(?! in (series|parallel)\b)(?![\s\S]*\bcells in (series|parallel)\b)
 
 (loopwhile t {
     (var v-min 10.0)

@@ -30,17 +30,17 @@ float median(void) {
     return sorted[count / 2];
 }
 
-// Takes samples at 100 Hz in a thread of its own
+// Takes 10 samples per second in a thread of its own, so 7 are from the last 0.7 seconds
 void sample_loop(void) {
     while (1) {
         add_sample(get_temp_fet());
-        sleep(0.01);
+        sleep(0.1);
     }
 }
 
 void main(void) {
     spawn(150, sample_loop); // Starts the function as a thread with a stack of 150
-    sleep(0.1); // Until there are some samples
+    sleep(0.3); // Until there are some samples
     while (1) { // Uses the result more slowly
         printf("%f %f\n", average(), median());
         sleep(1.0);

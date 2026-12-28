@@ -1,5 +1,5 @@
 ; Do something once each time a condition starts, such as counting
-; when: \b(falls?|drops?|rises|starts|started|begins|becomes|count\w*|how (many|often)|(each|every) time|beep\w*)\b
+; when: \b(falls?|drops?|rises|starts|started|begins|becomes|count\w*|how (many|often)|(each|every) time|beep\w*)\b|\b(prints?|warn\w*|sends?|says?|shows?)\b[^.,;]*? once\b(?! (per|every|a|an|each|in|at)\b)
 
 (def count 0)
 (def moving-last nil)

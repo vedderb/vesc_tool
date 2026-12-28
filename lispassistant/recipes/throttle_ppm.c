@@ -12,7 +12,8 @@ float shape(float x) {
 void main(void) {
     while (1) {
         app_disable_output(100); // Take over from the app for the next 100 ms
-        set_current_rel(shape(get_ppm()));
+        // The last value stays when the signal is lost, and only its age tells
+        set_current_rel(get_ppm_age() < 0.5 ? shape(get_ppm()) : 0.0);
         sleep(0.01);
     }
 }

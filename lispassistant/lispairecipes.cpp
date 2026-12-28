@@ -42,7 +42,14 @@ const QVector<Recipe> &recipes()
             r.title = text.section('\n', 0, 0).mid(2);
             r.when = QRegularExpression(text.section('\n', 1, 1).section("when: ", 1),
                                         QRegularExpression::CaseInsensitiveOption);
-            r.code = text.section('\n', 2).trimmed();
+            const QString third = text.section('\n', 2, 2);
+            const QString instead = "; instead of: ";
+            if (third.startsWith(instead)) {
+                for (const auto &other: third.mid(instead.size()).split(", ")) {
+                    r.instead.append(other + ".lisp");
+                }
+            }
+            r.code = text.section('\n', r.instead.isEmpty() ? 2 : 3).trimmed();
             r.helper = name.startsWith("util_");
             r.display = name.startsWith("disp_");
             r.express = name.startsWith("esp_");

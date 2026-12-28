@@ -77,6 +77,14 @@ public:
     static QString toldNumbers(const QString &request, const QString &code);
     // If a request has the current in A that the motor should get, which is for set-current and not for set-current-rel
     static bool drivesAmps(const QString &request, const QString &platform);
+    // If it has amounts in A for something, and none relative to the maximum
+    static bool namesAmps(const QString &request);
+    // If it is about the limit for the current, which leaves the throttle as it is, and not about a command
+    static bool limitsAmps(const QString &request, const QString &platform);
+    // If it sends values on the CAN-bus and does nothing with the motor
+    static bool onlySends(const QString &request);
+    // If the motor should get a duty cycle, and not when it is read or that of an output
+    static bool setsDuty(const QString &request);
     // If it has the speed in RPM or ERPM that the motor should run at, which is for set-rpm
     static bool setsRpm(const QString &request, const QString &platform);
     // The CAN ID of another controller whose motor the request drives, which is for the functions with canset-

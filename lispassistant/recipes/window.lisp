@@ -14,12 +14,12 @@
     (ix (sort < lst) (/ (length lst) 2))
 )
 
-(loopwhile-thd 150 t { ; Takes samples at 100 Hz
+(loopwhile-thd 150 t { ; Takes 10 samples per second, so 7 are from the last 0.7 seconds
     (add-sample (get-temp-fet) 7)
-    (sleep 0.01)
+    (sleep 0.1)
 })
 
-(sleep 0.1) ; Until there are some samples
+(sleep 0.3) ; Until there are some samples
 (loopwhile t { ; Uses the result more slowly
     (print (list (average window) (median window)))
     (sleep 1.0)

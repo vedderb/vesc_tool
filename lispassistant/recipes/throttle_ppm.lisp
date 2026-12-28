@@ -15,6 +15,7 @@
 
 (loopwhile t {
     (app-disable-output 100) ; Take over from the app for the next 100 ms
-    (set-current-rel (shape (get-ppm)))
+    ; The last value stays when the signal is lost, and only its age tells
+    (set-current-rel (if (< (get-ppm-age) 0.5) (shape (get-ppm)) 0.0))
     (sleep 0.01)
 })

@@ -122,6 +122,12 @@ Item {
         }
     }
 
+    // For the window of the display, which is not part of the page as it stays open without it
+    VirtualDisplay {
+        id: dash
+        visible: false
+    }
+
     // A Flickable rather than a ScrollView, which rounds the scroll position to whole pixels, so that scrolling
     // glides smoothly, and which does not scroll with a mouse drag on the desktop
     Flickable {
@@ -308,37 +314,39 @@ Item {
                     Layout.fillWidth: true
                     visible: root.values.dash !== undefined
 
-                    SectionHeader { text: "Dash 35B" }
+                    SectionHeader { text: "Display" }
 
                     Text {
                         Layout.fillWidth: true
                         color: Utility.getAppHexColor("disabledText")
                         wrapMode: Text.WordWrap
-                        text: "On CAN ID 4. The display shows what its Lisp code draws, e.g. the Dash 35B package."
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: width * 2 / 3
-                        color: "black"
-
-                        VirtualDisplay {
-                            anchors.fill: parent
-                            canId: 4
-                        }
+                        text: "On CAN ID 4. It runs its Lisp code on a simulated chip with the memory and about the speed " +
+                              "of the display, e.g. the package for it. Each display keeps its own code and settings."
                     }
 
                     RowLayout {
-                        Repeater {
-                            model: 4
-                            Button {
-                                Layout.fillWidth: true
-                                text: "Button " + index
-                                onPressed: root.sim("button " + index + " on")
-                                onReleased: root.sim("button " + index + " off")
-                                onCanceled: root.sim("button " + index + " off")
-                            }
+                        ComboBox {
+                            Layout.fillWidth: true
+                            property var ids: ["35b", "35s", "16"]
+                            model: ["Dash35B", "Dash35S", "Dash16"]
+                            property var line: root.values.dash
+                            onLineChanged: currentIndex = ids.indexOf(line[1])
+                            onActivated: root.sim("dash " + ids[currentIndex])
                         }
+
+                        Button {
+                            visible: Qt.platform.os !== "ios" && Qt.platform.os !== "android"
+                            text: dash.windowOpen ? "Close Window" : "Open Window"
+                            onClicked: dash.windowOpen = !dash.windowOpen
+                        }
+                    }
+
+                    Loader {
+                        Layout.fillWidth: true
+                        active: !dash.windowOpen
+                        visible: active
+                        source: "qrc:/res/virtual_vesc/DashView.qml"
+                        onLoaded: item.remote = root.sim
                     }
                 }
 

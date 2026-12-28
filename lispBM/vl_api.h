@@ -33,14 +33,14 @@ typedef struct {
     void (*print)(void *host, const char *str);
     // send-data, can-send-sid, can-send-eid and canmsg-send. arg is the slot of canmsg-send.
     void (*send)(void *host, const char *what, int id, int arg, const uint8_t *data, int len);
-    // canget-*, can-msg-age, can-local-id, bms-*, ads-volts and systime-hz, NAN when not available
+    // canget-*, can-msg-age, can-local-id, bms-*, stat-*, ads-volts and systime-hz, NAN when not available
     double (*get)(void *host, const char *what, int id);
     // set-*, canset-*, timeout-reset and reboot. id is -1 for the own motor.
     void (*set)(void *host, const char *what, int id, double value);
     // Returns true when the value is an integer
     bool (*conf)(void *host, const char *name, double *value, bool set, bool def);
     bool (*eeprom)(void *host, int addr, uint32_t *value, bool store);
-    // An image in RGB888, or the display cleared to color when rgb is NULL
+    // An image in RGB888, or the display cleared to color when rgb is NULL. Can be NULL when nothing shows it.
     void (*display)(void *host, int x, int y, int w, int h, const uint32_t *rgb, uint32_t color);
 } vl_host_t;
 
@@ -56,9 +56,13 @@ typedef struct {
     void (*mock)(const vesc_mock_state_t *state);
     // data-rx, can-sid, can-eid and rmsg
     void (*event)(const char *what, int id, int arg, const uint8_t *data, int len);
+    // How many threads run, sleep or wait. done is if the code of load and the expression of eval are not among them.
+    int (*threads)(bool *done);
+    // The names of the extensions, after init
+    void (*names)(void *h, void (*name)(void *h, const char *name));
 } vl_api_t;
 
-extern const vl_api_t vl0_api, vl1_api, vl2_api, vl3_api, vl4_api;
+extern const vl_api_t vl0_api, vl1_api, vl2_api, vl3_api, vl4_api, vl5_api;
 
 #ifdef __cplusplus
 }

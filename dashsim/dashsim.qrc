@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/dashsim">
+        <file>dash_c3.bin</file>
+        <file>dash_s31.bin</file>
+    </qresource>
+</RCC>

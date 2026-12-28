@@ -230,6 +230,8 @@ SOURCES += main.cpp\
     hexfile.cpp \
     virtualvesc.cpp \
     virtualvesclisp.cpp \
+    virtualvescdash.cpp \
+    virtualdisplay.cpp \
     virtualplant.cpp \
     phoneimu.cpp
 
@@ -262,6 +264,7 @@ HEADERS  += mainwindow.h \
     tcpserversimple.h \
     hexfile.h \
     virtualvesc.h \
+    virtualdisplay.h \
     virtualplant.h \
     phoneimu.h
 
@@ -294,6 +297,7 @@ ios: !lispbm: CONFIG += no_lispbm
 !no_lispbm {
     DEFINES += HAS_LISPBM
     include(lispBM/lispbm.pri)
+    include(dashsim/dashsim.pri)
 }
 include(lispBM/lbmc.pri)
 include(QCodeEditor/qcodeeditor.pri)

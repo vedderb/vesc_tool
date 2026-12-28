@@ -1548,7 +1548,10 @@ p, li { white-space: pre-wrap; }
   </action>
   <action name="actionUpdateDocumentation">
    <property name="text">
-    <string>Remove Downloaded Configs</string>
+    <string>Update Documentation</string>
+   </property>
+   <property name="toolTip">
+    <string>Download the newest pages, examples, LispBM reference, glossary and FAQ</string>
    </property>
   </action>
   <action name="actionCachedFiles">

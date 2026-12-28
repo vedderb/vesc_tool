@@ -4777,8 +4777,10 @@ QVariantList VescInterface::cachedFiles()
 {
     QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     auto files = QDir(dataDir).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
-    // The code of the virtual VESC is written by the user, not downloaded
-    files.removeIf([](const QFileInfo &fi) { return fi.fileName() == "virtual_vesc"; });
+    // The code of the virtual VESC, the code that is not saved and the feedback on the help are written by the user, not
+    // downloaded
+    static const QStringList written = {"virtual_vesc", "unsaved_code", "lispai_logs"};
+    files.removeIf([](const QFileInfo &fi) { return written.contains(fi.fileName()); });
     QFileInfo img(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/img");
     if (img.exists()) {
         files.append(img);

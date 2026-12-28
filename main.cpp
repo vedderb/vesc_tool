@@ -33,11 +33,13 @@
 #include "heatshrink/heatshrinkif.h"
 #include "minimp3/qminimp3.h"
 #include "virtualvesc.h"
+#include "widgets/helpcli.h"
 
 #include <QApplication>
 #include <QStyleFactory>
 #include <QStyleHints>
 #include <QSettings>
+#include <QTextStream>
 #include <QFontDatabase>
 #include <QPixmapCache>
 #include <QQuickWindow>
@@ -68,6 +70,7 @@
 #include <QProxyStyle>
 #include <QCursor>
 #include <QHeaderView>
+#include <QTextDocumentFragment>
 #include <QtConcurrent/QtConcurrent>
 
 // Draws what the style sheet (res/style.qss) cannot: group boxes are a blue title with a line over a card,
@@ -296,6 +299,7 @@ static void showHelp()
     qDebug() << "--offscreen : Use offscreen QPA so that X is not required for the CLI-mode.";
     qDebug() << "--downloadPackageArchive : Download package archive to application data directory.";
     qDebug() << "--installPackageArchive [path] : Use a locally built package archive (vesc_pkg_all.rcc) in place of the downloaded one, to test it. --downloadPackageArchive gets the published one back.";
+    qDebug() << "--helpSearch [query] : Print what the search of the help panel finds, with scores, and with related:name instead what it proposes below the help text of a setting.";
 }
 
 #ifdef Q_OS_LINUX
@@ -634,6 +638,9 @@ int main(int argc, char *argv[])
     bool offscreen = false;
     bool downloadPackageArchive = false;
     QString packageArchivePath = "";
+    QString helpSearchQuery = "";
+    // The options that only set a text
+    const QMap<QString, QString*> textOptions = {{"--helpSearch", &helpSearchQuery}};
 
     // Arguments can be hard-coded in a build like this:
 //    qmlWindowSize = QSize(400, 800);
@@ -1056,6 +1063,16 @@ int main(int argc, char *argv[])
             }
         }
 
+        if (textOptions.contains(str)) {
+            i++;
+            if (i >= args.size()) {
+                qCritical() << "No argument specified";
+                return 1;
+            }
+            *textOptions.value(str) = args.at(i);
+            found = true;
+        }
+
         if (!found) {
             if (dash) {
                 qCritical() << "At least one of the flags is invalid:" << str;
@@ -1090,6 +1107,10 @@ int main(int argc, char *argv[])
         }
         qDebug().noquote() << "Installed package archive with" << packages << "packages. If VESC Tool is open, press Refresh on the VESC Packages page.";
         return 0;
+    }
+
+    if (!helpSearchQuery.isEmpty()) {
+        return HelpCli::run(argc, argv, helpSearchQuery);
     }
 
     if (!xmlCodePath.isEmpty()) {

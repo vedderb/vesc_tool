@@ -205,6 +205,7 @@ public:
     static void logDownload(QNetworkReply *reply, QString dest = QString());
 
     Q_INVOKABLE static QString md2html(QString md);
+    Q_INVOKABLE static QString drawings(QString html, int maxWidth, double pixelRatio);
     static QString prepareDescription(QTextDocument *doc, VescPackage pkg, int maxWidth, double pixelRatio, bool drawSvg);
     Q_INVOKABLE static bool showDescription(QQuickItem *textEdit, VescPackage pkg, double pixelRatio);
 

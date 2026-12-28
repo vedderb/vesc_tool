@@ -44,6 +44,10 @@ inline constexpr char documentationCommit[] =
         "https://github.com/vedderb/vesc_documentation/info/refs?service=git-upload-pack";
 inline constexpr char documentation[] = "https://github.com/vedderb/vesc_documentation/archive/refs/heads/main.zip";
 
+// The FAQ of VESC Labs in the help panel, with Update Documentation. A version of it is built in, by
+// update_documentation.sh, which has this address too.
+inline constexpr char vescLabs[] = "https://www.vesclabs.com/wp-json/wp/v2/";
+
 // The maps under logs, while they are shown. Without them the track is shown without a map.
 inline constexpr char mapTiles[] = "http://tiles.vedder.se";
 inline constexpr char mapTilesHiRes[] = "http://c.osm.rrze.fau.de/osmhd"; // Also https

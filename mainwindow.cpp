@@ -306,6 +306,8 @@ MainWindow::MainWindow(QWidget *parent) :
     alignNumbers(ui->posBox, ui->speedBox);
 
     auto helpPanel = new HelpPanel(this);
+    helpPanel->setVesc(mVesc);
+    connect(helpPanel, &HelpPanel::updateRequested, ui->actionUpdateDocumentation, &QAction::trigger);
     addDockWidget(Qt::RightDockWidgetArea, helpPanel);
     helpPanel->hide();
     helpPanel->toggleViewAction()->setObjectName("actionHelpPanel");
@@ -2702,12 +2704,12 @@ void MainWindow::on_actionWarrantyStatement_triggered()
 
 void MainWindow::on_actionVESCToolChangelog_triggered()
 {
-    HelpDialog::showHelp(this, "VESC® Tool Changelog", Utility::vescToolChangeLog());
+    HelpDialog::showChangelog(this, false);
 }
 
 void MainWindow::on_actionFirmwareChangelog_triggered()
 {
-    HelpDialog::showHelp(this, "Firmware Changelog", Utility::fwChangeLog());
+    HelpDialog::showChangelog(this, true);
 }
 
 void MainWindow::on_actionVESCProjectForums_triggered()
@@ -2943,6 +2945,7 @@ void MainWindow::on_actionRestartLispBM_triggered()
 // Everything that is shown from the documentation
 void MainWindow::reloadDocumentation()
 {
+    findChild<HelpPanel*>()->knowledgeBase()->reloadDocs();
     mPageLisp->loadExamples();
     mPageScripting->loadExamples();
 
@@ -2975,6 +2978,12 @@ void MainWindow::on_actionUpdateDocumentation_triggered()
     ui->actionUpdateDocumentation->setEnabled(false);
     const QString before = DocArchive::version().commit;
     const QString error = DocArchive::download(progress);
+    bool online = false;
+    if (!dialog.wasCanceled()) {
+        dialog.setMaximum(0);
+        dialog.setLabelText(tr("Downloading the FAQ of VESC Labs..."));
+        online = findChild<HelpPanel*>()->knowledgeBase()->update([&dialog]() { return !dialog.wasCanceled(); });
+    }
     const bool isCanceled = dialog.wasCanceled();
     dialog.hide();
     ui->actionUpdateDocumentation->setEnabled(true);
@@ -2998,7 +3007,9 @@ void MainWindow::on_actionUpdateDocumentation_triggered()
     } else {
         text.append(tr("The documentation is up to date. It is from %1.").arg(date));
     }
-    mVesc->emitMessageDialog(tr("Update Documentation"), text.join("<br><br>"), error.isEmpty());
+    text.append(online ? tr("The FAQ of VESC Labs is up to date.") :
+                         tr("The FAQ of VESC Labs could not be downloaded from vesclabs.com."));
+    mVesc->emitMessageDialog(tr("Update Documentation"), text.join("<br><br>"), error.isEmpty() && online);
 }
 
 void MainWindow::on_actionCachedFiles_triggered()
@@ -3008,7 +3019,7 @@ void MainWindow::on_actionCachedFiles_triggered()
         if (name == "vesc_pkg_all.rcc") {
             mPagePackage->reloadArchive();
         } else if (name == "knowledge_base") {
-            findChild<HelpPanel*>()->knowledgeBase()->clear();
+            findChild<HelpPanel*>()->knowledgeBase()->reload();
         } else if (name == "lispbm_doc") {
             // Reloading deletes the completer popups, which are top level widgets too, so collect the editors first
             QList<ScriptEditor*> editors;

@@ -1550,7 +1550,7 @@ int main(int argc, char *argv[])
 
             pkg.name = name;
             pkg.description_md = desc;
-            pkg.description = Utility::md2html(desc);
+            pkg.addImages(QFileInfo(mdPath).absolutePath());
         } else {
             QFile f(pkgPath);
             if (!f.open(QIODevice::ReadOnly)) {

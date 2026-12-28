@@ -60,6 +60,8 @@
 #include <QQmlEngine>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQuickImageProvider>
+#include <QQuickTextDocument>
+#include <QTextDocument>
 #include <QImageReader>
 
 #ifdef Q_OS_ANDROID
@@ -3281,35 +3283,35 @@ QPixmap Utility::getIcon(QString path)
 
 bool Utility::downloadUrlEventloop(QString path, QString dest)
 {
-    bool res = false;
+    const QByteArray data = downloadUrl(path, dest);
+    QFile file(dest);
+    return !data.isEmpty() && file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
 
-    QUrl url(path);
-
-    if (!url.isValid()) {
-        return res;
+/**
+ * @brief Utility::downloadUrl
+ * Download something to memory.
+ * @param dest
+ * Where the caller puts it, for the log.
+ * @return
+ * The data, which is empty when the download failed.
+ */
+QByteArray Utility::downloadUrl(const QString &url, const QString &dest)
+{
+    if (!QUrl(url).isValid()) {
+        return QByteArray();
     }
 
     QNetworkAccessManager manager;
-    QNetworkRequest request(url);
-    QNetworkReply *reply = manager.get(request);
+    QNetworkReply *reply = manager.get(QNetworkRequest(QUrl(url)));
 
     QEventLoop loop;
     connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
     loop.exec();
     logDownload(reply, dest);
 
-    if (reply->error() == QNetworkReply::NoError) {
-        QFile file(dest);
-        if (file.open(QIODevice::WriteOnly)) {
-            file.write(reply->readAll());
-            file.close();
-            res = true;
-        }
-    }
-
-    reply->abort();
+    const QByteArray res = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
     reply->deleteLater();
-
     return res;
 }
 
@@ -3402,6 +3404,55 @@ void Utility::logDownload(QNetworkReply *reply, QString dest)
 QString Utility::drawings(QString html, int maxWidth, double pixelRatio)
 {
     return KnowledgeBase::drawings(html, maxWidth, pixelRatio);
+}
+
+/**
+ * @brief Utility::prepareDescription
+ * Give the images in the description of a package to the document that will show it. Packing them into the
+ * HTML and unpacking them again would take much longer than drawing them.
+ * @param drawSvg
+ * Widgets draw drawings when they come into view, as sharp as the screen. Qt Quick needs them as images.
+ * @return
+ * The HTML to set.
+ */
+QString Utility::prepareDescription(QTextDocument *doc, VescPackage pkg, int maxWidth, double pixelRatio, bool drawSvg)
+{
+    QMap<QString, QVariant> pictures;
+    const QString html = pkg.descriptionHtml(maxWidth, pixelRatio, drawSvg, pictures);
+
+    // The document keeps the images of the old text otherwise
+    const QStringList old = doc->property("pictures").toStringList();
+    for (const auto &name: old) {
+        doc->addResource(QTextDocument::ImageResource, QUrl(name), QVariant());
+    }
+    for (auto it = pictures.constBegin(); it != pictures.constEnd(); ++it) {
+        doc->addResource(QTextDocument::ImageResource, QUrl(it.key()), it.value());
+    }
+    doc->setProperty("pictures", QStringList(pictures.keys()));
+
+    return html;
+}
+
+/**
+ * @brief Utility::showDescription
+ * Show the description of a package in a TextEdit of Qt Quick.
+ * @return
+ * True if there are images, which are made for the width of the text.
+ */
+bool Utility::showDescription(QQuickItem *textEdit, VescPackage pkg, double pixelRatio)
+{
+    auto quickDoc = textEdit->property("textDocument").value<QQuickTextDocument*>();
+    if (!quickDoc) {
+        return false;
+    }
+
+    QTextDocument *doc = quickDoc->textDocument();
+    textEdit->setProperty("text", prepareDescription(doc, pkg, qRound(textEdit->width()), pixelRatio, true));
+    // Of texts above 10000 characters Qt only draws the visible part and adds to it while scrolling, which
+    // in Qt 6.12 leaves the text blank after long jumps. Setting the text switches that on.
+    textEdit->setFlag(QQuickItem::ItemObservesViewport, false);
+
+    return !doc->property("pictures").toStringList().isEmpty();
 }
 
 QString Utility::md2html(QString md)

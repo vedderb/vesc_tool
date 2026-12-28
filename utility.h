@@ -26,6 +26,7 @@
 #include <functional>
 #include <QSaveFile>
 #include <QQuickWindow>
+#include <QQuickItem>
 #include <QtGui/qpa/qplatformwindow.h>
 #include "vescinterface.h"
 #include "widgets/qcustomplot.h"
@@ -191,12 +192,15 @@ public:
     static QPixmap getChangedDot();
 
     Q_INVOKABLE static bool downloadUrlEventloop(QString path, QString dest);
+    static QByteArray downloadUrl(const QString &url, const QString &dest = QString());
     static QString downloadResource(QString url, QString path, std::function<void(qint64, qint64)> progress);
     static QString replaceResource(QSaveFile &file, QString path);
     static void logDownload(QNetworkReply *reply, QString dest = QString());
 
     Q_INVOKABLE static QString md2html(QString md);
     Q_INVOKABLE static QString drawings(QString html, int maxWidth, double pixelRatio);
+    static QString prepareDescription(QTextDocument *doc, VescPackage pkg, int maxWidth, double pixelRatio, bool drawSvg);
+    Q_INVOKABLE static bool showDescription(QQuickItem *textEdit, VescPackage pkg, double pixelRatio);
 
     Q_INVOKABLE static QByteArray readAllFromFile(const QString &filePath);
     Q_INVOKABLE static QVariantList listExamples(const QString &root, const QString &folder, const QString &filter);

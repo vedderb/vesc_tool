@@ -1244,6 +1244,14 @@ public:
 
     Q_INVOKABLE QString iconSrc();
 
+    // Reads the images that description_md refers to, which can be files in dir or below it or have a web address, and
+    // makes description from it. An image that is not found is kept if the package has it already. With onlyNew those
+    // that the package has are not read again.
+    void addImages(const QString &dir, bool onlyNew = false);
+    // The description as HTML. Its images are put in pictures under the name that they have there, at most maxWidth
+    // wide. Drawings are only drawn with drawSvg, and are the SVG otherwise.
+    QString descriptionHtml(int maxWidth, double pixelRatio, bool drawSvg, QMap<QString, QVariant> &pictures);
+
     QByteArray compressedData;
     QString name;
     QString description;
@@ -1253,6 +1261,8 @@ public:
     QString pkgDescQml;
     QByteArray icon;
     QByteArray iconLight;
+    // By the address in description_md
+    QMap<QString, QByteArray> images;
     bool qmlIsFullscreen;
     bool isLibrary;
     bool loadOk;

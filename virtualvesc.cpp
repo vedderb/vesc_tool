@@ -61,7 +61,7 @@ QByteArray simPage()
     return file.open(QIODevice::ReadOnly) ? qCompress(file.readAll(), 9) : QByteArray();
 }
 
-QString dataDir;
+QString dataDirSet;
 }
 
 VirtualVesc::VirtualVesc(QObject *parent) :
@@ -79,7 +79,7 @@ VirtualVesc::VirtualVesc(VirtualVesc *main, int canId, HW_TYPE hwType, const QSt
     mLbm = nullptr;
     mLbmThread = nullptr;
     mDash = nullptr;
-    mCanOn = true;
+    mCanOn = mBmsOn = true;
     // The phone IMU when there is one, so that tilting the phone moves the IMU views
     mPhoneImu = PhoneImu::available();
     mSimTimer = nullptr;
@@ -112,7 +112,7 @@ VirtualVesc::VirtualVesc(VirtualVesc *main, int canId, HW_TYPE hwType, const QSt
         }
 
         // Its own packages, so that their UI can be tested without the Sim page
-        mCodeDir = mMain->mCodeDir + "/can" + QString::number(mCanId);
+        mCodeDir = dataDir() + "/" + (mHwType == HW_TYPE_VESC ? "ESC2" : mHwName);
         if (mCanId == DASH_CAN_ID) {
             dashCreate(mMain->dashStored());
         }
@@ -121,8 +121,7 @@ VirtualVesc::VirtualVesc(VirtualVesc *main, int canId, HW_TYPE hwType, const QSt
     }
 
     loadMainConfigs();
-    mCodeDir = dataDir.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/virtual_vesc" :
-                                   dataDir;
+    mCodeDir = dataDir() + "/ESC";
     loadCode();
 
     mPlant = new VirtualPlant(&mMcConf, &mAppConf);
@@ -168,7 +167,13 @@ VirtualVesc::~VirtualVesc()
 
 void VirtualVesc::setDataDir(const QString &dir)
 {
-    dataDir = dir;
+    dataDirSet = dir;
+}
+
+QString VirtualVesc::dataDir()
+{
+    return dataDirSet.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/virtual_vesc" :
+                                  dataDirSet;
 }
 
 void VirtualVesc::processData(const QByteArray &data)
@@ -182,6 +187,7 @@ void VirtualVesc::start()
 {
     if (mSimTimer && !mSimTimer->isActive()) {
         mSimTimer->start();
+        mCanRx.clear();
         PhoneImu::setActive(mPhoneImu);
         for (auto v: devices()) {
             v->mLispRunning = !v->codeSlotPayload(v->mLispSlot).isEmpty();
@@ -264,7 +270,7 @@ void VirtualVesc::processPacket(QByteArray &data)
     if (id == COMM_FORWARD_CAN) {
         int target = vb.vbPopFrontUint8();
         for (auto node: mCanNodes) {
-            if (mCanOn && node->mCanId == target) {
+            if (onBus(node) && node->mCanId == target) {
                 node->processPacket(vb);
             }
         }
@@ -291,7 +297,7 @@ void VirtualVesc::processPacket(QByteArray &data)
 
     QMutexLocker locker(&root()->mLock);
 
-    if (fileCmd && (!mMain || mHwType == HW_TYPE_CUSTOM_MODULE)) {
+    if (fileCmd && mHwType == HW_TYPE_CUSTOM_MODULE) {
         processFileCmd(id, vb, reply);
         sendReply(reply);
         return;
@@ -640,9 +646,9 @@ void VirtualVesc::processPacket(QByteArray &data)
         const int cells = int(p->packCells);
 
         reply.vbAppendDouble32(p->vBus, 1e6);
-        reply.vbAppendDouble32(0.0, 1e6); // Charge input
-        reply.vbAppendDouble32(p->iIn * n, 1e6);
-        reply.vbAppendDouble32(p->iIn * n, 1e6);
+        reply.vbAppendDouble32(p->charge > 0.0 ? p->vBus + 0.5 : 0.0, 1e6); // Charge input
+        reply.vbAppendDouble32(p->iIn * n - p->charge, 1e6);
+        reply.vbAppendDouble32(p->iIn * n - p->charge, 1e6);
         reply.vbAppendDouble32(p->ah * n, 1e3);
         reply.vbAppendDouble32(p->wh * n, 1e3);
 
@@ -675,8 +681,8 @@ void VirtualVesc::processPacket(QByteArray &data)
     } break;
 
     case COMM_PING_CAN:
-        if (root()->mCanOn) {
-            for (auto node: root()->mCanNodes) {
+        for (auto node: root()->mCanNodes) {
+            if (root()->onBus(node)) {
                 reply.vbAppendUint8(node->mCanId);
             }
         }
@@ -1003,7 +1009,13 @@ void VirtualVesc::simStep()
     int faultLast = mPlant->fault;
     double currentLast = mPlant->iMotor();
     mPlant->step(mSimTimer->interval() / 1000.0);
+    if (mPlant->moved) {
+        dashCmd({"sim", "gnss", QString::number(mPlant->lat, 'f', 7), QString::number(mPlant->lon, 'f', 7),
+                 QString::number(mPlant->speed), QString::number(mPlant->course)});
+    }
     lispMock();
+    mSimSteps++;
+    canSend();
 
     if (mPlant->fault != faultLast && mPlant->fault != FAULT_CODE_NONE) {
         mFaultLog.append(QString("Fault            : %1\n"
@@ -1020,7 +1032,7 @@ void VirtualVesc::simStep()
     }
 
     // The firmware streams the rotor position while a display mode is set
-    if (mDispPosMode != DISP_POS_MODE_NONE && (++mSimSteps % 5) == 0) {
+    if (mDispPosMode != DISP_POS_MODE_NONE && (mSimSteps % 5) == 0) {
         VByteArray vb;
         vb.vbAppendUint8(COMM_ROTOR_POSITION);
         vb.vbAppendDouble32(mPlant->angleE * 180.0 / M_PI, 1e5);
@@ -1046,7 +1058,7 @@ void VirtualVesc::terminalCmd(const QString &cmd)
 
     args[0] = args.at(0).toLower();
 
-    if (args.at(0) == "help") {
+    if (args.at(0) == "help" || args == QStringList({"sim", "help"})) {
         print("Valid commands are:\n"
               "help\n  Show this help\n"
               "fault\n  Prints the current fault code\n"
@@ -1058,10 +1070,14 @@ void VirtualVesc::terminalCmd(const QString &cmd)
               "sim fault [code]\n  Set a fault code, 0 clears it\n"
               "sim cell [cell] [voltage | off]\n  Override the voltage of a cell, starting at 1\n"
               "sim can [on | off]\n  Connect or disconnect the CAN-bus\n"
+              "sim bms [on | off]\n  The same for only the BMS\n"
+              "sim force [name] [value | off]\n  Replace a value of the vehicle: speed, current, current_in, duty, voltage, temp_fet, temp_motor, soc, lat or lon. sim force off ends it for all.\n"
+              "sim play [file | city_ride | hill_climb | low_battery | off]\n  Replace them with a log, such as an example of the documentation\n"
               "sim imu [phone | model]\n  Report the IMU of the phone (mobile only) or of the model\n"
               "sim dash [35b | 35s | 16] [new]\n  Select the display on the CAN-bus. new starts it with the settings of a new display\n"
-              "sim button [0 - 3] [on | off | double | long]\n  Press or release a button of the display, or press it twice or for a long time\n"
+              "sim button [0 - 3] [on | off | double | long]\n  Press or release a button of the display, or press it twice or for a long time. 0 to 3 are M, -, + and PWR.\n"
               "sim lever [0 - 100]\n  Move the throttle lever of the Dash16\n"
+              "sim gnss [latitude] [longitude] [speed] [heading]\n  Position of the display with the speed in m/s and the heading in degrees that it moves with, off for no position\n"
               "sim report [reset]\n  Processor load and memory use of the display, reset forgets the highest values\n"
               "sim set [name] [value]\n  Change the motor, battery or vehicle, see sim get\n"
               "sim get\n  Print name, value, unit, min, max and decimals of all values\n"
@@ -1081,17 +1097,18 @@ void VirtualVesc::terminalCmd(const QString &cmd)
     } else if (args.at(0) == "imu_type_internal") {
         print("BMI160");
     } else if (args.at(0) == "sim") {
-        const VirtualPlant::Param *param = nullptr;
-        for (const auto &par: VirtualPlant::params) {
-            if (val == par.name) {
-                param = &par;
-            }
-        }
+        auto indexIn = [&](const QVector<VirtualPlant::Param> &list) {
+            return int(std::find_if(list.begin(), list.end(), [&](const auto &par) { return val == par.name; }) - list.begin());
+        };
+        const auto *param = VirtualPlant::params.data() + indexIn(VirtualPlant::params);
+        const bool isParam = param != VirtualPlant::params.data() + VirtualPlant::params.size();
+        const int output = indexIn(VirtualPlant::outputs);
         bool valOk = false;
         double valNumber = val.toDouble(&valOk);
         valOk = valOk && std::isfinite(valNumber);
         bool ok = false;
         double number = args.value(3).toDouble(&ok);
+        ok = ok && std::isfinite(number);
         ok = ok && std::isfinite(number);
         auto throttle = [p]() {
             return std::isfinite(p->throttleOverride) ? QString::number(p->throttleOverride) : QString("auto");
@@ -1111,15 +1128,31 @@ void VirtualVesc::terminalCmd(const QString &cmd)
             return;
         } else if (sub == "can" && (val == "on" || val == "off")) {
             root->mCanOn = val == "on";
+        } else if (sub == "bms" && (val == "on" || val == "off")) {
+            root->mBmsOn = val == "on";
+        } else if (sub == "force" && val == "off") {
+            p->forced.fill(NAN);
+        } else if (sub == "force" && output < VirtualPlant::outputs.size() && (ok || args.value(3) == "off")) {
+            const auto &o = VirtualPlant::outputs.at(output);
+            p->forced[output] = ok ? qBound(o.min, number, o.max) * o.scale : NAN;
+        } else if (sub == "play" && val == "off") {
+            p->play("");
+        } else if (sub == "play" && !val.isEmpty()) {
+            const QString name = cmd.section(' ', 2, -1, QString::SectionSkipEmpty);
+            QFile file(QFile::exists(name) ? name : "documentation:examples/logs/" + name + ".csv");
+            const int columns = file.open(QIODevice::ReadOnly) ? p->play(file.readAll()) : -1;
+            print(columns < 0 ? tr("Could not read %1").arg(name) :
+                  (columns == 0 ? tr("The log has no values of the vehicle") : tr("Plays %1 over and over").arg(name)));
+            return;
         } else if (sub == "imu" && ((val == "phone" && PhoneImu::available()) || val == "model")) {
             root->mPhoneImu = val == "phone";
             PhoneImu::setActive(root->mPhoneImu);
-        } else if (sub == "set" && param && ok) {
+        } else if (sub == "set" && isParam && ok) {
             double scale = pow(10.0, param->decimals);
             p->*param->value = round(qBound(param->min, number, param->max) * scale) / scale * param->scale;
         } else if (sub == "reset") {
             p->resetParams();
-            root->mCanOn = true;
+            root->mCanOn = root->mBmsOn = true;
             root->mPhoneImu = PhoneImu::available();
             PhoneImu::setActive(root->mPhoneImu);
         } else if (sub == "get") {
@@ -1133,6 +1166,8 @@ void VirtualVesc::terminalCmd(const QString &cmd)
             print("throttle " + throttle());
             print(QString("fault %1").arg(p->faultForced));
             print(QString("can %1").arg(root->mCanOn ? "on" : "off"));
+            print(QString("bms %1").arg(root->mBmsOn ? "on" : "off"));
+            print(QString("play %1").arg(p->isPlaying() ? "on" : "off"));
             print(QString("imu %1").arg(!PhoneImu::available() ? "none" : (root->mPhoneImu ? "phone" : "model")));
             if (!dashId().isEmpty()) {
                 print("dash " + dashId());
@@ -1163,15 +1198,16 @@ void VirtualVesc::processFileCmd(COMM_PACKET_ID id, VByteArray &vb, VByteArray &
     switch (id) {
     case COMM_FILE_LIST: {
         QString from = vb.vbPopFrontString();
-        generateLog();
-
         reply.vbAppendUint8(0); // Has more
         if (path.isEmpty()) {
             break;
         }
 
+        addExampleLogs();
+
         bool fromFound = from.isEmpty();
-        auto entries = QDir(path).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot, QDir::Name);
+        const auto filter = QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden;
+        auto entries = QDir(path).entryInfoList(filter, QDir::Name);
         for (const auto &fi: entries) {
             if (!fromFound) {
                 fromFound = fi.fileName() == from;
@@ -1185,7 +1221,7 @@ void VirtualVesc::processFileCmd(COMM_PACKET_ID id, VByteArray &vb, VByteArray &
             }
 
             reply.vbAppendInt8(fi.isDir());
-            reply.vbAppendInt32(fi.isDir() ? QDir(fi.filePath()).count() : fi.size());
+            reply.vbAppendInt32(fi.isDir() ? QDir(fi.filePath()).entryList(filter).size() : fi.size());
             reply.vbAppendString(fi.fileName());
         }
     } break;
@@ -1204,22 +1240,40 @@ void VirtualVesc::processFileCmd(COMM_PACKET_ID id, VByteArray &vb, VByteArray &
 
     case COMM_FILE_WRITE: {
         qint32 offset = vb.vbPopFrontInt32();
-        vb.vbPopFrontInt32(); // Total size
-        QFile file(path);
-        bool ok = !path.isEmpty() &&
-                file.open(offset == 0 ? QIODevice::WriteOnly : QIODevice::ReadWrite) &&
-                file.seek(offset) && file.write(vb) == vb.size();
+        qint32 size = vb.vbPopFrontInt32();
+        bool ok = false;
+
+        // As in the firmware, which keeps the file open from the first chunk to the last one. It only takes the next chunk or
+        // the last one again.
+        if (offset == 0) {
+            mFileWritePath = !path.isEmpty() && QFile(path).open(QIODevice::WriteOnly) ? path : QString();
+            mFileWriteOffset = 0;
+        }
+
+        if (!mFileWritePath.isEmpty() && offset == mFileWriteOffset) {
+            QFile file(mFileWritePath);
+            ok = file.open(QIODevice::ReadWrite) && file.seek(offset) && file.write(vb) == vb.size();
+            mFileWriteOffset += ok ? vb.size() : 0;
+            if (!ok || mFileWriteOffset == size) {
+                mFileWritePath.clear();
+            }
+        } else {
+            ok = offset > 0 && offset == mFileWriteOffset - vb.size();
+        }
+
         reply.vbAppendInt32(offset);
         reply.vbAppendInt8(ok);
     } break;
 
     case COMM_FILE_MKDIR:
-        reply.vbAppendInt8(!path.isEmpty() && QDir().mkpath(path));
+        // The memory card itself is always there. Repeating it works as in the firmware, also when removing.
+        reply.vbAppendInt8(!path.isEmpty() && QDir().mkpath(sdPath("")) && (QDir().mkdir(path) || QFileInfo(path).isDir()));
         break;
 
     case COMM_FILE_REMOVE:
-        reply.vbAppendInt8(!path.isEmpty() &&
-                           (QFileInfo(path).isDir() ? QDir(path).removeRecursively() : QFile::remove(path)));
+        // Not all files of the user at once
+        reply.vbAppendInt8(!path.isEmpty() && path != sdPath("") &&
+                           (!QFileInfo::exists(path) || QFileInfo(path).isDir() ? QDir(path).removeRecursively() : QFile::remove(path)));
         break;
 
     default:
@@ -1229,57 +1283,36 @@ void VirtualVesc::processFileCmd(COMM_PACKET_ID id, VByteArray &vb, VByteArray &
 
 QString VirtualVesc::sdPath(const QString &path) const
 {
+    if (dashHasFiles()) {
+        return dashFilePath(path);
+    }
+
+    // The other displays have no memory card
+    if (mHwName != "Express") {
+        return QString();
+    }
+
     // Only inside the SD card folder
-    QString root = (mMain ? mMain : this)->mCodeDir + "/sd";
+    QString root = mCodeDir + "/sdcard";
     QString res = QDir::cleanPath(root + "/" + path);
     return (res == root || res.startsWith(root + "/")) ? res : QString();
 }
 
-void VirtualVesc::generateLog()
+// The logs in the documentation, for the log viewers. An update of the documentation can change them. Not to the folder of
+// --simFiles, which belongs to the user.
+void VirtualVesc::addExampleLogs() const
 {
-    // A ride for the log browser, like an Express that logs to SD, again when it was deleted
-    QString dir = sdPath("log_can");
-    if (dir.isEmpty() || !QDir(dir).entryList({"*.csv"}).isEmpty() || !QDir().mkpath(dir)) {
-        return;
-    }
-
-    QDateTime start = QDateTime::currentDateTime().addSecs(-3600);
-    QFile file(dir + "/log_001_" + start.toString("yyyy-MM-dd_HH-mm-ss") + ".csv");
-    if (!file.open(QIODevice::WriteOnly)) {
-        return;
-    }
-
-    QTextStream out(&file);
-    out << "t_day:Time:s:3:0:1;kmh_vesc:Speed VESC:km/h:2:0:0;v_in:Input Voltage:V:2:0:0;"
-           "setup_curr_motor:Current Motors:A:2:0:0;setup_curr_battery:Current Battery:A:2:0:0;"
-           "setup_power:Power:W:0:0:0;erpm:ERPM::0:0:0;duty:Duty:%:1:0:0;"
-           "soc:Battery Level:%:1:0:0;t_mosfet:Temp MOSFET:°C:1:0:0;t_motor:Temp Motor:°C:1:0:0;"
-           "fault:Fault Code::0:0:0;"
-           "cnt_ah:Ah Used:Ah:3:0:0;cnt_wh:Wh Used:Wh:3:0:0;trip_vesc_abs:Trip VESC ABS:m:3:1:0;"
-           "t_day_pos:Time GNSS:s:3:0:1;gnss_lat:Latitude:deg:7:0:0;gnss_lon:Longitude:deg:7:0:0\n";
-
-    // Five minutes at 10 Hz, from the same model with the current configuration
-    VirtualPlant p(&root()->mMcConf, &root()->mAppConf);
-    const int n = VirtualPlant::motorCount;
-    double t0 = start.time().msecsSinceStartOfDay() / 1000.0;
-
-    for (int i = 0;i < 3000;i++) {
-        // A few faults for the log viewer, held as long as the firmware would
-        p.faultForced = (i >= 900 && i < 905) ? FAULT_CODE_ABS_OVER_CURRENT :
-                        (i >= 1800 && i < 1830) ? FAULT_CODE_OVER_TEMP_FET :
-                        i == 2500 ? FAULT_CODE_DRV : FAULT_CODE_NONE;
-
-        for (int j = 0;j < 5;j++) {
-            p.step(0.02);
+    const QString dir = mCodeDir + "/sdcard/example_logs/";
+    for (const auto &fi: QDir("documentation:examples/logs").entryInfoList({"*.csv"})) {
+        QFile from(fi.filePath()), to(dir + fi.fileName());
+        const QByteArray log = from.open(QIODevice::ReadOnly) ? from.readAll() : QByteArray();
+        if (to.open(QIODevice::ReadOnly) && to.readAll() == log) {
+            continue;
         }
-
-        double t = fmod(t0 + p.timeS, 86400.0);
-        out << QString::asprintf("%.3f;%.2f;%.2f;%.2f;%.2f;%.0f;%.0f;%.1f;%.1f;%.1f;%.1f;%d;"
-                                 "%.3f;%.3f;%.3f;%.3f;%.7f;%.7f\n",
-                                 t, p.speed * 3.6, p.vBus, p.iMotor() * n, p.iIn * n,
-                                 p.iIn * n * p.vBus, p.erpm, p.duty * 100.0, p.soc * 100.0,
-                                 p.tempFet, p.tempMotor, p.fault, p.ah * n, p.wh * n, p.distAbs,
-                                 t, p.lat, p.lon);
+        to.close();
+        if (QDir().mkpath(dir) && to.open(QIODevice::WriteOnly)) {
+            to.write(log);
+        }
     }
 }
 
@@ -1314,6 +1347,7 @@ void VirtualVesc::loadMainConfigs()
     mMcConf.updateParamDouble("si_battery_ah", 10.0);
     mMcConf.updateParamDouble("l_battery_cut_start", 37.2);
     mMcConf.updateParamDouble("l_battery_cut_end", 36.0);
+    mAppConf.updateParamInt("can_status_msgs_r1", 0b1111); // The setup wizard leaves out the voltage
 }
 
 void VirtualVesc::updateCustomConfig()
@@ -1357,6 +1391,7 @@ void VirtualVesc::loadCode()
         QDataStream in(&eepromFile);
         in >> mEeprom;
     }
+    dashLoad();
 
     // Like the firmware, start valid Lisp code on boot
     mLispRunning = !codeSlotPayload(mLispSlot).isEmpty();
@@ -1365,10 +1400,6 @@ void VirtualVesc::loadCode()
 
 void VirtualVesc::saveCode()
 {
-    if (mDash && root()->mDashRun) {
-        return;
-    }
-
     QDir().mkpath(mCodeDir);
 
     auto save = [this](const QString &name, const QByteArray &slot) {

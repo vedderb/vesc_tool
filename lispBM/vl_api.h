@@ -28,6 +28,12 @@
 extern "C" {
 #endif
 
+typedef struct {
+    char name[800]; // 255 characters in UTF-8
+    int size; // The number of entries for a folder
+    bool is_dir;
+} vl_dir_entry_t;
+
 // The simulated hardware, called from the evaluator thread
 typedef struct {
     void (*print)(void *host, const char *str);
@@ -42,7 +48,14 @@ typedef struct {
     bool (*eeprom)(void *host, int addr, uint32_t *value, bool store);
     // An image in RGB888, or the display cleared to color when rgb is NULL. Can be NULL when nothing shows it.
     void (*display)(void *host, int x, int y, int w, int h, const uint32_t *rgb, uint32_t color);
+    // The f- functions on the memory card, NULL for devices without one. file is the number that open has returned, from
+    // 1. Returns 0 when it did not work, and what data and num are depends on op.
+    int (*file)(void *host, const char *op, int file, const char *path, void *data, int num);
 } vl_host_t;
+
+#define VL_FILE_NOT_OPEN -1
+#define VL_FILE_TOO_MANY -2
+#define VL_FILE_NO_SEEK -3
 
 // One LispBM runtime. Everything but run is called from the Qt thread.
 typedef struct {

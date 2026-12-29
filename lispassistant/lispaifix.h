@@ -50,6 +50,9 @@ public:
     // The lines that import a library among the packages go to the start when the code calls a function of it before
     // them, which small models do with its init function
     static QString fixImports(const QString &code);
+    // What a program for a dash of VESC Labs needs to start the display, and the function for its buttons when it uses
+    // that. The model does not have to know how they work.
+    static QString fixDash(const QString &code, const QString &dash);
     // The issues as a request to the model to fix them
     static QString repairRequest(const QList<LispCheck::Issue> &issues);
     // The code of the longest code block of a markdown answer. raw is the code as it is in the answer.

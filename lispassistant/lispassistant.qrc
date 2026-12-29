@@ -16,6 +16,9 @@
         <file alias="button_clicks.lisp">recipes/button_clicks.lisp</file>
         <file alias="can_other_esc.c">recipes/can_other_esc.c</file>
         <file alias="can_other_esc.lisp">recipes/can_other_esc.lisp</file>
+        <file alias="dash_16.lisp">recipes/dash_16.lisp</file>
+        <file alias="dash_35b.lisp">recipes/dash_35b.lisp</file>
+        <file alias="dash_35s.lisp">recipes/dash_35s.lisp</file>
         <file alias="disp_bar.c">recipes/disp_bar.c</file>
         <file alias="disp_bar.lisp">recipes/disp_bar.lisp</file>
         <file alias="disp_battery.c">recipes/disp_battery.c</file>

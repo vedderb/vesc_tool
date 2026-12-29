@@ -64,12 +64,16 @@ public:
         double seconds = 0.0; // How long it ran
         // What the code had drawn on the display when the trial ended, which is null when it drew nothing
         QImage screen;
+        // What a simulated display says about the code, such as that it takes too much memory
+        QStringList display;
     };
 
     explicit LispTrial(QObject *parent = nullptr);
     ~LispTrial();
 
     static bool isAvailable();
+    // The errors of LispBM in what was printed, each on one line
+    static QStringList errorsOf(const QStringList &prints);
     // The names of all functions of the firmware that the simulation knows, also those without documentation. Empty
     // while a trial runs, when it was not asked for before.
     static const QSet<QString> &functions();

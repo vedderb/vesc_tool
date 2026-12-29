@@ -45,11 +45,12 @@ public:
     // True vehicle, as measured by detection and the BMS. The pack does not
     // follow si_battery_cells, so the wizards can measure it.
     double motorR, motorL, motorLdLqDiff, motorLambda, encOffset, hallOffset;
-    double packCells, cellRes, soc, soh, packTemp, mass;
+    double packCells, cellRes, soc, soh, packTemp, charge, mass;
     int hallAngle(int state) const;
 
     // Adjustable with sim set, in the units shown to the user. resetParams
-    // also restores the rider, the forced fault and the cell overrides.
+    // also restores the rider, the fault, the cells and the values that are
+    // forced, and stops the log.
     struct Param {
         const char *name;
         const char *unit;
@@ -62,6 +63,16 @@ public:
     };
     static const QVector<Param> params;
     void resetParams();
+
+    // What the devices report can be forced, by hand or with the columns of a
+    // log, to see what code does with it. NAN when not forced.
+    static const QVector<Param> outputs;
+    QVector<double> forced; // In SI units
+    // Plays a log over and over. Returns the number of columns that it can use.
+    int play(const QByteArray &csv);
+    bool isPlaying() const { return !mLog.isEmpty(); }
+    bool moved; // The log had a new position in the last step
+    double course; // In which direction, in degrees from the north
 
     static constexpr int motorCount = 2;
     static constexpr int maxCells = 32;
@@ -99,6 +110,7 @@ public:
     double cellVoltage(int cell) const;
     bool cellBalancing(int cell) const;
     double packTempNow() const { return packTemp + (tempFet - 22.0) * 0.3; } // Warms up a bit with the electronics
+    double packCurrent() const { return iIn * motorCount - charge; }
     double iMotor() const { return vq < 0.0 ? -iq : iq; } // As reported by the firmware
 
 private:
@@ -110,12 +122,20 @@ private:
     double mRpmInt;
     double mSweepStartS;
     double mVBusFilt;
+    QVector<QVector<double>> mLog; // Rows with the time and one value for each output
+    double mLogTime;
+    int mLogRow;
+    QVector<double> mLogNow;
+    QVector<double> mBefore; // What the outputs were before they were forced, or NAN
+    bool mVBusForced;
 
     double erpmPerSpeed() const;
     double hallTorqueFactor() const;
     void updateRider(double dt);
     void updateInputs();
     double requestedIq();
+    void setOutput(int output, double value);
+    void playStep(double dt);
 };
 
 #endif // VIRTUALPLANT_H

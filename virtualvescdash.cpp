@@ -24,6 +24,8 @@
 #include "dashsim/dashsim.h"
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
+#include <QSettings>
 #include <QPointer>
 #include <cmath>
 
@@ -103,10 +105,52 @@ void VirtualVesc::dashCreate(int type)
     mDash = dashNow = new DashSim(t, reinterpret_cast<const uint8_t*>(program.constData()), size_t(program.size()));
     dashRoot = mMain;
 
-    // Each display has its own code and settings. The Dash35B was the first one.
+    // Each display has its own code and settings
     mHwName = info.hwName;
     mUuid = QString("VIRTUALDASH%1").arg(t + 1).toLatin1();
-    mCodeDir = mMain->mCodeDir + "/can" + QString::number(mCanId) + (t == DashSim::Dash35B ? "" : QString("_") + info.id);
+    mCodeDir = dataDir() + "/" + info.name;
+    QDir().mkpath(mCodeDir);
+
+    if (t == DashSim::Dash35S && QDir().mkpath(mCodeDir + "/sdcard")) {
+        mDash->setFiles(QFileInfo(mCodeDir + "/sdcard").filesystemFilePath());
+    }
+}
+
+// The configuration, and the flash with the image of the code. The display makes a new image when the code or its
+// firmware is not the same.
+void VirtualVesc::dashLoad()
+{
+    if (mDash) {
+        QFile file(mCodeDir + "/flash.bin");
+        if (file.open(QIODevice::ReadOnly)) {
+            file.read(reinterpret_cast<char*>(mDash->flash().data()), qint64(mDash->flash().size()));
+        }
+        QSettings set(mCodeDir + "/conf.ini", QSettings::IniFormat);
+        for (const QString &name: set.allKeys()) {
+            mDash->setConfStored(name.toStdString(), set.value(name).toDouble());
+        }
+    }
+}
+
+void VirtualVesc::dashSaveConf()
+{
+    if (mDash) {
+        QSettings set(mCodeDir + "/conf.ini", QSettings::IniFormat);
+        for (const auto &c: mDash->confStored()) {
+            set.setValue(QString::fromStdString(c.first), c.second);
+        }
+    }
+}
+
+void VirtualVesc::dashSaveFlash()
+{
+    if (mDash) {
+        QSaveFile file(mCodeDir + "/flash.bin");
+        if (file.open(QIODevice::WriteOnly)) {
+            file.write(reinterpret_cast<const char*>(mDash->flash().data()), qint64(mDash->flash().size()));
+            file.commit();
+        }
+    }
 }
 
 void VirtualVesc::dashDelete()
@@ -131,10 +175,25 @@ void VirtualVesc::dashStartEmpty()
     mDash->boot(false);
 }
 
+QString VirtualVesc::dashDir()
+{
+    return dashNode()->mCodeDir;
+}
+
+bool VirtualVesc::dashHasFiles() const
+{
+    return mDash && mDash->hasFiles();
+}
+
+QString VirtualVesc::dashFilePath(const QString &path) const
+{
+    return QString::fromStdU16String(mDash->filePath("/sdcard/" + path.toStdString()).u16string());
+}
+
 // The display that was selected last
 int VirtualVesc::dashStored() const
 {
-    QFile file(mCodeDir + "/dash");
+    QFile file(dataDir() + "/dash");
     return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed().toInt() : 0;
 }
 
@@ -142,16 +201,15 @@ void VirtualVesc::dashSelect(int type, bool factoryNew)
 {
     dashSwap(type, factoryNew, false);
 
-    QDir().mkpath(mCodeDir);
-    QFile file(mCodeDir + "/dash");
+    QFile file(dataDir() + "/dash");
     if (file.open(QIODevice::WriteOnly)) {
         file.write(QByteArray::number(dash()->type()));
     }
     print(QString("The display is a %1 now, scan the CAN-bus again").arg(DashSim::info(dash()->type()).name));
 }
 
-// Replaces the display, with its stored code unless it is a new one or gets code to run
-void VirtualVesc::dashSwap(int type, bool factoryNew, bool run)
+// Replaces the display, with what it has stored unless it is a new one
+void VirtualVesc::dashSwap(int type, bool factoryNew, bool run, bool startCode)
 {
     auto v = dashNode();
     v->lispStop();
@@ -168,11 +226,11 @@ void VirtualVesc::dashSwap(int type, bool factoryNew, bool run)
     v->mLispRunning = false;
     if (factoryNew) {
         v->mDash->factoryReset();
-    } else if (!run) {
+    } else {
         v->loadCode();
     }
 
-    if (mSimTimer->isActive() && v->mLispRunning) {
+    if (startCode && mSimTimer->isActive() && v->mLispRunning) {
         v->lispStart(true);
     }
 }
@@ -184,15 +242,31 @@ bool VirtualVesc::dashRun(int type, const QByteArray &payload)
         return false;
     }
 
-    if (dashRunning() != type) {
-        dashSwap(type, false, true);
+    const bool starts = dashRunning() != type;
+    if (starts) {
+        dashSwap(type, false, true, false);
     }
+    v->mLispSlot.clear(); // So that start does not run the stored code first
     start();
-    return storeLisp(DASH_CAN_ID, payload);
+    storeLisp(DASH_CAN_ID, payload);
+    if (starts) {
+        emit dashStarted();
+    }
+    return true;
+}
+
+void VirtualVesc::dashOpen(int type)
+{
+    if (!isRunning() || dash()->type() != type) {
+        dashSwap(type, false, true);
+        start();
+        emit dashStarted();
+    }
 }
 
 void VirtualVesc::dashRunEnd()
 {
+    emit dashRunEnded();
     if (!mDashRun) {
         return;
     }
@@ -217,6 +291,16 @@ void VirtualVesc::dashEval(const QString &str, bool program)
     dashNode()->lispEval(str.toUtf8(), program);
 }
 
+// What to know about the code, also when it runs on another device
+void VirtualVesc::dashNote(const QString &str)
+{
+    if (mDash) {
+        mDash->note(str.toStdString());
+    } else {
+        hostPrint(this, qPrintable("Simulator: " + str));
+    }
+}
+
 // The sim terminal commands of the display. Returns false when it is not one of them.
 bool VirtualVesc::dashCmd(const QStringList &args)
 {
@@ -237,13 +321,27 @@ bool VirtualVesc::dashCmd(const QStringList &args)
         }
     } else if (sub == "lever" && ok) {
         dash()->setLever(qBound(0.0, num, 100.0) / 100.0);
+    } else if (sub == "gnss" && val == "off") {
+        dash()->gnssOff();
+    } else if (sub == "gnss" && args.size() >= 4 && args.size() <= 6) {
+        double v[4] = {}; // Latitude, longitude, speed and heading
+        for (int i = 2;i < args.size();i++) {
+            v[i - 2] = args.at(i).toDouble(&ok);
+            if (!ok || !std::isfinite(v[i - 2])) {
+                return false;
+            }
+        }
+        if (fabs(v[0]) > 85.0 || fabs(v[1]) > 180.0) {
+            return false;
+        }
+        dash()->setGnss(v[0], v[1], v[2], v[3]);
     } else if (sub == "report" && val == "reset") {
         dash()->reportReset();
     } else if (sub == "report" && val.isEmpty()) {
-        const QString text = QString::fromLatin1(dash()->reportText().c_str());
-        print(text);
-        if (root()->mDashRun && !root()->mConnected) {
-            emit root()->lispPrint(DASH_CAN_ID, text); // There is no terminal
+        const QByteArray text = dash()->reportText().c_str();
+        print(QString::fromLatin1(text));
+        if (root()->mDashRun) {
+            dashNode()->lispOut(text); // The console is next to the code
         }
     } else if (sub == "dash" && (args.size() == 3 || how == "new")) {
         for (auto type: dashTypes) {
@@ -269,9 +367,17 @@ VirtualVesc *VirtualVesc::withDash() { return nullptr; }
 QStringList VirtualVesc::dashNames() { return QStringList(); }
 QString VirtualVesc::dashId() { return QString(); }
 int VirtualVesc::dashStored() const { return 0; }
+QString VirtualVesc::dashDir() { return QString(); }
+void VirtualVesc::dashLoad() {}
+void VirtualVesc::dashSaveFlash() {}
+void VirtualVesc::dashSaveConf() {}
+bool VirtualVesc::dashHasFiles() const { return false; }
+QString VirtualVesc::dashFilePath(const QString &) const { return QString(); }
 int VirtualVesc::dashRunning() { return -1; }
 bool VirtualVesc::dashRun(int, const QByteArray &) { return false; }
 bool VirtualVesc::dashCmd(const QStringList &) { return false; }
+void VirtualVesc::dashNote(const QString &) {}
+void VirtualVesc::dashOpen(int) {}
 void VirtualVesc::dashRunEnd() {}
 void VirtualVesc::dashSetRunning(bool) {}
 void VirtualVesc::dashEval(const QString &, bool) {}

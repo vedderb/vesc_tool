@@ -31,10 +31,13 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <functional>
 
 // A conversation with the model about a task: the prompt, the answers, the check of their code and the requests
 // to fix it, the same for the panel of the Lisp page and for the command line
+class DashCheck;
+
 class LispAiConversation : public QObject
 {
     Q_OBJECT
@@ -108,6 +111,10 @@ signals:
 private:
     LlmClient *mClient;
     LispTrial *mTrial;
+    // The code for a dash runs on the simulated one, see LispAiPrompt::dash
+    QString mDash;
+    QTemporaryDir mDashDir;
+    DashCheck *mDashTrial = nullptr;
     Answer mAnswer;
     QJsonArray mMessages;
     LispAiTask mTask;
@@ -181,6 +188,8 @@ private:
     QList<LispCheck::Issue> checkCode(const QString &code);
     bool canTry(const QString &code) const;
     QString runCode() const;
+    bool runTrial(const QString &code, bool limits = false);
+    void stopTrial();
     void startTrial();
     void trialFinished(const LispTrial::Result &r);
     static QString problemKey(const QString &text);

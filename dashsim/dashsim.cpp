@@ -23,8 +23,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <ctime>
 
 using Clock = std::chrono::steady_clock;
+namespace fs = std::filesystem;
 
 namespace {
 const DashSim::Info infos[] = {
@@ -123,6 +125,7 @@ bool DashSim::init(const vl_host_t *fns, void *host)
     mCrashed = false;
     mQueue.clear();
     mStubs.clear();
+    closeFiles();
 
     std::fill(mCpu.ram.mem.begin(), mCpu.ram.mem.end(), 0);
     memcpy(mCpu.ptr(head->seg[1].vma, head->seg[1].size), mCpu.ptr(head->seg[1].offset, head->seg[1].size),
@@ -137,6 +140,7 @@ bool DashSim::init(const vl_host_t *fns, void *host)
         mPull = false;
         mPins.clear();
         mPwmPin.clear();
+        mMounted = hasFiles();
         panelReset();
         mBacklight = 0.0;
 
@@ -166,6 +170,11 @@ bool DashSim::init(const vl_host_t *fns, void *host)
         mCpu.write32(a, stackPattern);
     }
 
+    {
+        std::lock_guard<std::mutex> gnss(mGnssLock);
+        gnssMove();
+        mGnss.time = 0.0;
+    }
     mCpu.cycles = 0;
     mTicks = 0;
     mTickNext = mTickCycles;
@@ -433,16 +442,21 @@ void DashSim::run()
             }
         }
 
-        for (int i = 0;i < 2;i++) {
+        for (int i = 0;i < 4;i++) {
             Task &t = mTasks[i];
             if (t.state == Sleep && mCpu.cycles >= t.wake) {
                 t.state = Ready;
                 if (i == 1 && t.idle) {
                     mBusyStart = mCpu.cycles;
+                } else if (i >= 2) {
+                    t.cycles = std::max(t.cycles, t.wake);
                 }
             } else if (t.state == Lock && mCpu.read32(t.lock) == 0) {
                 mCpu.write32(t.lock, uint32_t(i + 1));
                 t.state = Ready;
+                if (i >= 2) {
+                    t.cycles = mCpu.cycles;
+                }
             }
         }
 
@@ -492,6 +506,10 @@ void DashSim::run()
         while (mCpu.cycles >= mTickNext) {
             tick();
         }
+        if (!runOther()) {
+            crash();
+            break;
+        }
 
         // The same speed as the display. When this computer is slower the time on the display is behind.
         auto now = Clock::now();
@@ -531,6 +549,26 @@ void DashSim::run()
     mQueue.clear();
     std::lock_guard<std::mutex> rep(mReportLock);
     mReport.running = false;
+}
+
+// The tasks on the other core, up to the time of the first one. They do not wait for each other, as logs need little time.
+bool DashSim::runOther()
+{
+    const uint64_t now = mCpu.cycles;
+    for (Task *t: {&mTasks[2], &mTasks[3]}) {
+        if (t->state != Ready || t->cycles >= now) {
+            continue;
+        }
+        mTask = t;
+        mCpu.cycles = t->cycles;
+        Rv32::Stop stop = mCpu.run(t->cpu, now);
+        t->cycles = mCpu.cycles;
+        mCpu.cycles = now;
+        if (stop == Rv32::StopFault) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Gives the next command to the task that waits for it
@@ -721,6 +759,13 @@ void DashSim::print(const std::string &str)
     }
 }
 
+void DashSim::note(const std::string &str)
+{
+    print("Simulator: " + str);
+    std::lock_guard<std::mutex> lock(mReportLock);
+    mReport.notes.push_back(str);
+}
+
 void DashSim::crash()
 {
     char buf[200];
@@ -824,15 +869,22 @@ bool DashSim::call(Rv32::Cpu &cpu)
     bool eval = mTask == &mTasks[1];
 
     switch (cpu.x[17]) {
-    case H_LOCK:
+    case H_LOCK: {
         mCpu.cycles += uint64_t(cost.mutex);
-        if (mCpu.read32(a[0]) != 0) {
+        const uint32_t self = uint32_t(mTask - mTasks + 1), owner = mCpu.read32(a[0]);
+        if (owner == self && a[1] == LOCK_RECURSIVE) {
+            return true;
+        } else if (owner != 0 && a[1] == LOCK_TRY) {
+            a[0] = 0;
+            return true;
+        } else if (owner != 0) {
             mTask->state = Lock;
             mTask->lock = a[0];
             return false;
         }
-        mCpu.write32(a[0], eval ? 2 : 1);
+        mCpu.write32(a[0], self);
         return true;
+    }
 
     case H_UNLOCK: {
         mCpu.cycles += uint64_t(cost.mutex);
@@ -1045,6 +1097,22 @@ bool DashSim::call(Rv32::Cpu &cpu)
         evalDone++;
         return true;
 
+    case H_TASK: {
+        auto head = reinterpret_cast<const dash_header_t*>(mCpu.flash.mem.data());
+        Task &t = mTasks[mTasks[2].state == Off ? 2 : 3];
+        t.cpu.pc = a[0];
+        t.cpu.x[2] = a[1];
+        t.cpu.x[4] = head->tp;
+        t.state = Ready;
+        t.cycles = mCpu.cycles;
+    } return true;
+
+    case H_FILE: {
+        double time = 0.0;
+        a[0] = uint32_t(file(a, &time));
+        return time == 0.0 || sleepUntil(mCpu.cycles + us(time), false);
+    }
+
     default:
         return true;
     }
@@ -1102,18 +1170,17 @@ double DashSim::get(const std::string &what, int id)
         return mType == Dash16 && id == 0 ? double(mLever) : (mType == Dash35S ? -1.0 : 0.0);
     } else if (what == "connected-usb") {
         return 0.0;
-    } else if (what == "can-ping") {
-        return std::isnan(mFns->get(mHost, "can-msg-age", id)) ? NAN : 0.0;
-    } else if (what.compare(0, 5, "gnss-") == 0 || what.compare(0, 4, "imu-") == 0) {
+    } else if (what == "files") {
+        return hasFiles();
+    } else if (what.compare(0, 5, "gnss-") == 0) {
+        return gnss(what, id);
+    } else if (what.compare(0, 4, "imu-") == 0) {
         return NAN;
     } else if ((what == "speed" || what == "dist") && ++mRawSpeed == 20) {
         // Not at the first use, as code can start with them before it knows that the ESC sends its speed
-        const std::string str = "the code uses canget-speed or canget-dist. In the firmware of the display they give the "
-                                "ERPM and the tachometer value of the ESC, not m/s and meters, so the speed and the "
-                                "distance are wrong when the code does not convert them";
-        print("Simulator: " + str);
-        std::lock_guard<std::mutex> lock(mReportLock);
-        mReport.notes.push_back(str);
+        note("the code uses canget-speed or canget-dist. In the firmware of the display they give the ERPM and the "
+             "tachometer value of the ESC, not m/s and meters, so the speed and the distance are wrong when the code "
+             "does not convert them");
     }
     return mFns->get(mHost, what.c_str(), id);
 }
@@ -1135,8 +1202,11 @@ void DashSim::set(const std::string &what, int id, double value)
     } else if (what == "gpio-mode") {
         // Nothing to do
     } else if (what == "conf-store") {
-        std::lock_guard<std::mutex> lock(mLock);
-        mConfStored = mConf;
+        {
+            std::lock_guard<std::mutex> lock(mLock);
+            mConfStored = mConf;
+        }
+        mFns->set(mHost, "conf-store", id, value);
     } else {
         if (what == "reboot") {
             powerCycle();
@@ -1172,6 +1242,252 @@ bool DashSim::flashWrite(uint32_t offset, uint32_t value, int keep)
     memcpy(flash + offset, &value, 4);
     mCpu.cycles += us(cost.flashWord);
     return true;
+}
+
+// FAT does not allow some characters, and the firmware no . and .. as names. Links can lead out of the folder.
+fs::path DashSim::filePath(const std::string &path) const
+{
+    const std::string base = "/sdcard";
+    if (!mMounted || (path + "/").compare(0, base.size() + 1, base + "/") != 0 ||
+            path.find_first_of("\\:*?\"<>|") != std::string::npos) {
+        return fs::path();
+    }
+
+    std::error_code err;
+    const fs::path root = fs::canonical(mFiles, err);
+    fs::path res = root;
+    const size_t start = std::min(path.find_first_not_of('/', base.size()), path.size());
+    for (const fs::path &part: fs::u8path(path.substr(start))) {
+        if (part == "." || part == "..") {
+            return fs::path();
+        } else if (!part.empty()) {
+            res /= part;
+        }
+    }
+    res = err ? fs::path() : fs::weakly_canonical(res, err);
+    const bool inside = std::mismatch(root.begin(), root.end(), res.begin(), res.end()).first == root.end();
+    return err || !inside || fs::is_symlink(fs::symlink_status(res, err)) ? fs::path() : res;
+}
+
+void DashSim::closeFiles()
+{
+    for (auto &f: mOpen) {
+        f.reset();
+    }
+    mDirs.clear();
+}
+
+// Files on the memory card, with an estimate of the time in microseconds
+int DashSim::file(const uint32_t *a, double *time)
+{
+    const double access = 300.0, bytesPerUs = 8.0;
+    const int sector = 512;
+    const uint32_t num = a[1];
+    auto path = [&](int arg) { return filePath(mCpu.str(a[arg])); };
+    auto transfer = [&](int64_t from, int64_t to) {
+        const bool cached = (from + sector - 1) / sector == (to + sector - 1) / sector;
+        *time = cached ? 5.0 : access + double(to - from) / bytesPerUs;
+    };
+    File *f = num < std::size(mOpen) ? mOpen[num].get() : nullptr;
+    std::error_code err;
+
+    switch (a[0]) {
+    case FILE_MOUNT:
+        closeFiles();
+        mMounted = num && hasFiles();
+        *time = access;
+        return 0;
+
+    case FILE_OPEN: {
+        *time = access;
+        const fs::path name = path(1);
+        const bool exists = fs::exists(name, err);
+        auto slot = std::find(std::begin(mOpen), std::end(mOpen), nullptr);
+        if (name.empty() || slot == std::end(mOpen) || fs::is_directory(name, err) ||
+                (!exists && !(a[2] & FILE_CREATE))) {
+            return -1;
+        }
+        auto mode = std::ios::in | std::ios::binary;
+        if (a[2] & 3) {
+            mode |= std::ios::out;
+        }
+        if (!exists || a[2] & FILE_TRUNC) {
+            mode |= std::ios::trunc;
+        }
+        auto opened = std::make_unique<File>();
+        opened->stream.open(name, mode);
+        opened->append = a[2] & FILE_APPEND;
+        if (!opened->stream.is_open()) {
+            return -1;
+        }
+        *slot = std::move(opened);
+        return int(slot - std::begin(mOpen));
+    }
+
+    case FILE_CLOSE:
+        if (!f) {
+            return -1;
+        }
+        mOpen[num].reset();
+        return 0;
+
+    case FILE_READ: {
+        auto data = reinterpret_cast<char*>(mCpu.ptr(a[2], a[3]));
+        if (!f || !data) {
+            return -1;
+        }
+        f->stream.clear();
+        f->stream.seekg(f->pos);
+        f->stream.read(data, a[3]);
+        const int64_t from = f->pos;
+        f->pos += f->stream.gcount();
+        transfer(from, f->pos);
+        return int(f->pos - from);
+    }
+
+    case FILE_WRITE: {
+        auto data = reinterpret_cast<const char*>(mCpu.ptr(a[2], a[3]));
+        if (!f || !data) {
+            return -1;
+        }
+        f->stream.clear();
+        f->stream.seekp(f->append ? 0 : f->pos, f->append ? std::ios::end : std::ios::beg);
+        f->stream.write(data, a[3]);
+        f->stream.flush();
+        if (!f->stream) {
+            return -1;
+        }
+        f->pos = f->stream.tellp();
+        transfer(f->pos - a[3], f->pos);
+        return int(a[3]);
+    }
+
+    case FILE_SEEK: {
+        if (!f) {
+            return -1;
+        }
+        f->stream.clear();
+        f->stream.seekg(0, std::ios::end);
+        const int64_t base = a[3] == 0 ? 0 : (a[3] == 1 ? f->pos : int64_t(f->stream.tellg()));
+        if (base + int32_t(a[2]) < 0) {
+            return -1;
+        }
+        f->pos = base + int32_t(a[2]);
+        return int(f->pos);
+    }
+
+    case FILE_DIR: {
+        *time = access;
+        const fs::path name = path(1);
+        if (!fs::is_directory(name, err)) {
+            return -1;
+        }
+        const int id = mDirs.empty() ? 0 : mDirs.rbegin()->first + 1;
+        Dir &dir = mDirs[id];
+        for (auto it = fs::directory_iterator(name, err);it != fs::directory_iterator();it.increment(err)) {
+            dir.entries.push_back(*it);
+        }
+        std::sort(dir.entries.begin(), dir.entries.end());
+        return id;
+    }
+
+    case FILE_DIR_NEXT: {
+        Dir &dir = mDirs[int(num)];
+        if (dir.next >= dir.entries.size()) {
+            return -1;
+        }
+        const auto &entry = dir.entries[dir.next++];
+        snprintf(reinterpret_cast<char*>(mCpu.ptr(a[2], a[3])), a[3], "%s", entry.path().filename().u8string().c_str());
+        return entry.is_directory(err) ? 2 : 1;
+    }
+
+    case FILE_DIR_CLOSE:
+        mDirs.erase(int(num));
+        return 0;
+
+    case FILE_MKDIR: {
+        *time = access;
+        const fs::path name = path(1);
+        return !name.empty() && fs::create_directory(name, err) ? 0 : -1;
+    }
+
+    case FILE_RENAME: {
+        *time = access;
+        const fs::path from = path(1), to = path(2);
+        if (from.empty() || to.empty() || from == filePath("/sdcard") || fs::exists(to, err)) {
+            return -1;
+        }
+        fs::rename(from, to, err);
+        return err ? -1 : 0;
+    }
+
+    case FILE_REMOVE: {
+        *time = access;
+        // On the display the path "" erases the whole card, which is too dangerous for a folder of the user
+        const fs::path name = path(1);
+        return !name.empty() && name != filePath("/sdcard") && fs::remove_all(name, err) > 0 && !err ? 0 : -1;
+    }
+
+    case FILE_SPACE: {
+        const fs::space_info space = fs::space(filePath("/sdcard"), err);
+        const uint64_t bytes[2] = {space.capacity, space.available};
+        if (err) {
+            return -1;
+        }
+        memcpy(mCpu.ptr(num, sizeof(bytes)), bytes, sizeof(bytes));
+        return 0;
+    }
+
+    default:
+        return -1;
+    }
+}
+
+void DashSim::setGnss(double lat, double lon, double speed, double heading)
+{
+    std::lock_guard<std::mutex> lock(mGnssLock);
+    mGnss = {true, lat, lon, speed, heading, time()};
+}
+
+void DashSim::gnssOff()
+{
+    std::lock_guard<std::mutex> lock(mGnssLock);
+    mGnss.fix = false;
+}
+
+void DashSim::gnssMove()
+{
+    const double rad = M_PI / 180.0, metersPerDeg = 6378137.0 * rad;
+    const double dist = mGnss.speed * (time() - mGnss.time);
+    mGnss.lat += dist * cos(mGnss.heading * rad) / metersPerDeg;
+    mGnss.lon += dist * sin(mGnss.heading * rad) / (metersPerDeg * cos(mGnss.lat * rad));
+    mGnss.time = time();
+}
+
+double DashSim::gnss(const std::string &what, int id)
+{
+    std::lock_guard<std::mutex> lock(mGnssLock);
+    if (!mGnss.fix) {
+        return NAN;
+    }
+    gnssMove();
+    if (what == "gnss-lat-lon") {
+        return id == 0 ? mGnss.lat : mGnss.lon;
+    } else if (what == "gnss-speed") {
+        return mGnss.speed;
+    } else if (what == "gnss-height") {
+        return 20.0;
+    } else if (what == "gnss-hdop") {
+        return 0.9;
+    } else if (what == "gnss-age") {
+        return 0.1;
+    } else if (what == "gnss-date-time") {
+        const std::time_t now = std::time(nullptr);
+        const std::tm utc = *std::gmtime(&now);
+        const int values[] = {utc.tm_year - 100, utc.tm_mon + 1, utc.tm_mday, utc.tm_hour, utc.tm_min, utc.tm_sec, 0};
+        return values[id];
+    }
+    return NAN;
 }
 
 // The converter that the Dash35B reads its buttons with: three of them divide the voltage of channel 1, the last one

@@ -93,6 +93,13 @@ public:
     static QVector<QPair<QString, double>> rates(const QString &request);
     // If it is about the first seconds after something that happens, and not after the start of the script
     static bool timesEvent(const QString &request);
+    // The dash of VESC Labs that a text names, as 35b, 35s or 16, or nothing
+    static QString dash(const QString &text);
+    // The target for the prompt with what the display of it is like. withButtons is for a new program, which gets the
+    // function for the buttons from LispAiFix::fixDash.
+    static QString dashTarget(const QString &target, const QString &dash, bool withButtons);
+    // The examples in a message for that display
+    static QString forDash(QString message, const QString &dash);
     // What the prompt says about such a platform
     static QString namedTarget(const QString &platform);
     // The functions that code calls and that the request says to do without, as in "it does not have set-servo", or

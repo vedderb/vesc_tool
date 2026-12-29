@@ -51,6 +51,9 @@ struct Recipe {
 
 const QVector<Recipe> &recipes();
 
+// What starts the display of a dash and the function button-read for its buttons, see LispAiPrompt::dash
+QStringList dashCode(const QString &dash);
+
 // If one of the recipes has the name as a symbol
 bool recipeHasSymbol(const QString &name);
 

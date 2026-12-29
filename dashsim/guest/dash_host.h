@@ -25,7 +25,7 @@
 #include <stdint.h>
 
 #define DASH_MAGIC 0x48534144
-#define DASH_VERSION 3
+#define DASH_VERSION 4
 
 // Memory map
 #define DASH_ROM 0x40000000u        // Functions that the chip has in its ROM, no cache misses
@@ -35,7 +35,7 @@
 #define DASH_RAM 0x3FC80000u
 #define DASH_RAM_SIZE 0x60000u
 #define DASH_PSRAM 0x48000000u      // Only on the S31
-#define DASH_PSRAM_SIZE 0x400000u
+#define DASH_PSRAM_SIZE 0x1000000u
 #define DASH_MBOX 0x50000000u       // Not on the chip, for the arguments of the commands
 #define DASH_MBOX_SIZE 0x100000u
 
@@ -47,7 +47,7 @@ enum {
     H_DONE,         // (result), the command is done
     H_RUN,          // (), start the evaluator thread
     H_SLEEP,        // (ticks, idle), idle is 1 when the evaluator has nothing to do
-    H_LOCK,         // (mutex)
+    H_LOCK,         // (mutex, LOCK_) -> not 0 when the thread has it
     H_UNLOCK,       // (mutex)
     H_PRINT,        // (str)
     H_SEND,         // (what, id, arg, data, len)
@@ -68,7 +68,31 @@ enum {
     H_JOB,          // (index, x << 16 | y, width << 16 | height, clear, address of the pixels or color), to the display worker
     H_JOB_SYNC,     // (), waits until the display worker is done
     H_EVAL_DONE,    // (), the REPL expression is done
+    H_TASK,         // (function, stack), start a thread on the other core
+    H_FILE,         // (FILE_, arguments) -> as in C, -1 when it does not work
 };
+
+enum { LOCK_WAIT, LOCK_TRY, LOCK_RECURSIVE };
+
+// The memory card of the Dash35S. Paths start with /sdcard.
+enum {
+    FILE_MOUNT,     // (on)
+    FILE_OPEN,      // (path, flags) -> file
+    FILE_CLOSE,     // (file)
+    FILE_READ,      // (file, data, len) -> bytes
+    FILE_WRITE,     // (file, data, len) -> bytes
+    FILE_SEEK,      // (file, offset, whence) -> position
+    FILE_DIR,       // (path) -> folder
+    FILE_DIR_NEXT,  // (folder, name, size) -> 1 for a file and 2 for a folder as in dirent.h, -1 at the end
+    FILE_DIR_CLOSE, // (folder)
+    FILE_MKDIR,     // (path)
+    FILE_RENAME,    // (path, path)
+    FILE_REMOVE,    // (path), a folder with all that is in it
+    FILE_SPACE,     // (uint64_t *) -> total and free bytes
+};
+
+// The flags of FILE_OPEN, with 0 to read, 1 to write and 2 for both
+enum { FILE_CREATE = 4, FILE_TRUNC = 8, FILE_APPEND = 16 };
 
 // Commands, with the arguments in the mailbox
 enum {

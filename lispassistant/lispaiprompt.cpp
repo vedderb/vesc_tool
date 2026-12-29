@@ -1570,6 +1570,7 @@ QString LispAiPrompt::namedPlatform(const QString &request)
         return here ? QString() : "ESC";
     }
     return here || (express.match(request).hasMatch() && !can.match(request).hasMatch()) || drawsOnDisplay(request) ||
+            !dash(request).isEmpty() ||
             wireless.match(request).hasMatch() ? "Express" : QString();
 }
 
@@ -1729,6 +1730,52 @@ QString LispAiPrompt::toldNumbers(const QString &request, const QString &code)
         }
     }
     return res.isEmpty() ? QString() : "Not in the code so far: " + res.join(", ") + ".\n\n";
+}
+
+QString LispAiPrompt::dash(const QString &text)
+{
+    static const QRegularExpression rx("\\b(?:(vdisp ?900|dash ?35 ?b)|(dash ?35 ?s)|(dash ?16))\\b",
+                                       QRegularExpression::CaseInsensitiveOption);
+    const auto m = rx.match(text);
+    return !m.captured(1).isEmpty() ? "35b" : !m.captured(2).isEmpty() ? "35s" : m.hasMatch() ? "16" : QString();
+}
+
+QString LispAiPrompt::dashTarget(const QString &target, const QString &dash, bool withButtons)
+{
+    const bool small = dash == "16";
+    QString res = (dash == LispAiPrompt::dash(target) ? target : "VESC Express, hardware Dash" + dash.toUpper()) +
+            ". It is a display with " + (small ? "172 x 320 pixels, which start at x 34 for disp-render" : "480 x 320 pixels") +
+            ". What it shows is drawn in images";
+    if (dash != "35s") {
+        res += ". It has 64 kB of memory, so an image as large as the display has at most the four colors of 'indexed4";
+    }
+    if (withButtons) {
+        res += ". VESC Tool adds the code that starts it, so leave that and the backlight out. (button-read) gives the "
+               "button that is pressed, " + QString(small ? "0 for the left and 1 for the right one" :
+                                                            "0, 1, 2 or 3 from the left") + ", or -1, without any setup";
+    }
+    return res;
+}
+
+QString LispAiPrompt::forDash(QString message, const QString &dash)
+{
+    if (dash.isEmpty()) {
+        return message;
+    }
+    const bool small = dash == "16";
+    static const QRegularExpression widthRx("\\b(disp[-_]w (?:= )?)320\\b");
+    static const QRegularExpression heightRx("\\b(disp[-_]h (?:= )?)240\\b");
+    static const QRegularExpression pullRx("[^\\n]*\\bgpio[-_]configure[( ][39]\\b[^\\n]*\\n");
+    // The pins of a button in the examples
+    static const QRegularExpression readRx("\\(gpio-read [39]\\)");
+    static const QRegularExpression readCRx("\\bgpio_read\\([39]\\)");
+    message.replace(widthRx, small ? "\\1172" : "\\1480").replace(heightRx, "\\1320").remove(pullRx)
+            .replace(readRx, "(button-read)").replace(readCRx, "button_read()");
+    if (small) {
+        message.replace("(disp-render img 0 0 ", "(disp-render img 34 0 ").replace("disp_render(img, 0, 0,", "disp_render(img, 34, 0,")
+                .replace("at x 0 and y 0 of the display", "at x 34 and y 0, where the display starts");
+    }
+    return message;
 }
 
 QString LispAiPrompt::namedTarget(const QString &platform)

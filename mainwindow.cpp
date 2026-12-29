@@ -307,6 +307,16 @@ MainWindow::MainWindow(QWidget *parent) :
     alignNumbers(ui->posBox, ui->speedBox);
 
     ui->actionLanguageModel->setVisible(Llm::isBuilt());
+    ui->menuMotorTools->addSeparator();
+    for (const QString &name: VirtualVesc::dashNames()) {
+        ui->menuMotorTools->addAction(tr("Simulated %1").arg(name), this, [this, name]() {
+            mPageLisp->openDash(int(VirtualVesc::dashNames().indexOf(name)));
+        });
+    }
+    ui->menuMotorTools->addAction(tr("Open Simulated Devices Folder"), this, []() {
+        QDir().mkpath(VirtualVesc::dataDir());
+        QDesktopServices::openUrl(QUrl::fromLocalFile(VirtualVesc::dataDir()));
+    });
 
     auto helpPanel = Llm::newHelpPanel(this);
     helpPanel->setVesc(mVesc);
@@ -571,7 +581,7 @@ MainWindow::MainWindow(QWidget *parent) :
                 updateMotortype();
                 updateAppToUse();
             });
-        } else {
+        } else if (!mVesc->isDashConnected()) { // The user did not connect to it, so the pages stay as they were
             ui->pageList->item(mPageNameIdList.value("motor"))->setHidden(true);
             ui->pageList->item(mPageNameIdList.value("motor_general"))->setHidden(true);
             ui->pageList->item(mPageNameIdList.value("motor_bldc"))->setHidden(true);
@@ -594,6 +604,8 @@ MainWindow::MainWindow(QWidget *parent) :
             ui->pageList->item(mPageNameIdList.value("data_sampled"))->setHidden(true);
         }
     });
+
+    connect(mVesc, &VescInterface::dashDisconnected, this, &MainWindow::clearCanList);
 
     connect(mVesc, &VescInterface::configurationChanged, [updateMotortype, updateAppToUse, this]() {
         qDebug() << "Reloading user interface due to configuration change.";
@@ -1330,13 +1342,7 @@ void MainWindow::timerSlot()
     }
 
     if (disconected_cnt >= 40 && (ui->canList->count() > 0 || !ui->scanCanButton->isEnabled())) {
-        ui->canList->clear();
-        ui->canListLabel->setText(tr("CAN DEVICES"));
-        mVesc->commands()->setSendCan(false);
-        ui->scanCanButton->setEnabled(true);
-        ui->pageList->item(mPageNameIdList.value("app_custom_config_0"))->setHidden(true);
-        ui->pageList->item(mPageNameIdList.value("app_custom_config_1"))->setHidden(true);
-        ui->pageList->item(mPageNameIdList.value("app_custom_config_2"))->setHidden(true);
+        clearCanList();
     }
 
     // Disable all data streaming when uploading firmware
@@ -2817,6 +2823,17 @@ void MainWindow::on_actionRestoreConfigurationsCAN_triggered()
     dialog.setWindowModality(Qt::WindowModal);
     dialog.show();
     mVesc->confRestoreBackup(true);
+}
+
+void MainWindow::clearCanList()
+{
+    ui->canList->clear();
+    ui->canListLabel->setText(tr("CAN DEVICES"));
+    mVesc->commands()->setSendCan(false);
+    ui->scanCanButton->setEnabled(true);
+    ui->pageList->item(mPageNameIdList.value("app_custom_config_0"))->setHidden(true);
+    ui->pageList->item(mPageNameIdList.value("app_custom_config_1"))->setHidden(true);
+    ui->pageList->item(mPageNameIdList.value("app_custom_config_2"))->setHidden(true);
 }
 
 void MainWindow::on_scanCanButton_clicked()

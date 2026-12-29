@@ -60,6 +60,9 @@ public:
     // ESC or Express and the firmware version for the check of the code, empty without a connected device. simulated is
     // the name of the simulated display when the Upload button is set to one, which is then what the code is checked for.
     void setLispTarget(const QString &platform, const QString &firmware, const QString &simulated);
+    // The simulated display that Upload is set to, or nothing
+    QString simulated() const { return mSimulated; }
+    QString lispFirmware() const { return mFirmware; }
     // The other files that are open or were opened before, among which the check looks for the programs of this one
     void setOtherFiles(std::function<QStringList()> files) { mOtherFiles = files; }
     // The programs that code in a file is part of, and what the check finds in it, for the device of this editor

@@ -20,7 +20,9 @@
 #include "lispaiconversation.h"
 #include "lispindex.h"
 #include "lisptrial.h"
+#include "dashsim/dashcheck.h"
 #include "llm/llmclient.h"
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -132,7 +134,11 @@ void LispAiConversation::begin(const LispAiTask &task, const QString &request, c
     mRequest = request.trimmed();
     mFileShown = !task.writesCode || (!edit.isEmpty() && edit.isAbout(request));
     const QString named = mConnected ? QString() : LispAiPrompt::namedPlatform(mRequest);
-    const QString tgt = named.isEmpty() ? target : LispAiPrompt::namedTarget(named);
+    // Not when the connected device is an ESC, which a dash can be next to
+    const QString other = LispAiPrompt::dash(mRequest);
+    mDash = mConnected && platform != "Express" ? QString() : other.isEmpty() ? LispAiPrompt::dash(target) : other;
+    const QString tgt = !mDash.isEmpty() ? LispAiPrompt::dashTarget(target, mDash, edit.isEmpty()) :
+                                           named.isEmpty() ? target : LispAiPrompt::namedTarget(named);
     mTarget = tgt;
     mPlatform = named.isEmpty() ? platform : named;
     mNamed = !named.isEmpty();
@@ -159,12 +165,14 @@ void LispAiConversation::begin(const LispAiTask &task, const QString &request, c
         QString user = withHint(LispAiPrompt::userMessage(mTask, request, code, edit, tgt, mPlatform, mFirmware,
                                                           budget(), &mUsedDocs, context, fileFacts(mEdit.file),
                                                           &mCProgram), hint);
+        user = LispAiPrompt::forDash(user, mDash);
         review(mEdit, context);
         QString system = mCProgram ? LispAiPrompt::cProgramSystemPrompt() :
                                      LispAiPrompt::systemPrompt(mInFile && edit.isInside(), !task.writesCode);
         if (mCProgram) {
             mLispUser = withHint(LispAiPrompt::userMessage(mTask, request, code, edit, tgt, mPlatform, mFirmware,
                                                            budget(), nullptr, context, fileFacts(mEdit.file)), hint);
+            mLispUser = LispAiPrompt::forDash(mLispUser, mDash);
         }
         // Asked the same way as before, the answer has to vary more to be another one
         const bool vary = mCProgram ? mTriedC : mTriedLisp;
@@ -220,7 +228,10 @@ void LispAiConversation::follow(const QString &request, LispAiEdit edit, const Q
     const bool other = tells || (edit.file + mAnswer.code).contains("/lib_io_39p/");
     const QString named = mConnected ? QString() : other ? LispAiPrompt::toldPlatform(mRequest) :
                                                            LispAiPrompt::namedPlatform(mRequest);
-    const QString target = named == mPlatform ? QString() : LispAiPrompt::namedTarget(named);
+    const QString dash = mConnected ? QString() : LispAiPrompt::dash(mRequest);
+    const QString target = !dash.isEmpty() && dash != mDash ? LispAiPrompt::dashTarget(QString(), dash, edit.isEmpty()) :
+                                                  named == mPlatform ? QString() : LispAiPrompt::namedTarget(named);
+    mDash = dash.isEmpty() ? mDash : dash;
     mPlatform = named.isEmpty() ? mPlatform : named;
     mNamed = !named.isEmpty();
     // When it is for another platform after all, also what that does not have
@@ -234,6 +245,7 @@ void LispAiConversation::follow(const QString &request, LispAiEdit edit, const Q
     mSend = [this, request, edit, context, target, withFile, again, hint, news]() {
         QString user = LispAiPrompt::followUpMessage(mTask, request, edit, withFile, mPlatform, mFirmware, budget() / 2,
                                                      &mUsedDocs, context, fileFacts(edit.file) + news, target);
+        user = LispAiPrompt::forDash(user, mDash);
         review(withFile ? edit : LispAiEdit(), context);
         mMessages.append(QJsonObject({{"role", "user"}, {"content", withHint(user, hint)}}));
         mClient->chat(mMessages, again ? 0.7 : -1.0, mTask.writesCode ? 0.0 : 0.5);
@@ -278,13 +290,13 @@ void LispAiConversation::tryFile(const QString &file)
     }
     if (mTrialOf == FileTrial) {
         // Of a version that the file had before
-        mTrial->stop();
+        stopTrial();
         mTrialOf = NoTrial;
     }
     mOldTrialProblems.clear();
     mFileFacts.clear();
     mTriedFile.clear();
-    if (mTrialOf == NoTrial && canTry(file) && mTrial->start(file, LispTrial::defaultScenario(file, mTask.id))) {
+    if (mTrialOf == NoTrial && canTry(file) && runTrial(file)) {
         mTriedFile = file;
         mTrialOf = FileTrial;
     }
@@ -392,6 +404,57 @@ QString LispAiConversation::runCode() const
     return mInFile ? mAnswer.file : mAnswer.code;
 }
 
+bool LispAiConversation::runTrial(const QString &code, bool limits)
+{
+#ifdef HAS_LISPBM
+    if (!mDash.isEmpty()) {
+        QFile file(mDashDir.filePath("main.lisp"));
+        if (!file.open(QIODevice::WriteOnly)) {
+            return false;
+        }
+        // The CAN ID of the simulated ESC, or the code would have no values to show
+        static const QRegularExpression idRx("(\\(def(?:ine)? esc-id )\\d+\\)");
+        file.write(QString(code).replace(idRx, "\\174)").toUtf8());
+        file.close();
+        mDashTrial = new DashCheck(this);
+        connect(mDashTrial, &DashCheck::finished, this, [this]() {
+            const auto run = mDashTrial->cases().first();
+            stopTrial();
+            LispTrial::Result r;
+            r.ran = true;
+            static const QRegularExpression timeRx("^\\[ *[\\d.]+\\] ");
+            for (const auto &line: run.text.split('\n').filter(timeRx)) {
+                r.prints.append(QString(line).remove(timeRx));
+            }
+            r.errors = LispTrial::errorsOf(r.prints);
+            for (const auto &p: run.problems) {
+                // The errors are there with more about them
+                if (!p.contains("Error: ") && !p.contains("errors were printed")) {
+                    r.display.append(QString(p).remove("Problem: "));
+                }
+            }
+            for (const auto &n: run.notes) {
+                mAnswer.issues.append({0, n, false});
+            }
+            trialFinished(r);
+        });
+        mDashTrial->start(mDash, file.fileName(), QString(), QString(), mDashDir.path(), true);
+        return true;
+    }
+#endif
+    return mTrial->start(code, LispTrial::defaultScenario(code, mTask.id, limits));
+}
+
+void LispAiConversation::stopTrial()
+{
+    mTrial->stop();
+    if (mDashTrial) {
+        mDashTrial->disconnect(this);
+        mDashTrial->deleteLater();
+        mDashTrial = nullptr;
+    }
+}
+
 void LispAiConversation::startTrial()
 {
     if (mTrialOf == FileTrial) {
@@ -403,7 +466,7 @@ void LispAiConversation::startTrial()
     const QString all = runCode();
     static const QRegularExpression limitsRx("\\b(limit\\w*|at most|max(imum)?|(no|never) more than|up to)\\b",
                                              QRegularExpression::CaseInsensitiveOption);
-    if (mTrial->start(all, LispTrial::defaultScenario(all, mTask.id, mRequest.contains(limitsRx)))) {
+    if (runTrial(all, mRequest.contains(limitsRx))) {
         mTrialOf = AnswerTrial;
     } else {
         finishAnswer();
@@ -470,6 +533,7 @@ void LispAiConversation::trialFinished(const LispTrial::Result &r)
     static const QRegularExpression servoRx("\\bservos?\\b", QRegularExpression::CaseInsensitiveOption);
     auto problems = LispTrial::problems(r, trialOf == FileTrial ? QString() : mTask.id,
                                         (mRequest + mEdit.file + mAnswer.code).contains(servoRx));
+    problems += r.display;
     // Not when the request is to drive without the throttle, or says itself which voltage means that it is released
     static const QRegularExpression restRx("\\b(cruise|constant|hold|keep|without (the )?throttle|invert\\w*|revers\\w*|swap"
                                            "\\w*|opposite|boost|adds?|on top|\\d+(\\.\\d+)? ?v(olts?)?)\\b",
@@ -1039,7 +1103,7 @@ void LispAiConversation::stop()
     }
 
     mClient->abort();
-    mTrial->stop();
+    stopTrial();
     if (mTrialOf == FileTrial) {
         // What is wrong with the file is not known then
         mTriedFile.clear();
@@ -1270,6 +1334,12 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
                                 "functions before them."), false});
         }
 
+        fixed = mInFile || syntaxError() ? a.code : LispAiFix::fixDash(a.code, mDash);
+        if (fixed != a.code) {
+            setCode(fixed);
+            notes.append({0, tr("The code that starts the display or reads its buttons was added."), false});
+        }
+
         // The library of the 39-pin connector has to be started too, which small models leave out even when told
         if (!mInFile && !syntaxError() && LispIndex::instance().libraryInit(a.code, QString()) == "io-init") {
             static const QRegularExpression loadRx("\\(import\\s+\"[^\"]*/lib_io_39p/[^\"]*\"\\s+'([^\\s()]+)\\s*\\)\\s*"
@@ -1332,7 +1402,7 @@ void LispAiConversation::clientFinished(const QString &reply, const QString &err
         a.issues += notes;
 
         if (!LispCheck::hasErrors(a.issues) && canTry(runCode())) {
-            emit status(tr("Trial run in the simulation..."));
+            emit status(mDash.isEmpty() ? tr("Trial run in the simulation...") : tr("Trial run on the simulated display..."));
             mTried = true;
             startTrial();
             return;

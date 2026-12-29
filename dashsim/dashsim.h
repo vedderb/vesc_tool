@@ -24,6 +24,8 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <memory>
@@ -98,6 +100,7 @@ public:
     void run();
     void kill();
     void erase();
+    std::vector<uint8_t> &flash() { return mCpu.lisp.mem; } // Only while it does not run
     bool store(const char *code, int len);
     bool boot(bool loadCode);
     bool eval(const char *str, bool program);
@@ -107,6 +110,9 @@ public:
     void names(void *h, void (*name)(void *, const char *));
 
     void powerCycle(); // The next init is a start of the display and not only of the code
+    // What conf-store has stored, used from the next power cycle
+    std::map<std::string, double> confStored() const { return mConfStored; }
+    void setConfStored(const std::string &name, double value) { mConfStored[name] = value; }
     void factoryReset(); // Settings of a new display, with WiFi and BLE on and less memory. Used from the next power cycle.
     // The buttons, by hand: a press lasts as long on the display as the hand made it, also when this computer is slower
     // than the display, and at least until the code has seen it. Presses with a time in seconds of the display come
@@ -116,12 +122,22 @@ public:
     int buttonsPressed(); // One bit per button, as the display sees them
     void setLever(double pos); // 0 to 1
 
+    // The folder that is the memory card of the Dash35S, before init. Mounted also without code, as in the firmware.
+    void setFiles(const std::filesystem::path &dir) { mFiles = dir; mMounted = hasFiles(); }
+    bool hasFiles() const { return !mFiles.empty(); }
+    // Where /sdcard/... is on this computer. Empty when the card is not mounted and for paths that leave the folder.
+    std::filesystem::path filePath(const std::string &path) const;
+    // Position with the speed in m/s and the heading in degrees that it moves with, or no fix
+    void setGnss(double lat, double lon, double speed, double heading);
+    void gnssOff();
+
     // The picture in RGB888 of the size in Info. Returns false when it is the same as at frame.
     bool picture(std::vector<uint32_t> &rgb, uint32_t *frame);
     double backlight();
     double time(); // Seconds that the chip ran since the start
     Report report();
     std::string reportText();
+    void note(const std::string &str); // Printed at once and in the report
     void reportReset(); // Forget the highest values and the warnings
 
     // One start of the evaluator is over, e.g. an expression in the REPL
@@ -136,6 +152,7 @@ private:
         uint64_t wake = 0;
         uint32_t lock = 0;
         bool idle = false;
+        uint64_t cycles = 0; // Clock cycle of a task on the other core
     };
 
     struct Cmd {
@@ -165,6 +182,7 @@ private:
     void bus(const uint8_t *data, int len) override;
 
     void start();
+    bool runOther();
     void tick();
     void second();
     void measure();
@@ -182,6 +200,10 @@ private:
     void set(const std::string &what, int id, double value);
     bool flashWrite(uint32_t offset, uint32_t value, int keep);
     int i2c(uint32_t addr, const uint8_t *tx, uint32_t txLen, uint8_t *rx, uint32_t rxLen);
+    int file(const uint32_t *a, double *time);
+    void closeFiles();
+    void gnssMove();
+    double gnss(const std::string &what, int id);
 
     void panelReset();
     void panelCommand(int cmd, const uint8_t *args, int len);
@@ -204,7 +226,7 @@ private:
     bool mCrashed = false;
     std::map<std::string, double> mConf, mConfStored;
 
-    Task mTasks[2]; // The commands and the evaluator
+    Task mTasks[4]; // The commands, the evaluator, and on the other core what draws maps and writes logs
     Task *mTask = nullptr;
     Cmd mCmd;
     uint64_t mTickCycles;
@@ -232,6 +254,24 @@ private:
     std::deque<uint64_t> mSpi;      // When the queued transfers are done
     uint64_t mJobFree[3] = {};
     uint64_t mWorker = 0, mTransfer = 0;
+
+    struct File {
+        std::fstream stream;
+        int64_t pos = 0;
+        bool append = false;
+    };
+    struct Dir {
+        std::vector<std::filesystem::directory_entry> entries;
+        size_t next = 0;
+    };
+    std::filesystem::path mFiles;
+    std::atomic<bool> mMounted{false};
+    std::unique_ptr<File> mOpen[5]; // The firmware can open as many
+    std::map<int, Dir> mDirs;
+
+    struct Gnss { bool fix = false; double lat = 0.0, lon = 0.0, speed = 0.0, heading = 0.0, time = 0.0; };
+    std::mutex mGnssLock;
+    Gnss mGnss;
 
     // Display controller
     std::mutex mPanelLock;

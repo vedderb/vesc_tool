@@ -1045,10 +1045,17 @@ void PageLisp::runOnDash()
     VirtualDisplay::openWindow(window()->windowHandle());
 }
 
+void PageLisp::openDash(int type)
+{
+    connect(mVesc->virtualVesc(), &VirtualVesc::lispPrint, this, &PageLisp::dashPrint, Qt::UniqueConnection);
+    mVesc->virtualVesc()->dashOpen(type);
+    VirtualDisplay::openWindow(window()->windowHandle());
+}
+
 // With a connection to the Virtual VESC it comes with the packets, as from other devices
 void PageLisp::dashPrint(int canId, const QString &str)
 {
-    if (canId == VirtualVesc::DASH_CAN_ID && mVesc->virtualVesc()->dashRunning() >= 0 && !mVesc->isVirtualConnected()) {
+    if (canId == VirtualVesc::DASH_CAN_ID && mVesc->virtualVesc()->dashRunning() >= 0 && !mVesc->virtualVesc()->isConnected()) {
         ui->debugEdit->queueConsoleText(str + "\n");
     }
 }

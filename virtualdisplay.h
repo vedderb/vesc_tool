@@ -22,8 +22,11 @@
 
 #include <QImage>
 #include <QQuickPaintedItem>
+#include <QTemporaryDir>
 #include <QVariantMap>
 #include "virtualvesc.h"
+
+class DashCheck;
 
 /*
  * The picture of the simulated display, for the Sim page and the window that it opens. dash is what the display is, and
@@ -34,6 +37,7 @@ class VirtualDisplay : public QQuickPaintedItem
     Q_OBJECT
     Q_PROPERTY(QVariantMap dash MEMBER mDash NOTIFY dashChanged)
     Q_PROPERTY(QVariantMap load MEMBER mLoad NOTIFY dashChanged)
+    Q_PROPERTY(QVariantList checks READ checks NOTIFY checksChanged) // The situations of check, with what went wrong
     // The window with the display. There is one, which stays open when the page that opened it is gone.
     Q_PROPERTY(bool windowOpen READ windowOpen WRITE setWindowOpen NOTIFY windowOpenChanged)
 public:
@@ -46,10 +50,15 @@ public:
     // Runs a sim terminal command here, whichever CAN device VESC Tool talks to. Returns false when the simulation does
     // not run in this program.
     Q_INVOKABLE bool sim(const QString &cmd);
+    // Runs the code of the display in other situations, see DashCheck
+    Q_INVOKABLE void check();
+    Q_INVOKABLE QUrl checkDir() const { return QUrl::fromLocalFile(mCheckDir.path()); }
+    QVariantList checks() const;
 
 signals:
     void dashChanged();
     void windowOpenChanged();
+    void checksChanged();
 
 private:
     void refresh();
@@ -60,6 +69,8 @@ private:
     QImage mImage;
     QVariantMap mDash;
     QVariantMap mLoad;
+    DashCheck *mCheck = nullptr;
+    QTemporaryDir mCheckDir;
 };
 
 #endif // VIRTUALDISPLAY_H

@@ -20,6 +20,7 @@
 #ifndef DASHCLI_H
 #define DASHCLI_H
 
+#include <QSize>
 #include <QStringList>
 
 // Runs a simulated display with the Virtual VESC from the command line, see README.md
@@ -29,15 +30,22 @@ struct DashCli
     QString lisp;           // Code or package for the display, and for the main VESC
     QString lispMain;
     QString dataDir;        // Empty for a new display that nothing is kept from
+    QString filesDir;       // The memory card of the Dash35S, an empty one without it
+    QString loadQml;        // Page that is connected to the display, or the package with it
+    QSize qmlSize;
     QStringList actions;    // time:action
     double time = -1.0;     // Seconds, without it 10 or until stopped with TCP
     int tcpPort = -1;
+    QString serverName;     // Runs until it is stopped, and takes actions from send
     bool factoryNew = false;
     bool reduceLisp = false;
     bool compile = true;    // To bytecode
+    void (*addFonts)() = nullptr; // For the page
 
     // 0 when nothing went wrong, 1 when it could not start and 2 for errors and limits of the display
     int run(int argc, char *argv[]);
+    // Gives the actions to the simulation with that server name and prints what it prints. Same return values.
+    int send(int argc, char *argv[], const QString &name);
 };
 
 #endif // DASHCLI_H

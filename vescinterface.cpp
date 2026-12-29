@@ -2268,6 +2268,13 @@ void VescInterface::disconnectPort()
         mVirtualConnected = false;
         mVirtualVesc->resetState();
         updateFwRx(false);
+
+        if (mDashConnected) {
+            // The next device can be connected right away, and has not been scanned
+            mDashConnected = false;
+            mCanTmpFwdSendCanLast = false;
+            emit dashDisconnected();
+        }
     }
 
 #ifdef HAS_BLUETOOTH
@@ -2828,6 +2835,22 @@ void VescInterface::connectVirtual()
     updateFwRx(false);
 }
 
+// The display that was started as the selected CAN device, until its window is closed. Not instead of a device
+// that the user has connected, and Reconnect is still for the last one of those.
+void VescInterface::connectDash()
+{
+    if ((isPortConnected() && !mDashConnected) || isBleReconnecting()) {
+        return;
+    }
+
+    const conn_t last = mLastConnType;
+    connectVirtual();
+    setLastConnectionType(last);
+    mDashConnected = true;
+    mUuidStrLocal.clear(); // Would remember the display as the CAN device of the last one
+    mCommands->setSendCan(true, VirtualVesc::DASH_CAN_ID);
+}
+
 VirtualVesc *VescInterface::virtualVesc()
 {
     if (!mVirtualVesc) {
@@ -2835,6 +2858,12 @@ VirtualVesc *VescInterface::virtualVesc()
         // Queued to not re-enter the packet handling from the send path
         connect(mVirtualVesc, &VirtualVesc::dataToSend,
                 mPacket, &Packet::processData, Qt::QueuedConnection);
+        connect(mVirtualVesc, &VirtualVesc::dashStarted, this, &VescInterface::connectDash);
+        connect(mVirtualVesc, &VirtualVesc::dashRunEnded, this, [this]() {
+            if (mDashConnected) {
+                disconnectPort();
+            }
+        });
     }
     return mVirtualVesc;
 }

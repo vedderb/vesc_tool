@@ -205,6 +205,13 @@ bool LispAssistant::eventFilter(QObject *obj, QEvent *event)
 // names them for the check
 QString LispAssistant::target(QString *platform, QString *firmware) const
 {
+    auto editor = mEditor ? mEditor() : nullptr;
+    if (editor && !editor->simulated().isEmpty()) {
+        *platform = "Express";
+        *firmware = editor->lispFirmware();
+        return QString("VESC Express, hardware %1, firmware %2").arg(editor->simulated(), *firmware);
+    }
+
     if (!mVesc || !mVesc->isPortConnected()) {
         return QString();
     }

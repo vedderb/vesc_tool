@@ -39,6 +39,7 @@ public:
                         int width = -1, int height = -1);
     void stopCustomGui();
     bool isCustomGuiRunning();
+    QQuickWindow *customGuiWindow();
     void emitReloadCustomGui(QString fileName);
     void emitReloadQml(QString str);
     void emitToggleFullscreen();

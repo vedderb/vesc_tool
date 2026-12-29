@@ -22,6 +22,7 @@
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Vedder.vesc.vescinterface 1.0
 import Vedder.vesc.commands 1.0
@@ -65,7 +66,7 @@ Item {
 
             var t = str.trim().split(/\s+/)
             if ((t.length === 6 && !isNaN(t[1])) ||
-                    (t.length === 2 && ["scenario", "throttle", "fault", "can", "imu", "dash"].includes(t[0]))) {
+                    (t.length === 2 && ["scenario", "throttle", "fault", "can", "bms", "play", "imu", "dash"].includes(t[0]))) {
                 var v = Object.assign({}, values)
                 v[t[0]] = t
                 values = v
@@ -247,6 +248,90 @@ Item {
                     onToggled: root.sim("can " + (checked ? "on" : "off"))
                 }
 
+                SectionHeader { text: "Forced values" }
+
+                Text {
+                    Layout.fillWidth: true
+                    color: Utility.getAppHexColor("disabledText")
+                    wrapMode: Text.WordWrap
+                    text: "What the devices report instead of what the model has, e.g. to see the warnings of a display. " +
+                          "A log replaces the speed, currents, voltage, temperatures, faults and the position that it has."
+                }
+
+                RowLayout {
+                    ComboBox {
+                        id: forceBox
+                        Layout.fillWidth: true
+                        textRole: "text"
+                        // Name, unit, lowest, highest, decimals, start
+                        model: [["speed", "Speed", "km/h", -200, 200, 0, 25], ["voltage", "Voltage", "V", 1, 150, 1, 38],
+                            ["current", "Motor current", "A", -1000, 1000, 0, 60],
+                            ["current_in", "Battery current", "A", -1000, 1000, 0, 30], ["duty", "Duty", "", -1, 1, 2, 0.9],
+                            ["temp_fet", "FET temperature", "°C", -40, 200, 0, 90],
+                            ["temp_motor", "Motor temperature", "°C", -40, 250, 0, 110]].map(function(v) {
+                                return {name: v[0], text: v[1], unit: v[2], from: v[3], to: v[4], decimals: v[5], start: v[6]}
+                            })
+                        property var now: model[currentIndex]
+                    }
+
+                    DoubleSpinBox {
+                        id: forceValue
+                        Layout.preferredWidth: 190
+                        decimals: forceBox.now.decimals
+                        realStepSize: Math.pow(10, -decimals)
+                        realFrom: forceBox.now.from
+                        realTo: forceBox.now.to
+                        realValue: forceBox.now.start
+                        suffix: " " + forceBox.now.unit
+                    }
+                }
+
+                RowLayout {
+                    Button {
+                        Layout.fillWidth: true
+                        text: "Set"
+                        onClicked: root.sim("force " + forceBox.now.name + " " + forceValue.realValue.toFixed(forceBox.now.decimals))
+                    }
+
+                    Button {
+                        Layout.fillWidth: true
+                        text: "Clear"
+                        onClicked: root.sim("force " + forceBox.now.name + " off")
+                    }
+
+                    Button {
+                        Layout.fillWidth: true
+                        text: "Clear All"
+                        onClicked: root.sim("force off")
+                    }
+                }
+
+                RowLayout {
+                    ComboBox {
+                        id: logBox
+                        Layout.fillWidth: true
+                        property var names: ["city_ride", "hill_climb", "low_battery"]
+                        model: ["City ride", "Hill climb", "Low battery", "Log file..."]
+                    }
+
+                    Button {
+                        text: "Play"
+                        onClicked: logBox.currentIndex < 3 ? root.sim("play " + logBox.names[logBox.currentIndex]) : logDialog.open()
+                    }
+
+                    Button {
+                        enabled: root.value("play", "off") === "on"
+                        text: "Stop"
+                        onClicked: root.sim("play off")
+                    }
+
+                    FileDialog {
+                        id: logDialog
+                        nameFilters: ["*.csv"]
+                        onAccepted: root.sim("play " + decodeURIComponent(selectedFile.toString().replace(/^file:\/\/(\/(?=.:))?/, "")))
+                    }
+                }
+
                 Switch {
                     text: "Use phone IMU"
                     visible: root.value("imu", "none") !== "none"
@@ -265,8 +350,17 @@ Item {
 
                 Repeater {
                     model: [["cells", "Cells in series"], ["cell_res", "Cell resistance"],
-                        ["soc", "State of charge"], ["soh", "State of health"], ["pack_temp", "Temperature"]]
+                        ["soc", "State of charge"], ["soh", "State of health"], ["pack_temp", "Temperature"],
+                        ["charge", "Charge current"]]
                     delegate: valueRow
+                }
+
+                Switch {
+                    text: "BMS connected"
+                    checked: true
+                    property var line: root.values.bms
+                    onLineChanged: checked = line[1] === "on"
+                    onToggled: root.sim("bms " + (checked ? "on" : "off"))
                 }
 
                 RowLayout {

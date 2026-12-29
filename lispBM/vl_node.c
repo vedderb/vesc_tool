@@ -368,7 +368,7 @@ static lbm_value vx_can_list_devs(lbm_value *args, lbm_uint argn) {
     (void)args; (void)argn;
     lbm_value res = ENC_SYM_NIL;
     for (int i = 254;i >= 0;i--) {
-        if (!isnan(fns->get(host, "can-msg-age", i))) {
+        if (!isnan(fns->get(host, "can-msg-age", i | 1 << 8))) {
             res = lbm_cons(lbm_enc_i(i), res);
         }
     }
@@ -385,11 +385,20 @@ static lbm_value vl_get(const char *what, int id) {
 #define CANGET_LIST \
     X(rpm, "rpm") X(current, "current") X(current_dir, "current-dir") X(current_in, "current-in") \
     X(duty, "duty") X(temp_fet, "temp-fet") X(temp_motor, "temp-motor") X(vin, "vin") \
-    X(speed, "speed") X(dist, "dist") X(ppm, "ppm") X(adc, "adc")
+    X(speed, "speed") X(dist, "dist") X(ppm, "ppm")
 #define X(n, name) static lbm_value vx_canget_##n(lbm_value *args, lbm_uint argn) { \
     return argn >= 1 && lbm_is_number(args[0]) ? vl_get(name, lbm_dec_as_i32(args[0])) : ENC_SYM_TERROR; }
 CANGET_LIST
 #undef X
+
+static lbm_value vx_canget_adc(lbm_value *args, lbm_uint argn) {
+    int ch = argn == 2 ? lbm_dec_as_i32(args[1]) : 0;
+    if (argn < 1 || argn > 2 || !lbm_is_number(args[0]) || ch < 0 || ch > 2) {
+        return ENC_SYM_EERROR;
+    }
+    double v = fns->get(host, "adc", (lbm_dec_as_i32(args[0]) & 0xff) | ch << 8);
+    return lbm_enc_float(isnan(v) ? -1.0f : (float)v);
+}
 
 // msg is the number of the status message, 1 to 6
 static lbm_value vx_can_msg_age(lbm_value *args, lbm_uint argn) {
@@ -398,7 +407,7 @@ static lbm_value vx_can_msg_age(lbm_value *args, lbm_uint argn) {
             lbm_dec_as_i32(args[1]) < 1 || lbm_dec_as_i32(args[1]) > 6) {
         return ENC_SYM_EERROR;
     }
-    double age = fns->get(host, "can-msg-age", lbm_dec_as_i32(args[0]));
+    double age = fns->get(host, "can-msg-age", lbm_dec_as_i32(args[0]) | lbm_dec_as_i32(args[1]) << 8);
     return isnan(age) ? ENC_SYM_NIL : lbm_enc_float((float)age);
 }
 
@@ -416,8 +425,19 @@ static lbm_value vx_get_bms_val(lbm_value *args, lbm_uint argn) {
         return ENC_SYM_TERROR;
     }
     int ind = argn > 1 ? lbm_dec_as_i32(args[1]) : 0;
+    const char *name = lbm_get_name_by_symbol(lbm_dec_sym(args[0]));
     int own = bms_val_find(lbm_dec_sym(args[0]), ind);
-    return own >= 0 ? lbm_enc_float(bms_vals[own].val) : vl_get(lbm_get_name_by_symbol(lbm_dec_sym(args[0])), ind);
+    lbm_value val = own >= 0 ? lbm_enc_float(bms_vals[own].val) : vl_get(name, ind);
+
+    // Same types as in the firmware, as str-from-n needs the one of its format
+    static const char *ints[] = {"bms-cell-num", "bms-bal-state", "bms-temp-adc-num", "bms-can-id", "bms-chg-allowed",
+                                 "bms-data-version"};
+    for (unsigned int i = 0;i < sizeof(ints) / sizeof(ints[0]);i++) {
+        if (strcmp(name, ints[i]) == 0) {
+            return lbm_enc_i(lbm_dec_as_i32(val));
+        }
+    }
+    return val;
 }
 
 // (set-bms-val 'bms-v-tot 50.4) and (set-bms-val 'bms-v-cell 2 3.9), for scripts that are the BMS
@@ -537,7 +557,7 @@ static lbm_value vx_sysinfo(lbm_value *args, lbm_uint argn) {
     }
     const char *name = lbm_get_name_by_symbol(lbm_dec_sym(args[0]));
     if (strcmp(name, "odometer") == 0) {
-        return lbm_enc_u32((uint32_t)fns->get(host, "odometer", 0));
+        return lbm_enc_u64((uint64_t)fns->get(host, "odometer", 0));
     } else if (strcmp(name, "fw-ver") == 0) {
         return lbm_cons(lbm_enc_i((lbm_int)fns->get(host, "fw-major", 0)),
                         lbm_cons(lbm_enc_i((lbm_int)fns->get(host, "fw-minor", 0)), lbm_cons(lbm_enc_i(0), ENC_SYM_NIL)));
@@ -786,6 +806,146 @@ static lbm_value vx_trace_stub(lbm_value *args, lbm_uint argn) {
 #endif
 
 #ifndef VL_GUEST
+// The file functions do and return the same as in vesc_express
+
+static lbm_value file_error(int res) {
+    lbm_set_error_reason(res == VL_FILE_TOO_MANY ? "Too many files open." :
+                         (res == VL_FILE_NO_SEEK ? "Cannot seek past the beginning of file." : "File not open."));
+    return ENC_SYM_EERROR;
+}
+
+#define FILE_EXT(name, argn_ok, num, ok) \
+    static lbm_value vx_f_##name(lbm_value *args, lbm_uint argn) { \
+        LBM_CHECK_ARGN_NUMBER(argn_ok); \
+        int res = fns->file(host, #name, lbm_dec_as_i32(args[0]), NULL, NULL, num); \
+        return res < 0 ? file_error(res) : (ok); \
+    }
+FILE_EXT(close, 1, 0, ENC_SYM_TRUE)
+FILE_EXT(sync, 1, 0, ENC_SYM_TRUE)
+FILE_EXT(tell, 1, 0, lbm_enc_i32(res))
+FILE_EXT(seek, 2, lbm_dec_as_i32(args[1]), res ? ENC_SYM_TRUE : ENC_SYM_NIL)
+
+#define PATH_EXT(name) \
+    static lbm_value vx_f_##name(lbm_value *args, lbm_uint argn) { \
+        LBM_CHECK_ARGN(1); \
+        char *path = lbm_dec_str(args[0]); \
+        return !path ? ENC_SYM_TERROR : (fns->file(host, #name, 0, path, NULL, 0) ? ENC_SYM_TRUE : ENC_SYM_NIL); \
+    }
+PATH_EXT(mkdir)
+PATH_EXT(rm)
+
+static lbm_value vx_f_rename(lbm_value *args, lbm_uint argn) {
+    LBM_CHECK_ARGN(2);
+    char *from = lbm_dec_str(args[0]), *to = lbm_dec_str(args[1]);
+    return !from || !to ? ENC_SYM_TERROR : (fns->file(host, "rename", 0, from, to, 0) ? ENC_SYM_TRUE : ENC_SYM_NIL);
+}
+
+static lbm_value vx_f_open(lbm_value *args, lbm_uint argn) {
+    LBM_CHECK_ARGN(2);
+    char *path = lbm_dec_str(args[0]), *mode = lbm_dec_str(args[1]);
+    if (!path || !mode) {
+        return ENC_SYM_TERROR;
+    }
+    int res = fns->file(host, "open", 0, path, mode, 0);
+    return res < 0 ? file_error(res) : (res ? lbm_enc_u32((uint32_t)res) : ENC_SYM_NIL);
+}
+
+static lbm_value file_read(const char *op, lbm_value *args, lbm_uint argn) {
+    LBM_CHECK_ARGN_NUMBER(2);
+    int size = lbm_dec_as_i32(args[1]);
+    lbm_value buf;
+    if (size <= 0) {
+        return ENC_SYM_NIL;
+    }
+    // Before the read, as this function is called again when there was not enough memory
+    if (!lbm_create_array(&buf, (lbm_uint)size)) {
+        return ENC_SYM_MERROR;
+    }
+    lbm_array_header_t *arr = (lbm_array_header_t*)lbm_car(buf);
+    int res = fns->file(host, op, lbm_dec_as_i32(args[0]), NULL, arr->data, size);
+    if (res > 0) {
+        lbm_memory_shrink(arr->data, ((lbm_uint)res + sizeof(lbm_uint) - 1) / sizeof(lbm_uint));
+        arr->size = (lbm_uint)res;
+    }
+    return res < 0 ? file_error(res) : (res ? buf : ENC_SYM_NIL);
+}
+
+static lbm_value vx_f_read(lbm_value *args, lbm_uint argn) {
+    return file_read("read", args, argn);
+}
+
+static lbm_value vx_f_readline(lbm_value *args, lbm_uint argn) {
+    return file_read("readline", args, argn);
+}
+
+// (f-write file buf [offset [length]])
+static lbm_value vx_f_write(lbm_value *args, lbm_uint argn) {
+    const lbm_array_header_t *buf = argn >= 2 && argn <= 4 && lbm_is_number(args[0]) ? lbm_dec_array_r(args[1]) : NULL;
+    if (!buf || (argn > 2 && !lbm_is_number(args[2])) || (argn > 3 && !lbm_is_number(args[3]))) {
+        return ENC_SYM_TERROR;
+    }
+    lbm_uint offset = argn > 2 ? lbm_dec_as_u32(args[2]) : 0;
+    lbm_uint len = offset > buf->size ? 0 : (argn > 3 ? lbm_dec_as_u32(args[3]) : buf->size - offset);
+    if (offset > buf->size || len > buf->size - offset) {
+        return ENC_SYM_TERROR;
+    }
+    int res = fns->file(host, "write", lbm_dec_as_i32(args[0]), NULL, (uint8_t*)buf->data + offset, (int)len);
+    return res < 0 ? file_error(res) : (res ? ENC_SYM_TRUE : ENC_SYM_EERROR);
+}
+
+static lbm_value vx_f_size(lbm_value *args, lbm_uint argn) {
+    LBM_CHECK_ARGN(1);
+    char *path = lbm_is_number(args[0]) ? NULL : lbm_dec_str(args[0]);
+    if (!path && !lbm_is_number(args[0])) {
+        return ENC_SYM_TERROR;
+    }
+    int32_t size = -1;
+    int res = fns->file(host, "size", path ? 0 : lbm_dec_as_i32(args[0]), path, &size, 0);
+    return res < 0 ? file_error(res) : lbm_enc_i32(size);
+}
+
+// (f-ls path [count [offset]] ['size]) -> ((name is-dir [size]) ...)
+static lbm_value vx_f_ls(lbm_value *args, lbm_uint argn) {
+    char *path = argn >= 1 && argn <= 4 ? lbm_dec_str(args[0]) : NULL;
+    if (!path) {
+        return ENC_SYM_TERROR;
+    }
+
+    bool with_size = false;
+    int nums[2] = {INT32_MAX, 0}, num_now = 0;
+    for (lbm_uint i = 1;i < argn;i++) {
+        if (lbm_is_symbol(args[i]) && strcmp(lbm_get_name_by_symbol(lbm_dec_sym(args[i])), "size") == 0) {
+            with_size = true;
+        } else if (lbm_is_number(args[i]) && num_now < 2) {
+            nums[num_now++] = lbm_dec_as_i32(args[i]);
+        } else {
+            return ENC_SYM_TERROR;
+        }
+    }
+
+    lbm_value list = ENC_SYM_NIL;
+    vl_dir_entry_t entry;
+    bool ok = fns->file(host, "dir", 0, path, NULL, 0);
+    for (int i = 0;ok && i < nums[0] && fns->file(host, "entry", 0, NULL, &entry, nums[1] + i);i++) {
+        lbm_value name;
+        if (!lbm_create_array(&name, strlen(entry.name) + 1)) {
+            return ENC_SYM_MERROR;
+        }
+        strcpy((char*)((lbm_array_header_t*)lbm_car(name))->data, entry.name);
+        lbm_value size = with_size ? lbm_cons(lbm_enc_i(entry.size), ENC_SYM_NIL) : ENC_SYM_NIL;
+        list = lbm_cons(lbm_cons(name, lbm_cons(entry.is_dir ? ENC_SYM_TRUE : ENC_SYM_NIL, size)), list);
+    }
+    return list;
+}
+
+// (f-fatinfo) -> (MB-free MB-total)
+static lbm_value vx_f_fatinfo(lbm_value *args, lbm_uint argn) {
+    (void)args; (void)argn;
+    int mb[2] = {0, 0};
+    fns->file(host, "space", 0, "", mb, 0);
+    return lbm_cons(lbm_enc_i(mb[0]), lbm_cons(lbm_enc_i(mb[1]), ENC_SYM_NIL));
+}
+
 static bool render_image(image_buffer_t *img, uint16_t x, uint16_t y, color_t *colors) {
     if (!fns->display) {
         return true;
@@ -922,6 +1082,7 @@ static bool vl_init(const vl_host_t *f, void *h) {
 #define X(n, name) lbm_add_extension("canget-" name, vx_canget_##n);
     CANGET_LIST
 #undef X
+    lbm_add_extension("canget-adc", vx_canget_adc);
 #define X(n, name) lbm_add_extension("set-" name, vx_set_##n); lbm_add_extension("canset-" name, vx_canset_##n);
     SET_LIST
 #undef X
@@ -934,6 +1095,27 @@ static bool vl_init(const vl_host_t *f, void *h) {
     }
 
     lbm_add_extension("throttle-curve", vx_throttle_curve);
+
+    if (fns->file) {
+        // The card is in the device from the start
+        lbm_add_extension("f-connect", vx_true);
+        lbm_add_extension("f-connect-nand", vx_true);
+        lbm_add_extension("f-disconnect", vx_true);
+        lbm_add_extension("f-open", vx_f_open);
+        lbm_add_extension("f-close", vx_f_close);
+        lbm_add_extension("f-read", vx_f_read);
+        lbm_add_extension("f-readline", vx_f_readline);
+        lbm_add_extension("f-write", vx_f_write);
+        lbm_add_extension("f-tell", vx_f_tell);
+        lbm_add_extension("f-seek", vx_f_seek);
+        lbm_add_extension("f-mkdir", vx_f_mkdir);
+        lbm_add_extension("f-rm", vx_f_rm);
+        lbm_add_extension("f-ls", vx_f_ls);
+        lbm_add_extension("f-size", vx_f_size);
+        lbm_add_extension("f-rename", vx_f_rename);
+        lbm_add_extension("f-sync", vx_f_sync);
+        lbm_add_extension("f-fatinfo", vx_f_fatinfo);
+    }
 
 #ifdef VL_TRACE
 #define X(n, name) lbm_add_extension(name, vx_trace_##n);

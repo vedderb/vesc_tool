@@ -462,7 +462,7 @@ bool LispTrial::start(const QString &code, const QJsonObject &scenario, const QS
 bool LispTrial::initRuntime()
 {
 #ifdef HAS_LISPBM
-    static const vl_host_t fns = {hostPrint, hostSend, hostGet, hostSet, hostConf, hostEeprom, hostDisplay};
+    static const vl_host_t fns = {hostPrint, hostSend, hostGet, hostSet, hostConf, hostEeprom, hostDisplay, nullptr};
     return vl5_api.init(&fns, this);
 #else
     return false;
@@ -490,6 +490,37 @@ void LispTrial::stop()
     }
 }
 
+QStringList LispTrial::errorsOf(const QStringList &prints)
+{
+    QStringList res;
+    // LispBM prints an error in several parts, from the line with Error to the line in its source
+    static const QRegularExpression startRx("^\\s*Error: ");
+    static const QRegularExpression skipRx("^\\s*(CTX:.*|Current:.*|UNDEFINED|eval_cps\\.c.*|\\*+|)\\s*$");
+    for (int i = 0; i < prints.size(); i++) {
+        if (!prints.at(i).contains(startRx)) {
+            continue;
+        }
+        QStringList parts = {prints.at(i).simplified().mid(7)};
+        for (int k = i + 1; k < prints.size() && k < i + 12; k++) {
+            const auto &p = prints.at(k);
+            if (p.contains(startRx) || p.startsWith('"')) {
+                break;
+            }
+            if (!p.contains(skipRx) && !parts.contains(p.simplified())) {
+                parts.append(p.simplified());
+            }
+            if (p.contains("eval_cps.c line")) {
+                break;
+            }
+        }
+        QString error = parts.join(", ").left(300);
+        if (!res.contains(error)) {
+            res.append(error);
+        }
+    }
+    return res;
+}
+
 void LispTrial::end()
 {
     mResult.seconds = mTime.elapsed() / 1000.0;
@@ -498,28 +529,7 @@ void LispTrial::end()
     saveScreens(1e9);
     mResult.screen = mScreen;
 
-    // LispBM prints an error in several parts, from the line with Error to the line in its source
-    static const QRegularExpression startRx("^\\s*Error: ");
-    static const QRegularExpression skipRx("^\\s*(CTX:.*|Current:.*|UNDEFINED|eval_cps\\.c.*|\\*+|)\\s*$");
-    for (int i = 0; i < mResult.prints.size(); i++) {
-        if (!mResult.prints.at(i).contains(startRx)) {
-            continue;
-        }
-        QStringList parts = {mResult.prints.at(i).simplified().mid(7)};
-        for (int k = i + 1; k < mResult.prints.size() && k < i + 12; k++) {
-            const auto &p = mResult.prints.at(k);
-            if (p.contains(startRx) || p.startsWith('"')) {
-                break;
-            }
-            if (!p.contains(skipRx) && !parts.contains(p.simplified())) {
-                parts.append(p.simplified());
-            }
-        }
-        QString error = parts.join(", ").left(300);
-        if (!mResult.errors.contains(error)) {
-            mResult.errors.append(error);
-        }
-    }
+    mResult.errors = errorsOf(mResult.prints);
 
     static const QRegularExpression commandRx("^((can)?set-(?!servo|aux)|canset-|conf-set|app-(adc|ppm)-over|current|"
                                               "duty|rpm|brake|handbrake)");

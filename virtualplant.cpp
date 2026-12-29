@@ -34,10 +34,28 @@ const QVector<VirtualPlant::Param> VirtualPlant::params = {
     {"soc", "%", 1e-2, 85.0, 0.0, 100.0, 0, &VirtualPlant::soc},
     {"soh", "%", 1e-2, 97.0, 0.0, 100.0, 0, &VirtualPlant::soh},
     {"pack_temp", "degC", 1.0, 24.0, -20.0, 80.0, 0, &VirtualPlant::packTemp},
+    {"charge", "A", 1.0, 0.0, 0.0, 50.0, 1, &VirtualPlant::charge},
     {"mass", "kg", 1.0, 90.0, 10.0, 500.0, 0, &VirtualPlant::mass},
 };
 
+const QVector<VirtualPlant::Param> VirtualPlant::outputs = {
+    {"speed", "km/h", 1.0 / 3.6, 0.0, -200.0, 200.0, 1, &VirtualPlant::speed},
+    {"current", "A", 1.0, 0.0, -1000.0, 1000.0, 1, &VirtualPlant::iq},
+    {"current_in", "A", 1.0, 0.0, -1000.0, 1000.0, 1, &VirtualPlant::iIn},
+    {"duty", "", 1.0, 0.0, -1.0, 1.0, 2, &VirtualPlant::duty},
+    {"voltage", "V", 1.0, 0.0, 1.0, 150.0, 1, &VirtualPlant::vBus},
+    {"temp_fet", "degC", 1.0, 0.0, -40.0, 200.0, 0, &VirtualPlant::tempFet},
+    {"temp_motor", "degC", 1.0, 0.0, -40.0, 250.0, 0, &VirtualPlant::tempMotor},
+    {"soc", "%", 1e-2, 0.0, 0.0, 100.0, 0, &VirtualPlant::soc},
+    {"lat", "deg", 1.0, 0.0, -85.0, 85.0, 6, &VirtualPlant::lat},
+    {"lon", "deg", 1.0, 0.0, -180.0, 180.0, 6, &VirtualPlant::lon},
+};
+
 namespace {
+// The outputs in the logs of LogUI and the displays, and the fault
+const QStringList LOG_COLUMNS = {"kmh_vesc", "Current", "Current In", "Duty", "Input Voltage", "Temp Fet", "Temp Motor",
+                                 "Batt", "gnss_lat", "gnss_lon", "fault"};
+
 // Forward rotation goes through the hall states 1, 3, 2, 6, 4, 5. Angles are
 // in the firmware format, where 200 is one electrical revolution.
 const int HALL_TABLE[8] = {255, 11, 78, 44, 144, 178, 111, 255};
@@ -138,6 +156,12 @@ void VirtualPlant::resetParams()
     throttleOverride = NAN;
     faultForced = FAULT_CODE_NONE;
     cellOverride.fill(NAN, maxCells);
+    forced.fill(NAN, outputs.size());
+    mBefore.resize(outputs.size(), NAN);
+    mLog.clear();
+    mLogNow.fill(NAN, LOG_COLUMNS.size());
+    moved = mVBusForced = false;
+    course = 0.0;
     for (const auto &p: params) {
         this->*p.value = p.def * p.scale;
     }
@@ -176,7 +200,8 @@ double VirtualPlant::cellVoltage(int cell) const
     }
 
     // Small spread between the cells, as in a real pack
-    return cellOcv(soc) - iIn * motorCount * cellRes + 0.004 * sin(cell * 2.1);
+    const double v = mVBusForced ? vBus / packCells : cellOcv(soc) - packCurrent() * cellRes;
+    return v + 0.004 * sin(cell * 2.1);
 }
 
 double VirtualPlant::erpmPerSpeed() const
@@ -390,6 +415,94 @@ double VirtualPlant::requestedIq()
     }
 }
 
+int VirtualPlant::play(const QByteArray &csv)
+{
+    const QStringList lines = QString::fromUtf8(csv).split('\n', Qt::SkipEmptyParts);
+    QStringList names;
+    for (const QString &column: lines.value(0).split(';')) {
+        names.append(column.section(':', 0, 0).trimmed());
+    }
+    QList<int> columns;
+    int found = 0;
+    for (const QString &name: LOG_COLUMNS) {
+        columns.append(names.indexOf(name));
+        found += columns.last() >= 0;
+    }
+
+    mLog.clear();
+    mLogNow.fill(NAN, columns.size());
+    mLogTime = 0.0;
+    mLogRow = -1;
+    const int timeColumn = names.indexOf("t_day");
+    const double start = lines.value(1).split(';').value(timeColumn).toDouble();
+    for (int i = 1;found > 0 && i < lines.size();i++) {
+        const QStringList values = lines.at(i).split(';');
+        auto value = [&](int column, double other) {
+            bool ok = false;
+            const double v = values.value(column).toDouble(&ok);
+            return ok ? v : other;
+        };
+        const double last = mLog.isEmpty() ? 0.0 : mLog.last().first();
+        // Logs without the time have about 10 rows per second. The time of the day starts at 0 at midnight.
+        const double time = timeColumn < 0 ? i * 0.1 : value(timeColumn, start + last) - start;
+        QVector<double> row = {qMax(time < -1.0 ? time + 86400.0 : time, last)};
+        for (int c = 0;c < columns.size();c++) {
+            row.append(value(columns.at(c), NAN) * (c < outputs.size() ? outputs.at(c).scale : 1.0));
+        }
+        mLog.append(row);
+    }
+    return mLog.isEmpty() ? 0 : found;
+}
+
+void VirtualPlant::setOutput(int output, double value)
+{
+    const auto to = outputs.at(output).value;
+    double &before = mBefore[output];
+    const bool force = std::isfinite(value);
+    if (!force && !std::isfinite(before)) {
+        return;
+    }
+    if (!force) {
+        // A motor would need minutes to cool down again
+        value = std::exchange(before, NAN);
+    } else if (!std::isfinite(before)) {
+        before = this->*to;
+    }
+    this->*to = to == &VirtualPlant::iq && vq < 0.0 ? -value : value; // See iMotor
+    if (to == &VirtualPlant::speed) {
+        erpm = speed * erpmPerSpeed();
+    }
+    mVBusForced = mVBusForced || (force && to == &VirtualPlant::vBus);
+}
+
+void VirtualPlant::playStep(double dt)
+{
+    moved = false;
+    if (mLog.isEmpty()) {
+        return;
+    }
+    mLogTime += dt;
+    if (mLogRow + 1 >= mLog.size()) {
+        mLogTime = 0.0;
+        mLogRow = -1;
+    }
+    const int posInd = outputs.size() - 2;
+    while (mLogRow + 1 < mLog.size() && mLog.at(mLogRow + 1).first() <= mLogTime) {
+        const auto &row = mLog.at(++mLogRow);
+        const double latNew = row.at(posInd + 1), lonNew = row.at(posInd + 2);
+        if (std::isfinite(latNew) && std::isfinite(lonNew)) {
+            const double north = latNew - mLogNow.at(posInd);
+            const double east = (lonNew - mLogNow.at(posInd + 1)) * cos(latNew * M_PI / 180.0);
+            course = hypot(north, east) > 1e-6 ? atan2(east, north) * 180.0 / M_PI : course;
+            moved = true;
+        }
+        for (int i = 0;i < mLogNow.size();i++) {
+            mLogNow[i] = std::isfinite(row.at(i + 1)) ? row.at(i + 1) : mLogNow.at(i);
+        }
+    }
+    fault = std::isfinite(mLogNow.last()) ? int(mLogNow.last()) : fault;
+}
+
 void VirtualPlant::step(double dt)
 {
     timeS += dt;
@@ -519,7 +632,8 @@ void VirtualPlant::step(double dt)
 
     // Battery and counters, per controller like the firmware
     double cap = qMax(0.1, mMc->getParamDouble("si_battery_ah"));
-    soc = qBound(0.0, soc - iIn * motorCount * dt / 3600.0 / cap, 1.0);
+    soc = qBound(0.0, soc - packCurrent() * dt / 3600.0 / cap, 1.0);
+    mVBusForced = false;
     double v = 0.0;
     for (int i = 0;i < int(packCells);i++) {
         v += cellVoltage(i);
@@ -543,6 +657,11 @@ void VirtualPlant::step(double dt)
     heading = fmod(heading + speed * dt / gnssRadius, 2.0 * M_PI);
     lat = GNSS_LAT + gnssRadius * (1.0 - cos(heading)) / 111320.0;
     lon = GNSS_LON + gnssRadius * sin(heading) / (111320.0 * cos(GNSS_LAT * M_PI / 180.0));
+
+    playStep(dt);
+    for (int i = 0;i < outputs.size();i++) {
+        setOutput(i, std::isfinite(forced.at(i)) ? forced.at(i) : mLogNow.at(i));
+    }
 
     // Statistics like update_stats in the firmware, for the whole vehicle
     double power = fabs(iIn * vBus * motorCount);

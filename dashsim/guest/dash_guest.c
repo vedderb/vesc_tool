@@ -161,7 +161,7 @@ static bool h_eeprom(void *h, int addr, uint32_t *value, bool store) {
     return hc3(H_EEPROM, addr, value, store);
 }
 
-static const vl_host_t host_fns = {h_print, h_send, h_get, h_set, h_conf, h_eeprom, NULL};
+static const vl_host_t host_fns = {h_print, h_send, h_get, h_set, h_conf, h_eeprom, NULL, NULL};
 
 // Functions that differ from the ones for the controllers, named vg_ and their name in LispBM
 
@@ -736,8 +736,7 @@ static bool indexed(const image_buffer_t *img) {
 
 // The rest of the functions of the firmware. The ones that have no effect here only need to succeed:
 // ACCEPTED: "can-start" "can-stop" "can-use-vesc" "can-update-baud" "set-fw-name" "plot-init" "plot-add-graph"
-// "plot-set-graph" "plot-send-points" "log-start" "log-stop" "log-config-field" "log-send-f32" "log-send-f64"
-// "gpio-hold" "gpio-hold-deepsleep" "send-bms-can" "set-bms-chg-allowed" "bms-force-balance" "bms-zero-offset"
+// "plot-set-graph" "plot-send-points" "gpio-hold" "gpio-hold-deepsleep" "send-bms-can" "set-bms-chg-allowed" "bms-force-balance" "bms-zero-offset"
 // "main-init-done" "task-wdt-enable" "task-wdt-disable" "ioboard-set-digital" "ioboard-set-pwm" "can-cmd"
 // "canset-pos" "nmea-parse" "set-pos-time" "wifi-disconnect" "wifi-auto-reconnect" "lbm-run" "i2c-start"
 // END
@@ -750,10 +749,18 @@ static lbm_value not_simulated(const char *name) {
 #define E(name, fun)
 #define N(id, name) static lbm_value ns_##id(lbm_value *args, lbm_uint argn) { \
     (void)args; (void)argn; return not_simulated(name); }
+#ifdef DASH_S31
+#include "dash_files.c"
+#define F(id, name) static lbm_value ns_##id(lbm_value *args, lbm_uint argn) { \
+    return h_get(NULL, "files", -1) > 0.5 ? ext_##id(args, argn) : not_simulated(name); }
+#else
+#define F N
+#endif
 #define L(init)
 #include "express_ext.h"
 #undef E
 #undef N
+#undef F
 #undef L
 
 static const char *dyn_functions[] = {
@@ -801,14 +808,17 @@ static void load_extensions(bool main_found) {
 
 #define E(name, fun) lbm_add_extension(name, fun);
 #define N(id, name) lbm_add_extension(name, ns_##id);
+#define F N
 #define L(init) init();
 #include "express_ext.h"
 #undef E
 #undef N
+#undef F
 #undef L
     }
 
 #ifdef DASH_S31
+    log_init();
     dash35s_load(main_found);
 #else
     if (hw == DASH_35B) {

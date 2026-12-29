@@ -211,6 +211,8 @@ public:
     Q_INVOKABLE void connectBle(QString address);
     Q_INVOKABLE void connectVirtual();
     Q_INVOKABLE bool isVirtualConnected() const;
+    void connectDash();
+    bool isDashConnected() const { return mDashConnected; }
     VirtualVesc *virtualVesc(); // Created on first use. It can also run without a connection, see VirtualVesc::dashRun
     Q_INVOKABLE bool isAutoconnectOngoing() const;
     Q_INVOKABLE double getAutoconnectProgress() const;
@@ -320,6 +322,7 @@ signals:
     void pairingListUpdated();
     void unintentionalBleDisconnect();
     void bleReconnectChanged(int secondsLeft);
+    void dashDisconnected();
     void CANbusNewNode(int node);
     void CANbusInterfaceListUpdated();
     void useImperialUnitsChanged(bool useImperialUnits);
@@ -476,6 +479,7 @@ private:
 
     VirtualVesc *mVirtualVesc;
     bool mVirtualConnected;
+    bool mDashConnected = false;
 
 #ifdef HAS_BLUETOOTH
     BleUart *mBleUart;

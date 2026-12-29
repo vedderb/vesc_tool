@@ -34,7 +34,7 @@ const QVector<Recipe> &recipes()
         QDir dir(":/res/LispBM/Assistant");
         for (const auto &name: dir.entryList({"*.lisp"}, QDir::Files, QDir::Name)) {
             QFile f(dir.filePath(name));
-            if (!f.open(QIODevice::ReadOnly)) {
+            if (name.startsWith("dash_") || !f.open(QIODevice::ReadOnly)) {
                 continue;
             }
             QString text = QString::fromUtf8(f.readAll());
@@ -63,6 +63,12 @@ const QVector<Recipe> &recipes()
         return res;
     }();
     return list;
+}
+
+QStringList dashCode(const QString &dash)
+{
+    QFile f(":/res/LispBM/Assistant/dash_" + dash + ".lisp");
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed().split("\n\n") : QStringList();
 }
 
 bool recipeHasSymbol(const QString &name)

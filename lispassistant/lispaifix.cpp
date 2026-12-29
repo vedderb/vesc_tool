@@ -461,6 +461,27 @@ QString LispAiFix::fixImports(const QString &code)
     return imports + "\n" + rest.trimmed() + "\n";
 }
 
+QString LispAiFix::fixDash(const QString &code, const QString &dash)
+{
+    const QStringList parts = LispAiRecipes::dashCode(dash);
+    const auto symbols = LispIndex::symbols(code);
+    QString add;
+    if (symbols.contains("disp-render") && !symbols.contains("disp-reset") && !symbols.contains("disp-init")) {
+        add = parts.value(0) + "\n\n";
+    }
+    if (symbols.contains("button-read") && !code.contains("(defun button-read")) {
+        add += parts.value(1) + "\n\n";
+    }
+    int start = 0;
+    for (const auto &f: add.isEmpty() ? QVector<Node>() : Reader(code).readAll()) {
+        if (symbolAt(f, 0) == "import" || symbolAt(f, 0) == "read-eval-program") {
+            const int end = code.indexOf('\n', f.end);
+            start = end < 0 ? code.size() : end + 1;
+        }
+    }
+    return add.isEmpty() ? code : code.left(start) + (start > 0 ? "\n" : "") + add + code.mid(start).trimmed();
+}
+
 QString LispAiFix::repairRequest(const QList<LispCheck::Issue> &issues)
 {
     QString res = "I checked your code with the LispBM compiler and the VESC documentation and found these "

@@ -177,6 +177,7 @@ private slots:
 private:
     void reloadDocumentation();
     void cachedFileRemoved(const QString &name);
+    void clearCanList();
 
     Ui::MainWindow *ui;
 

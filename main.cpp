@@ -34,6 +34,7 @@
 #include "minimp3/qminimp3.h"
 #include "virtualdisplay.h"
 #if defined(HAS_LISPBM) && !defined(USE_MOBILE)
+#include "dashsim/dashcheck.h"
 #include "dashsim/dashcli.h"
 #endif
 #include "lisptools/lispcli.h"
@@ -269,7 +270,7 @@ static void showHelp()
     qDebug() << "--about : Show about text";
     qDebug() << "--version : Show VESC Tool version information on one line";
     qDebug() << "--tcpServer [port] : Connect to a device and start TCP server on [port]";
-    qDebug() << "--loadQml [file] : Load QML UI from file instead of the regular VESC Tool UI";
+    qDebug() << "--loadQml [file] : Load QML UI from file instead of the regular VESC Tool UI. See --simDash for a simulated display.";
     qDebug() << "--loadQmlVesc : Load QML UI from the connected device instead of the regular VESC Tool UI";
     qDebug() << "--qmlAutoConn : Connect over USB before loading the QML UI";
     qDebug() << "--qmlFullscreen : Run QML UI in fullscreen mode";
@@ -303,12 +304,16 @@ static void showHelp()
     qDebug() << "--packFirmware [fileIn:fileOut] : Pack firmware-file for compatibility with the bootloader. ";
     qDebug() << "--packLisp [fileIn:fileOut] : Pack LispBM file and the included imports.";
 #ifdef HAS_LISPBM
-    qDebug() << "--simDash [35b|35s|16] : Run a simulated Dash35B, Dash35S or Dash16 with the vehicle of the Virtual VESC, print what its Lisp code prints and at the end the processor load and memory use. Returns 0, 1 when it could not start or 2 for errors and code that is too much for the display. With --tcpServer [port] VESC Tool can connect to it.";
+    qDebug() << "--simDash [35b|35s|16] : Run a simulated Dash35B, Dash35S or Dash16 with the vehicle of the Virtual VESC, print what its Lisp code prints and at the end the processor load and memory use. Returns 0, 1 when it could not start or 2 for errors and code that is too much for the display. With --tcpServer [port] VESC Tool can connect to it, and with --loadQml [file] a QML page or the one of a VESC Package is connected to it, in the size of --qmlWindowSize.";
     qDebug() << "--simLisp [path] : LispBM file or VESC Package that the simulated display runs.";
     qDebug() << "--simLispMain [path] : The same for the ESC of the simulated vehicle.";
     qDebug() << "--simTime [seconds] : How long to run, 10 seconds without it or until it is stopped with --tcpServer.";
-    qDebug() << "--simDo [time:action] : Do something at a time in seconds, can be used many times: press button seconds, png file, lisp expression, sim terminal-arguments, report, reset or quit.";
+    qDebug() << "--simDo [time:action] : Do something at a time in seconds, can be used many times: press button seconds, png file, lisp expression, load file for other code, gnss latitude longitude speed heading in degrees and m/s, qmlpng file for a picture of the page from --loadQml, qml expression to run JavaScript in it, sim terminal-arguments, report, reset or quit.";
+    qDebug() << "--simFiles [folder] : The folder that is the memory card of the simulated Dash35S, /sdcard in its code. Without it the card is empty.";
     qDebug() << "--simData [folder] : Keep the code and EEPROM of the simulated devices in a folder, without it they start empty.";
+    qDebug() << "--simServer [name] : Run until it is stopped with the action quit, and take actions from other calls with --simTo.";
+    qDebug() << "--simTo [name] : Give the actions from --simDo to the simulation with that --simServer, with the times from now, and print what it has printed since the last time. Returns 0, 1 when it did not work or 2 when there were problems.";
+    qDebug() << "--simCheck [folder] : Run the code from --simLisp in all situations that a display meets, such as a CAN-bus that is lost, no BMS and every button. Prints what goes wrong and saves pictures and texts in the folder. Takes about a minute.";
     qDebug() << "--simNew : Start the display with the settings of a new one, where WiFi and BLE take half of the memory.";
     qDebug() << "--simSource : Run the code as it is, without it the functions are compiled to bytecode as on upload.";
 #endif
@@ -679,6 +684,8 @@ int main(int argc, char *argv[])
                                                  {"--helpServer", &helpServerPort}};
 #ifdef HAS_LISPBM
     DashCli dashCli;
+    QString simTo;
+    QString simCheckDir;
 #endif
 
     // Arguments can be hard-coded in a build like this:
@@ -1077,7 +1084,8 @@ int main(int argc, char *argv[])
 
 #ifdef HAS_LISPBM
         if (str == "--simDash" || str == "--simLisp" || str == "--simLispMain" || str == "--simTime" ||
-                str == "--simDo" || str == "--simData") {
+                str == "--simDo" || str == "--simData" || str == "--simFiles" || str == "--simServer" ||
+                str == "--simTo" || str == "--simCheck") {
             i++;
             const QString value = args.value(i);
             bool ok = !value.isEmpty();
@@ -1089,8 +1097,16 @@ int main(int argc, char *argv[])
                 dashCli.lispMain = value;
             } else if (str == "--simData") {
                 dashCli.dataDir = value;
+            } else if (str == "--simFiles") {
+                dashCli.filesDir = value;
             } else if (str == "--simDo") {
                 dashCli.actions.append(value);
+            } else if (str == "--simServer") {
+                dashCli.serverName = value;
+            } else if (str == "--simTo") {
+                simTo = value;
+            } else if (str == "--simCheck") {
+                simCheckDir = value;
             } else {
                 dashCli.time = value.toDouble(&ok);
             }
@@ -1197,9 +1213,20 @@ int main(int argc, char *argv[])
     }
 
 #ifdef HAS_LISPBM
+    if (!simTo.isEmpty()) {
+        return dashCli.send(argc, argv, simTo);
+    }
+
+    if (!simCheckDir.isEmpty()) {
+        return DashCheck::runCli(argc, argv, dashCli.type, dashCli.lisp, dashCli.lispMain, dashCli.filesDir, simCheckDir);
+    }
+
     if (!dashCli.type.isEmpty()) {
         dashCli.tcpPort = useTcp ? tcpPort : -1;
         dashCli.reduceLisp = reduceLisp;
+        dashCli.loadQml = loadQml;
+        dashCli.qmlSize = qmlWindowSize;
+        dashCli.addFonts = addFonts;
         return dashCli.run(argc, argv);
     }
 #endif

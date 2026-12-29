@@ -22,10 +22,13 @@
 
 #include <QObject>
 #include <QByteArray>
+#include <QDir>
+#include <QFile>
 #include <QTimer>
 #include <QThread>
 #include <QMutex>
 #include <QStringList>
+#include <memory>
 #include "packet.h"
 #include "configparams.h"
 #include "vbytearray.h"
@@ -42,9 +45,10 @@ class DashSim;
  * of a dual motor vehicle with a rider.
  *
  * A second motor controller, a BMS, an Express and one of the displays
- * Dash35B, Dash35S or Dash16 are on the CAN-bus. The main VESC and the Express
- * use virtual_vesc/sd in the app data as SD card, with a generated log. The CAN
- * devices store their code in virtual_vesc/can<id>. The simulation is
+ * Dash35B, Dash35S or Dash16 are on the CAN-bus. Each device has a folder in
+ * virtual_vesc in the app data for its code and EEPROM. The Express and the
+ * Dash35S have a memory card in sdcard, with the example logs of the
+ * documentation when VESC Tool lists the files. The simulation is
  * controlled with the "sim" terminal command, and the Sim page of the main VESC.
  *
  * All devices run their Lisp code in LispBM, with the firmware extensions in
@@ -79,19 +83,22 @@ public:
     // Where the code and EEPROM of the devices are kept, for a simulation that does not use the ones of the user.
     // Set it before the first connection.
     static void setDataDir(const QString &dir);
+    static QString dataDir();
 
     // The display on the CAN-bus, nullptr without LispBM. The type is an index in DashSim::Type.
     static constexpr int DASH_CAN_ID = 4;
     DashSim *dash();
     void dashSelect(int type, bool factoryNew = false);
+    QString dashDir(); // Where it keeps what it stores
     static QStringList dashNames();
 
-    // Runs Lisp code as packed by the CodeLoader on a display, also without a connection to the Virtual VESC. Nothing
-    // is stored: with dashRunEnd, which closing the window of the display calls too, the display is again the one that
-    // was selected, with its code. Returns false when the code does not fit.
+    // Stores Lisp code as packed by the CodeLoader on a display and runs it, also without a connection to the Virtual
+    // VESC. With dashRunEnd, which closing the window of the display calls too, the display is again the one that was
+    // selected. Returns false when the code does not fit.
     bool dashRun(int type, const QByteArray &payload);
+    void dashOpen(int type); // Runs a display with what it has stored, until dashRunEnd
     void dashRunEnd();
-    int dashRunning(); // The type of the display that runs code from dashRun, -1 without one
+    int dashRunning(); // The type of the display that runs because of dashRun or dashOpen, -1 without one
     // For the code from dashRun: the buttons Run and Stop, and the REPL
     void dashSetRunning(bool running);
     void dashEval(const QString &str, bool program);
@@ -105,6 +112,7 @@ public:
     // Stores Lisp code as packed by the CodeLoader on a device and starts it. A canId of -1 is the main VESC.
     // Returns false if the code does not fit.
     bool storeLisp(int canId, const QByteArray &payload);
+    QByteArray storedLisp(int canId);
 
     // Powers on the vehicle, which the first packet also does
     void start();
@@ -113,6 +121,8 @@ signals:
     void dataToSend(QByteArray data);
     void lispPrint(int canId, QString str);
     void terminalPrint(QString str); // From the terminal of the main VESC
+    void dashStarted(); // By dashRun or dashOpen
+    void dashRunEnded();
 
 private:
     static constexpr int BMS_CAN_ID = 10;
@@ -131,7 +141,7 @@ private:
     void simStep();
     void processFileCmd(COMM_PACKET_ID id, VByteArray &vb, VByteArray &reply);
     QString sdPath(const QString &path) const;
-    void generateLog();
+    void addExampleLogs() const;
     void loadMainConfigs();
     void updateCustomConfig();
     void loadCode();
@@ -152,12 +162,16 @@ private:
     void lispOut(const QByteArray &str);
     void lispMock();
     VirtualVesc *vescOnBus(int canId);
+    bool onBus(VirtualVesc *v) const { return mCanOn && (mBmsOn || v->mHwType != HW_TYPE_VESC_BMS); }
+    void canSend();
+    void noteNotSent(const QString &function, const QString &value, int canId);
     static void hostPrint(void *host, const char *str);
     static void hostSend(void *host, const char *what, int id, int arg, const uint8_t *data, int len);
     static double hostGet(void *host, const char *what, int id);
     static void hostSet(void *host, const char *what, int id, double value);
     static bool hostConf(void *host, const char *name, double *value, bool set, bool def);
     static bool hostEeprom(void *host, int addr, uint32_t *value, bool store);
+    static int hostFile(void *host, const char *op, int file, const char *path, void *data, int num);
 
     // The display, in virtualvescdash.cpp
     VirtualVesc *dashNode();
@@ -168,8 +182,14 @@ private:
     void dashErase();
     void dashStartEmpty();
     int dashStored() const;
-    void dashSwap(int type, bool factoryNew, bool run);
+    bool dashHasFiles() const;
+    QString dashFilePath(const QString &path) const;
+    void dashSwap(int type, bool factoryNew, bool run, bool startCode = true);
+    void dashLoad();
+    void dashSaveConf();
+    void dashSaveFlash();
     bool dashCmd(const QStringList &args);
+    void dashNote(const QString &str);
 
     Packet *mPacket;
 
@@ -193,9 +213,18 @@ private:
     QByteArray mLbmStream;
     DashSim *mDash; // Runs the code of the display on its simulated chip
     QMap<int, quint32> mEeprom;
+    QSet<QString> mNotSent; // The values from the CAN-bus that the code was told about
     QHash<QString, double> mOtherConf; // Without motor configuration, e.g. wifi_mode on the Express
     QMutex mLock; // Main VESC: the plant and configurations, also used by LispBM
     QAtomicInt mLbmPending; // Prints and sends from LispBM not yet handled by the Qt thread
+
+    // What the code has open on the memory card, and the folder that it lists
+    QMap<int, std::shared_ptr<QFile>> mFiles;
+    QFileInfoList mDirNow;
+
+    // The file that is being written with COMM_FILE_WRITE, empty when there is none
+    QString mFileWritePath;
+    qint32 mFileWriteOffset = 0;
 
     // The code slots are kept on disk, like the flash of a real VESC
     QString mCodeDir;
@@ -213,6 +242,10 @@ private:
     QByteArray mUuid;
     QList<VirtualVesc*> mCanNodes;
     bool mCanOn;
+    bool mBmsOn;
+    // Main VESC: what the status messages of each CAN ID had when they were sent the last time, with that time as age1
+    // to age6. It stays when nothing is sent any more, as in the firmware.
+    QMap<int, QHash<QString, double>> mCanRx;
     bool mPhoneImu;
 
     VirtualPlant *mPlant;
@@ -222,7 +255,7 @@ private:
     QStringList mFaultLog;
     QVector<VByteArray> mSamples;
 
-    // Main VESC: VESC Tool talks to it, and the display runs code from dashRun
+    // Main VESC: VESC Tool talks to it, and the display runs because of dashRun or dashOpen
     bool mConnected = false;
     bool mDashRun = false;
 };

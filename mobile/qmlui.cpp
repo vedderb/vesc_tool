@@ -137,6 +137,11 @@ bool QmlUi::isCustomGuiRunning()
     return mEngine != nullptr;
 }
 
+QQuickWindow *QmlUi::customGuiWindow()
+{
+    return mEngine ? qobject_cast<QQuickWindow *>(mEngine->rootObjects().value(0)) : nullptr;
+}
+
 void QmlUi::emitReloadCustomGui(QString fileName)
 {
     emit reloadFile(fileName);

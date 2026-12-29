@@ -58,6 +58,7 @@ public:
     // In a new tab, with the indentation of the editor
     void openCode(const QString &code);
     void closeAssistant();
+    void openDash(int type); // The window of a simulated display, which starts with what it has stored
     // The files that were opened in the page before and that still exist, the last one first
     static QStringList recentFiles();
 

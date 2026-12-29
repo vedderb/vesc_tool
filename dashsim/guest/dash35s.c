@@ -23,6 +23,8 @@
 #define RENDER_SLOTS 3
 #define DISPLAY_PIXELS (320 * 480)
 
+void lispif_nav_load_extensions(void); // In vesc_express
+
 static uint16_t job_pixels[RENDER_SLOTS][DISPLAY_PIXELS] BIG __attribute__((aligned(128)));
 static lbm_mutex_t display_mutex;
 
@@ -175,19 +177,8 @@ static lbm_value d35s_btn_read(lbm_value *args, lbm_uint argn) {
     return lbm_heap_allocate_list_init(2, lbm_enc_float(v0), lbm_enc_float(v1));
 }
 
-// The maps are not simulated, which is like a display without a map on its card
-static lbm_value nav_nil(lbm_value *args, lbm_uint argn) {
-    (void)args; (void)argn;
-    return ENC_SYM_NIL;
-}
-
 static void dash35s_load(bool main_found) {
-    if (!main_found) {
-        lbm_add_extension("nav-open", nav_nil);
-        lbm_add_extension("nav-close", vx_true);
-        lbm_add_extension("nav-render-async", nav_nil);
-        lbm_add_extension("nav-render-ready", nav_nil);
-    }
+    lispif_nav_load_extensions();
 
     lbm_mutex_init(&display_mutex);
     display_size_restore();

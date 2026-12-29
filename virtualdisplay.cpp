@@ -20,6 +20,7 @@
 #include "virtualdisplay.h"
 #include "utility.h"
 #ifdef HAS_LISPBM
+#include "dashsim/dashcheck.h"
 #include "dashsim/dashsim.h"
 #endif
 #include <QGuiApplication>
@@ -74,7 +75,8 @@ void VirtualDisplay::refresh()
     const bool on = vesc->isRunning();
     const QVariantMap dash = {
         {"name", info.name}, {"width", info.width}, {"height", info.height},
-        {"buttons", info.buttons}, {"lever", info.lever}, {"on", on}, {"terminal", vesc->isConnected()}};
+        {"buttons", info.buttons}, {"lever", info.lever}, {"on", on}, {"terminal", vesc->dashRunning() < 0},
+        {"dir", QUrl::fromLocalFile(vesc->dashDir())}};
     if (dash != mDash) {
         mFrame = 0;
     }
@@ -119,6 +121,44 @@ bool VirtualDisplay::sim(const QString &cmd)
 {
     auto vesc = VirtualVesc::withDash();
     return vesc && vesc->simCmd(cmd);
+}
+
+void VirtualDisplay::check()
+{
+#ifdef HAS_LISPBM
+    auto vesc = VirtualVesc::withDash();
+    if (!vesc || (mCheck && mCheck->isRunning())) {
+        return;
+    }
+    delete mCheck;
+    mCheck = nullptr;
+
+    // With the package that is on the ESC now, if there is one
+    QStringList files;
+    for (int id: {VirtualVesc::DASH_CAN_ID, -1}) {
+        const QByteArray code = vesc->storedLisp(id);
+        QFile file(mCheckDir.filePath(id < 0 ? "esc.bin" : "display.bin"));
+        files.append(!code.isEmpty() && file.open(QIODevice::WriteOnly) && file.write(code) > 0 ? file.fileName() : "");
+    }
+    if (!files.first().isEmpty()) {
+        mCheck = new DashCheck(this);
+        connect(mCheck, &DashCheck::caseDone, this, &VirtualDisplay::checksChanged);
+        mCheck->start(DashSim::info(vesc->dash()->type()).id, files.first(), files.last(), "", mCheckDir.path());
+    }
+    emit checksChanged();
+#endif
+}
+
+QVariantList VirtualDisplay::checks() const
+{
+    QVariantList res;
+#ifdef HAS_LISPBM
+    for (const auto &c: mCheck ? mCheck->cases() : QVector<DashCheck::Case>()) {
+        res.append(QVariantMap({{"name", c.name}, {"done", c.done}, {"problems", c.problems.join("\n")},
+                                {"picture", QFile::exists(c.picture) ? QUrl::fromLocalFile(c.picture) : QUrl()}}));
+    }
+#endif
+    return res;
 }
 
 bool VirtualDisplay::windowOpen()

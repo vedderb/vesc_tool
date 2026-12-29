@@ -68,6 +68,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             id: container
+            objectName: "container"
             property var tabBarItem: tabBar
             property var swipeViewItem: swipeView
         }

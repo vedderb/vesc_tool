@@ -1670,7 +1670,7 @@ p, li { white-space: pre-wrap; }
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Stator saturation compensation: what uses the saturation model of the saturation parameters below. With none selected the motor inductance and the inductance difference are used at all currents. The Standstill Saturation and Saturation Detection packages fit the parameters.&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Stator saturation compensation: what uses the saturation model of the saturation parameters below. With none selected the motor inductance and the inductance difference are used at all currents. The Standstill Saturation and Sensorless Setup packages fit the parameters.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Observer&lt;/span&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The observer uses the q axis inductance of the model at the measured currents, which puts its angle on the rotor d axis also with saliency and saturation, and the flux linkage that it sees then, psi_d - Lq * id. Works with all observers.&lt;/p&gt;
@@ -1706,7 +1706,7 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Lq = Lq0 * (f + (1 - f) / r), r = sqrt(a^2 + (c * iq)^2), a = 1 + id / Ix ± (id / Ixx)^2, c = sqrt(3) / Iq * (1 + id / Iqx), Ld = Ld0 / (1 + id / Id ± (id / Idd)^2), psi_q = Lq * iq and psi_d = lambda + Ld * id + dW / did, with W = Lq0 * (f / 2 + (1 - f) / (r + a)) * iq^2 the q axis part of the co-energy, so that the flux is reciprocal.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Saturation Detection packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Sensorless Setup packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_SAT_LQ0</cDefine>
             <editorDecimalsDouble>2</editorDecimalsDouble>
             <editorScale>1e+06</editorScale>
@@ -1732,7 +1732,7 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Lq = Lq0 * (f + (1 - f) / r), r = sqrt(a^2 + (c * iq)^2), a = 1 + id / Ix ± (id / Ixx)^2, c = sqrt(3) / Iq * (1 + id / Iqx), Ld = Ld0 / (1 + id / Id ± (id / Idd)^2), psi_q = Lq * iq and psi_d = lambda + Ld * id + dW / did, with W = Lq0 * (f / 2 + (1 - f) / (r + a)) * iq^2 the q axis part of the co-energy, so that the flux is reciprocal.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Saturation Detection packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Sensorless Setup packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_SAT_LD0</cDefine>
             <editorDecimalsDouble>2</editorDecimalsDouble>
             <editorScale>1e+06</editorScale>
@@ -1758,7 +1758,7 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Lq = Lq0 * (f + (1 - f) / r), r = sqrt(a^2 + (c * iq)^2), a = 1 + id / Ix ± (id / Ixx)^2, c = sqrt(3) / Iq * (1 + id / Iqx), Ld = Ld0 / (1 + id / Id ± (id / Idd)^2), psi_q = Lq * iq and psi_d = lambda + Ld * id + dW / did, with W = Lq0 * (f / 2 + (1 - f) / (r + a)) * iq^2 the q axis part of the co-energy, so that the flux is reciprocal.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Saturation Detection packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Sensorless Setup packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_SAT_LQ_FLOOR</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>1</editorScale>
@@ -1784,7 +1784,7 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Lq = Lq0 * (f + (1 - f) / r), r = sqrt(a^2 + (c * iq)^2), a = 1 + id / Ix ± (id / Ixx)^2, c = sqrt(3) / Iq * (1 + id / Iqx), Ld = Ld0 / (1 + id / Id ± (id / Idd)^2), psi_q = Lq * iq and psi_d = lambda + Ld * id + dW / did, with W = Lq0 * (f / 2 + (1 - f) / (r + a)) * iq^2 the q axis part of the co-energy, so that the flux is reciprocal.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Saturation Detection packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Sensorless Setup packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_SAT_IQ</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>1</editorScale>
@@ -1810,7 +1810,7 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Lq = Lq0 * (f + (1 - f) / r), r = sqrt(a^2 + (c * iq)^2), a = 1 + id / Ix ± (id / Ixx)^2, c = sqrt(3) / Iq * (1 + id / Iqx), Ld = Ld0 / (1 + id / Id ± (id / Idd)^2), psi_q = Lq * iq and psi_d = lambda + Ld * id + dW / did, with W = Lq0 * (f / 2 + (1 - f) / (r + a)) * iq^2 the q axis part of the co-energy, so that the flux is reciprocal.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Saturation Detection packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Sensorless Setup packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_SAT_IQX</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>1</editorScale>
@@ -1836,7 +1836,7 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Lq = Lq0 * (f + (1 - f) / r), r = sqrt(a^2 + (c * iq)^2), a = 1 + id / Ix ± (id / Ixx)^2, c = sqrt(3) / Iq * (1 + id / Iqx), Ld = Ld0 / (1 + id / Id ± (id / Idd)^2), psi_q = Lq * iq and psi_d = lambda + Ld * id + dW / did, with W = Lq0 * (f / 2 + (1 - f) / (r + a)) * iq^2 the q axis part of the co-energy, so that the flux is reciprocal.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Saturation Detection packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Sensorless Setup packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_SAT_IX</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>1</editorScale>
@@ -1862,7 +1862,7 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Lq = Lq0 * (f + (1 - f) / r), r = sqrt(a^2 + (c * iq)^2), a = 1 + id / Ix ± (id / Ixx)^2, c = sqrt(3) / Iq * (1 + id / Iqx), Ld = Ld0 / (1 + id / Id ± (id / Idd)^2), psi_q = Lq * iq and psi_d = lambda + Ld * id + dW / did, with W = Lq0 * (f / 2 + (1 - f) / (r + a)) * iq^2 the q axis part of the co-energy, so that the flux is reciprocal.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Saturation Detection packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Sensorless Setup packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_SAT_IXX</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>1</editorScale>
@@ -1888,7 +1888,7 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Lq = Lq0 * (f + (1 - f) / r), r = sqrt(a^2 + (c * iq)^2), a = 1 + id / Ix ± (id / Ixx)^2, c = sqrt(3) / Iq * (1 + id / Iqx), Ld = Ld0 / (1 + id / Id ± (id / Idd)^2), psi_q = Lq * iq and psi_d = lambda + Ld * id + dW / did, with W = Lq0 * (f / 2 + (1 - f) / (r + a)) * iq^2 the q axis part of the co-energy, so that the flux is reciprocal.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Saturation Detection packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Sensorless Setup packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_SAT_ID</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>1</editorScale>
@@ -1914,7 +1914,7 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Lq = Lq0 * (f + (1 - f) / r), r = sqrt(a^2 + (c * iq)^2), a = 1 + id / Ix ± (id / Ixx)^2, c = sqrt(3) / Iq * (1 + id / Iqx), Ld = Ld0 / (1 + id / Id ± (id / Idd)^2), psi_q = Lq * iq and psi_d = lambda + Ld * id + dW / did, with W = Lq0 * (f / 2 + (1 - f) / (r + a)) * iq^2 the q axis part of the co-energy, so that the flux is reciprocal.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Saturation Detection packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Only used when Saturation Compensation uses the model. The Standstill Saturation and Sensorless Setup packages fit the parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_SAT_IDD</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>1</editorScale>
@@ -1936,7 +1936,7 @@ p, li { white-space: pre-wrap; }
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Unsaturated q-axis inductance of the saturated flux observer, in percent of the detected Lq. The observer uses it to predict the flux at high torque. The Saturation Detection package measures it.&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Unsaturated q-axis inductance of the saturated flux observer, in percent of the detected Lq. The observer uses it to predict the flux at high torque. The Sensorless Setup package measures it.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The default of 111 % reverses the adjustment of the standard detection.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_FLUX_LQ</cDefine>
@@ -1960,7 +1960,7 @@ p, li { white-space: pre-wrap; }
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Fall of the q-axis inductance with load in the saturated flux observer, the drop of the secant Lq where the low-current Lq times iq equals the motor flux linkage. The observer limits it to 95 %. 0 turns the fall off. The observer tracks the magnet flux either way. The Saturation Detection package measures it.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Fall of the q-axis inductance with load in the saturated flux observer, the drop of the secant Lq where the low-current Lq times iq equals the motor flux linkage. The observer limits it to 95 %. 0 turns the fall off. The observer tracks the magnet flux either way. The Sensorless Setup package measures it.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_FLUX_DROP</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>100</editorScale>
@@ -2080,7 +2080,7 @@ p, li { white-space: pre-wrap; }
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Same as the others, but with flux linkage tracking. The flux linkage tracker uses the observer gain for both observers, but it is less critical to get it right here as the flux linkage is mostly DC (unless the current is high and the motor starts to saturate).&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;FOC_OBSERVER_SATURATED_FLUX&lt;/span&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Flux observer for salient motors with magnetic saturation. It uses Low-Current Lq, and Flux Observer Lq Drop as the fall in q-axis inductance under load. The Saturation Detection package sets them. Firmware without this observer uses the default observer and saturation compensation instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Flux observer for salient motors with magnetic saturation. It uses Low-Current Lq, and Flux Observer Lq Drop as the fall in q-axis inductance under load. The Sensorless Setup package sets them. Firmware without this observer uses the default observer and saturation compensation instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_OBSERVER_TYPE</cDefine>
             <valInt>4</valInt>
             <enumNames>FOC_OBSERVER_ORTEGA_ORIGINAL</enumNames>
@@ -2402,7 +2402,7 @@ p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Reverse the magnetic pole decision of LC-HFI by 180 electrical degrees. This does not make the motor turn the other way, which is what &lt;span style=&quot; font-weight:600;&quot;&gt;Invert Motor Direction&lt;/span&gt; is for.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The Saturation Detection package determines this from the direction of shaft movement. Without the package, use the value that it found for this motor and controller type.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The Sensorless Setup package determines this from the direction of shaft movement. Without the package, use the value that it found for this motor and controller type.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_LC_HFI_INVERT</cDefine>
             <valInt>0</valInt>
         </foc_lc_hfi_invert>
@@ -2414,7 +2414,7 @@ p, li { white-space: pre-wrap; }
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Current that the pulse levels of LC-HFI are set up for. The Saturation Detection package sets it. Keep it when changing drive or brake limits.&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Current that the pulses of LC-HFI at the start are set up for. The Sensorless Setup package finds the smallest one that shows the magnet pole and adds a margin. A larger one makes the start louder. Keep it when changing drive or brake limits.&lt;/p&gt;
 &lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
 &lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Zero means that the package has not measured the motor, and the firmware does not accept LC-HFI. Without the package, use the reference that it found on the same motor and controller type.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_LC_HFI_CURRENT</cDefine>
@@ -2438,7 +2438,7 @@ p, li { white-space: pre-wrap; }
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Roboto'; ; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The largest current of the detection under load. The cross responses are given at this current. A quarter above it they stay as they are there.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;The largest current of the detection under load. The cross responses are given at this current. A quarter above it they stay as they are there. The level of the carrier goes with it as well.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</description>
             <cDefine>MCCONF_FOC_LC_HFI_LOAD</cDefine>
             <editorDecimalsDouble>1</editorDecimalsDouble>
             <editorScale>1</editorScale>

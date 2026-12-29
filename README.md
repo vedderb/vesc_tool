@@ -143,10 +143,11 @@ If you have custom hardware and you want to add support for it in the official r
 
 Make sure that the required dependencies are installed. The [Dockerfile](./docker_build_linux/Dockerfile) of the Linux build has them all, with the version and modules of Qt. If you have Nix installed see below.
 
-The first command gets the [documentation](https://github.com/vedderb/vesc_documentation) and the examples, so that they are built in. It can be left out, as **Help > Update Documentation** in VESC Tool downloads them too.
+The first two commands get the [documentation](https://github.com/vedderb/vesc_documentation) with the examples and the [VESC Packages](https://github.com/vedderb/vesc_pkg), so that they are built in. They can be left out, as **Help > Update Documentation** and **Update Archive** on the VESC Packages page in VESC Tool download them too.
 
 ```shell
 ./update_documentation.sh
+./update_packages.sh
 qmake -config release "CONFIG += build_original"
 make -j8
 ./vesc_tool_8.00

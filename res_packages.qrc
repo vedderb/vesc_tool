@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/">
+        <file>vesc_pkg_all.rcc</file>
+    </qresource>
+</RCC>

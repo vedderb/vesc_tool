@@ -57,6 +57,9 @@ res/firmwares/*/
 /res_documentation.qrc
 /.documentation_tmp
 
+# From update_packages.sh
+/vesc_pkg_all.rcc*
+
 # From update_android_openssl.sh
 /android_openssl
 /build

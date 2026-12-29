@@ -97,8 +97,9 @@ EOF
   fi
 }
 
-# Newest documentation and examples
+# Newest documentation, examples and packages
 "$REPO_DIR/update_documentation.sh"
+"$REPO_DIR/update_packages.sh"
 
 echo "=== 1. Verifying Toolchain & Directories ==="
 for dir in "$QT_HOST" "$QT_WIN" "$XWIN_DIR" "$REDIST_DIR" "$LLVM_BIN" "$CLANG_INC"; do

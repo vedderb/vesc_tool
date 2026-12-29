@@ -15,7 +15,7 @@
  * Update android version numbers
  * Update target api in build scripts
  * Update target api in manifest
- * Run update_documentation.sh before building without the build scripts (iOS)
+ * Run update_documentation.sh and update_packages.sh before building without the build scripts (iOS)
  * Build STM firmwares in release branch
  * Build ESP firmwares in release branch
  * Build android signed versions and upload to google play

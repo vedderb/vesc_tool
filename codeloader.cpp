@@ -1276,23 +1276,22 @@ int CodeLoader::mPackageArchiveLoads = 0;
 
 bool CodeLoader::loadPackageArchiveResource()
 {
-    bool res = false;
-
     QString appDataLoc = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QString path = appDataLoc + "/vesc_pkg_all.rcc";
+    // Not there when update_packages.sh was not run before the build
+    QString builtIn = ":/vesc_pkg_all.rcc";
 
     if(!QDir(appDataLoc).exists()) {
             QDir().mkpath(appDataLoc);
     }
 
-    QFile file(path);
-    if (file.exists()) {
-        QResource::unregisterResource(path);
-        res = QResource::registerResource(path);
-        mPackageArchiveLoads++;
-    }
+    // Never both, as packages that the newer one no longer has would still be found in the other one
+    QResource::unregisterResource(path);
+    QResource::unregisterResource(builtIn);
+    mPackageArchiveLoads++;
 
-    return res;
+    bool isNewer = QFileInfo(path).lastModified() > QFileInfo(builtIn).lastModified();
+    return (isNewer && QResource::registerResource(path)) || QResource::registerResource(builtIn);
 }
 
 QVariantList CodeLoader::reloadPackageArchive()
@@ -1343,7 +1342,7 @@ bool CodeLoader::downloadPackageArchive()
         emit downloadProgress(bytesReceived, bytesTotal);
     });
 
-    return error.isEmpty();
+    return loadPackageArchiveResource() && error.isEmpty();
 }
 
 /**

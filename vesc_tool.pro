@@ -324,6 +324,12 @@ exists($$PWD/res_documentation.qrc) {
 } else {
     message("Building without documentation and examples. Run ./update_documentation.sh first to include them.")
 }
+# update_packages.sh gets them. Without them the program works too, and downloads them with Update Archive.
+exists($$PWD/vesc_pkg_all.rcc) {
+    RESOURCES += res_packages.qrc
+} else {
+    message("Building without VESC Packages. Run ./update_packages.sh first to include them.")
+}
 RESOURCES += res/config/res_config.qrc
 RESOURCES += res/qml_compat/res_qml_compat.qrc
 # The interface of the mobile builds does not check spelling, and has fewer libraries

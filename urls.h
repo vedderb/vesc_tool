@@ -34,7 +34,7 @@ inline constexpr char firmware[] = "https://vesc-project.com/vesc_fw_archive/res
 // known, such as those of a test version. Those of stable versions are built in.
 inline constexpr char configs[] = "https://vesc-project.com/vesc_fw_archive/res_config_all.rcc.zst";
 
-// The VESC Packages, with Update Archive. Without it packages can still be installed from files.
+// The VESC Packages, with Update Archive. A version of them is built in, by update_packages.sh, which has this address too.
 inline constexpr char packages[] = "https://vesc-project.com/vesc_pkg/vesc_pkg_all.rcc";
 
 // The documentation, the examples and the LispBM reference, with Update Documentation. A version of them is built in.

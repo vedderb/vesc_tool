@@ -46,6 +46,7 @@ if [ "${USE_LOCAL}" -eq 1 ]; then
     LOCAL_REPO_DIR="$(dirname "${SCRIPT_DIR}")"
     OUT_PREFIX="local"
     "${LOCAL_REPO_DIR}/update_documentation.sh"
+    "${LOCAL_REPO_DIR}/update_packages.sh"
     "${LOCAL_REPO_DIR}/update_android_openssl.sh"
     DOCKER_ARGS+=(-v "${LOCAL_REPO_DIR}:/workspace/vesc_tool")
     echo "Building VESC Tool for Android from local working tree (${LOCAL_REPO_DIR})..."
@@ -67,6 +68,7 @@ docker run "${DOCKER_ARGS[@]}" \
             git clone --depth 1 --branch "${BRANCH}" "${REPO_URL}" "$PROJECT_DIR"
             # Older branches do not have these
             if [ -f "$PROJECT_DIR/update_documentation.sh" ]; then "$PROJECT_DIR/update_documentation.sh"; fi
+            if [ -f "$PROJECT_DIR/update_packages.sh" ]; then "$PROJECT_DIR/update_packages.sh"; fi
             if [ -f "$PROJECT_DIR/update_android_openssl.sh" ]; then "$PROJECT_DIR/update_android_openssl.sh"; fi
         fi
 

@@ -117,6 +117,7 @@
 * The AppImage for Linux has OpenSSL and the X11 libraries that Qt needs, so that they do not have to be installed.
 * VESC Tool can be built without everything for language models with CONFIG += no_llm.
 * Added the command line option --installPackageArchive to test a locally built package archive, and a Refresh button on the VESC Packages page that loads it without a restart.
+* VESC Packages are built in, so that they are there without downloading the archive first.
 
 ---
 

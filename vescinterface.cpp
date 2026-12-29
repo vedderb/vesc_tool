@@ -41,6 +41,7 @@
 #include "vescinterface.h"
 #include "llm/llm.h"
 #include "fwarchive.h"
+#include "codeloader.h"
 #include "utility.h"
 #include "urls.h"
 #include "heatshrink/heatshrinkif.h"
@@ -4846,6 +4847,9 @@ bool VescInterface::removeCachedFile(QString path)
 
     if (fi.fileName() == "firmware") {
         emit FwArchive::instance()->changed();
+    } else if (fi.fileName() == "vesc_pkg_all.rcc") {
+        // The ones that are built in can be used again
+        CodeLoader::loadPackageArchiveResource();
     }
     emit cachedFileRemoved(fi.fileName());
 

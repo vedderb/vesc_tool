@@ -5326,6 +5326,14 @@ void VescInterface::updateFwRx(bool fwRx)
     bool change = mFwVersionReceived != fwRx;
     mFwVersionReceived = fwRx;
 
+    // Before fwRxChanged, as the UI would load the page of the previous device again
+    if (!mFwVersionReceived) {
+        mCustomConfigsLoaded = false;
+        mCustomConfigRxDone = false;
+        mQmlHwLoaded = false;
+        mQmlAppLoaded = false;
+    }
+
     if (fwRx) {
         stopBleReconnect();
     }
@@ -5335,13 +5343,6 @@ void VescInterface::updateFwRx(bool fwRx)
         }
 
         emit fwRxChanged(mFwVersionReceived, mCommands->isLimitedMode());
-    }
-
-    if (!mFwVersionReceived) {
-        mCustomConfigsLoaded = false;
-        mCustomConfigRxDone = false;
-        mQmlHwLoaded = false;
-        mQmlAppLoaded = false;
     }
 }
 

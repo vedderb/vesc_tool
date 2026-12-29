@@ -713,7 +713,7 @@ int main(int argc, char *argv[])
         }
 
         if (str == "--version") {
-            qDebug() << Utility::versionText();
+            QTextStream(stdout) << Utility::versionText() << "\n";
             return 0;
         }
 

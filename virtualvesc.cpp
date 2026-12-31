@@ -23,6 +23,7 @@
 #include "phoneimu.h"
 #include "lispBM/lispBM/include/lbm_bc_format.h"
 
+#include <QStorageInfo>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -300,6 +301,16 @@ void VirtualVesc::processPacket(QByteArray &data)
     if (fileCmd && mHwType == HW_TYPE_CUSTOM_MODULE) {
         processFileCmd(id, vb, reply);
         sendReply(reply);
+        // What is left asks for the space, which comes in a packet of its own
+        if (id == COMM_FILE_LIST && !vb.isEmpty() && !sdPath("").isEmpty()) {
+            const QStorageInfo info(sdPath(""));
+            VByteArray space;
+            space.vbAppendUint8(id);
+            space.vbAppendUint8(2);
+            space.vbAppendUint32(quint32(info.bytesAvailable() / 1024));
+            space.vbAppendUint32(quint32(info.bytesTotal() / 1024));
+            sendReply(space);
+        }
         return;
     }
 

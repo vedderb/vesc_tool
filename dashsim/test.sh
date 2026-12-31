@@ -519,6 +519,57 @@ run pageerror 2 'Problem: ReferenceError: nothere is not defined' --simDash 35b 
 (print 1)
 E
 
+# The browser for the files on a device: the logs that it suggests to remove, the ZIP file and an upload
+log() {
+    awk -v n="$1" -v v="$2" -v dt="${3:-1}" 'BEGIN {
+        print "kmh_vesc:Speed VESC:km/h:2:0:0;trip_vesc_abs:Trip:m:2:0:0;t_day:Time:s:3:0:1"
+        for (i = 0; i < n; i++) printf "0.00;%.2f;%.3f\n", i * v, i * dt % 86400
+    }'
+}
+mkdir -p "$T/files/log" "$T/up/sub"
+log 20 0 > "$T/files/log/log_1.csv"
+log 9000 0 > "$T/files/log/log_2.csv"
+log 9000 4 > "$T/files/log/log_3.csv"
+log 9000 0 9.602 > "$T/files/log/log_4.csv" # A day and some seconds
+log 20 0 > "$T/files/log/log_10.csv"
+head -c 100000 /dev/zero > "$T/big.bin"
+echo upload > "$T/up/sub/new.txt"
+cat > "$T/files.qml" << E
+import QtQuick
+import Vedder.vesc.devicefiles 1.0
+
+Item {
+    property int spaces: 0
+    property bool stop: false
+
+    DeviceFiles { id: device; commands: VescIf.commands() }
+
+    Connections {
+        target: VescIf.commands()
+        function onFileSpaceRx(freeKb, totalKb) { spaces += freeKb > 0 && freeKb < totalKb }
+        function onFileProgress() { if (stop) device.cancel() }
+    }
+
+    function test() {
+        var files = device.list("/")
+        var logs = device.standingLogs("/").map(l => l.path + (l.suggested ? "!" : "")).join(" ")
+        return [logs, device.downloadZip("/", files, "file://$T/files.zip"), device.upload(["file://$T/up"], "/"),
+                device.remove(["/log/log_1.csv"]), device.list("/log").length, device.list("/up/sub")[0].name].join(",")
+    }
+
+    function testCancel() {
+        stop = true
+        return device.upload(["file://$T/big.bin"], "/") + device.list("/").some(f => f.name === "big.bin")
+    }
+}
+E
+run files 0 '> /log/log_1.csv! /log/log_2.csv /log/log_4.csv /log/log_10.csv,,,,4,new.txt$
+> big.bin was not uploaded. Cancelledfalse$
+> spaces 4$' --simDash 35s --simFiles "$T/files" \
+    --loadQml "$T/files.qml" --simTime 4 --simDo "1.5:qml test()" --simDo "2.5:qml testCancel()" --simDo "3:qml 'spaces ' + spaces" << 'E'
+(print 1)
+E
+
 # A red picture with a green corner, in the size of each display
 for d in 35b 35s 16; do
     run "png$d" 0 'Saved' --simDash $d --simTime 3 --simDo "2.5:png $T/$d.png" << 'E'
@@ -532,6 +583,8 @@ for d in 35b 35s 16; do
 E
 done
 wait
+python3 -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); sys.exit(z.testzip() is not None or len(z.namelist()) != 5)' \
+    "$T/files.zip" || echo "BAD files.zip" > "$T/zip.bad"
 store 2 '1 500'
 wait
 # Starts from the image, as the code would read a 2

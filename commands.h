@@ -77,7 +77,7 @@ public:
     // How much of a file can be on the way at once, 1 to wait for the reply to each chunk
     void setFileWindow(int bytes);
 
-    Q_INVOKABLE QVariantList fileBlockList(QString path);
+    Q_INVOKABLE QVariantList fileBlockList(QString path, bool askSpace = false);
     Q_INVOKABLE QByteArray fileBlockRead(QString path);
     Q_INVOKABLE bool fileBlockWrite(QString path, QByteArray data);
     Q_INVOKABLE bool fileBlockMkdir(QString path);
@@ -159,6 +159,7 @@ signals:
     void lispStreamCodeRx(quint32 offset, qint16 res);
 
     void fileListRx(bool hasMore, QList<FILE_LIST_ENTRY> files);
+    void fileSpaceRx(quint32 freeKb, quint32 totalKb);
     void fileReadRx(qint32 offset, qint32 size, QByteArray data);
     void fileWriteRx(qint32 offset, bool ok);
     void fileMkdirRx(bool ok);
@@ -287,7 +288,7 @@ public slots:
     void setBleName(QString name);
     void setBlePin(QString pin);
 
-    void fileList(QString path, QString from);
+    void fileList(QString path, QString from, bool askSpace = false);
     void fileRead(QString path, qint32 offset);
     void fileWrite(QString path, qint32 offset, qint32 size, QByteArray data);
     void fileMkdir(QString path);

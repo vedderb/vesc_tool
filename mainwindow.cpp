@@ -22,6 +22,7 @@
 #include <QMessageBox>
 #include <QCheckBox>
 #include <QScrollBar>
+#include <QQmlContext>
 #include <QQuickWidget>
 #include <QDebug>
 #include <QInputDialog>
@@ -802,6 +803,7 @@ MainWindow::MainWindow(QWidget *parent) :
 
 MainWindow::~MainWindow()
 {
+    delete mDeviceFiles; // Before mVesc, which it uses
     // Save settings
     mSettings.setValue("version", mVersion);
     mSettings.setValue("introVersion", VT_INTRO_VERSION);
@@ -2604,6 +2606,27 @@ void MainWindow::on_actionParameterEditorAppconf_triggered()
 void MainWindow::on_actionPreferences_triggered()
 {
     Preferences::showWindow();
+}
+
+void MainWindow::on_actionDeviceFiles_triggered()
+{
+    // Kept when it is closed, as a transfer that is cancelled then still has to return to the QML code
+    if (!mDeviceFiles) {
+        mDeviceFiles = new QQuickView;
+        mDeviceFiles->setTitle(tr("Device Files"));
+        mDeviceFiles->setTransientParent(windowHandle());
+        mDeviceFiles->setResizeMode(QQuickView::SizeRootObjectToView);
+        Utility::sharpenQmlImages(mDeviceFiles->engine());
+        mDeviceFiles->rootContext()->setContextProperty("VescIf", mVesc);
+        mDeviceFiles->rootContext()->setContextProperty("Utility", new Utility(mDeviceFiles));
+        mDeviceFiles->setSource(QUrl("qrc:/res/qml/DeviceFilesPanel.qml"));
+        mDeviceFiles->setMinimumSize(QSize(400, 400));
+        mDeviceFiles->resize(800, 640);
+    }
+
+    mDeviceFiles->show();
+    mDeviceFiles->raise();
+    mDeviceFiles->requestActivate();
 }
 
 void MainWindow::on_actionMotorCalculator_triggered()

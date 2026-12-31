@@ -5,5 +5,6 @@
         <file>res/qml/WelcomeQmlPanel.qml</file>
         <file>res/qml/WelcomeStart.qml</file>
         <file>res/qml/BmsQmlPanel.qml</file>
+        <file>res/qml/DeviceFilesPanel.qml</file>
     </qresource>
 </RCC>

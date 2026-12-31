@@ -17,6 +17,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
     */
 
+#include "devicefiles.h"
 #include "mainwindow.h"
 #include "boardsetupwindow.h"
 #include "mobile/qmlui.h"
@@ -592,6 +593,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<TcpHub>("Vedder.vesc.tcphub", 1, 0, "TcpHub");
     qmlRegisterType<CodeLoader>("Vedder.vesc.codeloader", 1, 0, "CodeLoader");
     qmlRegisterType<QMiniMp3>("Vedder.vesc.qminimp3", 1, 0, "QMiniMp3");
+    qmlRegisterType<DeviceFiles>("Vedder.vesc.devicefiles", 1, 0, "DeviceFiles");
     qmlRegisterType<VirtualDisplay>("Vedder.vesc.virtualdisplay", 1, 0, "VirtualDisplay");
 #ifdef Q_OS_LINUX
     qmlRegisterType<SystemCommandExecutor>("Vedder.vesc.syscmd", 1, 0, "SysCmd");

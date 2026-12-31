@@ -1081,6 +1081,7 @@
      <string>Tools</string>
     </property>
     <addaction name="actionMotorCalculator"/>
+    <addaction name="actionDeviceFiles"/>
     <addaction name="actionLanguageModel"/>
    </widget>
    <widget class="QMenu" name="menuTools_2">
@@ -1520,6 +1521,14 @@ p, li { white-space: pre-wrap; }
    </property>
    <property name="toolTip">
     <string>Choose and set up the language model for the Lisp Assistant and the help</string>
+   </property>
+  </action>
+  <action name="actionDeviceFiles">
+   <property name="text">
+    <string>Device Files</string>
+   </property>
+   <property name="toolTip">
+    <string>Show the files on the memory card of the connected device</string>
    </property>
   </action>
   <action name="actionMotorCalculator">

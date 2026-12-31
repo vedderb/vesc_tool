@@ -223,6 +223,7 @@ SOURCES += main.cpp\
     digitalfiltering.cpp \
     setupwizardmotor.cpp \
     startupwizard.cpp \
+    devicefiles.cpp \
     docarchive.cpp \
     fwarchive.cpp \
     utility.cpp \
@@ -257,6 +258,7 @@ HEADERS  += mainwindow.h \
     digitalfiltering.h \
     setupwizardmotor.h \
     startupwizard.h \
+    devicefiles.h \
     docarchive.h \
     fwarchive.h \
     urls.h \

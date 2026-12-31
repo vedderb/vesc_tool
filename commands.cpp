@@ -1063,6 +1063,12 @@ void Commands::processPacket(QByteArray data)
 
     case COMM_FILE_LIST: {
         auto hasMore = vb.vbPopFrontInt8();
+        if (hasMore == 2) {
+            const quint32 freeKb = vb.vbPopFrontUint32();
+            emit fileSpaceRx(freeKb, vb.vbPopFrontUint32());
+            break;
+        }
+
         QList<FILE_LIST_ENTRY> files;
         while (vb.size() > 0) {
             FILE_LIST_ENTRY f;
@@ -2270,12 +2276,15 @@ void Commands::setBlePin(QString pin)
     emitData(vb);
 }
 
-void Commands::fileList(QString path, QString from)
+void Commands::fileList(QString path, QString from, bool askSpace)
 {
     VByteArray vb;
     vb.vbAppendUint8(COMM_FILE_LIST);
     vb.vbAppendString(path);
     vb.vbAppendString(from);
+    if (askSpace) {
+        vb.vbAppendUint8(1); // Firmware that does not know it ignores it
+    }
     emitData(vb);
 }
 
@@ -2416,7 +2425,7 @@ void Commands::setFileWindow(int bytes)
     mFileWindow = bytes;
 }
 
-QVariantList Commands::fileBlockList(QString path)
+QVariantList Commands::fileBlockList(QString path, bool askSpace)
 {
     mFileShouldCancel = false;
 
@@ -2443,12 +2452,12 @@ QVariantList Commands::fileBlockList(QString path)
         return qMakePair(res, more);
     };
 
-    auto waitResRetry = [waitRes,path,this](QList<FILE_LIST_ENTRY> &filesNow) {
+    auto waitResRetry = [waitRes,path,askSpace,this](QList<FILE_LIST_ENTRY> &filesNow) {
         QString from = "";
         if (!filesNow.isEmpty()) {
             from = filesNow.last().name;
         }
-        fileList(path, from);
+        fileList(path, from, askSpace && from.isEmpty());
         auto res = waitRes(filesNow);
         int retries = 3;
         while (!res.first && retries > 0) {

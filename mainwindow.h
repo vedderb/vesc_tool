@@ -30,6 +30,7 @@
 #include <QMap>
 #include "pollmanager.h"
 #include "vescinterface.h"
+#include <QQuickView>
 #include "widgets/pagelistitem.h"
 #include "widgets/canlistitem.h"
 #include "widgets/vtextbrowser.h"
@@ -169,6 +170,7 @@ private slots:
     void on_canList_currentRowChanged(int currentRow);
     void on_actionPreferences_triggered();
     void on_actionMotorCalculator_triggered();
+    void on_actionDeviceFiles_triggered();
     void on_actionLanguageModel_triggered();
     void on_actionRestartLispBM_triggered();
     void on_actionCachedFiles_triggered();
@@ -258,6 +260,7 @@ private:
     PageAppImu *mPageAppImu;
     PageLogAnalysis *mPageLogAnalysis;
     PageBms *mPageBms;
+    QQuickView *mDeviceFiles = nullptr;
     PageCustomConfig *mPageCustomConfig0;
     PageCustomConfig *mPageCustomConfig1;
     PageCustomConfig *mPageCustomConfig2;

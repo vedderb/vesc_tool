@@ -392,6 +392,21 @@ Item {
                             packageDialog.open()
                         }
                     }
+
+                    ImageButton {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 500
+                        Layout.preferredHeight: 62
+
+                        buttonText: "Device Files"
+                        hintText: qsTr("Logs and other files")
+                        locked: !connected
+                        imageSrc: "qrc" + Utility.getThemePath() + "icons/Open Folder-96.png"
+
+                        onClicked: {
+                            filesDialog.open()
+                        }
+                    }
                 }
 
                 Timer {
@@ -639,6 +654,18 @@ Item {
         header: PageHeader {
             title: firmwareDialog.title
             onCloseClicked: firmwareDialog.close()
+        }
+    }
+
+    SheetDialog {
+        id: filesDialog
+        title: metrics.phoneLandscape ? "" : qsTr("Device Files")
+        iconSource: "qrc" + Utility.getThemePath() + "icons/Open Folder-96.png"
+        fullHeight: true
+        sheetWidth: Math.min(parentWidth, metrics.tablet ? 1000 : 640)
+
+        DeviceFileBrowser {
+            anchors.fill: parent
         }
     }
 

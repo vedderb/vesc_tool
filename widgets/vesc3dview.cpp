@@ -147,7 +147,7 @@ void Vesc3DView::initializeGL()
             "    logo *= step(abs(texc.x - 0.5), 0.5) * step(abs(texc.y - 0.5), 0.5);\n"
             "    mediump vec3 norm = normalize(n);\n"
             "    mediump float d = dot(norm, normalize(vec3(-0.35, 0.75, 0.55)));\n"
-            "    mediump float k = d > 0.55 ? 1.0 : (d > 0.1 ? 0.8 : 0.62);\n"
+            "    mediump float k = mix(0.62, 1.0, smoothstep(-0.3, 0.8, d));\n"
             "    mediump float rim = 1.0 - abs(norm.z);\n"
             "    mediump vec3 col = (c * (1.0 - logo.a) + logo.rgb) * k + 0.05 * k * k + 0.09 * rim * rim * rim;\n"
             "    gl_FragColor = outline.x > 0.0 ? vec4(0.02, 0.02, 0.025, 1.0) : vec4(col, 1.0);\n"

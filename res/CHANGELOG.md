@@ -33,7 +33,7 @@
 * Restyled package store in the mobile UI.
 * Mobile UI keeps the selected page when switching device.
 * Redesigned PPM and ADC mapping in the mobile UI with a live input bar, the captured range and the mapped output.
-* IMU view in VESC Tool and the mobile UI uses the VESC Maxim 3D model.
+* IMU view in VESC Tool and the mobile UI uses a 3D model of a paper plane.
 * Virtual VESC to try VESC Tool without hardware. It simulates a full vehicle with CAN devices, BMS and LispBM, adjustable on a Sim page. Connect to it from the Virtual VESC tab of the Connection page, or with Connect Virtual VESC in the menu of the mobile connect screen.
 * Simulated Dash35B, Dash35S and Dash16 in the Virtual VESC, which run their packages without changes, with the buttons and the picture on the Sim page or in a window. They have the memory of the real displays and about their speed, and tell when code uses too much memory or is too slow. With the arrow at the Upload button of the LispBM page the open file runs on one of them with one click, also without a connection, and the REPL is for that display then. With --simDash they run on the command line, to develop and test packages without a display.
 * More reliable config reads and writes when switching CAN devices.

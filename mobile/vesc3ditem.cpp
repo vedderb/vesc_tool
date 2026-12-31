@@ -32,11 +32,14 @@ Vesc3dItem::Vesc3dItem(QQuickItem *parent) : QQuickPaintedItem(parent)
 
 void Vesc3dItem::setRotation(double roll, double pitch, double yaw)
 {
-    if(abs(roll - mRoll) > 0.005 || abs(pitch - mPitch) > 0.005 ||  abs(yaw - mYaw) > 0.005) {
+    if (mLastCornerImg.isNull() || mVesc3d.size() != viewSize() ||
+            abs(roll - mRoll) > 0.005 || abs(pitch - mPitch) > 0.005 || abs(yaw - mYaw) > 0.005) {
         mVesc3d.setRollPitchYaw(roll * 180.0 / M_PI, pitch * 180.0 / M_PI, yaw * 180.0 / M_PI);
-        updateImage();
-        update();
-        mRoll = roll; mPitch = pitch; mYaw = yaw;
+        // Only remember the angles once they are drawn, so that the next call tries again
+        if (updateImage()) {
+            mRoll = roll; mPitch = pitch; mYaw = yaw;
+            update();
+        }
     }
 }
 
@@ -55,17 +58,29 @@ void Vesc3dItem::paint(QPainter *painter)
     }
 }
 
-void Vesc3dItem::updateImage()
+// The item is sized in pixels, the widget applies the device pixel ratio itself
+QSize Vesc3dItem::viewSize() const
 {
-    if (qApp->applicationState() == Qt::ApplicationState::ApplicationActive) {
-        // The item is sized in pixels, the widget applies the device pixel ratio itself
-        QSize s = (size() / qApp->devicePixelRatio()).toSize();
+    return (size() / qApp->devicePixelRatio()).toSize();
+}
 
-        if (mVesc3d.size() != s) {
-            mVesc3d.resize(s);
-            mVesc3d.render(&mLastCornerImg, QPoint(), QRegion(), QWidget::RenderFlags());
-        }
+// Returns false when nothing was drawn
+bool Vesc3dItem::updateImage()
+{
+    QSize s = viewSize();
 
-        mLastCornerImg = mVesc3d.grabFramebuffer();
+    if (qApp->applicationState() != Qt::ApplicationState::ApplicationActive || s.isEmpty()) {
+        return false;
     }
+
+    if (mVesc3d.size() != s) {
+        mVesc3d.resize(s);
+        // The widget is never shown, only rendering it applies the new size. This needs a valid
+        // target.
+        QImage unused(1, 1, QImage::Format_ARGB32_Premultiplied);
+        mVesc3d.render(&unused, QPoint(), QRegion(), QWidget::RenderFlags());
+    }
+
+    mLastCornerImg = mVesc3d.grabFramebuffer();
+    return !mLastCornerImg.isNull();
 }

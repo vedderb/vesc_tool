@@ -107,6 +107,8 @@ public:
     static VirtualVesc *withDash();
     bool isRunning() const { return mSimTimer->isActive(); }
     bool isConnected() const { return mConnected; } // VESC Tool talks to it. It can also run without that.
+    int gnss() const { return mPlant->gnss; } // VirtualPlant::Gnss
+    QString route() const { return QFile::exists(mRoute) ? "file" : mRoute; }
     bool simCmd(const QString &cmd); // A sim terminal command. Returns false when the simulation does not run.
 
     // Stores Lisp code as packed by the CodeLoader on a device and starts it. A canId of -1 is the main VESC.
@@ -133,6 +135,7 @@ private:
 
     void processPacket(QByteArray &data);
     void terminalCmd(const QString &cmd);
+    QByteArray readLog(const QString &name) const;
     void sendReply(const VByteArray &vb);
     VirtualVesc *root() { return mMain ? mMain : this; }
     void sendLater(int ms, const VByteArray &vb);
@@ -189,6 +192,7 @@ private:
     void dashSaveConf();
     void dashSaveFlash();
     bool dashCmd(const QStringList &args);
+    void dashGnss();
     void dashNote(const QString &str);
 
     Packet *mPacket;
@@ -243,6 +247,7 @@ private:
     QList<VirtualVesc*> mCanNodes;
     bool mCanOn;
     bool mBmsOn;
+    QString mRoute; // The name of its log
     // Main VESC: what the status messages of each CAN ID had when they were sent the last time, with that time as age1
     // to age6. It stays when nothing is sent any more, as in the firmware.
     QMap<int, QHash<QString, double>> mCanRx;

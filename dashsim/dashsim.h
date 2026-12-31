@@ -55,6 +55,7 @@ public:
         int width, height;      // The part of the picture that is visible
         int buttons;
         bool lever;             // Throttle lever
+        bool gnss;              // Has a receiver
         double mhz;
     };
 
@@ -128,7 +129,7 @@ public:
     // Where /sdcard/... is on this computer. Empty when the card is not mounted and for paths that leave the folder.
     std::filesystem::path filePath(const std::string &path) const;
     // Position with the speed in m/s and the heading in degrees that it moves with, or no fix
-    void setGnss(double lat, double lon, double speed, double heading);
+    void setGnss(double lat, double lon, double speed, double heading, double height, double hdop);
     void gnssOff();
 
     // The picture in RGB888 of the size in Info. Returns false when it is the same as at frame.
@@ -269,7 +270,7 @@ private:
     std::unique_ptr<File> mOpen[5]; // The firmware can open as many
     std::map<int, Dir> mDirs;
 
-    struct Gnss { bool fix = false; double lat = 0.0, lon = 0.0, speed = 0.0, heading = 0.0, time = 0.0; };
+    struct Gnss { bool fix = false; double lat = 0.0, lon = 0.0, speed = 0.0, heading = 0.0, height = 0.0, hdop = 0.0, time = 0.0; };
     std::mutex mGnssLock;
     Gnss mGnss;
 

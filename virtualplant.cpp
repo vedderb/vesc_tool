@@ -20,6 +20,7 @@
 #include "virtualplant.h"
 #include "datatypes.h"
 
+#include <QRandomGenerator>
 #include <cmath>
 
 const QVector<VirtualPlant::Param> VirtualPlant::params = {
@@ -49,12 +50,15 @@ const QVector<VirtualPlant::Param> VirtualPlant::outputs = {
     {"soc", "%", 1e-2, 0.0, 0.0, 100.0, 0, &VirtualPlant::soc},
     {"lat", "deg", 1.0, 0.0, -85.0, 85.0, 6, &VirtualPlant::lat},
     {"lon", "deg", 1.0, 0.0, -180.0, 180.0, 6, &VirtualPlant::lon},
+    {"altitude", "m", 1.0, 0.0, -500.0, 9000.0, 0, &VirtualPlant::alt},
+    {"accuracy", "m", 1.0, 0.0, 0.0, 400.0, 1, &VirtualPlant::gnssAcc},
 };
 
 namespace {
 // The outputs in the logs of LogUI and the displays, and the fault
 const QStringList LOG_COLUMNS = {"kmh_vesc", "Current", "Current In", "Duty", "Input Voltage", "Temp Fet", "Temp Motor",
-                                 "Batt", "gnss_lat", "gnss_lon", "fault"};
+                                 "Batt", "gnss_lat", "gnss_lon", "gnss_alt", "gnss_h_acc", "fault"};
+const int LAT = 8, LON = 9; // In the outputs
 
 // Forward rotation goes through the hall states 1, 3, 2, 6, 4, 5. Angles are
 // in the firmware format, where 200 is one electrical revolution.
@@ -67,6 +71,9 @@ const double AIR_DENSITY = 1.2;
 const double AMBIENT = 22.0;
 const double GNSS_LAT = 57.7089;
 const double GNSS_LON = 11.9746;
+const double GNSS_ALT = 12.0;
+const double GNSS_ACC = 3.6;
+const double M_PER_DEG = 111320.0;
 
 // Control type tables: current, duty or rpm, and what happens below 0:
 // clamp, reverse or brake. Same order as ppm_control_type in the firmware
@@ -107,6 +114,11 @@ double mapRange(double value, double start, double center, double end, bool useC
     return qBound(useCenter ? -1.0 : 0.0, std::isfinite(res) ? res : 0.0, 1.0);
 }
 
+double eastPerDeg(double lat)
+{
+    return M_PER_DEG * cos(lat * M_PI / 180.0);
+}
+
 double cellOcv(double soc)
 {
     return 3.0 + 1.2 * pow(qBound(0.0, soc, 1.0), 0.6);
@@ -123,13 +135,16 @@ VirtualPlant::VirtualPlant(ConfigParams *mcConf, ConfigParams *appConf) :
     resetParams();
 
     timeS = speed = erpm = id = iq = vd = vq = duty = iIn = 0.0;
-    angleE = accel = slope = heading = throttle = 0.0;
+    angleE = accel = slope = heading = turnRate = throttle = 0.0;
     ah = ahCharged = wh = whCharged = tacho = tachoAbs = dist = distAbs = 0.0;
     odometer = 1234567.0;
     tempFet = AMBIENT + 3.0;
     tempMotor = AMBIENT + 1.0;
     lat = GNSS_LAT;
     lon = GNSS_LON;
+    alt = GNSS_ALT;
+    gnssAcc = GNSS_ACC;
+    gnssAge = 0.1;
     vBus = packCells * cellOcv(soc);
     mVBusFilt = vBus;
     resetStats();
@@ -162,6 +177,9 @@ void VirtualPlant::resetParams()
     mLogNow.fill(NAN, LOG_COLUMNS.size());
     moved = mVBusForced = false;
     course = 0.0;
+    mRoute.clear();
+    gnss = GNSS_GOOD;
+    mGnssErrTime = -1.0;
     for (const auto &p: params) {
         this->*p.value = p.def * p.scale;
     }
@@ -486,13 +504,12 @@ void VirtualPlant::playStep(double dt)
         mLogTime = 0.0;
         mLogRow = -1;
     }
-    const int posInd = outputs.size() - 2;
     while (mLogRow + 1 < mLog.size() && mLog.at(mLogRow + 1).first() <= mLogTime) {
         const auto &row = mLog.at(++mLogRow);
-        const double latNew = row.at(posInd + 1), lonNew = row.at(posInd + 2);
+        const double latNew = row.at(LAT + 1), lonNew = row.at(LON + 1);
         if (std::isfinite(latNew) && std::isfinite(lonNew)) {
-            const double north = latNew - mLogNow.at(posInd);
-            const double east = (lonNew - mLogNow.at(posInd + 1)) * cos(latNew * M_PI / 180.0);
+            const double north = latNew - mLogNow.at(LAT);
+            const double east = (lonNew - mLogNow.at(LON)) * cos(latNew * M_PI / 180.0);
             course = hypot(north, east) > 1e-6 ? atan2(east, north) * 180.0 / M_PI : course;
             moved = true;
         }
@@ -503,8 +520,106 @@ void VirtualPlant::playStep(double dt)
     fault = std::isfinite(mLogNow.last()) ? int(mLogNow.last()) : fault;
 }
 
+void VirtualPlant::addRoutePoint(double latNew, double lonNew, double altNew, double spacing)
+{
+    RoutePoint p = {0.0, latNew, lonNew, altNew, 0.0};
+    if (!mRoute.isEmpty()) {
+        const RoutePoint &last = mRoute.last();
+        const double north = (latNew - last.lat) * M_PER_DEG;
+        const double east = (lonNew - last.lon) * eastPerDeg(latNew);
+        const double dist = hypot(north, east);
+        if (dist < spacing) {
+            return;
+        }
+        p.dist = last.dist + dist;
+        p.course = atan2(east, north) * 180.0 / M_PI;
+    }
+    mRoute.append(p);
+}
+
+int VirtualPlant::setRoute(const QByteArray &csv)
+{
+    const QStringList lines = QString::fromUtf8(csv).split('\n', Qt::SkipEmptyParts);
+    QStringList names;
+    for (const QString &column: lines.value(0).split(';')) {
+        names.append(column.section(':', 0, 0).trimmed());
+    }
+    const int latInd = names.indexOf("gnss_lat"), lonInd = names.indexOf("gnss_lon"), altInd = names.indexOf("gnss_alt");
+
+    const auto before = std::exchange(mRoute, {});
+    for (int i = 1;latInd >= 0 && lonInd >= 0 && i < lines.size();i++) {
+        const QStringList values = lines.at(i).split(';');
+        bool latOk = false, lonOk = false, altOk = false;
+        const double latNew = values.value(latInd).toDouble(&latOk), lonNew = values.value(lonInd).toDouble(&lonOk);
+        const double altNew = values.value(altInd).toDouble(&altOk);
+        // Without a position it is 0. The spacing leaves out the noise when standing still.
+        if (latOk && lonOk && (latNew != 0.0 || lonNew != 0.0)) {
+            addRoutePoint(latNew, lonNew, altOk ? altNew : GNSS_ALT, 10.0);
+        }
+    }
+
+    const int points = mRoute.size();
+    if (points < 2) {
+        mRoute = before;
+    } else {
+        startRoute();
+    }
+    return points < 2 ? 0 : points;
+}
+
+void VirtualPlant::startRoute()
+{
+    const RoutePoint first = mRoute.first(), last = mRoute.last();
+    mRouteLoop = mRoute.size() > 3 && hypot((last.lat - first.lat) * M_PER_DEG, (last.lon - first.lon) * eastPerDeg(first.lat)) < 30.0;
+    if (mRouteLoop) {
+        addRoutePoint(first.lat, first.lon, first.alt, 0.1);
+    }
+    mRouteDist = 0.0;
+    heading = (90.0 - mRoute.at(1).course) * M_PI / 180.0;
+}
+
+void VirtualPlant::routeStep(double distStep)
+{
+    const double length = mRoute.last().dist, cycle = mRouteLoop ? length : 2.0 * length;
+    mRouteDist = fmod(mRouteDist + distStep + cycle, cycle);
+    const bool back = mRouteDist > length;
+    const double dist = back ? cycle - mRouteDist : mRouteDist;
+
+    const auto to = std::upper_bound(mRoute.begin() + 1, mRoute.end() - 1, dist,
+                                     [](double d, const RoutePoint &p) { return d < p.dist; });
+    const auto from = to - 1;
+    const double part = (dist - from->dist) / (to->dist - from->dist);
+    lat = from->lat + part * (to->lat - from->lat);
+    lon = from->lon + part * (to->lon - from->lon);
+    alt = from->alt + part * (to->alt - from->alt);
+    course = to->course + (back ? 180.0 : 0.0);
+}
+
+// The position jumps every second, as between houses
+void VirtualPlant::gnssError()
+{
+    if (timeS >= mGnssErrTime) {
+        auto error = []() { return (QRandomGenerator::global()->generateDouble() - 0.5) * 50.0; };
+        mGnssErrTime = timeS + 1.0;
+        mGnssErrNorth = error();
+        mGnssErrEast = error();
+    }
+    lat += mGnssErrNorth / M_PER_DEG;
+    lon += mGnssErrEast / eastPerDeg(lat);
+    gnssAcc = qMax(gnssAcc, 25.0);
+}
+
 void VirtualPlant::step(double dt)
 {
+    if (mRoute.isEmpty()) {
+        for (int i = 0;i < 60;i++) {
+            const double a = i / 60.0 * 2.0 * M_PI;
+            addRoutePoint(GNSS_LAT + 150.0 * sin(a) / M_PER_DEG, GNSS_LON + 150.0 * cos(a) / eastPerDeg(GNSS_LAT), GNSS_ALT, 0.0);
+        }
+        startRoute();
+    }
+
+    const double speedLast = speed; // Before the ride changes a forced one
     timeS += dt;
     mControlAgeS += dt;
     appDisabledS -= dt;
@@ -653,14 +768,30 @@ void VirtualPlant::step(double dt)
     tempMotor += dt * (1.5 * motorR * (id * id + iq * iq) - (tempMotor - AMBIENT) / 1.2) / 200.0;
     tempFet += dt * (1.5 * 0.003 * (id * id + iq * iq) + 1.5 - (tempFet - AMBIENT) / 1.5) / 80.0;
 
-    // GNSS and IMU: the vehicle drives in a circle
-    heading = fmod(heading + speed * dt / gnssRadius, 2.0 * M_PI);
-    lat = GNSS_LAT + gnssRadius * (1.0 - cos(heading)) / 111320.0;
-    lon = GNSS_LON + gnssRadius * sin(heading) / (111320.0 * cos(GNSS_LAT * M_PI / 180.0));
+    const double latLast = lat, lonLast = lon, altLast = alt;
+    gnssAcc = GNSS_ACC;
+    if (!std::isfinite(mLogNow.at(LAT)) || !std::isfinite(mLogNow.at(LON))) {
+        routeStep(speedLast * dt);
+    }
 
     playStep(dt);
     for (int i = 0;i < outputs.size();i++) {
         setOutput(i, std::isfinite(forced.at(i)) ? forced.at(i) : mLogNow.at(i));
+    }
+
+    // Turns within some meters, and not with more than 4 m/s^2 to the side
+    const double turn = remainder((90.0 - course) * M_PI / 180.0 - heading, 2.0 * M_PI);
+    const double turnMax = 4.0 / qMax(fabs(speed), 0.1);
+    turnRate = qBound(-turnMax, turn * fabs(speed) / 8.0, turnMax);
+    heading = fmod(heading + turnRate * dt, 2.0 * M_PI);
+
+    gnssAge = gnss == GNSS_OFF ? gnssAge + dt : 0.1;
+    if (gnss == GNSS_POOR) {
+        gnssError();
+    } else if (gnss == GNSS_OFF) {
+        lat = latLast;
+        lon = lonLast;
+        alt = altLast;
     }
 
     // Statistics like update_stats in the firmware, for the whole vehicle

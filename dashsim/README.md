@@ -54,8 +54,10 @@ The Sim page and the `sim` commands in the VESC Terminal change what the vehicle
 
 | Command | Description |
 | --- | --- |
-| `sim force temp_motor 130` | Replace a value: `speed`, `current`, `current_in`, `duty`, `voltage`, `temp_fet`, `temp_motor`, `soc`, `lat` or `lon`. `off` as the value ends it, and `sim force off` ends all of them. |
+| `sim force temp_motor 130` | Replace a value: `speed`, `current`, `current_in`, `duty`, `voltage`, `temp_fet`, `temp_motor`, `soc`, `lat`, `lon`, `altitude` or `accuracy`. `off` as the value ends it, and `sim force off` ends all of them. |
 | `sim play ride.csv` | Replace them with a recorded log over and over, or with one of the example logs `city_ride`, `hill_climb` and `low_battery`. `sim play off` ends it. |
+| `sim route ride.csv` | Drive along the positions of a log, or of one of the example logs, `city_ride` without it. The speed is the one of the ride, so the throttle and the scenario work. At the end it goes back the same way, or around again when the log is a round trip. |
+| `sim gnss poor` | How good the position is: `good`, `poor` with jumps of up to 25 m and a high HDOP, or `off` for no signal. It is also in the window of the Dash35S, as the route is. |
 | `sim set charge 8` | Charge with 8 A |
 | `sim bms off` | A vehicle without BMS |
 | `sim can off` | The CAN-bus is lost |
@@ -65,7 +67,7 @@ The Sim page and the `sim` commands in the VESC Terminal change what the vehicle
 
 ## Check
 
-**Check** at a display runs its code in all these situations, at the same time and without changing what the display stores: every button in every way, no Dash ESC package, WiFi and BLE on, a CAN-bus that is lost, a display that starts before the ESC, no BMS, a restart, charging, and values at their limits. It takes about a minute and shows a picture of the end of each one with what went wrong. It is not there on phones.
+**Check** at a display runs its code in all these situations, at the same time and without changing what the display stores: every button in every way, no Dash ESC package, WiFi and BLE on, a CAN-bus that is lost, a display that starts before the ESC, a poor or lost GNSS signal, no BMS, a restart, charging, and values at their limits. It takes about a minute and shows a picture of the end of each one with what went wrong. It is not there on phones.
 
 ## On the command line
 
@@ -99,7 +101,8 @@ The actions for `--simDo`:
 | --- | --- |
 | `press 3 0.2` | Press button 3 for 0.2 seconds. 0 to 3 are M, -, + and PWR. |
 | `png file.png` | Save the picture, at full brightness |
-| `gnss 59.33 18.07 15 90` | Set the GNSS position. With a speed in m/s and a heading in degrees it moves on from there. `gnss off` loses the position. |
+| `gnss poor` | The same as `sim gnss`: `good`, `poor` or `off` |
+| `gnss 59.33 18.07 15 90` | Set the position of the display instead of the one on the route. With a speed in m/s and a heading in degrees it moves on from there. `gnss good` goes back to the route. |
 | `load file` | Replace the code, a LispBM file with its imports or a `.vescpkg` |
 | `lisp (+ 1 2)` | Run an expression on the display, as in the REPL |
 | `sim button 0 double` | A terminal command of the simulation, here two presses of button 0. `help` in the VESC Terminal lists them. |
@@ -170,7 +173,7 @@ The display runs the same LispBM as the firmware, compiled for its chip, on a si
 - **Speed and distance of an ESC:** `canget-speed` and `canget-dist` give the ERPM and the tachometer value on a display, as in its firmware, and not m/s and meters. The report has a note when code uses them.
 - **Logs:** only on the memory card of the Dash35S, with `-2` as the CAN ID. Logs on other devices and in VESC Tool are not recorded.
 - **Files:** about as fast as assumed for the memory card, which is not measured. Names with different case are different files when they are so on this computer, but not on the display. `(f-rm "")` is refused, on the display it erases everything.
-- **GNSS:** the position is always good, with the time of this computer.
+- **GNSS:** the Dash35S has the position of the vehicle, with the time of this computer. The other displays have no receiver, and only get the positions of a log that is played and those from `gnss`.
 - **Backlight, CAN-bus, EEPROM and flash** work as on the display. An image from `image-save` starts after a reboot.
 - **Not simulated:** WiFi, BLE and TCP functions, sleep modes and native libraries. These functions return nil, and the report has a note with their names.
 - The colors are those that the code sends, a real display looks a bit different.

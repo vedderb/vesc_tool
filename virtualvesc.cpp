@@ -530,14 +530,14 @@ void VirtualVesc::processPacket(QByteArray &data)
     case COMM_GET_IMU_DATA: {
         // Angles as in the firmware: roll positive with the left side down,
         // pitch negative nose up and yaw clockwise. The model leans in the
-        // turn of the circle and pitches with slope and acceleration.
-        double latAcc = p->speed * p->speed / VirtualPlant::gnssRadius;
+        // turns and pitches with slope and acceleration.
+        double latAcc = p->speed * p->turnRate;
         double roll = atan(latAcc / 9.81);
         double pitch = -(p->slope + 0.02 * p->accel);
         double yaw = -p->heading;
         auto noise = []() { return (QRandomGenerator::global()->generateDouble() - 0.5) * 0.2; };
         double acc[3] = {p->accel / 9.81, latAcc / 9.81, 1.0};
-        double gyro[3] = {noise(), noise(), p->speed / VirtualPlant::gnssRadius * 180.0 / M_PI + noise()};
+        double gyro[3] = {noise(), noise(), p->turnRate * 180.0 / M_PI + noise()};
         double mag[3] = {cos(p->heading), -sin(p->heading), 0.4};
         // Gravity as the IMU reads it, which gives roll and pitch below
         double g[3] = {-sin(pitch), -sin(roll) * cos(pitch), cos(roll) * cos(pitch)};
@@ -641,14 +641,14 @@ void VirtualVesc::processPacket(QByteArray &data)
         reply.vbAppendUint32(mask);
         if (mask & (1 << 0)) { reply.vbAppendDouble64(p->lat, 1e16); }
         if (mask & (1 << 1)) { reply.vbAppendDouble64(p->lon, 1e16); }
-        if (mask & (1 << 2)) { reply.vbAppendDouble32Auto(12.0); } // Height
+        if (mask & (1 << 2)) { reply.vbAppendDouble32Auto(p->alt); }
         if (mask & (1 << 3)) { reply.vbAppendDouble32Auto(fabs(p->speed)); }
-        if (mask & (1 << 4)) { reply.vbAppendDouble32Auto(0.9); } // HDOP
+        if (mask & (1 << 4)) { reply.vbAppendDouble32Auto(p->hdop()); }
         if (mask & (1 << 5)) { reply.vbAppendInt32(now.time().msecsSinceStartOfDay()); }
         if (mask & (1 << 6)) { reply.vbAppendInt16(now.date().year() - 2000); }
         if (mask & (1 << 7)) { reply.vbAppendUint8(now.date().month()); }
         if (mask & (1 << 8)) { reply.vbAppendUint8(now.date().day()); }
-        if (mask & (1 << 9)) { reply.vbAppendDouble32Auto(0.1); } // Age
+        if (mask & (1 << 9)) { reply.vbAppendDouble32Auto(p->gnssAge); }
         sendReply(reply);
     } break;
 
@@ -1019,11 +1019,12 @@ void VirtualVesc::simStep()
     QMutexLocker locker(&mLock);
     int faultLast = mPlant->fault;
     double currentLast = mPlant->iMotor();
-    mPlant->step(mSimTimer->interval() / 1000.0);
-    if (mPlant->moved) {
-        dashCmd({"sim", "gnss", QString::number(mPlant->lat, 'f', 7), QString::number(mPlant->lon, 'f', 7),
-                 QString::number(mPlant->speed), QString::number(mPlant->course)});
+    if (!mPlant->hasRoute()) {
+        mRoute = "city_ride";
+        mPlant->setRoute(readLog(mRoute));
     }
+    mPlant->step(mSimTimer->interval() / 1000.0);
+    dashGnss();
     lispMock();
     mSimSteps++;
     canSend();
@@ -1051,6 +1052,13 @@ void VirtualVesc::simStep()
     }
 }
 
+// A file or an example log of the documentation
+QByteArray VirtualVesc::readLog(const QString &name) const
+{
+    QFile file(QFile::exists(name) ? name : "documentation:examples/logs/" + name + ".csv");
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
 void VirtualVesc::terminalCmd(const QString &cmd)
 {
     VirtualVesc *root = this->root();
@@ -1059,6 +1067,7 @@ void VirtualVesc::terminalCmd(const QString &cmd)
     QString sub = args.value(1);
     QString val = args.value(2);
     const QStringList scenarios = {"cruise", "hill", "stopgo", "idle"};
+    const QStringList gnssNames = {"good", "poor", "off", "manual"};
 
     print(QString("-> %1 \n").arg(cmd));
 
@@ -1082,13 +1091,15 @@ void VirtualVesc::terminalCmd(const QString &cmd)
               "sim cell [cell] [voltage | off]\n  Override the voltage of a cell, starting at 1\n"
               "sim can [on | off]\n  Connect or disconnect the CAN-bus\n"
               "sim bms [on | off]\n  The same for only the BMS\n"
-              "sim force [name] [value | off]\n  Replace a value of the vehicle: speed, current, current_in, duty, voltage, temp_fet, temp_motor, soc, lat or lon. sim force off ends it for all.\n"
+              "sim force [name] [value | off]\n  Replace a value of the vehicle: speed, current, current_in, duty, voltage, temp_fet, temp_motor, soc, lat, lon, altitude or accuracy. sim force off ends it for all.\n"
               "sim play [file | city_ride | hill_climb | low_battery | off]\n  Replace them with a log, such as an example of the documentation\n"
+              "sim route [file | city_ride | hill_climb | low_battery]\n  Drive along the positions of a log, with the speed of the ride\n"
+              "sim gnss [good | poor | off]\n  How good the position is\n"
               "sim imu [phone | model]\n  Report the IMU of the phone (mobile only) or of the model\n"
               "sim dash [35b | 35s | 16] [new]\n  Select the display on the CAN-bus. new starts it with the settings of a new display\n"
               "sim button [0 - 3] [on | off | double | long]\n  Press or release a button of the display, or press it twice or for a long time. 0 to 3 are M, -, + and PWR.\n"
               "sim lever [0 - 100]\n  Move the throttle lever of the Dash16\n"
-              "sim gnss [latitude] [longitude] [speed] [heading]\n  Position of the display with the speed in m/s and the heading in degrees that it moves with, off for no position\n"
+              "sim gnss [latitude] [longitude] [speed] [heading]\n  Position of the display with the speed in m/s and the heading in degrees that it moves with, instead of the route\n"
               "sim report [reset]\n  Processor load and memory use of the display, reset forgets the highest values\n"
               "sim set [name] [value]\n  Change the motor, battery or vehicle, see sim get\n"
               "sim get\n  Print name, value, unit, min, max and decimals of all values\n"
@@ -1135,6 +1146,8 @@ void VirtualVesc::terminalCmd(const QString &cmd)
                    val.toInt() <= p->cellOverride.size() &&
                    (args.at(3) == "off" || (ok && number >= 0.0 && number <= 5.0))) {
             p->cellOverride[val.toInt() - 1] = args.at(3) == "off" ? NAN : number;
+        } else if (sub == "gnss" && val != "manual" && gnssNames.contains(val)) {
+            p->gnss = VirtualPlant::Gnss(gnssNames.indexOf(val));
         } else if (dashCmd(args)) {
             return;
         } else if (sub == "can" && (val == "on" || val == "off")) {
@@ -1150,11 +1163,25 @@ void VirtualVesc::terminalCmd(const QString &cmd)
             p->play("");
         } else if (sub == "play" && !val.isEmpty()) {
             const QString name = cmd.section(' ', 2, -1, QString::SectionSkipEmpty);
-            QFile file(QFile::exists(name) ? name : "documentation:examples/logs/" + name + ".csv");
-            const int columns = file.open(QIODevice::ReadOnly) ? p->play(file.readAll()) : -1;
+            const QByteArray log = readLog(name);
+            const int columns = log.isEmpty() ? -1 : p->play(log);
+            if (p->gnss == VirtualPlant::GNSS_MANUAL) {
+                p->gnss = VirtualPlant::GNSS_GOOD;
+            }
             print(columns < 0 ? tr("Could not read %1").arg(name) :
                   (columns == 0 ? tr("The log has no values of the vehicle") : tr("Plays %1 over and over").arg(name)));
             return;
+        } else if (sub == "route" && !val.isEmpty()) {
+            const QString name = cmd.section(' ', 2, -1, QString::SectionSkipEmpty);
+            const QByteArray log = readLog(name);
+            if (log.isEmpty() || p->setRoute(log) == 0) {
+                print(log.isEmpty() ? tr("Could not read %1").arg(name) : tr("The log has no positions"));
+                return;
+            }
+            root->mRoute = name;
+            if (p->gnss == VirtualPlant::GNSS_MANUAL) {
+                p->gnss = VirtualPlant::GNSS_GOOD;
+            }
         } else if (sub == "imu" && ((val == "phone" && PhoneImu::available()) || val == "model")) {
             root->mPhoneImu = val == "phone";
             PhoneImu::setActive(root->mPhoneImu);
@@ -1179,6 +1206,8 @@ void VirtualVesc::terminalCmd(const QString &cmd)
             print(QString("can %1").arg(root->mCanOn ? "on" : "off"));
             print(QString("bms %1").arg(root->mBmsOn ? "on" : "off"));
             print(QString("play %1").arg(p->isPlaying() ? "on" : "off"));
+            print("route " + root->route());
+            print("gnss " + gnssNames.at(p->gnss));
             print(QString("imu %1").arg(!PhoneImu::available() ? "none" : (root->mPhoneImu ? "phone" : "model")));
             if (!dashId().isEmpty()) {
                 print("dash " + dashId());

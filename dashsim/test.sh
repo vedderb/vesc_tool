@@ -290,6 +290,35 @@ run play 0 '\(log 70 20\)
 (show)
 E
 
+# The position follows the ride along a route, and the signal gets worse and is lost
+cat > "$T/route.csv" << 'E'
+gnss_lat:Latitude:deg:7:0:0;gnss_lon:Longitude:deg:7:0:0;gnss_alt:Altitude:m:2:0:0;
+0;0;0;
+59.0;18.0;100;
+59.1;18.0;5100;
+E
+run route 0 '\(stopped t t t\)
+\(north t t t\)
+\(poor t t\)
+\(lost t\)
+\(good t t\)' --simDash 35s --simTime 11 --simDo "0:sim route $T/route.csv" --simDo "0:sim force speed 0" \
+    --simDo "1.5:sim force speed 72" --simDo "5:gnss poor" --simDo "7:gnss off" --simDo "9:gnss good" << 'E'
+(defun lat () (ix (gnss-lat-lon) 0))
+(sleep 1)
+(print (list 'stopped (= (lat) 59.0f64) (= (gnss-speed) 0) (= (gnss-height) 100)))
+(sleep 1)
+(def a (lat))
+(sleep 2)
+(def d (* (- (lat) a) 111320.0f64)) ; 20 m/s for two seconds
+(print (list 'north (and (> d 30) (< d 50)) (> (gnss-height) 101) (< (gnss-hdop) 2)))
+(sleep 2)
+(print (list 'poor (> (gnss-hdop) 5) (!= (ix (gnss-lat-lon) 1) 18.0f64)))
+(sleep 2)
+(print (list 'lost (> (gnss-age) 1)))
+(sleep 2)
+(print (list 'good (< (gnss-hdop) 2) (< (gnss-age) 1)))
+E
+
 # The numbers that are integers in the firmware
 for d in 35b 35s; do
     run bms$d 0 '12 cells 4 sensors' --simDash $d --simTime 2 << 'E'

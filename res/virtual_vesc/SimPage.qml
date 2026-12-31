@@ -42,6 +42,10 @@ Item {
         mCommands.sendTerminalCmd("sim " + cmd)
     }
 
+    function filePath(url) {
+        return decodeURIComponent(url.toString().replace(/^file:\/\/(\/(?=.:))?/, ""))
+    }
+
     function value(name, fallback) {
         return values[name] ? values[name][1] : fallback
     }
@@ -66,7 +70,7 @@ Item {
 
             var t = str.trim().split(/\s+/)
             if ((t.length === 6 && !isNaN(t[1])) ||
-                    (t.length === 2 && ["scenario", "throttle", "fault", "can", "bms", "play", "imu", "dash"].includes(t[0]))) {
+                    (t.length === 2 && ["scenario", "throttle", "fault", "can", "bms", "play", "route", "gnss", "imu", "dash"].includes(t[0]))) {
                 var v = Object.assign({}, values)
                 v[t[0]] = t
                 values = v
@@ -216,6 +220,49 @@ Item {
                     }
                 }
 
+                RowLayout {
+                    Text {
+                        Layout.fillWidth: true
+                        color: Utility.getAppHexColor("lightText")
+                        text: "Route"
+                    }
+
+                    ComboBox {
+                        id: routeBox
+                        Layout.preferredWidth: 190
+                        property var names: ["city_ride", "hill_climb", "low_battery", "file"]
+                        model: ["City ride", "Hill climb", "Low battery", "Log file..."]
+                        property var line: root.values.route
+                        onLineChanged: currentIndex = names.indexOf(line[1])
+                        onActivated: currentIndex < 3 ? root.sim("route " + names[currentIndex]) : routeDialog.open()
+                    }
+
+                    FileDialog {
+                        id: routeDialog
+                        nameFilters: ["*.csv"]
+                        onAccepted: root.sim("route " + root.filePath(selectedFile))
+                        onRejected: root.sim("get") // Shows the route that is used again
+                    }
+                }
+
+                RowLayout {
+                    Text {
+                        Layout.fillWidth: true
+                        color: Utility.getAppHexColor("lightText")
+                        text: "GNSS signal"
+                    }
+
+                    ComboBox {
+                        Layout.preferredWidth: 190
+                        property var names: ["good", "poor", "off"]
+                        model: ["Good", "Poor", "No signal"]
+                        property var line: root.values.gnss
+                        onLineChanged: currentIndex = names.indexOf(line[1])
+                        displayText: currentIndex < 0 ? "Set by command" : currentText
+                        onActivated: root.sim("gnss " + names[currentIndex])
+                    }
+                }
+
                 Repeater {
                     model: [["mass", "Mass"]]
                     delegate: valueRow
@@ -328,7 +375,7 @@ Item {
                     FileDialog {
                         id: logDialog
                         nameFilters: ["*.csv"]
-                        onAccepted: root.sim("play " + decodeURIComponent(selectedFile.toString().replace(/^file:\/\/(\/(?=.:))?/, "")))
+                        onAccepted: root.sim("play " + root.filePath(selectedFile))
                     }
                 }
 

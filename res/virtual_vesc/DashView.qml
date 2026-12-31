@@ -19,6 +19,7 @@
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Vedder.vesc.utility 1.0
 import Vedder.vesc.virtualdisplay 1.0
@@ -145,7 +146,7 @@ FocusScope {
             property real ratio: view.dash.name ? view.dash.height / view.dash.width : 2 / 3
             Layout.fillWidth: true
             // It does not depend on the messages, as the buttons below it would move away from the mouse
-            Layout.preferredHeight: Math.min(width * ratio, view.inWindow ? Math.max(100, view.height - 270) : 480)
+            Layout.preferredHeight: Math.min(width * ratio, view.inWindow ? Math.max(100, view.height - (gnssRow.visible ? 310 : 270)) : 480)
             color: "black"
 
             VirtualDisplay {
@@ -241,6 +242,56 @@ FocusScope {
                         view.sim("lever 0")
                     }
                 }
+            }
+        }
+
+        // The Sim page has it for all devices
+        RowLayout {
+            id: gnssRow
+            visible: view.inWindow && view.dash.gnss === true
+            enabled: view.on
+
+            Text {
+                color: Utility.getAppHexColor("lightText")
+                text: "Route"
+            }
+
+            ComboBox {
+                id: routeBox
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                focusPolicy: Qt.NoFocus
+                property var names: ["city_ride", "hill_climb", "low_battery", "file"]
+                property string now: view.load.route || ""
+                model: ["City ride", "Hill climb", "Low battery", "Log file..."]
+                onNowChanged: currentIndex = names.indexOf(now)
+                onActivated: currentIndex < 3 ? view.sim("route " + names[currentIndex]) : routeDialog.open()
+            }
+
+            FileDialog {
+                id: routeDialog
+                nameFilters: ["*.csv"]
+                onAccepted: {
+                    view.sim("route " + decodeURIComponent(selectedFile.toString().replace(/^file:\/\/(\/(?=.:))?/, "")))
+                    routeBox.currentIndex = routeBox.names.indexOf(routeBox.now) // When the log had no positions
+                }
+                onRejected: routeBox.currentIndex = routeBox.names.indexOf(routeBox.now)
+            }
+
+            Text {
+                color: Utility.getAppHexColor("lightText")
+                text: "GNSS signal"
+            }
+
+            ComboBox {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                focusPolicy: Qt.NoFocus
+                model: ["Good", "Poor", "No signal"]
+                property int now: view.load.gnss || 0
+                onNowChanged: currentIndex = now < count ? now : -1
+                displayText: currentIndex < 0 ? "Set by command" : currentText
+                onActivated: view.sim("gnss " + ["good", "poor", "off"][currentIndex])
             }
         }
 

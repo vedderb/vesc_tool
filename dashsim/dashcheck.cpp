@@ -113,7 +113,7 @@ void DashCheck::start(const QString &display, const QString &lisp, const QString
         {"3:sim force temp_fet 100", "4:sim force temp_motor 130", "5:sim force soc 0", "5:sim force voltage 33",
          "7:sim force speed 130", "10:sim force speed -8", "13:sim force speed 0", "13:sim fault 5"});
     if (display == "35s") {
-        add("Position lost and back", withEsc, {"2:gnss 59.33 18.07 15 90", "8:gnss off", "14:gnss 59.33 18.08 15 0"});
+        add("Position poor, lost and back", withEsc, {"4:gnss poor", "9:gnss off", "15:gnss good"});
     }
     if (info.lever) {
         add("Lever", withEsc, {"4:sim lever 50", "6:sim lever 100", "9:sim lever 5", "11:sim lever 0"});

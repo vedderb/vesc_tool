@@ -75,7 +75,7 @@ void VirtualDisplay::refresh()
     const bool on = vesc->isRunning();
     const QVariantMap dash = {
         {"name", info.name}, {"width", info.width}, {"height", info.height},
-        {"buttons", info.buttons}, {"lever", info.lever}, {"on", on}, {"terminal", vesc->dashRunning() < 0},
+        {"buttons", info.buttons}, {"lever", info.lever}, {"gnss", info.gnss}, {"on", on}, {"terminal", vesc->dashRunning() < 0},
         {"dir", QUrl::fromLocalFile(vesc->dashDir())}};
     if (dash != mDash) {
         mFrame = 0;
@@ -97,7 +97,7 @@ void VirtualDisplay::refresh()
         {"pressed", sim->buttonsPressed()}, {"notes", strings(r.notes)}, {"problems", strings(r.warnings)},
         {"load", r.load}, {"loadMax", r.loadMax}, {"cells", r.cells}, {"cellsUsedMax", r.cellsUsedMax},
         {"memory", r.memory}, {"memoryUsed", r.memoryUsed}, {"memoryUsedMax", r.memoryUsedMax},
-        {"hostLoad", r.hostLoad}, {"errors", r.errors}};
+        {"hostLoad", r.hostLoad}, {"gnss", vesc->gnss()}, {"route", vesc->route()}, {"errors", r.errors}};
     if (dash != mDash || load != mLoad) {
         mDash = dash;
         mLoad = load;

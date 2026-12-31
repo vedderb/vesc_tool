@@ -321,8 +321,6 @@ bool VirtualVesc::dashCmd(const QStringList &args)
         }
     } else if (sub == "lever" && ok) {
         dash()->setLever(qBound(0.0, num, 100.0) / 100.0);
-    } else if (sub == "gnss" && val == "off") {
-        dash()->gnssOff();
     } else if (sub == "gnss" && args.size() >= 4 && args.size() <= 6) {
         double v[4] = {}; // Latitude, longitude, speed and heading
         for (int i = 2;i < args.size();i++) {
@@ -334,7 +332,8 @@ bool VirtualVesc::dashCmd(const QStringList &args)
         if (fabs(v[0]) > 85.0 || fabs(v[1]) > 180.0) {
             return false;
         }
-        dash()->setGnss(v[0], v[1], v[2], v[3]);
+        dash()->setGnss(v[0], v[1], v[2], v[3], mPlant->alt, mPlant->hdop());
+        mPlant->gnss = VirtualPlant::GNSS_MANUAL;
     } else if (sub == "report" && val == "reset") {
         dash()->reportReset();
     } else if (sub == "report" && val.isEmpty()) {
@@ -360,6 +359,20 @@ bool VirtualVesc::dashCmd(const QStringList &args)
     return true;
 }
 
+// The position of the vehicle. The other displays have no receiver, but get the positions of a log.
+void VirtualVesc::dashGnss()
+{
+    const VirtualPlant *p = mPlant;
+    if (!dash() || p->gnss == VirtualPlant::GNSS_MANUAL) {
+        return;
+    }
+    if (p->gnss == VirtualPlant::GNSS_OFF) {
+        dash()->gnssOff();
+    } else if (p->moved || DashSim::info(dash()->type()).gnss) {
+        dash()->setGnss(p->lat, p->lon, p->speed, p->course, p->alt, p->hdop());
+    }
+}
+
 #else
 
 // Without LispBM there is no display
@@ -376,6 +389,7 @@ QString VirtualVesc::dashFilePath(const QString &) const { return QString(); }
 int VirtualVesc::dashRunning() { return -1; }
 bool VirtualVesc::dashRun(int, const QByteArray &) { return false; }
 bool VirtualVesc::dashCmd(const QStringList &) { return false; }
+void VirtualVesc::dashGnss() {}
 void VirtualVesc::dashNote(const QString &) {}
 void VirtualVesc::dashOpen(int) {}
 void VirtualVesc::dashRunEnd() {}

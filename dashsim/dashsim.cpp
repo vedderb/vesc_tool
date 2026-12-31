@@ -30,9 +30,9 @@ namespace fs = std::filesystem;
 
 namespace {
 const DashSim::Info infos[] = {
-    {"Dash35B", "35b", "VDisp 900", "ESP32-C3", 480, 320, 4, false, 160.0},
-    {"Dash35S", "35s", "Dash35S", "ESP32-S31", 480, 320, 4, false, 320.0},
-    {"Dash16", "16", "Dash16", "ESP32-C3", 172, 320, 2, true, 160.0},
+    {"Dash35B", "35b", "VDisp 900", "ESP32-C3", 480, 320, 4, false, false, 160.0},
+    {"Dash35S", "35s", "Dash35S", "ESP32-S31", 480, 320, 4, false, true, 320.0},
+    {"Dash16", "16", "Dash16", "ESP32-C3", 172, 320, 2, true, false, 160.0},
 };
 
 // The C3 has one cache of 16 kB for code and constants in the flash, and calculates with floats in software. The
@@ -1443,10 +1443,10 @@ int DashSim::file(const uint32_t *a, double *time)
     }
 }
 
-void DashSim::setGnss(double lat, double lon, double speed, double heading)
+void DashSim::setGnss(double lat, double lon, double speed, double heading, double height, double hdop)
 {
     std::lock_guard<std::mutex> lock(mGnssLock);
-    mGnss = {true, lat, lon, speed, heading, time()};
+    mGnss = {true, lat, lon, speed, heading, height, hdop, time()};
 }
 
 void DashSim::gnssOff()
@@ -1474,11 +1474,11 @@ double DashSim::gnss(const std::string &what, int id)
     if (what == "gnss-lat-lon") {
         return id == 0 ? mGnss.lat : mGnss.lon;
     } else if (what == "gnss-speed") {
-        return mGnss.speed;
+        return fabs(mGnss.speed);
     } else if (what == "gnss-height") {
-        return 20.0;
+        return mGnss.height;
     } else if (what == "gnss-hdop") {
-        return 0.9;
+        return mGnss.hdop;
     } else if (what == "gnss-age") {
         return 0.1;
     } else if (what == "gnss-date-time") {

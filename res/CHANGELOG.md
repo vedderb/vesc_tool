@@ -121,6 +121,7 @@
 * VESC Tool can be built without everything for language models with CONFIG += no_llm.
 * Added the command line option --installPackageArchive to test a locally built package archive, and a Refresh button on the VESC Packages page that loads it without a restart.
 * VESC Packages are built in, so that they are there without downloading the archive first.
+* The QML UI of a package can be a folder with several files and images, with main.qml as the UI. It can use the widgets of VESC Tool with import Vedder.vesc.widgets 1.0, and only sees what it imports. Such packages need VESC Tool 8.00. Packages with one file work as before. See https://github.com/vedderb/vesc_tool/pull/542
 
 ---
 

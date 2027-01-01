@@ -209,6 +209,28 @@ void PageEspProg::on_flashButton_clicked()
         return;
     }
 
+    QByteArray partTable = fPart.readAll();
+    quint32 appOffset = 0;
+    quint32 otaDataOffset = 0;
+    quint32 otaDataSize = 0;
+    foreach (auto part, Esp32Flash::parsePartitionTable(partTable)) {
+        if (part.type == 0 && appOffset == 0) { // The first app
+            appOffset = part.offset;
+        } else if (part.type == 1 && part.subtype == 0) {
+            otaDataOffset = part.offset;
+            otaDataSize = part.size;
+        }
+    }
+
+    if (appOffset == 0) {
+        mVesc->emitMessageDialog(tr("Flash Firmware"),
+                                 tr("The partition table is not valid or has no place for the firmware. "
+                                    "Nothing was flashed."),
+                                 false, false);
+        ui->flashButton->setEnabled(true);
+        return;
+    }
+
 #if 0 // This suddenly started working??
     // The builtin USB disconnects after a while for some reason. This does not
     // happen in esptool.py, but even after looking through that source code I
@@ -246,14 +268,20 @@ void PageEspProg::on_flashButton_clicked()
 
     ui->progWidget->setText("Flashing partition table...");
     ui->progWidget->setValue(0.0);
-    if (!mEspFlash.flashFirmware(fPart.readAll(), ui->partOffsetBox->value())) {
+    if (!mEspFlash.flashFirmware(partTable, ui->partOffsetBox->value())) {
+        ui->flashButton->setEnabled(true);
+        return;
+    }
+
+    // After an update over the bootloader this can select the second app. Without it the first one starts.
+    if (otaDataSize > 0 && !mEspFlash.eraseFlash(otaDataSize, otaDataOffset)) {
         ui->flashButton->setEnabled(true);
         return;
     }
 
     ui->progWidget->setText("Flashing firmware...");
     ui->progWidget->setValue(0.0);
-    mEspFlash.flashFirmware(fApp.readAll(), ui->appOffsetBox->value());
+    mEspFlash.flashFirmware(fApp.readAll(), appOffset);
 
     ui->flashButton->setEnabled(true);
 }
@@ -382,24 +410,46 @@ void PageEspProg::listAllFw()
 
 void PageEspProg::on_eraseLispButton_clicked()
 {
-    ui->eraseLispButton->setEnabled(false);
-    ui->progWidget->setText("Erasing LispBM...");
-    ui->progWidget->setValue(0.0);
-    bool ok = mEspFlash.eraseFlash(512 * 1024, ui->lispOffsetBox->value());
-    ui->eraseLispButton->setEnabled(true);
-    if (ok) {
-        ui->progWidget->setText("Done erasing LispBM!");
-    }
+    erasePartition("lisp", "LispBM");
 }
 
 void PageEspProg::on_eraseQmlButton_clicked()
 {
+    erasePartition("qml", "QML");
+}
+
+void PageEspProg::erasePartition(QString partition, QString title)
+{
+    ui->flashButton->setEnabled(false);
+    ui->eraseLispButton->setEnabled(false);
     ui->eraseQmlButton->setEnabled(false);
-    ui->progWidget->setText("Erasing Qml...");
+    ui->progWidget->setText("Erasing " + title + "...");
     ui->progWidget->setValue(0.0);
-    bool ok = mEspFlash.eraseFlash(128 * 1024, ui->qmlOffsetBox->value());
-    ui->eraseQmlButton->setEnabled(true);
-    if (ok) {
-        ui->progWidget->setText("Done erasing Qml!");
+
+    // From the chip, as the selected firmware can have another table. The table is at most 0xC00 bytes.
+    QByteArray table = mEspFlash.readFlash(0xC00, ui->partOffsetBox->value());
+    if (!table.isEmpty()) {
+        quint32 offset = 0;
+        quint32 size = 0;
+        foreach (auto part, Esp32Flash::parsePartitionTable(table)) {
+            if (part.name == partition) {
+                offset = part.offset;
+                size = part.size;
+            }
+        }
+
+        if (size == 0) {
+            ui->progWidget->setText("Nothing erased");
+            mVesc->emitMessageDialog(tr("Erase %1").arg(title),
+                                     tr("The partition table on the device is not valid or has no place for %1, so "
+                                        "nothing was erased. Flash the firmware first.").arg(title),
+                                     false, false);
+        } else if (mEspFlash.eraseFlash(size, offset)) {
+            ui->progWidget->setText("Done erasing " + title + "!");
+        }
     }
+
+    ui->flashButton->setEnabled(true);
+    ui->eraseLispButton->setEnabled(true);
+    ui->eraseQmlButton->setEnabled(true);
 }

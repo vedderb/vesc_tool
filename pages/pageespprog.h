@@ -66,6 +66,7 @@ private:
     void addFwToList(QString name, QString path);
     void scanChipFw(QString chipDir);
     void loadFwForChip(QString chipDir);
+    void erasePartition(QString partition, QString title);
 };
 
 #endif // PAGEESPPROG_H

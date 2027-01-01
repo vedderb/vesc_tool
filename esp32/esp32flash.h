@@ -21,12 +21,21 @@
 #define ESP32FLASH_H
 
 #include <QObject>
+#include <QVector>
 #include "esp_loader_io.h"
 
 #ifdef HAS_SERIALPORT
 #include <QSerialPort>
 #include <QSerialPortInfo>
 #endif
+
+struct EspPartition {
+    QString name;
+    int type;
+    int subtype;
+    quint32 offset;
+    quint32 size;
+};
 
 class Esp32Flash : public QObject
 {
@@ -39,6 +48,7 @@ public:
     Q_INVOKABLE bool disconnectEsp();
     Q_INVOKABLE bool flashFirmware(QByteArray data, quint64 address);
     Q_INVOKABLE bool eraseFlash(quint64 size, quint64 address);
+    Q_INVOKABLE QByteArray readFlash(quint32 size, quint32 address);
     Q_INVOKABLE QString espPort();
     Q_INVOKABLE bool isBuiltinUsb();
     Q_INVOKABLE bool isEspConnected();
@@ -46,6 +56,7 @@ public:
     Q_INVOKABLE QString getTargetName();
     Q_INVOKABLE quint32 getBootloaderOffset();
     static quint32 bootloaderOffset(target_chip_t target);
+    static QVector<EspPartition> parsePartitionTable(const QByteArray &table);
 
 signals:
     void flashProgress(double prog);

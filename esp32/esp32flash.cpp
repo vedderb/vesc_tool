@@ -19,6 +19,8 @@
 
 #include <QDebug>
 #include <QTime>
+#include <QCryptographicHash>
+#include <QtEndian>
 #include "esp32flash.h"
 #include "utility.h"
 
@@ -197,6 +199,24 @@ bool Esp32Flash::eraseFlash(quint64 size, quint64 address)
 #endif
 }
 
+// Empty when reading fails
+QByteArray Esp32Flash::readFlash(quint32 size, quint32 address)
+{
+#ifdef HAS_SERIALPORT
+    QByteArray data(size, 0);
+    esp_loader_error_t err = esp_loader_flash_read((uint8_t*)data.data(), address, size);
+    if (err != ESP_LOADER_SUCCESS) {
+        emit stateUpdate(QString("Reading flash failed with error: %1").arg(err));
+        return QByteArray();
+    }
+
+    return data;
+#else
+    (void)size; (void)address;
+    return QByteArray();
+#endif
+}
+
 QString Esp32Flash::espPort()
 {
 #ifdef HAS_SERIALPORT
@@ -282,6 +302,37 @@ quint32 Esp32Flash::bootloaderOffset(target_chip_t target)
     default:
         return 0x0;
     }
+}
+
+// Empty when the table is not valid
+QVector<EspPartition> Esp32Flash::parsePartitionTable(const QByteArray &table)
+{
+    const int entrySize = 32;
+    QVector<EspPartition> partitions;
+
+    for (int pos = 0; pos + entrySize <= table.size(); pos += entrySize) {
+        QByteArray entry = table.mid(pos, entrySize);
+
+        if (entry.startsWith("\xAA\x50")) {
+            EspPartition part;
+            part.type = quint8(entry.at(2));
+            part.subtype = quint8(entry.at(3));
+            part.offset = qFromLittleEndian<quint32>(entry.constData() + 4);
+            part.size = qFromLittleEndian<quint32>(entry.constData() + 8);
+            part.name = QString::fromLatin1(entry.mid(12, 16).constData()); // Ends at the first zero
+            partitions.append(part);
+        } else if (entry.startsWith("\xEB\xEB")) {
+            // Checksum of all entries before this one. Tables can be built without it.
+            if (entry.mid(16) != QCryptographicHash::hash(table.left(pos), QCryptographicHash::Md5)) {
+                partitions.clear();
+            }
+            break;
+        } else {
+            break;
+        }
+    }
+
+    return partitions;
 }
 
 #ifdef HAS_SERIALPORT

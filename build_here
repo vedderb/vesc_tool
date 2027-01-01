@@ -1,0 +1,27 @@
+#!/bin/bash
+# build_here: Builds VESC Tool from the files as they are here, in build/local, with the same settings as a release build in
+# Qt Creator. Only what has changed is built again. Remove build/local to start from the beginning.
+set -e
+
+QMAKE=/opt/Qt/6.12.0/gcc_64/bin/qmake
+PROJECT_DIR="$(dirname "$(readlink -f "$0")")"
+
+mkdir -p "$PROJECT_DIR/build/local"
+cd "$PROJECT_DIR/build/local"
+
+# qmake runs every time, as make does not see new includes and resources by itself. It also writes the lists of QML files
+# again, and make would then build all of them and link each time. Those that are the same get their old time back.
+mkdir -p old_lists
+rm -f old_lists/*
+find . -maxdepth 1 -name "*_qmlcache.qrc" -exec cp -p {} old_lists/ \;
+"$QMAKE" -o Makefile ../../vesc_tool.pro -spec linux-g++ CONFIG+=qtquickcompiler
+for list in *_qmlcache.qrc; do
+    if cmp -s "$list" "old_lists/$list"; then
+        touch -r "old_lists/$list" "$list"
+    fi
+done
+
+# Half of the cores, as more can use up the memory of a laptop
+make -j$((($(nproc) + 1) / 2))
+
+echo "Built $PWD/$(ls -t vesc_tool_* | head -1)"

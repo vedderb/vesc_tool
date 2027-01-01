@@ -550,7 +550,8 @@ E
 
 # The browser for the files on a device: the logs that it suggests to remove, the ZIP file and an upload
 log() {
-    awk -v n="$1" -v v="$2" -v dt="${3:-1}" 'BEGIN {
+    # Some systems have a decimal comma, which the logs of VESC Tool never have
+    LC_ALL=C awk -v n="$1" -v v="$2" -v dt="${3:-1}" 'BEGIN {
         print "kmh_vesc:Speed VESC:km/h:2:0:0;trip_vesc_abs:Trip:m:2:0:0;t_day:Time:s:3:0:1"
         for (i = 0; i < n; i++) printf "0.00;%.2f;%.3f\n", i * v, i * dt % 86400
     }'

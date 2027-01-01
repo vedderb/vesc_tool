@@ -97,7 +97,8 @@ QString DeviceFiles::run(const std::function<QString()> &job)
 
 void DeviceFiles::cancel()
 {
-    if (mBusy) {
+    // The progress is set to 0, and a page that cancels on progress would get here again
+    if (mBusy && !mCancel) {
         mCancel = true;
         mCommands->fileBlockCancel();
     }

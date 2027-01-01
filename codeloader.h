@@ -60,6 +60,8 @@ public:
 
     Q_INVOKABLE bool qmlErase(int size);
     QByteArray qmlCompress(QString script);
+    // The firmware has 128 kB, also for the size, the CRC and the flags. Some more than the size is asked for when erasing.
+    static const int qmlMaxSize = 1024 * 127;
     bool qmlCheckSize(int size);
     bool qmlUpload(QByteArray scripr, bool isFullscreen);
     int qmlUploadSize(const VescPackage &pkg);

@@ -1492,8 +1492,8 @@ int main(int argc, char *argv[])
         int compressedQmlSize = loader.qmlUploadSize(pkg);
         if (compressedQmlSize > 0) {
             qDebug().noquote() << QString("Compressed QML size : %1 / %2 bytes (%3%)")
-                        .arg(compressedQmlSize).arg(flashBlockSize)
-                        .arg(100.0 * compressedQmlSize / flashBlockSize, 0, 'f', 1);
+                        .arg(compressedQmlSize).arg(CodeLoader::qmlMaxSize)
+                        .arg(100.0 * compressedQmlSize / CodeLoader::qmlMaxSize, 0, 'f', 1);
         }
 
         if (!pkg.lispData.isEmpty()) {

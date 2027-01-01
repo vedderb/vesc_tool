@@ -866,8 +866,7 @@ QByteArray CodeLoader::qmlCompress(QString script)
 
 bool CodeLoader::qmlCheckSize(int size)
 {
-    // Add 2 bytes for the flags and 6 bytes for size and crc
-    if (size + 8 > (1024 * 120)) {
+    if (size > qmlMaxSize) {
         mVesc->emitMessageDialog(tr("Upload Qml"), tr("Not enough space"), false);
         return false;
     }
@@ -1670,8 +1669,8 @@ bool CodeLoader::createPackageFromDescription(QString path, VescPackage *pkgRes,
             int compressedQmlSize = qmlUploadSize(pkg);
             if (compressedQmlSize > 0) {
                 qDebug().noquote() << QString("Compressed QML size : %1 / %2 bytes (%3%)")
-                            .arg(compressedQmlSize).arg(flashBlockSize)
-                            .arg(100.0 * compressedQmlSize / flashBlockSize, 0, 'f', 1);
+                            .arg(compressedQmlSize).arg(qmlMaxSize)
+                            .arg(100.0 * compressedQmlSize / qmlMaxSize, 0, 'f', 1);
             }
 
             if (!pkg.lispData.isEmpty()) {

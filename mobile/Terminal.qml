@@ -31,6 +31,7 @@ Item {
     id: terminalPageItem
     property Commands mCommands: VescIf.commands()
     property var showToast: null
+    readonly property alias chipsHeld: commandRow.held
 
     UiMetrics { id: metrics; item: terminalPageItem }
 
@@ -126,15 +127,13 @@ Item {
             }
         }
 
-        ListView {
+        ChipRow {
+            id: commandRow
             Layout.fillWidth: true
             Layout.columnSpan: column.columns
             Layout.preferredHeight: 44
             Layout.topMargin: -6
             Layout.bottomMargin: -6
-            orientation: ListView.Horizontal
-            spacing: 6
-            clip: true
             model: ["faults", "threads", "help", "hw_status"]
 
             delegate: Chip {

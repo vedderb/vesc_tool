@@ -36,6 +36,7 @@ Item {
     property alias writeReady: writeButton.writeReady
     property alias showToast: writeButton.showToast
     property alias fwCanId: writeButton.fwCanId
+    readonly property alias chipsHeld: tabBox.held
 
     UiMetrics { id: metrics; item: appPageItem }
 

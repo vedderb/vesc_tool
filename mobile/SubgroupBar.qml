@@ -32,6 +32,7 @@ Item {
     property int currentIndex: 0
     property bool wrap: VescIf.wrapSubgroupTabs()
     readonly property int count: model.length
+    readonly property alias held: row.held
     readonly property var changedParams: params ? params.changedParams : []
     readonly property string currentText: currentIndex >= 0 && currentIndex < count ? model[currentIndex] : ""
 
@@ -68,16 +69,12 @@ Item {
         }
     }
 
-    ListView {
+    ChipRow {
+        id: row
         anchors.fill: parent
         visible: !bar.wrap
         model: bar.model
         currentIndex: bar.currentIndex
-        orientation: ListView.Horizontal
-        spacing: 6
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        highlightMoveDuration: 200
         delegate: chip
     }
 

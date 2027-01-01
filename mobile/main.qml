@@ -103,6 +103,8 @@ ApplicationWindow {
     readonly property int customChangedCount: customConf ? customConf.changedParams.length : 0
     readonly property var writableConfigs: [fwReadCorrectly && confTimer.mcConfRx ? mMcConf : null,
                                             fwReadCorrectly && confTimer.appConfRx ? mAppConf : null, customConf]
+    readonly property bool chipsHeld: [confMotorLoader, confAppLoader, confCustomLoader, terminalLoader].some(
+                                          loader => loader.item !== null && loader.item.chipsHeld)
     readonly property int changedCount: dirtyConfigs().reduce((count, conf) => count + conf.changedParams.length, 0)
     property var lastPage: null
     property bool showQmlUiPending: false
@@ -507,7 +509,7 @@ ApplicationWindow {
         clip: true
         contentItem: ListView {
             model: mainSwipeView.contentModel
-            interactive: mainSwipeView.interactive
+            interactive: mainSwipeView.interactive && !chipsHeld
             currentIndex: mainSwipeView.currentIndex
 
             spacing: mainSwipeView.spacing

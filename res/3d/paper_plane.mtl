@@ -1,0 +1,16 @@
+# Colors of paper_plane.obj
+
+newmtl Paper
+Kd 0.93 0.93 0.91
+
+newmtl PaperBehindFlap
+Kd 0.88 0.88 0.87
+
+newmtl FlapEdge
+Kd 0.55 0.56 0.58
+
+newmtl Body
+Kd 0.80 0.80 0.79
+
+newmtl BodyBehindFlap
+Kd 0.75 0.75 0.74

@@ -49,7 +49,8 @@ private:
     double mPitch = 0;
     double mYaw = 0;
 
-    void updateImage();
+    QSize viewSize() const;
+    bool updateImage();
 
 };
 

@@ -1,0 +1,198 @@
+# Paper plane of the IMU view, folded from an A4 sheet. In mm, y is up and the nose points to -z.
+#
+# KEEP THE NORMALS when editing or exporting this model. They are the directions in which the black
+# outline grows, not the normals of the surface, which VESC Tool calculates from the faces.
+# Recalculating them makes the outline uneven and leaves gaps. On the top of the winglet folds they
+# point along the fold, otherwise the outline of a winglet seen edge-on gets too thin and breaks up
+# into dots.
+#
+# The texture coordinates place the logo, which VESC Tool adds, on the winglets.
+
+mtllib paper_plane.mtl
+o PaperPlane
+
+# Top of the sheet, middle fold
+v 0.000 -13.291 -161.000
+v 0.000 -13.291 -12.508
+v 0.000 -13.291 -10.908
+v 0.000 -13.291 136.000
+# Top of the sheet, right
+v 1.673 5.642 -112.716
+v 76.297 12.171 68.350
+v 76.297 21.388 92.492
+v 1.673 5.642 7.492
+v 76.297 12.171 82.492
+v 1.673 5.642 9.092
+v 76.297 12.171 84.092
+v 1.673 5.642 136.000
+v 76.297 12.171 136.000
+v 76.297 21.388 136.000
+# Top of the sheet, left
+v -1.673 5.642 -112.716
+v -76.297 12.171 68.350
+v -76.297 21.388 92.492
+v -1.673 5.642 7.492
+v -76.297 12.171 82.492
+v -1.673 5.642 9.092
+v -76.297 12.171 84.092
+v -1.673 5.642 136.000
+v -76.297 12.171 136.000
+v -76.297 21.388 136.000
+# Bottom of the sheet, middle fold
+v 0.000 -16.709 -161.000
+v 0.000 -16.709 136.000
+# Bottom of the sheet, right
+v 3.201 4.060 -112.716
+v 78.007 10.604 68.350
+v 78.007 21.388 92.492
+v 3.201 4.060 136.000
+v 78.007 10.604 136.000
+v 78.007 21.388 136.000
+# Bottom of the sheet, left
+v -3.201 4.060 -112.716
+v -78.007 10.604 68.350
+v -78.007 21.388 92.492
+v -3.201 4.060 136.000
+v -78.007 10.604 136.000
+v -78.007 21.388 136.000
+
+vt -0.8207 -0.0237
+vt -0.4160 -0.0237
+vt -0.1298 1.0237
+vt -0.3702 -0.0237
+vt 1.1153 -0.0237
+vt 1.1153 1.0237
+vt 1.8207 -0.1127
+vt 1.1298 1.1127
+vt -0.1153 1.1127
+vt -0.1153 -0.1127
+vt 1.8207 -0.0237
+vt 1.1298 1.0237
+vt 1.4160 -0.0237
+vt 1.3702 -0.0237
+vt -0.1153 1.0237
+vt -0.1153 -0.0237
+vt -0.8207 -0.1127
+vt 1.1153 -0.1127
+vt 1.1153 1.1127
+vt -0.1298 1.1127
+
+# Top of the sheet, middle fold
+vn 0.0000 0.9807 -0.1958
+vn 0.0000 1.0000 0.0000
+vn 0.0000 1.0000 0.0000
+vn 0.0000 0.7071 0.7071
+# Top of the sheet, right
+vn -0.0423 0.9421 -0.3326
+vn -0.1048 0.9322 -0.3463
+vn -0.7071 0.6935 -0.1379
+vn -0.6947 0.7193 0.0000
+vn 0.0000 0.0000 1.0000
+vn -0.6947 0.7193 0.0000
+vn 0.0000 0.0000 1.0000
+vn -0.4912 0.5087 0.7071
+vn 0.0000 0.0000 1.0000
+vn -0.7071 0.5000 0.5000
+# Top of the sheet, left
+vn 0.0423 0.9421 -0.3326
+vn 0.1048 0.9322 -0.3463
+vn 0.7071 0.6935 -0.1379
+vn 0.6947 0.7193 0.0000
+vn 0.0000 0.0000 1.0000
+vn 0.6947 0.7193 0.0000
+vn 0.0000 0.0000 1.0000
+vn 0.4912 0.5087 0.7071
+vn 0.0000 0.0000 1.0000
+vn 0.7071 0.5000 0.5000
+# Bottom of the sheet, middle fold
+vn 0.0000 -0.7071 -0.7071
+vn 0.0000 -0.7071 0.7071
+# Bottom of the sheet, right
+vn 0.9401 -0.0752 -0.3326
+vn 0.9378 -0.0232 -0.3463
+vn 0.7071 0.6935 -0.1379
+vn 0.4912 -0.5087 0.7071
+vn 0.5213 -0.4777 0.7071
+vn 0.7071 0.5000 0.5000
+# Bottom of the sheet, left
+vn -0.9401 -0.0752 -0.3326
+vn -0.9378 -0.0232 -0.3463
+vn -0.7071 0.6935 -0.1379
+vn -0.4912 -0.5087 0.7071
+vn -0.5213 -0.4777 0.7071
+vn -0.7071 0.5000 0.5000
+
+# Right side, body top
+usemtl Body
+f 1//1 2//2 8//8 5//5
+usemtl FlapEdge
+f 2//2 3//3 10//10 8//8
+usemtl BodyBehindFlap
+f 3//3 4//4 12//12 10//10
+# Right side, wing top
+usemtl Paper
+f 5//5 8//8 9//9 6//6
+usemtl FlapEdge
+f 8//8 10//10 11//11 9//9
+usemtl PaperBehindFlap
+f 10//10 12//12 13//13 11//11
+# Right side, winglet top
+usemtl Paper
+f 6/1/6 9/2/9 7/3/7
+usemtl FlapEdge
+f 9/2/9 11/4/11 7/3/7
+usemtl PaperBehindFlap
+f 11/4/11 13/5/13 14/6/14 7/3/7
+# Right side, body bottom
+usemtl Body
+f 25//25 27//27 30//30 26//26
+# Right side, wing bottom
+usemtl Paper
+f 27//27 28//28 31//31 30//30
+# Right side, winglet bottom
+f 28/7/28 29/8/29 32/9/32 31/10/31
+# Right side, edges of the sheet
+f 1//1 5//5 27//27 25//25
+f 5//5 6//6 28//28 27//27
+f 6//6 7//7 29//29 28//28
+f 7//7 14//14 32//32 29//29
+f 14//14 13//13 31//31 32//32
+f 13//13 12//12 30//30 31//31
+f 12//12 4//4 26//26 30//30
+# Left side, body top
+usemtl Body
+f 1//1 15//15 18//18 2//2
+usemtl FlapEdge
+f 2//2 18//18 20//20 3//3
+usemtl BodyBehindFlap
+f 3//3 20//20 22//22 4//4
+# Left side, wing top
+usemtl Paper
+f 15//15 16//16 19//19 18//18
+usemtl FlapEdge
+f 18//18 19//19 21//21 20//20
+usemtl PaperBehindFlap
+f 20//20 21//21 23//23 22//22
+# Left side, winglet top
+usemtl Paper
+f 16/11/16 17/12/17 19/13/19
+usemtl FlapEdge
+f 19/13/19 17/12/17 21/14/21
+usemtl PaperBehindFlap
+f 21/14/21 17/12/17 24/15/24 23/16/23
+# Left side, body bottom
+usemtl Body
+f 25//25 26//26 36//36 33//33
+# Left side, wing bottom
+usemtl Paper
+f 33//33 36//36 37//37 34//34
+# Left side, winglet bottom
+f 34/17/34 37/18/37 38/19/38 35/20/35
+# Left side, edges of the sheet
+f 1//1 25//25 33//33 15//15
+f 15//15 33//33 34//34 16//16
+f 16//16 34//34 35//35 17//17
+f 17//17 35//35 38//38 24//24
+f 24//24 38//38 37//37 23//23
+f 23//23 37//37 36//36 22//22
+f 22//22 36//36 26//26 4//4

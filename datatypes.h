@@ -1227,6 +1227,7 @@ public:
     Q_PROPERTY(QString description_md MEMBER description_md)
     Q_PROPERTY(QByteArray lispData MEMBER lispData)
     Q_PROPERTY(QString qmlFile MEMBER qmlFile)
+    Q_PROPERTY(QByteArray qmlBundle MEMBER qmlBundle)
     Q_PROPERTY(QString pkgDescQml MEMBER pkgDescQml)
     Q_PROPERTY(bool qmlIsFullscreen MEMBER qmlIsFullscreen)
     Q_PROPERTY(bool isLibrary MEMBER isLibrary)
@@ -1258,6 +1259,7 @@ public:
     QString description_md;
     QByteArray lispData;
     QString qmlFile;
+    QByteArray qmlBundle;
     QString pkgDescQml;
     QByteArray icon;
     QByteArray iconLight;

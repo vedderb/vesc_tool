@@ -44,6 +44,7 @@
 #include "codeloader.h"
 #include "utility.h"
 #include "urls.h"
+#include "deviceuicache.h"
 #include "heatshrink/heatshrinkif.h"
 #include "zstd/zstdif.h"
 
@@ -62,35 +63,6 @@
 #define VT_INTRO_VERSION 1
 #endif
 
-// Writes the QML to <dir>/<name>.qml, unless the file is up to date. The
-// directory is the hardware cache directory, named after a CRC the firmware
-// calculates over the QML UIs and custom configs.
-// Returns the file path, or an empty string if there's no QML or on failure.
-static QString writeQmlFile(const QString &dir, const QString &name, const QString &qml)
-{
-    // Empty after a failed download, the engine would cache the error for the URL
-    if (qml.trimmed().isEmpty()) {
-        return QString();
-    }
-
-    const QByteArray data = qml.toUtf8();
-
-    const QString path = dir + "/" + name + ".qml";
-    QFile existing(path);
-    if (existing.open(QIODevice::ReadOnly) && existing.readAll() == data) {
-        return path;
-    }
-    existing.close();
-
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly) || f.write(data) != data.size() || !f.commit()) {
-        qWarning() << "Could not write" << path;
-        return QString();
-    }
-
-    return path;
-}
-
 VescInterface::VescInterface(QObject *parent) : QObject(parent)
 {
     mMcConfig = new ConfigParams(this);
@@ -99,8 +71,6 @@ VescInterface::VescInterface(QObject *parent) : QObject(parent)
     mFwConfig = new ConfigParams(this);
     mCustomConfigsLoaded = false;
     mCustomConfigRxDone = false;
-    mQmlHwLoaded = false;
-    mQmlAppLoaded = false;
     mPacket = new Packet(this);
     mCommands = new Commands(this);
 
@@ -4184,17 +4154,25 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
         mCustomConfigsLoaded = readConfigsOk;
     }
 
-    auto decodeQmlCache = [](const QByteArray &data) {
-        // qUncompress() validates the data by checking the zlib checksum
-        const QByteArray source = qUncompress(data);
-        const QString qml = QString::fromUtf8(source);
-        if (qml.trimmed().isEmpty() || qml.contains(QChar::Null) || qml.toUtf8() != source) {
-            qWarning() << "Cached QML seems invalid, reloading...";
-            return QString();
+    // Returns false when the UI should be read from the device instead, which
+    // only helps when the cached data is invalid
+    auto extractCachedQml = [this](const QByteArray &data, QString &file, const QString &title) {
+        QString error;
+        auto res = DeviceUiCache::extract(data, file, &error);
+        if (res == DeviceUiCache::Result::InvalidData) {
+            qWarning().noquote() << "Could not load cached QML, reloading:" << error;
+            return false;
         }
 
-        return qml;
+        if (res == DeviceUiCache::Result::WriteFailed) {
+            emitMessageDialog(title, error, false, false);
+        }
+
+        return true;
     };
+
+    mQmlHwFile.clear();
+    mQmlAppFile.clear();
 
     // Read qmlui HW
     if (mLoadQmlUiOnConnect && params.hasQmlHw) {
@@ -4211,10 +4189,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 auto qmlData = f.readAll();
                 f.close();
 
-                mQmlHw = decodeQmlCache(qmlData);
-                cacheLoadOk = !mQmlHw.isEmpty();
-                mQmlHwLoaded = cacheLoadOk;
-                if (cacheLoadOk) {
+                cacheLoadOk = extractCachedQml(qmlData, mQmlHwFile, "Get qmlui HW");
+                if (qmlHwLoaded()) {
                     emitStatusMessage("Got cached qmlui HW", true);
                 }
             }
@@ -4254,9 +4230,15 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                     }
                 }
 
-                if (qmlData.size() == lenQmlLast) {
-                    mQmlHw = QString::fromUtf8(qUncompress(qmlData));
-                    mQmlHwLoaded = true;
+                QString error;
+                if (qmlData.size() != lenQmlLast) {
+                    emitMessageDialog("Get qmlui HW",
+                                      "Could not read qmlui HW from hardware",
+                                      false, false);
+                    disconnect(conn);
+                } else if (DeviceUiCache::extract(qmlData, mQmlHwFile, &error) != DeviceUiCache::Result::Ok) {
+                    emitMessageDialog("Get qmlui HW", error, false, false);
+                } else {
                     emitStatusMessage("Got qmlui HW", true);
 
                     if (!confCacheFile.isEmpty()) {
@@ -4267,12 +4249,6 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                             emitStatusMessage(QString("Cached %1").arg(confCacheFile), true);
                         }
                     }
-                } else {
-                    mQmlHwLoaded = false;
-                    emitMessageDialog("Get qmlui HW",
-                                      "Could not read qmlui HW from hardware",
-                                      false, false);
-                    disconnect(conn);
                 }
             }
 
@@ -4295,10 +4271,8 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                 auto qmlData = f.readAll();
                 f.close();
 
-                mQmlApp = decodeQmlCache(qmlData);
-                cacheLoadOk = !mQmlApp.isEmpty();
-                mQmlAppLoaded = cacheLoadOk;
-                if (cacheLoadOk) {
+                cacheLoadOk = extractCachedQml(qmlData, mQmlAppFile, "Get qmlui App");
+                if (qmlAppLoaded()) {
                     emitStatusMessage("Got cached qmlui App", true);
                 }
             }
@@ -4338,9 +4312,15 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                     }
                 }
 
-                if (qmlData.size() == lenQmlLast) {
-                    mQmlApp = QString::fromUtf8(qUncompress(qmlData));
-                    mQmlAppLoaded = true;
+                QString error;
+                if (qmlData.size() != lenQmlLast) {
+                    emitMessageDialog("Get qmlui App",
+                                      "Could not read qmlui App from hardware",
+                                      false, false);
+                    disconnect(conn);
+                } else if (DeviceUiCache::extract(qmlData, mQmlAppFile, &error) != DeviceUiCache::Result::Ok) {
+                    emitMessageDialog("Get qmlui App", error, false, false);
+                } else {
                     emitStatusMessage("Got qmlui App", true);
 
                     if (!confCacheFile.isEmpty()) {
@@ -4351,40 +4331,10 @@ void VescInterface::fwVersionReceived(FW_RX_PARAMS params)
                             emitStatusMessage(QString("Cached %1").arg(confCacheFile), true);
                         }
                     }
-                } else {
-                    mQmlAppLoaded = false;
-                    emitMessageDialog("Get qmlui App",
-                                      "Could not read qmlui App from hardware",
-                                      false, false);
-                    disconnect(conn);
                 }
             }
 
             disconnect(conn);
-        }
-    }
-
-    // ApplicationWindow.overlay is gone in Qt 6. Popups of older packages, such as the dialogs of
-    // Refloat 1.3, would open on their page, out of view while their dim blocks the app.
-    // Older controls imports (e.g. Luna's 2.2) don't expose Overlay either.
-    for (auto qml : {&mQmlHw, &mQmlApp}) {
-        if (qml->contains("ApplicationWindow.overlay")) {
-            qml->prepend("import QtQuick.Controls as VescControls;");
-            qml->replace("ApplicationWindow.overlay", "VescControls.Overlay.overlay");
-        }
-    }
-
-    // Store the QML as files, so that the UI can be loaded from a file URL. The
-    // QML engine keeps the compiled form of local files in its disk cache, which
-    // saves compiling the whole UI from source on every connection.
-    mQmlHwFile.clear();
-    mQmlAppFile.clear();
-    if (!confCacheDir.isEmpty()) {
-        if (mQmlHwLoaded) {
-            mQmlHwFile = writeQmlFile(confCacheDir, "qml_hw", mQmlHw);
-        }
-        if (mQmlAppLoaded) {
-            mQmlAppFile = writeQmlFile(confCacheDir, "qml_app", mQmlApp);
         }
     }
 
@@ -5322,32 +5272,33 @@ ConfigParams *VescInterface::customConfig(int configNum)
 
 bool VescInterface::qmlHwLoaded()
 {
-    return mQmlHwLoaded;
+    return !mQmlHwFile.isEmpty();
 }
 
 bool VescInterface::qmlAppLoaded()
 {
-    return mQmlAppLoaded;
+    return !mQmlAppFile.isEmpty();
 }
 
-QString VescInterface::qmlHw()
-{
-    return mQmlHwLoaded ? mQmlHw : "";
-}
-
-QString VescInterface::qmlApp()
-{
-    return mQmlAppLoaded ? mQmlApp : "";
-}
-
+/**
+ * @brief VescInterface::qmlHwUrl
+ * The URL of the file to load the HW UI from, see DeviceUiCache.
+ *
+ * @return
+ * The URL, or an empty string if no UI is loaded.
+ */
 QString VescInterface::qmlHwUrl()
 {
-    return (mQmlHwLoaded && !mQmlHwFile.isEmpty()) ? QUrl::fromLocalFile(mQmlHwFile).toString() : "";
+    return qmlHwLoaded() ? QUrl::fromLocalFile(mQmlHwFile).toString() : "";
 }
 
+/**
+ * @brief VescInterface::qmlAppUrl
+ * Like qmlHwUrl(), for the App UI.
+ */
 QString VescInterface::qmlAppUrl()
 {
-    return (mQmlAppLoaded && !mQmlAppFile.isEmpty()) ? QUrl::fromLocalFile(mQmlAppFile).toString() : "";
+    return qmlAppLoaded() ? QUrl::fromLocalFile(mQmlAppFile).toString() : "";
 }
 
 void VescInterface::updateFwRx(bool fwRx)
@@ -5359,8 +5310,8 @@ void VescInterface::updateFwRx(bool fwRx)
     if (!mFwVersionReceived) {
         mCustomConfigsLoaded = false;
         mCustomConfigRxDone = false;
-        mQmlHwLoaded = false;
-        mQmlAppLoaded = false;
+        mQmlHwFile.clear();
+        mQmlAppFile.clear();
     }
 
     if (fwRx) {

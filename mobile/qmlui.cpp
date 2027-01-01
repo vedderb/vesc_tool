@@ -26,7 +26,8 @@
 #include <QQuickStyle>
 #include <QApplication>
 #include <QQuickWindow>
-#include <QQmlContext>
+#include <QQmlComponent>
+#include <QQmlFileSelector>
 
 VescInterface *QmlUi::mVesc = nullptr;
 
@@ -36,6 +37,15 @@ QmlUi::QmlUi(QObject *parent) : QObject(parent)
 #ifdef DEBUG_BUILD
     qApp->installEventFilter(this);
 #endif
+}
+
+QmlUi::~QmlUi()
+{
+    // See stopCustomGui()
+    delete mCustomGuiRoot;
+
+    // Before mUtil, which is a context property of the engine
+    delete mEngine;
 }
 
 bool QmlUi::startQmlUi()
@@ -50,7 +60,7 @@ bool QmlUi::startQmlUi()
 #if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
     auto *vesc = mEngine->singletonInstance<VescInterface *>(
                 qmlTypeId("Vedder.vesc.vescinterface", 1, 0, "VescIf"));
-    mEngine->rootContext()->setContextProperty("RideSession", new RideSession(vesc, mEngine));
+    mEngine->setInitialProperties({{"rideSession", QVariant::fromValue(new RideSession(vesc, mEngine))}});
 #endif
 
     mEngine->load(QUrl(QLatin1String("qrc:/mobile/main.qml")));
@@ -68,6 +78,8 @@ bool QmlUi::eventFilter(QObject *object, QEvent *e)
         if (isPress && !keyEvent->isAutoRepeat()) {
             switch(keyEvent->key()) {
             case Qt::Key_F5:
+                // See stopCustomGui()
+                delete mCustomGuiRoot;
                 delete mEngine;
                 mEngine = new QQmlApplicationEngine(this);
 //                mEngine->load(QUrl(QLatin1String("mobile/main.qml")));
@@ -96,26 +108,36 @@ void QmlUi::setVisible(bool visible)
 
 void QmlUi::startCustomGui(VescInterface *vesc, QString qmlFile, int width, int height)
 {
-    if (mEngine) {
-        mEngine->deleteLater();
-        mEngine = nullptr;
-    }
+    stopCustomGui();
 
+    // load() can only create in the root context. Of what it does on its first use, the window needs
+    // quit() and exit() connected, file selectors, and its incubation controller set, for
+    // asynchronous loading.
     mEngine = new QQmlApplicationEngine(this);
     Utility::sharpenQmlImages(mEngine);
-    mEngine->rootContext()->setContextProperty("QmlUi", this);
-    mEngine->rootContext()->setContextProperty("VescIf", vesc);
-    mEngine->rootContext()->setContextProperty("Utility", &mUtil);
-    mEngine->load(QUrl(qmlFile));
+    connect(mEngine, &QQmlEngine::quit, qApp, &QCoreApplication::quit, Qt::QueuedConnection);
+    connect(mEngine, &QQmlEngine::exit, qApp, &QCoreApplication::exit, Qt::QueuedConnection);
+    new QQmlFileSelector(mEngine, mEngine);
 
-    auto objs = mEngine->rootObjects();
-    if (!objs.isEmpty()) {
+    auto context = Utility::createQmlContext(mEngine, vesc, &mUtil, this);
+    QQmlComponent component(mEngine, QUrl(qmlFile));
+    mCustomGuiRoot = component.isReady() ? component.beginCreate(context) : nullptr;
+    if (mCustomGuiRoot) {
+        if (auto window = qobject_cast<QQuickWindow *>(mCustomGuiRoot)) {
+            mEngine->setIncubationController(window->incubationController());
+        }
+        component.completeCreate();
+
         if (width > 0) {
-            objs.first()->setProperty("width", width);
+            mCustomGuiRoot->setProperty("width", width);
         }
 
         if (height > 0) {
-            objs.first()->setProperty("height", height);
+            mCustomGuiRoot->setProperty("height", height);
+        }
+    } else {
+        for (const auto &error: component.errors()) {
+            qWarning() << error;
         }
     }
 
@@ -126,6 +148,9 @@ void QmlUi::startCustomGui(VescInterface *vesc, QString qmlFile, int width, int 
 
 void QmlUi::stopCustomGui()
 {
+    // Before the engine, as QQmlApplicationEngine does with what load() creates
+    delete mCustomGuiRoot;
+
     if (mEngine) {
         mEngine->deleteLater();
         mEngine = nullptr;
@@ -139,7 +164,7 @@ bool QmlUi::isCustomGuiRunning()
 
 QQuickWindow *QmlUi::customGuiWindow()
 {
-    return mEngine ? qobject_cast<QQuickWindow *>(mEngine->rootObjects().value(0)) : nullptr;
+    return qobject_cast<QQuickWindow *>(mCustomGuiRoot);
 }
 
 void QmlUi::emitReloadCustomGui(QString fileName)
@@ -147,9 +172,14 @@ void QmlUi::emitReloadCustomGui(QString fileName)
     emit reloadFile(fileName);
 }
 
-void QmlUi::emitReloadQml(QString str)
+void QmlUi::emitReloadQml(QString str, QString fileUrl)
 {
-    emit reloadQml(str);
+    emit reloadQml(str, fileUrl);
+}
+
+void QmlUi::emitReloadQmlUrl(QString url)
+{
+    emit reloadQmlUrl(url);
 }
 
 void QmlUi::emitToggleFullscreen()
@@ -191,6 +221,19 @@ void QmlUi::setImportPathList(QStringList paths)
 VescInterface *QmlUi::vesc()
 {
     return mVesc;
+}
+
+// For the UIs other than the mobile one, which creates its VescInterface in its singleton.
+// The desktop UI has an engine per page, so qmlRegisterSingletonInstance(), which binds the
+// instance to one engine, can't be used.
+void QmlUi::registerSingletons(VescInterface *vesc)
+{
+    qmlRegisterSingletonType<VescInterface>("Vedder.vesc.vescinterface", 1, 0, "VescIf",
+                                            [vesc](QQmlEngine *, QJSEngine *) -> QObject * {
+        QJSEngine::setObjectOwnership(vesc, QJSEngine::CppOwnership);
+        return vesc;
+    });
+    qmlRegisterSingletonType<Utility>("Vedder.vesc.utility", 1, 0, "Utility", utility_singletontype_provider);
 }
 
 QObject *QmlUi::vescinterface_singletontype_provider(QQmlEngine *engine, QJSEngine *scriptEngine)

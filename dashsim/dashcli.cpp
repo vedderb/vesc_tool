@@ -266,12 +266,10 @@ int DashCli::run(int argc, char *argv[])
         vescIf->connectVirtual();
         vescIf->commands()->setSendCan(true, VirtualVesc::DASH_CAN_ID);
 
-        // As in main.cpp, for the import statements of the pages
-        qmlRegisterType<VescInterface>("Vedder.vesc.vescinterface", 1, 0, "VescIf2");
-        qmlRegisterType<Utility>("Vedder.vesc.utility", 1, 0, "Utility2");
+        QmlUi::registerSingletons(vescIf.get());
         ui.startCustomGui(vescIf.get(), "qrc:/res/qml/MainLoader.qml", qmlSize.width(), qmlSize.height());
         ui.emitReloadCustomGui("qrc:/res/qml/DynamicLoader.qml");
-        ui.emitReloadQml(page);
+        ui.emitReloadQml(page, "");
     }
 
     const double end = time > 0.0 ? time : (tcpPort >= 0 || !serverName.isEmpty() ? INFINITY : 10.0);

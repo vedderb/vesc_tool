@@ -29,6 +29,8 @@
 #include "utility.h"
 #include "codeloader.h"
 
+class QQmlContext;
+
 namespace Ui {
 class PageScripting;
 }
@@ -50,7 +52,7 @@ public:
     bool openFileTab(QString fileName);
 
 signals:
-    void reloadQml(QString str);
+    void reloadQml(QString str, QString fileUrl);
 
 public slots:
     void debugMsgRx(QtMsgType type, const QString msg);
@@ -81,17 +83,19 @@ private:
     VescInterface *mVesc;
     QmlUi mQmlUi;
     QStringList mRecentFiles;
-    QString mDirNow;
     Utility mUtil;
+    QQmlContext *mQmlContext = nullptr;
     CodeLoader mLoader;
 
     void updateRecentList();
     void makeEditorConnections(ScriptEditor *editor);
     void createEditorTab(QString fileName, QString content);
+    void openDeviceQml(QString tabName, QString uiName, QString url);
     void removeEditor(ScriptEditor *editor);
     void setEditorDirty(ScriptEditor *editor);
     void setEditorClean(ScriptEditor *editor);
-    QString qmlToRun(bool importDir = true, bool prependImports = true);
+    QString qmlToRun(bool prependImports = true);
+    QString qmlFileUrl();
     bool exportCArray(QString name);
     bool eraseQml(int size, bool reload = true);
     void openExample(const QString &path);

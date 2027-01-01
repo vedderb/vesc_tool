@@ -114,6 +114,7 @@ QT       += quickcontrols2
 QT       += quickwidgets
 QT       += svg
 QT       += gui-private
+QT       += qml-private
 QT       += openglwidgets
 QT       += core5compat
 
@@ -207,10 +208,12 @@ SOURCES += main.cpp\
     ctolisp.cpp \
     datatypes.cpp \
     dbcfile.cpp \
+    deviceuicache.cpp \
     mainwindow.cpp \
     boardsetupwindow.cpp \
     packet.cpp \
     pollmanager.cpp \
+    qmlbundle.cpp \
     preferences.cpp \
     tcphub.cpp \
     udpserversimple.cpp \
@@ -244,6 +247,7 @@ HEADERS  += mainwindow.h \
     boardsetupwindow.h \
     packet.h \
     pollmanager.h \
+    qmlbundle.h \
     preferences.h \
     tcphub.h \
     udpserversimple.h \
@@ -251,6 +255,7 @@ HEADERS  += mainwindow.h \
     commands.h \
     datatypes.h \
     dbcfile.h \
+    deviceuicache.h \
     configparams.h \
     configparam.h \
     vescinterface.h \

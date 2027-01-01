@@ -179,11 +179,26 @@ void PageVescPackage::on_chooseLispButton_clicked()
 
 void PageVescPackage::on_chooseQmlButton_clicked()
 {
-    QString filename = QFileDialog::getOpenFileName(this,
-                                                    tr("Choose Qml File"), ui->qmlEdit->text(),
-                                                    tr("Qml files (*.qml)"));
-    if (!filename.isNull()) {
-        ui->qmlEdit->setText(filename);
+    // The UI is either a single QML file or a directory with main.qml
+    QMenu menu(this);
+    auto fileAction = menu.addAction(tr("Choose Qml File..."));
+    auto dirAction = menu.addAction(tr("Choose Directory with main.qml..."));
+    auto action = menu.exec(ui->chooseQmlButton->mapToGlobal(
+                                QPoint(0, ui->chooseQmlButton->height())));
+
+    QString path;
+    if (action == fileAction) {
+        path = QFileDialog::getOpenFileName(this,
+                                            tr("Choose Qml File"), ui->qmlEdit->text(),
+                                            tr("Qml files (*.qml)"));
+    } else if (action == dirAction) {
+        path = QFileDialog::getExistingDirectory(this,
+                                                 tr("Choose Directory with main.qml"),
+                                                 ui->qmlEdit->text());
+    }
+
+    if (!path.isEmpty()) {
+        ui->qmlEdit->setText(path);
     }
 }
 
@@ -255,17 +270,13 @@ void PageVescPackage::on_saveButton_clicked()
     }
 
     if (ui->qmlBox->isChecked()) {
-        QFile f(ui->qmlEdit->text());
-        if (!f.open(QIODevice::ReadOnly)) {
-            mVesc->emitMessageDialog(tr("Save Package"),
-                                     tr("Could not open qml file for reading."),
-                                     false, false);
+        QString error;
+        if (!CodeLoader::readPackageQml(ui->qmlEdit->text(), pkg, &error)) {
+            mVesc->emitMessageDialog(tr("Save Package"), error, false, false);
             return;
         }
 
-        pkg.qmlFile = f.readAll();
         pkg.qmlIsFullscreen = ui->qmlFullscreenBox->isChecked();
-        f.close();
     }
 
     pkg.name = ui->nameEdit->text();

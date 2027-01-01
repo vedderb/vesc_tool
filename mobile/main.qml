@@ -31,6 +31,8 @@ import Vedder.vesc.configparams 1.0
 import Vedder.vesc.utility 1.0
 import Vedder.vesc.vesc3ditem 1.0
 
+import "DeviceUi.js" as DeviceUi
+
 ApplicationWindow {
     id: appWindow
     Material.background: Utility.getAppHexColor("darkBackground")
@@ -215,8 +217,8 @@ ApplicationWindow {
         dialogParent: mainSwipeView
     }
 
-    // Feeds the Live Activity (iOS) or the ride notification (Android)
-    readonly property var rideSession: Qt.platform.os === "ios" || Qt.platform.os === "android" ? RideSession : null
+    // Feeds the Live Activity (iOS) or the ride notification (Android), set by QmlUi there
+    property var rideSession: null
 
     onCanMotorIdChanged: {
         if (rideSession && canMotorId >= 0) {
@@ -1447,28 +1449,6 @@ ApplicationWindow {
 
     property var hwUiObj: 0
     property var appUiObj: 0
-    // A new document name for each load, as the engine keeps the inline component types of a document by its
-    // name, and a changed UI with new ones under the same name fails with "is not a type"
-    property int uiLoads: 0
-
-    // Prefer loading the device UI from its file, the QML engine keeps the
-    // compiled form of local files in its disk cache. Compiling a large UI from
-    // source can take seconds on a phone.
-    function createDeviceUi(url, source, parent, name) {
-        if (url !== "") {
-            var comp = Qt.createComponent(url)
-            if (comp.status === Component.Ready) {
-                var obj = comp.createObject(parent)
-                if (obj === null) {
-                    throw new Error(name + ": " + comp.errorString())
-                }
-                return obj
-            }
-            console.log(name + ": Loading " + url + " failed, compiling from source: " + comp.errorString())
-        }
-
-        return Qt.createQmlObject(source, parent, name + (++uiLoads))
-    }
 
     // The custom config page is loaded asynchronously at startup, queued
     // behind the other pages, which takes some time. Finish loading it once a
@@ -1504,7 +1484,7 @@ ApplicationWindow {
                 tabBar.enabled = false
             }
 
-            hwUiObj = createDeviceUi(VescIf.qmlHwUrl(), VescIf.qmlHw(), uiHw, "HwUi")
+            hwUiObj = DeviceUi.create(VescIf.qmlHwUrl(), uiHw, "HwUi")
             setPageShown(uiHwPage, uiHwButton, true, 1)
             uiHwPage.visible = true
 
@@ -1529,7 +1509,7 @@ ApplicationWindow {
                 tabBar.enabled = false
             }
 
-            appUiObj = createDeviceUi(VescIf.qmlAppUrl(), VescIf.qmlApp(), uiApp, "AppUi")
+            appUiObj = DeviceUi.create(VescIf.qmlAppUrl(), uiApp, "AppUi")
             setPageShown(uiAppPage, uiAppButton, true, 1)
             uiAppPage.visible = true
 

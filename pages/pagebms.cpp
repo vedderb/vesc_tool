@@ -19,7 +19,6 @@
 
 #include "pagebms.h"
 
-#include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickWidget>
 #include <QVBoxLayout>
@@ -53,7 +52,6 @@ void PageBms::setVesc(VescInterface *vesc)
 {
     mVesc = vesc;
 
-    mQml->engine()->rootContext()->setContextProperty("VescIf", mVesc);
-    mQml->engine()->rootContext()->setContextProperty("Utility", mUtil);
-    mQml->setSource(QUrl(QLatin1String("qrc:/res/qml/BmsQmlPanel.qml")));
+    auto context = Utility::createQmlContext(mQml->engine(), mVesc, mUtil);
+    Utility::setQmlSource(mQml, context, QUrl(QLatin1String("qrc:/res/qml/BmsQmlPanel.qml")));
 }

@@ -261,8 +261,6 @@ public:
 
     Q_INVOKABLE bool qmlHwLoaded();
     Q_INVOKABLE bool qmlAppLoaded();
-    Q_INVOKABLE QString qmlHw();
-    Q_INVOKABLE QString qmlApp();
     Q_INVOKABLE QString qmlHwUrl();
     Q_INVOKABLE QString qmlAppUrl();
 
@@ -405,11 +403,8 @@ private:
     bool mCustomConfigsLoaded;
     bool mCustomConfigRxDone;
 
-    bool mQmlHwLoaded;
-    QString mQmlHw;
+    // Empty when the UI isn't loaded
     QString mQmlHwFile;
-    bool mQmlAppLoaded;
-    QString mQmlApp;
     QString mQmlAppFile;
 
     QTimer *mTimer;

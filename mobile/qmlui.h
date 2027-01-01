@@ -21,6 +21,7 @@
 #define QMLUI_H
 
 #include <QObject>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 
 #include "vescinterface.h"
@@ -31,6 +32,7 @@ class QmlUi : public QObject
     Q_OBJECT
 public:
     explicit QmlUi(QObject *parent = nullptr);
+    ~QmlUi();
     bool startQmlUi();
     bool eventFilter(QObject *object, QEvent *e);
     void setVisible(bool visible);
@@ -41,7 +43,8 @@ public:
     bool isCustomGuiRunning();
     QQuickWindow *customGuiWindow();
     void emitReloadCustomGui(QString fileName);
-    void emitReloadQml(QString str);
+    void emitReloadQml(QString str, QString fileUrl);
+    void emitReloadQmlUrl(QString url);
     void emitToggleFullscreen();
     void emitMoveToOtherScreen();
     void emitMoveToFirstScreen();
@@ -50,10 +53,12 @@ public:
     void setImportPathList(QStringList paths);
 
     static VescInterface *vesc();
+    static void registerSingletons(VescInterface *vesc);
 
 signals:
     void reloadFile(QString fileName);
-    void reloadQml(QString str);
+    void reloadQml(QString str, QString fileUrl);
+    void reloadQmlUrl(QString url);
     void toggleFullscreen();
     void moveToOtherScreen();
     void moveToFirstScreen();
@@ -63,6 +68,7 @@ public slots:
 
 private:
     QQmlApplicationEngine *mEngine;
+    QPointer<QObject> mCustomGuiRoot;
     QStringList mImportPathList;
     Utility mUtil;
 

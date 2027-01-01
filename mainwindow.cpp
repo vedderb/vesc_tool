@@ -241,6 +241,7 @@ MainWindow::MainWindow(QWidget *parent) :
 
     mVersion = QString::number(VT_VERSION, 'f', 2);
     mVesc = new VescInterface(this);
+    QmlUi::registerSingletons(mVesc);
     mPreferences = new Preferences(this);
     mPreferences->setVesc(mVesc);
     connect(mVesc, &VescInterface::cachedFileRemoved, this, &MainWindow::cachedFileRemoved);
@@ -1215,11 +1216,13 @@ void MainWindow::timerSlotDebugMsg()
 
     // Never hold the producer mutex while touching Qt widgets.
     for (const auto &msg : messages) {
+        // The engine names a .js file that is a module <file>.js#module
+        const auto file = msg.file.section('#', 0, 0).toLower();
 
         if (msg.file.contains("qrc:/res/qml/myCode") ||
                 msg.file.contains("qrc:/res/qml/DynamicLoader") ||
                 msg.file.contains("qrc:/res/qml/MainLoader") ||
-                msg.file.toLower().endsWith(".qml")) {
+                file.endsWith(".qml") || file.endsWith(".js") || file.endsWith(".mjs")) {
             mPageScripting->debugMsgRx(msg.type, msg.msg);
         } else {
             QString strTmp;

@@ -23,6 +23,8 @@ import QtQuick.Layouts 1.3
 import QtQuick.Controls.Material 2.2
 import Vedder.vesc.utility 1.0
 
+import "qrc:/mobile/DeviceUi.js" as DeviceUi
+
 Item {
     // Keep the inset names available to older package and hardware UIs.
     property int notchLeft: 0
@@ -74,15 +76,28 @@ Item {
         }
     }
 
-    // A new document name for each load, as the engine keeps the inline component types of a document by its
-    // name, and a changed UI with new ones under the same name fails with "is not a type"
-    property int uiLoads: 0
-
     Connections {
         target: QmlUi
 
-        function onReloadQml(str) {
-            Qt.createQmlObject(str, container, "myCode" + (++uiLoads));
+        // The QML is created as its file, if it has one, for relative URLs in
+        // it to resolve.
+        function onReloadQml(str, fileUrl) {
+            Qt.createQmlObject(str, container, fileUrl ? fileUrl : "myCode");
+        }
+    }
+
+    // Device UIs and multi-file UIs are loaded from a URL, see DeviceUi.js.
+    // Only some of the objects set as QmlUi have this signal.
+    Connections {
+        target: QmlUi
+        ignoreUnknownSignals: true
+
+        function onReloadQmlUrl(url) {
+            try {
+                DeviceUi.create(url, container, "UI")
+            } catch (e) {
+                console.error(e.message)
+            }
         }
     }
 }

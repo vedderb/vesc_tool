@@ -62,6 +62,8 @@ public:
     QByteArray qmlCompress(QString script);
     bool qmlCheckSize(int size);
     bool qmlUpload(QByteArray scripr, bool isFullscreen);
+    int qmlUploadSize(const VescPackage &pkg);
+    static bool readPackageQml(const QString &path, VescPackage &pkg, QString *error = nullptr);
 
     QByteArray packVescPackage(VescPackage pkg);
     VescPackage unpackVescPackage(QByteArray data);

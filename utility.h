@@ -43,6 +43,8 @@
 #define STR(x)          STR1(x)
 
 class VTextBrowser;
+class QQuickWidget;
+class QQmlContext;
 class QTabWidget;
 class QWizard;
 class QNetworkReply;
@@ -166,6 +168,9 @@ public:
     static void drawSectionHeader(QPainter *painter, const QRect &rect, const QString &text);
     static int sectionHeaderWidth(const QString &text);
     static void setStyleProperty(QWidget *widget, const char *name, const QVariant &value);
+    static QQmlContext *createQmlContext(QQmlEngine *engine, VescInterface *vesc, Utility *utility,
+                                         QObject *qmlUi = nullptr);
+    static void setQmlSource(QQuickWidget *widget, QQmlContext *context, const QUrl &url);
     static QPixmap tinted(QPixmap pm, const QColor &color);
     static void setUpWizardFrame(QWizard *wizard);
     static void setSpinUnit(QAbstractSpinBox *box);

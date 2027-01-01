@@ -56,6 +56,9 @@
 #include <QMenu>
 #include <QClipboard>
 #include <QApplication>
+#include <QQuickWidget>
+#include <QQmlContext>
+#include <QQmlComponent>
 
 #include "maddy/parser.h"
 #include "heatshrink/heatshrinkif.h"
@@ -2928,6 +2931,29 @@ void Utility::setStyleProperty(QWidget *widget, const char *name, const QVariant
             w->style()->polish(w);
         }
     }
+}
+
+// The context for the QML of the desktop UI, with its context properties. It is a child of the root
+// context, so that multi-file UIs, which are created in the root context (see DeviceUi.js), only see
+// what they import, as in the mobile UI.
+QQmlContext *Utility::createQmlContext(QQmlEngine *engine, VescInterface *vesc, Utility *utility, QObject *qmlUi)
+{
+    auto context = new QQmlContext(engine, engine);
+    context->setContextProperty("VescIf", vesc);
+    context->setContextProperty("Utility", utility);
+    if (qmlUi) {
+        context->setContextProperty("QmlUi", qmlUi);
+    }
+    return context;
+}
+
+// Like QQuickWidget::setSource(), but creates the QML in context
+void Utility::setQmlSource(QQuickWidget *widget, QQmlContext *context, const QUrl &url)
+{
+    // Deletes the previous content, setContent() doesn't
+    widget->setSource(QUrl());
+    auto component = new QQmlComponent(widget->engine(), url, widget);
+    widget->setContent(url, component, component->isReady() ? component->create(context) : nullptr);
 }
 
 // The pixmap with every pixel that is not transparent in the color, for line icons

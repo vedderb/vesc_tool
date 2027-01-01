@@ -57,7 +57,12 @@ fi
 
 DOCKER_ARGS+=(-e BRANCH="${BRANCH}" -e OUT_PREFIX="${OUT_PREFIX}")
 
-docker run "${DOCKER_ARGS[@]}" \
+DOCKER_CMD="docker"
+if ! docker info >/dev/null 2>&1; then
+    DOCKER_CMD="sudo docker"
+fi
+
+$DOCKER_CMD run "${DOCKER_ARGS[@]}" \
     "${IMAGE_NAME}" \
     bash -c '
         set -euo pipefail

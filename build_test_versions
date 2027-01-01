@@ -32,7 +32,7 @@ if [[ "$1" == "windows" || -z "$1" ]]; then
     ./build_win64_docker.sh "$BRANCH"
     mv "$PROJECT_DIR/docker_build_win64/vesc_tool_"*"_win64.exe" \
        "$PROJECT_DIR/build/test_all/vesc_tool_test_windows.exe"
-    rm -f "$PROJECT_DIR/docker_build_win64/vesc_tool_"*"_zip.zip"
+    rm -f "$PROJECT_DIR/docker_build_win64/vesc_tool_"*"_win64.zip"
     cd "$PROJECT_DIR"
 fi
 

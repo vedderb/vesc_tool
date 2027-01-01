@@ -35,7 +35,7 @@ namespace {
 
 const QString singleFile = "ui.qml";
 const QString completeMarker = ".complete";
-const int uisToKeep = 20;
+const int uisToKeep = 50;
 
 int countFiles(const QString &dir)
 {
@@ -56,6 +56,11 @@ void removeOldUis(const QString &root, const QString &current)
     };
 
     auto dirs = QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    // Sorting reads the times of all UIs, which would be slow on every connection
+    if (dirs.size() <= uisToKeep) {
+        return;
+    }
+
     std::sort(dirs.begin(), dirs.end(), [&](const QFileInfo &a, const QFileInfo &b) {
         return lastUsed(a) > lastUsed(b);
     });

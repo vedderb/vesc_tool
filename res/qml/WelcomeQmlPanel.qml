@@ -592,6 +592,10 @@ Item {
             showQmlUiPending = false
             keepQmlUiPage = false
         }
+
+        // A hidden tab bar only applies changes when it is shown, and then does not draw the current tab
+        // if it was removed and added again
+        tabBar.contentItem.forceLayout()
     }
 
     Connections {

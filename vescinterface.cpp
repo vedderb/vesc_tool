@@ -2207,6 +2207,10 @@ void VescInterface::disconnectPort()
 
 #ifdef HAS_SERIALPORT
     if(mSerialPort->isOpen()) {
+        // close() waits for unsent data, which may never get sent if nothing answers on the port
+        if (!mFwVersionReceived) {
+            mSerialPort->clear(QSerialPort::Output);
+        }
         mSerialPort->flush();
         mSerialPort->close();
         updateFwRx(false);

@@ -1558,7 +1558,9 @@ int main(int argc, char *argv[])
     connTimer.setInterval(1000);
     QObject::connect(&connTimer, &QTimer::timeout, [&]() {
         if (!vesc->isPortConnected()) {
-            if (qmlUi != nullptr) {
+            // With --loadQmlVesc, remove the UI of the previous connection. The new one is loaded on
+            // qmlLoadDone. A UI from --loadQml is only loaded once, so it has to stay.
+            if (loadQmlVesc && qmlUi != nullptr) {
                 QTimer::singleShot(10, [&]() {
                     qmlUi->emitReloadCustomGui("qrc:/res/qml/DynamicLoader.qml");
                 });

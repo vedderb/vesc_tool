@@ -329,12 +329,27 @@ void Utility::checkVersion(VescInterface *vesc)
 
 QString Utility::fwChangeLog()
 {
-    const QString downloaded = FwArchive::instance()->changelog();
+    const QString downloaded = FwArchive::instance()->changelog("CHANGELOG.md");
     if (!downloaded.isEmpty()) {
         return downloaded;
     }
 
     QFile cl("://res/firmware_changelog.md");
+    if (cl.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return QString::fromUtf8(cl.readAll());
+    } else {
+        return "";
+    }
+}
+
+QString Utility::expressChangeLog()
+{
+    const QString downloaded = FwArchive::instance()->changelog("CHANGELOG_EXPRESS.md");
+    if (!downloaded.isEmpty()) {
+        return downloaded;
+    }
+
+    QFile cl("://res/express_changelog.md");
     if (cl.open(QIODevice::ReadOnly | QIODevice::Text)) {
         return QString::fromUtf8(cl.readAll());
     } else {

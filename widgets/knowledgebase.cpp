@@ -244,6 +244,7 @@ void KnowledgeBase::readDocs()
     const int others = mDocs.size();
     readLispReference();
     addChangelog("Firmware", "firmware.md", Utility::fwChangeLog());
+    addChangelog("VESC Express", "vesc-express.md", Utility::expressChangeLog());
     addChangelog("VESC Tool", "vesc-tool.md", Utility::vescToolChangeLog());
     std::rotate(mDocs.begin() + terms, mDocs.begin() + others, mDocs.end());
 }
@@ -503,14 +504,16 @@ void KnowledgeBase::reloadDocs()
     }
 }
 
-// The changelog of the firmware comes with the configurations, so it can change when they are downloaded or removed
-void KnowledgeBase::updateFwChangelog()
+// These changelogs come with the firmwares, so they can change when those are downloaded or removed
+void KnowledgeBase::updateFwChangelogs()
 {
-    const QString text = Utility::fwChangeLog().remove('\r');
+    const QMap<QString, QString> texts = {{changelogs() + "firmware.md", Utility::fwChangeLog().remove('\r')},
+                                          {changelogs() + "vesc-express.md", Utility::expressChangeLog().remove('\r')}};
     bool changed = false;
     for (auto list: {&mDocs, &mEntries}) {
         for (auto &e: *list) {
-            if (e.link == changelogs() + "firmware.md" && !text.isEmpty() && e.text != text) {
+            const QString text = texts.value(e.link);
+            if (!text.isEmpty() && e.text != text) {
                 e.text = text;
                 changed = true;
             }

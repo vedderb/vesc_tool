@@ -129,12 +129,28 @@ void HelpDialog::showHelp(QWidget *parent, QString title, QString text)
     h->exec();
 }
 
-void HelpDialog::showChangelog(QWidget *parent, bool firmware)
+void HelpDialog::showFwChangelog(QWidget *parent)
 {
     if (HelpPanel *p = HelpPanel::find()) {
-        p->showPage(KnowledgeBase::changelogs() + (firmware ? "firmware.md" : "vesc-tool.md"));
-    } else if (firmware) {
+        p->showPage(KnowledgeBase::changelogs() + "firmware.md");
+    } else {
         showHelp(parent, "Firmware Changelog", Utility::fwChangeLog());
+    }
+}
+
+void HelpDialog::showExpressChangelog(QWidget *parent)
+{
+    if (HelpPanel *p = HelpPanel::find()) {
+        p->showPage(KnowledgeBase::changelogs() + "vesc-express.md");
+    } else {
+        showHelp(parent, "VESC Express Changelog", Utility::expressChangeLog());
+    }
+}
+
+void HelpDialog::showVescToolChangelog(QWidget *parent)
+{
+    if (HelpPanel *p = HelpPanel::find()) {
+        p->showPage(KnowledgeBase::changelogs() + "vesc-tool.md");
     } else {
         showHelp(parent, "VESC® Tool Changelog", Utility::vescToolChangeLog());
     }

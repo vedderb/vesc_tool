@@ -48,7 +48,8 @@ public:
     QStringList oldVersions() const;
     // True when the firmwares of that version are loaded. When they have to be unpacked first, changed tells when they are.
     bool loadOld(const QString &version);
-    QString changelog() const;
+    // CHANGELOG.md or CHANGELOG_EXPRESS.md as it was downloaded, or an empty string
+    QString changelog(const QString &file) const;
 
 signals:
     // The firmwares in one of the folders above are others, or there are none any more

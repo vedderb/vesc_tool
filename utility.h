@@ -73,6 +73,7 @@ public:
     }
     Q_INVOKABLE static void checkVersion(VescInterface *vesc = nullptr);
     Q_INVOKABLE static QString fwChangeLog();
+    Q_INVOKABLE static QString expressChangeLog();
     Q_INVOKABLE static QString vescToolChangeLog();
     Q_INVOKABLE static QString aboutText();
     Q_INVOKABLE static QString librariesText();

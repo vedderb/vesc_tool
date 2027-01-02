@@ -6,6 +6,7 @@
         <file>res/images/vedder_nunchuk.jpg</file>
         <!-- Not in the folder res/firmwares, as Qt then does not list the firmwares that FwArchive loads there -->
         <file alias="res/firmware_changelog.md">res/firmwares/CHANGELOG.md</file>
+        <file alias="res/express_changelog.md">res/firmwares/CHANGELOG_EXPRESS.md</file>
         <file>res/CHANGELOG.md</file>
         <file>res/images/multi_master.png</file>
         <file>res/images/multi_single.png</file>

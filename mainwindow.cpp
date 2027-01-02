@@ -173,6 +173,7 @@ MainWindow::MainWindow(QWidget *parent) :
     ui->actionSafetyInformation->setIcon(Utility::getIcon("icons/About-96.png"));
     ui->actionVESCToolChangelog->setIcon(Utility::getIcon("icons/About-96.png"));
     ui->actionFirmwareChangelog->setIcon(Utility::getIcon("icons/About-96.png"));
+    ui->actionExpressChangelog->setIcon(Utility::getIcon("icons/About-96.png"));
     ui->actionWarrantyStatement->setIcon(Utility::getIcon("icons/About-96.png"));
     ui->actionAbout->setIcon(Utility::getIcon("icons/About-96.png"));
     ui->actionLicense->setIcon(Utility::getIcon("icons/About-96.png"));
@@ -2749,12 +2750,17 @@ void MainWindow::on_actionWarrantyStatement_triggered()
 
 void MainWindow::on_actionVESCToolChangelog_triggered()
 {
-    HelpDialog::showChangelog(this, false);
+    HelpDialog::showVescToolChangelog(this);
 }
 
 void MainWindow::on_actionFirmwareChangelog_triggered()
 {
-    HelpDialog::showChangelog(this, true);
+    HelpDialog::showFwChangelog(this);
+}
+
+void MainWindow::on_actionExpressChangelog_triggered()
+{
+    HelpDialog::showExpressChangelog(this);
 }
 
 void MainWindow::on_actionVESCProjectForums_triggered()

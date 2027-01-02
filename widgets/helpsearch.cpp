@@ -254,8 +254,8 @@ void HelpSearch::addChanges(const QString &product, const QString &link, const Q
             continue;
         } else if (auto m = rxDate.match(line); m.hasMatch()) {
             mVersions.last().name += " (" + m.captured(1) + ")";
-        } else if (line.startsWith("#### TBD")) {
-            mVersions.last().name += " (not released yet)";
+        } else if (line.startsWith("#### Beta")) {
+            mVersions.last().name += " (beta, not released yet)";
         } else if (auto m = rxLine.match(line); m.hasMatch()) {
             const QString change = m.captured(2).remove(rxUrl).trimmed();
             above = above.first(qMin(above.size(), m.capturedLength(1)));
@@ -758,7 +758,7 @@ QVector<HelpSearch::Item> HelpSearch::changes(const QString &question, const QSt
                                            "what (has |have |was )?changed|changes (in|since|between)|"
                                            "new (in|features?|functions?)|(is|are) new|"
                                            "(which|what|first|latest|newest|last|new|old|older|newer|earlier|previous) "
-                                           "(vesc[ -]?tool |firmware )?(versions?|releases?|firmware|fw)|when (was|were|did)|"
+                                           "(vesc[ -]?tool |(vesc[ -]?)?express |firmware )?(versions?|releases?|firmware|fw)|when (was|were|did)|"
                                            "since (when|which|what|version|firmware)|introduced|"
                                            "(was|were|been|got) (\\w+ )?(added|removed|fixed|changed)|"
                                            "(added|removed|fixed|changed) (in|since)|no longer|"
@@ -769,6 +769,7 @@ QVector<HelpSearch::Item> HelpSearch::changes(const QString &question, const QSt
     static const QRegularExpression rxNumber("\\b[1-9]\\.\\d\\d(\\.\\d+)?\\b(?!\\s*(V|volts?|A|amps?|ohms?|mm|m|k?Hz|k?W|m?s|"
                                              "x)\\b)", opt);
     static const QRegularExpression rxTool("\\b(vesc[ -]?tool|tool|app|mobile|phone|android|ios|windows|linux|macos)\\b", opt);
+    static const QRegularExpression rxExpress("\\b((vesc[ -]?)?express|esp32)\\b", opt);
     static const QRegularExpression rxFirmware("\\b(firmware|fw)\\b", opt);
     static const QRegularExpression rxLatest("\\b(latest|newest|new|different|differently)\\b", opt);
 
@@ -803,7 +804,7 @@ QVector<HelpSearch::Item> HelpSearch::changes(const QString &question, const QSt
     // What it is about besides that, or the question before it. When there is nothing, all of a version is asked for.
     auto subject = [&](const QString &str) {
         return terms(QString(str).remove(rxNumber).remove(rxMain).remove(rxAlso).remove(rxWords).
-                     remove(rxTool).remove(rxFirmware).remove(rxLatest), true);
+                     remove(rxTool).remove(rxExpress).remove(rxFirmware).remove(rxLatest), true);
     };
     QStringList about = subject(question);
     if (about.isEmpty() && numbers.isEmpty() && !earlier.isEmpty()) {
@@ -835,7 +836,8 @@ QVector<HelpSearch::Item> HelpSearch::changes(const QString &question, const QSt
 
     // What happened in a version, when it does not say much about the subject
     const bool isWhole = about.isEmpty() || (hasVersion && numInVersion < 3);
-    const bool tool = question.contains(rxTool), firmware = question.contains(rxFirmware);
+    const bool tool = question.contains(rxTool), express = question.contains(rxExpress);
+    const bool firmware = question.contains(rxFirmware) && !express;
     QStringList products;
     for (const auto &v: mVersions) {
         if (!products.contains(v.product)) {
@@ -843,9 +845,12 @@ QVector<HelpSearch::Item> HelpSearch::changes(const QString &question, const QSt
         }
     }
     for (const auto &product: products) {
-        // An overview is only of the one that is asked about, and a line can be in the other one
-        const bool isTool = product != "Firmware";
-        if (open.isEmpty() ? isWhole && tool != firmware && isTool != tool : open != product) {
+        // An overview is only of the one that is asked about, and a line can be in another one. The
+        // VESC Express has to be named, as most questions are about the motor controller.
+        const bool isTool = product == "VESC Tool", isExpress = product == "VESC Express";
+        const bool isNamed = isTool ? tool : isExpress ? express : firmware;
+        const bool isOther = tool || express || firmware ? !isNamed : isExpress;
+        if (open.isEmpty() ? isWhole && isOther : open != product) {
             continue;
         }
 

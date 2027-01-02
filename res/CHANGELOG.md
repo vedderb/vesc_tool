@@ -1,5 +1,5 @@
 ### 8.00
-#### TBD
+#### Beta, release TBD
 * Redesigned mobile UI with new card, sheet, input and menu styles. Sheets can be closed by dragging them down.
 * New mobile start page with a device summary card and shortcuts to common tasks.
 * Restyled mobile gauges with metal rims and lit needles, plus a battery gauge on the dashboard.
@@ -43,6 +43,7 @@
 * Markdown text supports tables and LispBM highlighting in code blocks.
 * LispBM autocompletion shows the documentation of VESC and VESC Express extensions next to the list, and the highlighter knows all documented names.
 * LispBM documentation window with links between documents, back and forward, a searchable outline, pinning and a toolbar button for the symbol at the cursor.
+* Changelog of the VESC Express in the Help menu and on the firmware page when one is connected.
 * Update Documentation in the Help menu downloads the newest pages, examples, LispBM reference, glossary and FAQ. All of them are also built in, and nothing is downloaded before that.
 * The examples of the LispBM and QML pages are in folders, also in the mobile version. New examples for Bluetooth, such as driving a vehicle with two motors with an Xbox controller.
 * LispBM editor: go to definition with F2 or Ctrl+click, also into the other files of the program, back and forward with Alt+Left/Right, documentation for the symbol at the cursor with F1, rename with Shift+F2 and highlighting of all occurrences of the symbol at the cursor.

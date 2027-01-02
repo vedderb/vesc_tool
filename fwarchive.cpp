@@ -143,9 +143,9 @@ bool FwArchive::loadOld(const QString &version)
     return load(version);
 }
 
-QString FwArchive::changelog() const
+QString FwArchive::changelog(const QString &file) const
 {
-    QFile f("://fw_all/CHANGELOG.md");
+    QFile f("://fw_all/" + file);
     return f.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(f.readAll()) : QString();
 }
 

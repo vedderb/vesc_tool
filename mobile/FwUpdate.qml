@@ -178,8 +178,9 @@ Item {
                         Chip {
                             visible: !updater.showChangelog
                             text: tinted ? qsTr("What's new") : qsTr("Changelog")
-                            tinted: FirmwareSession.updateAvailable && FirmwareSession.isVesc
-                            onClicked: VescIf.emitMessageDialog("Firmware Changelog", Utility.fwChangeLog(), true)
+                            tinted: FirmwareSession.updateAvailable && (FirmwareSession.isVesc || FirmwareSession.isExpress)
+                            onClicked: VescIf.emitMessageDialog(FirmwareSession.isExpress ? "VESC Express Changelog" : "Firmware Changelog",
+                                                                changelog(), true)
                         }
                     }
 
@@ -559,7 +560,7 @@ Item {
                     textFormat: Text.MarkdownText
                     color: Utility.getAppHexColor("lightText")
                     linkColor: Utility.getAppHexColor("lightAccent")
-                    text: visible ? Utility.fwChangeLog() : ""
+                    text: visible ? changelog() : ""
                     onLinkActivated: Qt.openUrlExternally(link)
                 }
             }
@@ -925,8 +926,12 @@ Item {
 
         function onFirmwareChanged() {
             updateFwText()
-            changelogText.text = Utility.fwChangeLog()
+            changelogText.text = Qt.binding(() => changelogText.visible ? changelog() : "")
         }
+    }
+
+    function changelog() {
+        return FirmwareSession.isExpress ? Utility.expressChangeLog() : Utility.fwChangeLog()
     }
 
     function updateFwText() {

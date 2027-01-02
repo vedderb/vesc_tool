@@ -545,7 +545,11 @@ void PageFirmware::on_cancelButton_clicked()
 
 void PageFirmware::on_changelogButton_clicked()
 {
-    HelpDialog::showChangelog(this, true);
+    if (mVesc && mVesc->getLastFwRxParams().hwType == HW_TYPE_CUSTOM_MODULE) {
+        HelpDialog::showExpressChangelog(this);
+    } else {
+        HelpDialog::showFwChangelog(this);
+    }
 }
 
 void PageFirmware::on_uploadAllButton_clicked()

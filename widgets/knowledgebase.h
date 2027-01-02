@@ -80,7 +80,7 @@ public:
     void reload();
     void reloadDocs();
     bool update(const std::function<bool()> &keepOn);
-    void updateFwChangelog();
+    void updateFwChangelogs();
 
 signals:
     void updated();

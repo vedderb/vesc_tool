@@ -963,7 +963,7 @@ void HelpPanel::setVesc(VescInterface *vesc)
     // Other firmware can have other settings, and a download can have a new changelog
     connect(vesc, &VescInterface::configurationChanged, this, [this]() {
         mIndexValid = false;
-        mKb->updateFwChangelog();
+        mKb->updateFwChangelogs();
     });
 }
 

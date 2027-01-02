@@ -34,8 +34,8 @@ Item {
     readonly property string installed: device.installed
     readonly property string latest: device.latest
     readonly property bool updateAvailable: Number(latest) > Number(installed)
-    // The firmware changelog only covers the VESC motor controller firmware.
     readonly property bool isVesc: device.isVesc
+    readonly property bool isExpress: device.isExpress
     readonly property bool backedUp: device.backedUp
     readonly property bool uploading: device.upload !== null
     readonly property bool canManageConfigs: device.configsReady && !uploading
@@ -72,6 +72,7 @@ Item {
         property string installed: ""
         property string latest: ""
         property bool isVesc: false
+        property bool isExpress: false
         property bool configsReady: false
         property bool backedUp: false
         property var upload: null
@@ -81,6 +82,7 @@ Item {
             latest = installed ? VescIf.getSupportedFirmwares().reduce(
                                      (a, b) => Number(b) > Number(a) ? b : a, installed) : ""
             isVesc = VescIf.fwRx() && VescIf.getLastFwRxParams().hwTypeStr() === "VESC"
+            isExpress = VescIf.fwRx() && VescIf.getLastFwRxParams().hwTypeStr() === "Custom Module"
             configsReady = VescIf.fwRx() && VescIf.customConfigRxDone() && VescIf.getFwSupportsConfiguration()
         }
 

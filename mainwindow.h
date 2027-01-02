@@ -155,6 +155,7 @@ private slots:
     void on_actionWarrantyStatement_triggered();
     void on_actionVESCToolChangelog_triggered();
     void on_actionFirmwareChangelog_triggered();
+    void on_actionExpressChangelog_triggered();
     void on_actionVESCProjectForums_triggered();
     void on_actionVESC_Discord_triggered();
     void on_actionLicense_triggered();

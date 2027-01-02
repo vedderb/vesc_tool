@@ -40,7 +40,9 @@ public:
 
     static void showHelp(QWidget *parent, ConfigParams *params, QString name, bool modal = true);
     static void showHelp(QWidget *parent, QString title, QString text);
-    static void showChangelog(QWidget *parent, bool firmware);
+    static void showFwChangelog(QWidget *parent);
+    static void showExpressChangelog(QWidget *parent);
+    static void showVescToolChangelog(QWidget *parent);
     static void showHelpMonospace(QWidget *parent, QString title, QString text);
     static void setReadingSpacing(QTextEdit *edit);
     static QString tableStyle();

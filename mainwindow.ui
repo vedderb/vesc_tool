@@ -1018,6 +1018,7 @@
     <addaction name="separator"/>
     <addaction name="actionVESCToolChangelog"/>
     <addaction name="actionFirmwareChangelog"/>
+    <addaction name="actionExpressChangelog"/>
     <addaction name="actionUpdateDocumentation"/>
     <addaction name="separator"/>
     <addaction name="actionAbout"/>
@@ -1412,6 +1413,11 @@ p, li { white-space: pre-wrap; }
   <action name="actionFirmwareChangelog">
    <property name="text">
     <string>Firmware Changelog</string>
+   </property>
+  </action>
+  <action name="actionExpressChangelog">
+   <property name="text">
+    <string>VESC Express Changelog</string>
    </property>
   </action>
   <action name="actionLicense">

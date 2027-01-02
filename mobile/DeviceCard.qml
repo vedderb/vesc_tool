@@ -228,7 +228,7 @@ Rectangle {
                 tinted: true
                 tint: Utility.getAppHexColor("lightAccent")
                 tintText: Utility.getAppHexColor("infoText")
-                text: qsTr("%1 on CAN").arg(card.canCount)
+                text: qsTr("%1 on CAN").arg(card.canCount) + " \u203a"
                 iconSource: "qrc" + Utility.getThemePath() + "icons/can_off.png"
                 onClicked: card.canClicked()
             }
@@ -236,14 +236,14 @@ Rectangle {
             Chip {
                 visible: FirmwareSession.updateAvailable
                 tinted: true
-                text: qsTr("FW %1 available").arg(FirmwareSession.latest)
+                text: qsTr("FW %1 available").arg(FirmwareSession.latest) + " \u203a"
                 onClicked: card.updateClicked()
             }
 
             Chip {
                 visible: card.changedCount > 0
                 tinted: true
-                text: qsTr("%1 unwritten").arg(card.changedCount)
+                text: qsTr("%1 unwritten").arg(card.changedCount) + " \u203a"
                 onClicked: card.changesClicked()
             }
         }

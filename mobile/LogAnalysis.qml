@@ -1997,7 +1997,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: 6
 
-                    Chip {
+                    Button {
                         id: fileMenuBtn
                         Layout.fillWidth: true
                         text: "File ▾"
@@ -2474,7 +2474,7 @@ Item {
                 Chip {
                     topInset: 0
                     visible: root.faultRuns.length > 0
-                    text: qsTr("Faults")
+                    text: qsTr("Faults") + " \u203a"
                     tinted: true
                     tint: Utility.getAppHexColor("danger")
                     tintText: Utility.getAppHexColor("dangerText")

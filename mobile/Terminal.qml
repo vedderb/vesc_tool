@@ -136,8 +136,10 @@ Item {
             Layout.bottomMargin: -6
             model: ["faults", "threads", "help", "hw_status"]
 
-            delegate: Chip {
+            delegate: Button {
                 text: modelData
+                // Keeps the keyboard open
+                focusPolicy: Qt.NoFocus
                 font.family: "DejaVu Sans Mono"
                 onClicked: send(modelData)
             }

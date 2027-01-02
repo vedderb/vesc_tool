@@ -274,8 +274,6 @@ ScrollView {
         // With the accent on its edge and text, between a plain and a primary one
         property bool tinted: false
         property bool big: false
-        // Round ends, as the tab pills
-        property bool pill: false
 
         implicitHeight: big ? 36 : 28
         implicitWidth: btnRow.implicitWidth + (big ? 34 : 24)
@@ -311,7 +309,7 @@ ScrollView {
         }
 
         background: Rectangle {
-            radius: btn.pill ? height / 2 : btn.big ? 8 : 7
+            radius: btn.big ? 8 : 7
             color: btn.primary ? Utility.getAppHexColor(btn.hovered ? "accent" : "accentFill") :
                    btn.tinted ? Qt.alpha(Utility.getAppHexColor("accent"), btn.hovered ? 0.24 : 0.14) :
                    !btn.enabled ? "transparent" : Utility.getAppHexColor(btn.big ? "wellBackground" : "raisedBackground")
@@ -563,7 +561,6 @@ ScrollView {
                     // needs room for the icon, the spacing and the padding as well: about 50 px.
                     Layout.preferredWidth: 1
                     text: runMetrics.advanceWidth + 50 <= width ? card.runText : qsTr("Run wizard")
-                    pill: true
                     iconPath: "desktop/icons/Wizard-96.png"
                     enabled: card.ready
                     // The main thing to do on this page once a VESC is connected

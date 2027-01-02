@@ -851,6 +851,7 @@ Item {
                 title: qsTr("Setup Motors")
                 steps: ["Usage", "Motor", "Battery", "Setup", "Direction"]
                 currentIndex: stackLayout.currentIndex
+                clickable: tablet
                 summaries: tablet && stackLayout.currentIndex > 0 ? stepSummaries() : []
 
                 onStepClicked: (index) => {
@@ -1344,10 +1345,8 @@ Item {
                                 font.pointSize: desktop ? 12 : 11
                             }
                             Item { Layout.fillWidth: !modelData.can }
-                            Chip {
+                            Tag {
                                 visible: motorCard.sensors !== ""
-                                enabled: false
-                                topInset: 0
                                 text: motorCard.sensors
                             }
                         }

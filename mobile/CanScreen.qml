@@ -219,8 +219,7 @@ Item {
                             }
                         }
 
-                        Chip {
-                            enabled: false
+                        Tag {
                             tinted: ID === "LOCAL"
                             text: ID === "LOCAL" ? "LOCAL" : "CAN"
                         }

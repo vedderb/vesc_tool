@@ -33,7 +33,7 @@ AbstractButton {
     // The size of the tab pills of the desktop
     property bool small: false
 
-    // 44 pt touch target around the 32 pt pill, label chips set topInset to 0
+    // 44 pt touch target around the 32 pt pill, chips in tight rows set topInset to 0
     topInset: 6
     bottomInset: topInset
     implicitHeight: (small ? 24 : 32) + topInset + bottomInset
@@ -97,5 +97,12 @@ AbstractButton {
         border.width: chip.checked && !chip.small ? 1.5 : 1
         border.color: chip.checked ? chip.tint : chip.tinted ? Qt.alpha(chip.tint, 0.4) :
                                                               Utility.getAppHexColor("lightestBackground")
+
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            color: Utility.getAppHexColor("titleText")
+            opacity: chip.pressed ? 0.12 : chip.hovered ? 0.06 : 0
+        }
     }
 }

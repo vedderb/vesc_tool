@@ -87,6 +87,7 @@
         <file>SectionHeader.qml</file>
         <file>Chip.qml</file>
         <file>ChipRow.qml</file>
+        <file>Tag.qml</file>
         <file>SegmentedBar.qml</file>
         <file>ValueTile.qml</file>
         <file>WarningBanner.qml</file>

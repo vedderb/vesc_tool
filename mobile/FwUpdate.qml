@@ -175,10 +175,9 @@ Item {
                             Layout.fillWidth: true
                         }
 
-                        Chip {
+                        Button {
                             visible: !updater.showChangelog
-                            text: tinted ? qsTr("What's new") : qsTr("Changelog")
-                            tinted: FirmwareSession.updateAvailable && FirmwareSession.isVesc
+                            text: FirmwareSession.updateAvailable && FirmwareSession.isVesc ? qsTr("What's new") : qsTr("Changelog")
                             onClicked: VescIf.emitMessageDialog("Firmware Changelog", Utility.fwChangeLog(), true)
                         }
                     }
@@ -488,10 +487,8 @@ Item {
                         Repeater {
                             model: [qsTr("Erase"), qsTr("Upload"), qsTr("Reboot")]
 
-                            Chip {
-                                enabled: false
-                                topInset: 0
-                                checked: index === uploadStep
+                            Tag {
+                                tinted: index === uploadStep
                                 text: (index < uploadStep ? "\u2713 " : "") + modelData
                             }
                         }

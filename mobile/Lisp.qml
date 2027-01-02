@@ -275,21 +275,13 @@ Item {
         anchors.rightMargin: 10
         spacing: 0
 
-        TabBar {
+        SegmentedBar {
             id: lispTabBar
             Layout.fillWidth: true
-
-            TabButton {
-                text: "Editor"
-            }
-
-            TabButton {
-                text: "REPL"
-            }
-
-            TabButton {
-                text: "Stats"
-            }
+            Layout.topMargin: metrics.phoneLandscape ? 4 : 8
+            Layout.bottomMargin: metrics.phoneLandscape ? 2 : 6
+            model: ["Editor", "REPL", "Stats"]
+            onActivated: function(index) { currentIndex = index }
         }
 
         GridLayout {

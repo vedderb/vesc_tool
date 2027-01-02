@@ -186,9 +186,7 @@ Item {
                             Repeater {
                                 model: readouts
 
-                                Chip {
-                                    enabled: false
-                                    topInset: 0
+                                Tag {
                                     text: modelData
                                 }
                             }

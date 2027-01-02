@@ -30,7 +30,8 @@ GridLayout {
     property string title: ""
     property var steps: []
     property int currentIndex: 0
-    // Optional text per step, finished steps then show it and can be clicked
+    property bool clickable: false
+    // Optional text per step, finished steps then show it
     property var summaries: []
     // Title, chips and step count share one row on landscape phones
     property bool compact: metrics.phoneLandscape
@@ -74,7 +75,7 @@ GridLayout {
         Layout.topMargin: wizardHeader.compact ? 14 : 0
         Layout.leftMargin: wizardHeader.compact ? 0 : 14
         Layout.rightMargin: wizardHeader.compact ? 0 : 14
-        Layout.preferredHeight: 32
+        Layout.preferredHeight: wizardHeader.clickable ? 32 : 24
         orientation: ListView.Horizontal
         spacing: 6
         clip: true
@@ -97,22 +98,39 @@ GridLayout {
             font.weight: Font.Medium
         }
 
-        delegate: Chip {
-            property bool done: index < wizardHeader.currentIndex && wizardHeader.summaries.length > 0
+        delegate: wizardHeader.clickable ? stepChip : stepTag
 
-            enabled: done
-            tinted: done && !wizardHeader.desktop
-            topInset: 0
-            checked: index === wizardHeader.currentIndex
-            // Steps still to come cannot be opened yet
-            opacity: index > wizardHeader.currentIndex ? 0.45 : 1.0
-            Behavior on opacity { NumberAnimation { duration: 250 } }
-            text: done && stepList.doneScale < 1 ?
-                      labelMetrics.elidedText(stepList.label(index), Text.ElideRight,
-                                              Math.floor(labelMetrics.advanceWidth(stepList.label(index)) * stepList.doneScale)) :
-                      stepList.label(index)
+        Component {
+            id: stepTag
 
-            onClicked: wizardHeader.stepClicked(index)
+            Tag {
+                tinted: index === wizardHeader.currentIndex
+                opacity: index > wizardHeader.currentIndex ? 0.45 : 1.0
+                Behavior on opacity { NumberAnimation { duration: 250 } }
+                text: stepList.label(index)
+            }
+        }
+
+        Component {
+            id: stepChip
+
+            Chip {
+                property bool done: index < wizardHeader.currentIndex
+
+                enabled: done
+                tinted: done && !wizardHeader.desktop
+                topInset: 0
+                checked: index === wizardHeader.currentIndex
+                // Steps still to come cannot be opened yet
+                opacity: index > wizardHeader.currentIndex ? 0.45 : 1.0
+                Behavior on opacity { NumberAnimation { duration: 250 } }
+                text: done && stepList.doneScale < 1 ?
+                          labelMetrics.elidedText(stepList.label(index), Text.ElideRight,
+                                                  Math.floor(labelMetrics.advanceWidth(stepList.label(index)) * stepList.doneScale)) :
+                          stepList.label(index)
+
+                onClicked: wizardHeader.stepClicked(index)
+            }
         }
     }
 

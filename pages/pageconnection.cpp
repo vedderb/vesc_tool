@@ -235,6 +235,11 @@ void PageConnection::fitTab()
     ui->verticalLayout->setStretch(0, tab == ui->tab_3 ? 1 : 0);
 }
 
+bool PageConnection::canLeave(bool switchDevice)
+{
+    return !mLeaveCheck || mLeaveCheck(switchDevice);
+}
+
 void PageConnection::timerSlot()
 {
     for (int i = 0;i < ui->tcpDetectBox->count();i++) {
@@ -450,7 +455,7 @@ void PageConnection::on_serialRefreshButton_clicked()
 
 void PageConnection::on_serialDisconnectButton_clicked()
 {
-    if (mVesc) {
+    if (mVesc && canLeave()) {
         mVesc->disconnectPort();
     }
 }
@@ -458,8 +463,11 @@ void PageConnection::on_serialDisconnectButton_clicked()
 void PageConnection::on_serialConnectButton_clicked()
 {
     if (mVesc) {
-        mVesc->connectSerial(ui->serialPortBox->currentData().toString(),
-                             ui->serialBaudBox->value());
+        QString port = ui->serialPortBox->currentData().toString();
+        int baud = ui->serialBaudBox->value();
+        if (mVesc->isSerialOpen(port, baud) || canLeave()) {
+            mVesc->connectSerial(port, baud);
+        }
     }
 }
 
@@ -478,14 +486,14 @@ void PageConnection::on_CANbusScanButton_clicked()
 
 void PageConnection::on_CANbusDisconnectButton_clicked()
 {
-    if (mVesc) {
+    if (mVesc && canLeave()) {
         mVesc->disconnectPort();
     }
 }
 
 void PageConnection::on_CANbusConnectButton_clicked()
 {
-    if (mVesc) {
+    if (mVesc && canLeave()) {
         mVesc->setCANbusReceiverID(ui->CANbusTargetIdBox->currentData().toInt());
         mVesc->connectCANbus("socketcan", ui->CANbusInterfaceBox->currentData().toString(),
                              ui->CANbusBitrateBox->value());
@@ -494,21 +502,21 @@ void PageConnection::on_CANbusConnectButton_clicked()
 
 void PageConnection::on_tcpDisconnectButton_clicked()
 {
-    if (mVesc) {
+    if (mVesc && canLeave()) {
         mVesc->disconnectPort();
     }
 }
 
 void PageConnection::on_udpDisconnectButton_clicked()
 {
-    if (mVesc) {
+    if (mVesc && canLeave()) {
         mVesc->disconnectPort();
     }
 }
 
 void PageConnection::on_tcpConnectButton_clicked()
 {
-    if (mVesc) {
+    if (mVesc && canLeave()) {
         QString tcpServer = ui->tcpServerEdit->text();
         int tcpPort = ui->tcpPortBox->value();
         mVesc->connectTcp(tcpServer, tcpPort);
@@ -517,7 +525,7 @@ void PageConnection::on_tcpConnectButton_clicked()
 
 void PageConnection::on_udpConnectButton_clicked()
 {
-    if (mVesc) {
+    if (mVesc && canLeave()) {
         QString udpServer = ui->udpServerEdit->text();
         int udpPort = ui->udpPortBox->value();
         mVesc->connectUdp(udpServer, udpPort);
@@ -537,7 +545,9 @@ void PageConnection::on_canFwdButton_clicked()
 
     if (mVesc) {
         if (mVesc->commands()->getCanSendId() >= 0 || !checked) {
-            mVesc->commands()->setSendCan(checked);
+            if (canLeave(true)) {
+                mVesc->commands()->setSendCan(checked);
+            }
         } else {
             mVesc->emitMessageDialog("CAN Forward",
                                      "No CAN device is selected. Click on the refresh button "
@@ -549,7 +559,9 @@ void PageConnection::on_canFwdButton_clicked()
 
 void PageConnection::on_autoConnectButton_clicked()
 {
-    Utility::autoconnectBlockingWithProgress(mVesc, this);
+    if (canLeave()) {
+        Utility::autoconnectBlockingWithProgress(mVesc, this);
+    }
 }
 
 void PageConnection::on_bleScanButton_clicked()
@@ -564,7 +576,7 @@ void PageConnection::on_bleScanButton_clicked()
 
 void PageConnection::on_bleDisconnectButton_clicked()
 {
-    if (mVesc) {
+    if (mVesc && canLeave()) {
         mVesc->disconnectPort();
     }
 }
@@ -572,8 +584,9 @@ void PageConnection::on_bleDisconnectButton_clicked()
 void PageConnection::on_bleConnectButton_clicked()
 {
     if (mVesc) {
-        if (ui->bleDevBox->count() > 0) {
-            mVesc->connectBle(ui->bleDevBox->currentData().toString());
+        QString addr = ui->bleDevBox->currentData().toString();
+        if (ui->bleDevBox->count() > 0 && canLeave()) {
+            mVesc->connectBle(addr);
         }
     }
 }
@@ -601,7 +614,10 @@ void PageConnection::on_bleSetNameButton_clicked()
 void PageConnection::on_canFwdBox_activated(int)
 {
     if (mVesc && ui->canFwdBox->count() > 0) {
-        mVesc->commands()->setCanSendId(quint32(ui->canFwdBox->currentData().toInt()));
+        int id = ui->canFwdBox->currentData().toInt();
+        if (!mVesc->commands()->getSendCan() || id == mVesc->commands()->getCanSendId() || canLeave(true)) {
+            mVesc->commands()->setCanSendId(quint32(id));
+        }
     }
 }
 
@@ -793,13 +809,15 @@ void PageConnection::on_tcpDetectConnectButton_clicked()
 {
     if (mVesc && ui->tcpDetectBox->count() > 0) {
         auto d = ui->tcpDetectBox->currentData().toStringList();
-        mVesc->connectTcp(d.at(1), d.at(2).toInt());
+        if (canLeave()) {
+            mVesc->connectTcp(d.at(1), d.at(2).toInt());
+        }
     }
 }
 
 void PageConnection::on_tcpDetectDisconnectButton_clicked()
 {
-    if (mVesc) {
+    if (mVesc && canLeave()) {
         mVesc->disconnectPort();
     }
 }
@@ -813,7 +831,9 @@ void PageConnection::on_tcpHubConnectButton_clicked()
         QString pass = ui->tcpHubVescPasswordLineEdit->text();
 
         if (ui->hubClientButton->isChecked()) {
-            mVesc->connectTcpHub(tcpServer, tcpPort, uuid, pass);
+            if (canLeave()) {
+                mVesc->connectTcpHub(tcpServer, tcpPort, uuid, pass);
+            }
         } else {
             mVesc->tcpServerConnectToHub(tcpServer, tcpPort, uuid, pass);
         }
@@ -824,7 +844,9 @@ void PageConnection::on_tcpHubDisconnectButton_clicked()
 {
     if (mVesc) {
         if (ui->hubClientButton->isChecked()) {
-            mVesc->disconnectPort();
+            if (canLeave()) {
+                mVesc->disconnectPort();
+            }
         } else {
             mVesc->tcpServerStop();
         }
@@ -839,14 +861,14 @@ void PageConnection::on_hubDefaultButton_clicked()
 
 void PageConnection::on_virtualConnectButton_clicked()
 {
-    if (mVesc) {
+    if (mVesc && canLeave()) {
         mVesc->connectVirtual();
     }
 }
 
 void PageConnection::on_virtualDisconnectButton_clicked()
 {
-    if (mVesc) {
+    if (mVesc && canLeave()) {
         mVesc->disconnectPort();
     }
 }

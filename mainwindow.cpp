@@ -968,10 +968,9 @@ void MainWindow::closeEvent(QCloseEvent *event)
                     QMessageBox::Yes | QMessageBox::Cancel
                     );
 
-        if (answer == QMessageBox::Yes) {
-            event->accept();
-        } else {
+        if (answer != QMessageBox::Yes) {
             event->ignore();
+            return;
         }
     } else if (mPageScripting->hasUnsavedTabs()) {
         QMessageBox::StandardButton answer = QMessageBox::question(
@@ -982,14 +981,13 @@ void MainWindow::closeEvent(QCloseEvent *event)
                     QMessageBox::Yes | QMessageBox::Cancel
                     );
 
-        if (answer == QMessageBox::Yes) {
-            event->accept();
-        } else {
+        if (answer != QMessageBox::Yes) {
             event->ignore();
+            return;
         }
-    } else {
-        event->accept();
     }
+
+    event->setAccepted(confirmLeave(Leave::Close));
 }
 
 // Shows or hides the bonus widgets and restyles the widgets for a compact or a normal window. The bonus widgets come
@@ -1581,7 +1579,9 @@ void MainWindow::on_actionReconnect_triggered()
 
 void MainWindow::on_actionDisconnect_triggered()
 {
-    mVesc->disconnectPort();
+    if (confirmLeave(Leave::Disconnect)) {
+        mVesc->disconnectPort();
+    }
 }
 
 void MainWindow::on_actionReboot_triggered()
@@ -1765,16 +1765,20 @@ void MainWindow::on_actionLaunchBoardConfigurator_triggered()
 {
     QString program = qApp->arguments()[0];
     QStringList params = QStringList() << "--useBoardSetupWindow" ;
-    qApp->quit();
-    QProcess::startDetached(program, params);
+    if (close()) {
+        qApp->quit();
+        QProcess::startDetached(program, params);
+    }
 }
 
 void MainWindow::on_actionLaunchMobileTool_triggered()
 {
     QString program = qApp->arguments()[0];
     QStringList params = QStringList() << "--useMobileUi" ;
-    qApp->quit();
-    QProcess::startDetached(program, params);
+    if (close()) {
+        qApp->quit();
+        QProcess::startDetached(program, params);
+    }
 }
 #endif
 
@@ -2003,6 +2007,135 @@ void MainWindow::saveParamFileDialog(QString conf, bool wrapIfdef)
     }
 }
 
+static QString changeList(ConfigParams *conf, int max)
+{
+    QString list;
+    const QStringList changed = conf->getChangedParams();
+    for (int i = 0;i < qMin(changed.size(), max);i++) {
+        list += QString("\n%1: %2 \u2192 %3").arg(conf->getLongName(changed.at(i)),
+                                                  conf->getReference()->getParamValueString(changed.at(i)),
+                                                  conf->getParamValueString(changed.at(i)));
+    }
+    return list;
+}
+
+// Only configurations that have been read from the device
+QList<ConfigParams*> MainWindow::unwrittenConfigs()
+{
+    QList<ConfigParams*> configs;
+    if (!mVesc->isPortConnected() || !mVesc->fwRx()) {
+        return configs;
+    }
+
+    if (mVesc->getFwSupportsConfiguration()) {
+        if (mMcConfRead) {
+            configs.append(mVesc->mcConfig());
+        }
+        if (mAppConfRead) {
+            configs.append(mVesc->appConfig());
+        }
+    }
+    for (int i = 0;i < mVesc->customConfigNum();i++) {
+        configs.append(mVesc->customConfig(i));
+    }
+
+    configs.removeIf([](ConfigParams *conf) { return conf->getChangedParams().isEmpty(); });
+    return configs;
+}
+
+bool MainWindow::writeChanges()
+{
+    QProgressDialog dialog(tr("Writing changes..."), QString(), 0, 0, this);
+    dialog.setWindowModality(Qt::WindowModal);
+    dialog.show();
+
+    for (ConfigParams *conf: unwrittenConfigs()) {
+        // A scan selects other devices for a moment
+        int canId = mVesc->commands()->getSendCan() ? mVesc->commands()->getCanSendId() : -1;
+        if (mVesc->isIgnoringCanChanges() || canId != mConfReadCanId) {
+            return false;
+        }
+
+        bool confirmed = false;
+        if (conf == mVesc->mcConfig() || conf == mVesc->appConfig()) {
+            confirmed = Utility::writeConfigBlocking(mVesc, conf == mVesc->mcConfig());
+        } else {
+            for (int i = 0;i < mVesc->customConfigNum();i++) {
+                if (conf == mVesc->customConfig(i)) {
+                    mVesc->commands()->customConfigSet(i, conf);
+                    confirmed = Utility::waitSignal(mVesc->commands(), SIGNAL(customConfigAckReceived(int)), 4000);
+                    break;
+                }
+            }
+        }
+
+        if (!confirmed || !mVesc->isPortConnected() || unwrittenConfigs().contains(conf)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Returns false to stay on the device
+bool MainWindow::confirmLeave(Leave leave)
+{
+    if (mLeaving) {
+        return false;
+    }
+
+    const QList<ConfigParams*> configs = unwrittenConfigs();
+    if (configs.isEmpty()) {
+        return true;
+    }
+
+    constexpr int maxLines = 12;
+    int count = 0;
+    QString list;
+    for (ConfigParams *conf: configs) {
+        list += changeList(conf, maxLines - qMin(count, maxLines));
+        count += conf->getChangedParams().size();
+    }
+    if (count > maxLines) {
+        list += "\n" + tr("and %n more", "", count - maxLines);
+    }
+
+    QString writeText = tr("Write and Disconnect");
+    QString skipText = tr("Disconnect Without Writing");
+    if (leave == Leave::SwitchDevice) {
+        writeText = tr("Write and Switch");
+        skipText = tr("Switch Without Writing");
+    } else if (leave == Leave::Close) {
+        writeText = tr("Write and Close");
+        skipText = tr("Close Without Writing");
+    }
+
+    mLeaving = true;
+    QMessageBox box(QMessageBox::Warning, tr("Unwritten Changes"),
+                    tr("These changes are not written to the device. They will be lost if you do not write them."),
+                    QMessageBox::Cancel, this);
+    box.setTextFormat(Qt::PlainText);
+    box.setInformativeText(list.trimmed());
+    QAbstractButton *write = box.addButton(writeText, QMessageBox::AcceptRole);
+    QAbstractButton *skip = box.addButton(skipText, QMessageBox::DestructiveRole);
+    box.setDefaultButton(QMessageBox::Cancel);
+    Utility::setStyleProperty(box.button(QMessageBox::Cancel), "plainDefault", true);
+    box.exec();
+
+    bool res = box.clickedButton() == skip;
+    if (box.clickedButton() == write) {
+        res = writeChanges();
+        if (!res) {
+            QMessageBox::warning(this, tr("Write Changes"),
+                                 tr("The device did not confirm that all changes were written. Check the "
+                                    "connection and try again."));
+        }
+    }
+    mLeaving = false;
+
+    return res;
+}
+
 // Marks the write buttons and the pages that have parameters not written to the device, while connected
 // to one. The motor and app configurations only on a motor controller, the other devices do not have them.
 void MainWindow::updateConfigChanges()
@@ -2014,13 +2147,7 @@ void MainWindow::updateConfigChanges()
 
     // The tool tip of a write key lists what it would write: the value on the VESC and the new one
     auto changes = [](ConfigParams *conf, int count) {
-        QString list;
-        QStringList changed = conf->getChangedParams();
-        for (int i = 0;i < qMin(count, 12);i++) {
-            list += QString("\n%1: %2 \u2192 %3").arg(conf->getLongName(changed.at(i)),
-                                                      conf->getReference()->getParamValueString(changed.at(i)),
-                                                      conf->getParamValueString(changed.at(i)));
-        }
+        QString list = changeList(conf, 12);
         return count > 12 ? list + "\n" + tr("and %n more", "", count - 12) : list;
     };
     ui->actionWriteMcconf->setToolTip(mcChanges > 0 ? tr("Write motor configuration (%n unwritten change(s))", "", mcChanges) +
@@ -2136,6 +2263,9 @@ void MainWindow::reloadPages()
 
     mPageConnection = new PageConnection(ui->pageWidget);
     mPageConnection->setVesc(mVesc);
+    mPageConnection->setLeaveCheck([this](bool switchDevice) {
+        return confirmLeave(switchDevice ? Leave::SwitchDevice : Leave::Disconnect);
+    });
     ui->pageWidget->addWidget(mPageConnection);
     addPageItem(tr("Connection"),  theme + "icons/Connected-96.png", "", true);
 
@@ -2733,7 +2863,7 @@ void MainWindow::on_actionCanFwd_triggered()
         mVesc->emitMessageDialog("CAN Forward",
                                  "No CAN device is selected. Go to the connection page and select one.",
                                  false, false);
-    } else {
+    } else if (confirmLeave(Leave::SwitchDevice) && mVesc->isPortConnected()) {
         mVesc->commands()->setSendCan(checked);
     }
 }
@@ -2979,11 +3109,27 @@ void MainWindow::on_canList_currentRowChanged(int currentRow)
     ui->canList->setEnabled(false);
     ui->actionCanFwd->setEnabled(ui->canList->isEnabled());
 
+    // The dialog is opened after the list is done with the click
+    auto select = [this](bool sendCan, int id) {
+        auto apply = [this, sendCan, id]() {
+            mVesc->commands()->setSendCan(sendCan, id);
+            mPageLogAnalysis->clearVescLogList();
+        };
+        if (unwrittenConfigs().isEmpty()) {
+            apply();
+        } else {
+            QTimer::singleShot(0, this, [this, apply]() {
+                if (confirmLeave(Leave::SwitchDevice) && mVesc->isPortConnected()) {
+                    apply();
+                }
+            });
+        }
+    };
+
     if (currentRow >= 0) {
         if (currentRow == 0) {
             if (mVesc->commands()->getSendCan()) {
-                mVesc->commands()->setSendCan(false);
-                mPageLogAnalysis->clearVescLogList();
+                select(false, -1);
             }
         } else {
             QWidget *current = ui->canList->itemWidget(ui->canList->currentItem());
@@ -2991,8 +3137,7 @@ void MainWindow::on_canList_currentRowChanged(int currentRow)
             bool ok = QMetaObject::invokeMethod(current, "getID", Q_RETURN_ARG(int, id));
             if (id >= 0 && id < 255  && ok) {
                 if (!mVesc->commands()->getSendCan() || mVesc->commands()->getCanSendId() != id) {
-                    mVesc->commands()->setSendCan(true, quint32(id));
-                    mPageLogAnalysis->clearVescLogList();
+                    select(true, id);
                 }
             }
         }

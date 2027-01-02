@@ -24,6 +24,7 @@
 #include <QTimer>
 #include "vescinterface.h"
 #include "udpserversimple.h"
+#include <functional>
 
 namespace Ui {
 class PageConnection;
@@ -39,6 +40,7 @@ public:
 
     VescInterface *vesc() const;
     void setVesc(VescInterface *vesc);
+    void setLeaveCheck(std::function<bool(bool switchDevice)> check) { mLeaveCheck = check; }
 
 protected:
     void changeEvent(QEvent *event) override;
@@ -89,10 +91,13 @@ private slots:
     void on_virtualDisconnectButton_clicked();
 
 private:
+    bool canLeave(bool switchDevice = false);
+
     Ui::PageConnection *ui;
     VescInterface *mVesc;
     QTimer *mTimer;
     UdpServerSimple *mUdpListen;
+    std::function<bool(bool switchDevice)> mLeaveCheck;
 
 };
 

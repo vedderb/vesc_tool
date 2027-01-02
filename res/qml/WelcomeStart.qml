@@ -884,7 +884,7 @@ ScrollView {
                             big: true
                             text: qsTr("Disconnect")
                             iconPath: "desktop/icons/Disconnected-96.png"
-                            onClicked: VescIf.disconnectPort()
+                            onClicked: QmlUi.triggerWindowAction("actionDisconnect")
                         }
 
                         Btn {

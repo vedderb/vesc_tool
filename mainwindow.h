@@ -182,6 +182,15 @@ private:
     void cachedFileRemoved(const QString &name);
     void clearCanList();
 
+    enum class Leave {
+        Disconnect,
+        SwitchDevice,
+        Close
+    };
+    QList<ConfigParams*> unwrittenConfigs();
+    bool writeChanges();
+    bool confirmLeave(Leave leave);
+
     Ui::MainWindow *ui;
 
     QSettings mSettings;
@@ -212,6 +221,7 @@ private:
     int mConfReadCanId;
     bool mConfReadRequested;
     bool mConfReadFailed;
+    bool mLeaving = false;
     QMap<QString, int> mPageNameIdList;
     // The room around the content of the pages, less when the window is compact
     QMap<QLayout*, QMargins> mPagePadding;

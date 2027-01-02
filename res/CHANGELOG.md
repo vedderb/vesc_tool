@@ -9,6 +9,7 @@
 * Track unwritten config changes in the mobile UI, including custom configs, with a change count, review, revert and undo.
 * Changed parameters are highlighted in VESC Tool parameter tables, with the value on the VESC as tooltip and revert in the right-click menu. Tabs, the page list and the write buttons mark unwritten changes.
 * Reminder about unwritten changes when leaving a configuration page or disconnecting.
+* The desktop tool lists unwritten changes and offers to write them before disconnecting, switching CAN device or closing.
 * Mobile UI highlights the config backup before a firmware update and offers to restore it when the VESC reconnects after the update.
 * Parameter search in the mobile UI covering parameters, pages and tools.
 * Compact parameter rows on mobile configuration pages, with a group side list on tablets and in landscape.

@@ -118,6 +118,7 @@ public:
     Q_INVOKABLE QString getLastSerialPort() const;
     Q_INVOKABLE int getLastSerialBaud() const;
 #endif
+    bool isSerialOpen(const QString &port, int baudrate) const;
 #ifdef HAS_CANBUS
     Q_INVOKABLE QString getLastCANbusInterface() const;
     Q_INVOKABLE int getLastCANbusBitrate() const;

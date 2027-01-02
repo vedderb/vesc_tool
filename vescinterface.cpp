@@ -2112,6 +2112,17 @@ int VescInterface::getLastSerialBaud() const
 }
 #endif
 
+bool VescInterface::isSerialOpen(const QString &port, int baudrate) const
+{
+#ifdef HAS_SERIALPORT
+    return mSerialPort->isOpen() && port == mLastSerialPort && baudrate == mLastSerialBaud;
+#else
+    (void)port;
+    (void)baudrate;
+    return false;
+#endif
+}
+
 #ifdef HAS_CANBUS
 QString VescInterface::getLastCANbusInterface() const
 {

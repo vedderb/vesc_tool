@@ -85,7 +85,7 @@ void PageListItem::setBold(bool bold)
 
 void PageListItem::setIndented(bool indented)
 {
-    mSpaceStart->changeSize(indented ? 30 : 8, 0);
+    mSpaceStart->changeSize(indented ? 32 : 8, 0);
     mIndented = indented;
     update();
 }
@@ -107,11 +107,11 @@ void PageListItem::paintEvent(QPaintEvent *event)
 
     if (mSelected) {
         painter.setBrush(Utility::getAppQColor("accentDim"));
-        painter.drawRoundedRect(QRectF(rect()).adjusted(8, 0, 0, 0), 7, 7);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(mIndented ? 24 : 0, 0, 0, 0), 7, 7);
     }
 
     if (mIndented) {
-        painter.fillRect(QRectF(24, 0, 1, height()), Utility::getAppQColor("line"));
+        painter.fillRect(QRectF(17, 0, 1, height()), Utility::getAppQColor("line"));
     }
 }
 

@@ -1093,7 +1093,11 @@ bool MainWindow::updateCompact()
         ui->canList->setFixedWidth(listWidth);
         ui->searchEdit->setFixedWidth(listWidth);
         ui->leftSplitter->setFixedWidth(listWidth);
-        ui->pageList->setGridSize(QSize(0.85 * listWidth, fm.height() * (compact ? 1.4 : 1.6)));
+        const QSize rowSize(0.85 * listWidth, fm.height() * (compact ? 1.4 : 1.6));
+        for (int i = 0;i < ui->pageList->count();i++) {
+            ui->pageList->item(i)->setSizeHint(rowSize);
+        }
+        ui->pageList->setGridSize(rowSize);
         ui->deckLayout->setContentsMargins(compact ? QMargins(6, 2, 0, 2) : QMargins(12, 6, 0, 6));
         ui->deckLayout->setSpacing(compact ? 5 : 10);
         ui->gaugeLayout->setContentsMargins(compact ? QMargins(5, 2, 6, 2) : QMargins(12, 5, 6, 5));
